@@ -482,8 +482,22 @@ internal class GttServiceOutageDetector(
 
             // 2. Check mass citywide frozen GPS coordinates across ALL responding citywide sources
             val citywideReports = sourceReports.values.filter { it.observedNonDepotCount >= MIN_SOURCE_CITYWIDE_VEHICLES }
-            val totalObservedInReports = sourceReports.values.sumOf { it.observedNonDepotCount }
-            val totalMovingInReports = sourceReports.values.sumOf { it.movingCount }
+            val distinctObservedIds = HashSet<String>(nonDepotCount * 2)
+            val distinctMovingIds = HashSet<String>(nonDepotCount * 2)
+            for (r in sourceReports.values) {
+                distinctObservedIds.addAll(r.latestPositions.keys)
+                distinctMovingIds.addAll(r.confirmedMovingVehicleIds)
+            }
+            val totalObservedInReports = if (distinctObservedIds.isNotEmpty()) {
+                distinctObservedIds.size
+            } else {
+                sourceReports.values.maxOfOrNull { it.observedNonDepotCount } ?: 0
+            }
+            val totalMovingInReports = if (distinctMovingIds.isNotEmpty()) {
+                distinctMovingIds.size
+            } else {
+                sourceReports.values.maxOfOrNull { it.movingCount } ?: 0
+            }
             val combinedMovingRatio = if (totalObservedInReports > 0) {
                 totalMovingInReports.toDouble() / totalObservedInReports.toDouble()
             } else {

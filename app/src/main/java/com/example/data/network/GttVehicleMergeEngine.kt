@@ -156,7 +156,7 @@ internal object GttVehicleMergeEngine {
         return matoVehicles.filter { bus ->
             val cid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId.trim() }
             if (cid.isNotEmpty() && cid in activeOfficialIds) return@filter true
-            if (isWidgetFastMode && !bus.hasExplicitTimestamp) {
+            if (isWidgetFastMode && !bus.hasExplicitTimestamp && !bus.hasRecentPhysicalMovement(nowMillis, 60L)) {
                 onDecision?.invoke(
                     PipelineBusDecision(
                         vehicleId = cid,
@@ -541,9 +541,19 @@ internal object GttVehicleMergeEngine {
         }
         if (allRaw.isEmpty()) return emptyList()
 
-        val hasAnyFreshTelemetry = allRaw.any { v ->
+        val explicitTsVehicles = allRaw.filter { it.hasExplicitTimestamp && it.timestampSeconds > 0L }
+        val freshExplicitCount = explicitTsVehicles.count { v ->
             val ts = if (v.timestampSeconds > 1_000_000_000_000L) v.timestampSeconds / 1000L else v.timestampSeconds
             ts > 0L && (nowSec - ts) in -120L..MAX_VEHICLE_ZOMBIE_AGE_SECONDS
+        }
+        val minRequiredFresh = if (explicitTsVehicles.size >= 25) 3 else 1
+        val hasAnyFreshTelemetry = if (explicitTsVehicles.isNotEmpty()) {
+            freshExplicitCount >= minRequiredFresh
+        } else {
+            allRaw.any { v ->
+                val ts = if (v.timestampSeconds > 1_000_000_000_000L) v.timestampSeconds / 1000L else v.timestampSeconds
+                ts > 0L && (nowSec - ts) in -120L..MAX_VEHICLE_ZOMBIE_AGE_SECONDS
+            }
         }
 
         val mergedByVehicleId = LinkedHashMap<String, BusVehicle>()
@@ -723,10 +733,10 @@ internal object GttVehicleMergeEngine {
             // (e.g. BusOne 175s) can easily reach 500–1200m at urban bus speeds (~36 km/h).
             val expectedNormalDriftMeters = 350.0 + ageDeltaSec * 10.0
             val isSignificantConflict = !sameLine ||
-                loserStaleDiverged ||
+                loserFrozen ||
+                loserImplausible ||
                 winRule == "kinematic_plausibility" ||
                 winRule == "non_frozen_beats_frozen" ||
-                winRule == "moving_beats_stuck" ||
                 distMeters >= expectedNormalDriftMeters
             if (onDecision != null && (isFocusedLine(winner.lineCode) || isFocusedLine(loser.lineCode)) && isSignificantConflict) {
                 val wAge = winner.gpsAgeSeconds(nowMillis)

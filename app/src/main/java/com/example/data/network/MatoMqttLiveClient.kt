@@ -185,6 +185,17 @@ class MatoMqttLiveClient(
         }
     }
 
+    private fun pruneNonFocusedLineCaches(targetLine: String) {
+        val key = targetLine.trim().uppercase()
+        if (key.isEmpty()) return
+        retainedCandidatesById.entries.removeIf { (_, v) ->
+            !v.lineCode.equals(key, ignoreCase = true) && !v.rawRouteId.equals(key, ignoreCase = true)
+        }
+        vehiclesById.entries.removeIf { (_, v) ->
+            !v.lineCode.equals(key, ignoreCase = true) && !v.rawRouteId.equals(key, ignoreCase = true)
+        }
+    }
+
     fun start(lineCode: String, onFocusedUpdate: () -> Unit) {
         val norm = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
         if (norm.isEmpty() || norm == "?") return
@@ -192,7 +203,10 @@ class MatoMqttLiveClient(
         val lineChanged = norm != prevLine
         focusedLine = norm
         onFocusedLineUpdate = onFocusedUpdate
-        if (lineChanged) hasPushedFocusedVehicle = false
+        if (lineChanged) {
+            hasPushedFocusedVehicle = false
+            pruneNonFocusedLineCaches(norm)
+        }
         val wasActive = isActiveDesired.getAndSet(true)
         scope.launch {
             if (!wasActive || activeWebSocket == null) {
@@ -224,6 +238,7 @@ class MatoMqttLiveClient(
         val prevLine = focusedLine
         focusedLine = norm
         hasPushedFocusedVehicle = false
+        pruneNonFocusedLineCaches(norm)
         if (isMqttConnected.get()) {
             val ws = activeWebSocket
             val gen = connectionGen.get()
@@ -434,6 +449,7 @@ class MatoMqttLiveClient(
             (normalizedBus.lineCode.equals(focus, ignoreCase = true) || normalizedBus.rawRouteId.equals(focus, ignoreCase = true))
 
         if (isRetained) {
+            if (focus.isNotEmpty() && !isFocused) return
             // If this vehicle already sent a genuine live non-retained packet, NEVER overwrite or
             // refresh it with an old retained copy from a re-subscribe!
             if (vehiclesById.containsKey(canonId)) return
@@ -464,22 +480,40 @@ class MatoMqttLiveClient(
             return
         }
 
-        // Genuine LIVE (non-retained) update -> promote out of retained staging pool
-        val promotedFromRetained = retainedCandidatesById.remove(canonId)
-        if (isFocused && promotedFromRetained != null) {
+        // Genuine LIVE (non-retained) update:
+        // Note: 5T's broker sometimes re-emits the last known motionless packet of an off-duty/parked
+        // vehicle with RETAIN=0 right after subscription (`delta=0m`, `spd=0`). If this vehicle was
+        // exclusively in [retainedCandidatesById], only promote it to uncorroborated live immediately
+        // when it shows real coordinate displacement (> 12m) or positive speed (>= 3 km/h); otherwise
+        // keep it in [retainedCandidatesById] until it actually moves or GTT/BusOne corroborates it!
+        var verifiedMoveMillis: Long? = normalizedBus.lastMovedAtMillis
+        val stagedRetained = retainedCandidatesById[canonId]
+        if (stagedRetained != null) {
             val deltaM = GttVehicleMergeEngine.haversineMeters(
-                promotedFromRetained.latitude,
-                promotedFromRetained.longitude,
+                stagedRetained.latitude,
+                stagedRetained.longitude,
                 normalizedBus.latitude,
                 normalizedBus.longitude,
-            ).toInt()
-            ToBusDiagnosticsLog.record(
-                category = DiagCategory.VEHICLE,
-                message = "#$canonId L.${normalizedBus.lineCode} MQTT_PROMOTED_LIVE",
-                detail = "from=retained delta=${deltaM}m age=${ToBusDiagnosticsLog.formatDurationCompact(normalizedBus.gpsAgeSeconds(normalizedBus.fetchedAtMillis))} pos=${ToBusDiagnosticsLog.formatCoordPair(normalizedBus.latitude, normalizedBus.longitude)}",
-                severity = DiagSeverity.OK,
-                timestampMillis = normalizedBus.fetchedAtMillis,
             )
+            val hasPositiveSpeed = (normalizedBus.speedKmh ?: 0f) >= 3f
+            if (deltaM <= 12.0 && !hasPositiveSpeed) {
+                // Keep in retained staging without resetting original arrival timestamp so it can still be
+                // corroborated by GTT/BusOne, or promoted as soon as a displaced (>12m) live frame arrives.
+                return
+            }
+            if (deltaM > 12.0) {
+                verifiedMoveMillis = normalizedBus.fetchedAtMillis
+            }
+            retainedCandidatesById.remove(canonId)
+            if (isFocused) {
+                ToBusDiagnosticsLog.record(
+                    category = DiagCategory.VEHICLE,
+                    message = "#$canonId L.${normalizedBus.lineCode} MQTT_PROMOTED_LIVE",
+                    detail = "from=retained delta=${deltaM.toInt()}m spd=${normalizedBus.speedKmh?.toInt() ?: -1}kmh age=${ToBusDiagnosticsLog.formatDurationCompact(normalizedBus.gpsAgeSeconds(normalizedBus.fetchedAtMillis))} pos=${ToBusDiagnosticsLog.formatCoordPair(normalizedBus.latitude, normalizedBus.longitude)}",
+                    severity = DiagSeverity.OK,
+                    timestampMillis = normalizedBus.fetchedAtMillis,
+                )
+            }
         }
 
         if (normTrip != null) {
@@ -515,6 +549,13 @@ class MatoMqttLiveClient(
                     if (!acceptsKinematicUpdate(oldKey, existing, normalizedBus)) {
                         return
                     }
+                    val stepDist = GttVehicleMergeEngine.haversineMeters(
+                        existing.latitude,
+                        existing.longitude,
+                        normalizedBus.latitude,
+                        normalizedBus.longitude,
+                    )
+                    val moveAt = if (stepDist > 12.0) normalizedBus.fetchedAtMillis else existing.lastMovedAtMillis
                     vehiclesById[oldKey] = existing.copy(
                         latitude = normalizedBus.latitude,
                         longitude = normalizedBus.longitude,
@@ -525,6 +566,7 @@ class MatoMqttLiveClient(
                         nextStopId = normalizedBus.nextStopId ?: existing.nextStopId,
                         directionId = normalizedBus.directionId ?: existing.directionId,
                         fetchedAtMillis = maxOf(existing.fetchedAtMillis, normalizedBus.fetchedAtMillis),
+                        lastMovedAtMillis = moveAt,
                         isMqttRetained = false,
                         hasExplicitTimestamp = existing.hasExplicitTimestamp || normalizedBus.hasExplicitTimestamp,
                     )
@@ -548,10 +590,21 @@ class MatoMqttLiveClient(
             if (!acceptsKinematicUpdate(canonId, existing, normalizedBus)) {
                 return
             }
+            val stepDist = GttVehicleMergeEngine.haversineMeters(
+                existing.latitude,
+                existing.longitude,
+                normalizedBus.latitude,
+                normalizedBus.longitude,
+            )
+            verifiedMoveMillis = if (stepDist > 12.0) normalizedBus.fetchedAtMillis else (verifiedMoveMillis ?: existing.lastMovedAtMillis)
         } else {
             pendingTeleportById.remove(canonId)
         }
-        vehiclesById[canonId] = normalizedBus
+        vehiclesById[canonId] = if (verifiedMoveMillis != normalizedBus.lastMovedAtMillis) {
+            normalizedBus.copy(lastMovedAtMillis = verifiedMoveMillis)
+        } else {
+            normalizedBus
+        }
     }
 
     private fun acceptsKinematicUpdate(
@@ -903,9 +956,15 @@ class MatoMqttLiveClient(
         webSocket: WebSocket?,
         lineCode: String,
     ) {
-        val ws = webSocket ?: return
         val key = lineCode.trim().uppercase()
         if (key.isEmpty()) return
+        retainedCandidatesById.entries.removeIf { (_, v) ->
+            v.lineCode.equals(key, ignoreCase = true) || v.rawRouteId.equals(key, ignoreCase = true)
+        }
+        vehiclesById.entries.removeIf { (_, v) ->
+            v.lineCode.equals(key, ignoreCase = true) || v.rawRouteId.equals(key, ignoreCase = true)
+        }
+        val ws = webSocket ?: return
         val topics = subscribedTopicsByLine.remove(key)?.toList().orEmpty()
         if (topics.isEmpty()) return
         subscribedTopicsForConn.removeAll(topics.toSet())

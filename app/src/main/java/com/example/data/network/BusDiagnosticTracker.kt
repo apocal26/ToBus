@@ -326,6 +326,10 @@ internal class BusDiagnosticTracker {
                             }
                         }
                         "HOLD", "PROMOTED", "GRACE_BRIDGE", "QUARANTINE_LIFT" -> {
+                            val alreadyKept = prevStates[vid]?.verdictCode?.startsWith("KEPT") == true
+                            if (dec.action == "PROMOTED" && dec.stage == "RETAINED_STAGE" && alreadyKept) {
+                                continue
+                            }
                             val key = "$normLine|$vid|${dec.action}|${dec.reason}"
                             val lastAt = lastConflictDedup[key] ?: 0L
                             if (nowMillis - lastAt >= CONFLICT_LOG_COOLDOWN_MS) {
@@ -677,13 +681,18 @@ internal class BusDiagnosticTracker {
 
         // 7. GPS source set shifted (e.g. GTT+BusOne -> MaTO-only or vice versa)
         if (prev.gpsSourceSignature != next.gpsSourceSignature) {
-            ToBusDiagnosticsLog.record(
-                category = DiagCategory.VEHICLE,
-                message = "#$vid L.$lineCode SRC_SHIFT ${prev.gpsSourceSignature} → ${next.gpsSourceSignature}",
-                detail = metrics,
-                severity = DiagSeverity.INFO,
-                timestampMillis = nowMillis,
-            )
+            val shiftKey = "$lineCode|$vid|SRC_SHIFT|${next.gpsSourceSignature}"
+            val lastAt = lastConflictDedup[shiftKey] ?: 0L
+            if (nowMillis - lastAt >= CONFLICT_LOG_COOLDOWN_MS) {
+                lastConflictDedup[shiftKey] = nowMillis
+                ToBusDiagnosticsLog.record(
+                    category = DiagCategory.VEHICLE,
+                    message = "#$vid L.$lineCode SRC_SHIFT ${prev.gpsSourceSignature} → ${next.gpsSourceSignature}",
+                    detail = metrics,
+                    severity = DiagSeverity.INFO,
+                    timestampMillis = nowMillis,
+                )
+            }
         }
     }
 

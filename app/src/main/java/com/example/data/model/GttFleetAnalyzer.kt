@@ -105,10 +105,12 @@ object GttFleetAnalyzer {
     internal const val TERMINUS_MAX_LAYOVER_SECONDS = 30L * 60L
     private const val TERMINUS_UNCORROBORATED_MAX_STATIONARY_SECONDS = 120L
     private const val MATO_PHANTOM_STATIONARY_SECONDS = 240L
-    private const val MATO_UNCORROBORATED_MIDROUTE_STATIONARY_SECONDS = 180L
+    private const val MATO_UNCORROBORATED_MIDROUTE_STATIONARY_SECONDS = 120L
+    private const val MATO_UNCORROBORATED_OFFROUTE_STATIONARY_SECONDS = 45L
     private const val OFF_ROUTE_METERS = 500.0
     private const val TERMINUS_NEAR_METERS = 125.0
-    private const val TERMINUS_PHANTOM_GUARD_METERS = 160.0
+    private const val TERMINUS_ONROUTE_LOOP_METERS = 190.0
+    private const val TERMINUS_PHANTOM_GUARD_METERS = 190.0
     private const val TERMINUS_BAY_METERS = 65.0
     private const val TERMINUS_STATIONARY_SECONDS = 20L
 
@@ -225,7 +227,12 @@ object GttFleetAnalyzer {
                 }
             }
         }
-        val isNearTerminus = bestTerminusDist <= TERMINUS_NEAR_METERS
+        val effectiveTerminusRadius = if (minRouteDist != null && minRouteDist <= 45.0) {
+            TERMINUS_ONROUTE_LOOP_METERS
+        } else {
+            TERMINUS_NEAR_METERS
+        }
+        val isNearTerminus = bestTerminusDist <= effectiveTerminusRadius
         return VehicleSpatialStatus(
             depotName = depot?.name,
             isOffRoute = isOffRoute,
@@ -350,6 +357,13 @@ object GttFleetAnalyzer {
 
         if (bus.speedKmh != null && bus.speedKmh >= 5f && hasMovedRecently) return null
         if (statSec == null) return null
+        if (healthyOfficialGtfsOnline &&
+            spatial.isOffRoute &&
+            statSec >= MATO_UNCORROBORATED_OFFROUTE_STATIONARY_SECONDS &&
+            (bus.speedKmh == null || bus.speedKmh < 3f)
+        ) {
+            return "mato_offroute_uncorroborated(stat=${statSec}s,dRoute=${spatial.distToRouteMeters?.toInt() ?: -1}m,officialOnline=true)"
+        }
         if (healthyOfficialGtfsOnline &&
             statSec >= MATO_UNCORROBORATED_MIDROUTE_STATIONARY_SECONDS &&
             (bus.speedKmh == null || bus.speedKmh < 3f)

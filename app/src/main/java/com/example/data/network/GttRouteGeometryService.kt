@@ -90,7 +90,11 @@ internal class GttRouteGeometryService(
         val memKey = "${normalized}_$todayYyyyMmDd"
 
         if (!forceRefresh) {
-            routeMemoryCache[memKey]?.let { return@withContext it }
+            routeMemoryCache[memKey]?.let {
+                val totalStops = it.sumOf { p -> p.stops.size }
+                lastRouteLoadSummary = "L.$normalized via Cache RAM (${it.size} dir, $totalStops ferm)"
+                return@withContext it
+            }
         }
 
         val safeKey = normalized.replace(SAFE_ROUTE_KEY_REGEX, "_")
@@ -103,6 +107,8 @@ internal class GttRouteGeometryService(
                     cacheRouteStops(it)
                     routeMemoryCache[memKey] = it
                     routeMemoryCache[normalized] = it
+                    val totalStops = it.sumOf { p -> p.stops.size }
+                    lastRouteLoadSummary = "L.$normalized via Cache Disco (${it.size} dir, $totalStops ferm)"
                     return@withContext it
                 }
         }

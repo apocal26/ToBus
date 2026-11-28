@@ -890,7 +890,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                 val tripRes = tripUpdatesJob?.await()
                 val alertsRes = alertsJob?.await()
 
-                var matoMqttVehicles = if (!widgetFastMode && useMato) {
+                var matoMqttVehicles = if (useMato) {
                     matoMqttClient.snapshotFreshVehicles(nowMillis)
                 } else {
                     emptyList()
@@ -1217,7 +1217,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                     }
 
                     // Re-snapshot MQTT at exact commit time so we never regress behind an overlay tick
-                    if (!widgetFastMode && useMato) {
+                    if (useMato) {
                         val latestMqtt = matoMqttClient.snapshotFreshVehicles(commitNowMillis)
                         if (latestMqtt.isNotEmpty() || matoMqttVehicles.isEmpty()) {
                             matoMqttVehicles = latestMqtt
@@ -1230,7 +1230,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                         }
                     }
 
-                    val matoRetainedCandidates = if (!widgetFastMode && useMato && effectiveMode != DataSourceMode.MATO_LIVE) {
+                    val matoRetainedCandidates = if (useMato && effectiveMode != DataSourceMode.MATO_LIVE) {
                         matoMqttClient.snapshotRetainedCandidates(commitNowMillis)
                     } else {
                         emptyList()
@@ -1322,7 +1322,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                         )
                     }
 
-                    val matoMaxTs = matoCombined.maxOfOrNull { it.timestampSeconds } ?: 0L
+                    val matoMaxTs = matoCombined.filter { it.hasExplicitTimestamp }.maxOfOrNull { it.timestampSeconds } ?: 0L
                     val feedTs = maxOf(
                         primarySnap?.feedTimestampSeconds ?: 0L,
                         secondarySnap?.feedTimestampSeconds ?: 0L,
@@ -1330,8 +1330,21 @@ class GttRealtimeRepository private constructor(context: Context) {
                     )
 
                     val outageReport = if (!widgetFastMode) {
+                        val rawOfficialForOutage = when {
+                            gttVehicles.size >= busOneVehicles.size -> gttVehicles
+                            else -> busOneVehicles
+                        }
+                        val vehiclesForOutageCheck = if (rawOfficialForOutage.size >= 15 &&
+                            enriched.size < rawOfficialForOutage.size / 2
+                        ) {
+                            (enriched + rawOfficialForOutage).distinctBy {
+                                GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId.trim() }
+                            }
+                        } else {
+                            enriched
+                        }
                         outageDetector.onLivePollSuccess(
-                            vehicles = enriched,
+                            vehicles = vehiclesForOutageCheck,
                             feedTimestampSeconds = feedTs,
                             sourceReports = sourceReports,
                             dataSourceMode = effectiveMode,
