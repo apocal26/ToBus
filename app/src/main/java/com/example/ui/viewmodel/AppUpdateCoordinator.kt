@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
+import com.example.data.model.tr
 import com.example.data.network.AppUpdateChecker
 import com.example.data.network.AppUpdateDownloader
 import com.example.data.network.UpdateCheckResult
@@ -56,16 +57,25 @@ internal class AppUpdateCoordinator(
                     )
                     UpdateCheckResult.UpToDate -> state.copy(
                         isCheckingUpdate = false,
-                        statusToast = "ToBus è già aggiornata all'ultima versione",
+                        statusToast = tr(
+                            "ToBus è già aggiornata all'ultima versione",
+                            "ToBus is already up to date",
+                        ),
                     )
                     UpdateCheckResult.RepoNotConfigured -> state.copy(
                         isCheckingUpdate = false,
-                        statusToast = "Imposta prima il repository GitHub",
+                        statusToast = tr(
+                            "Imposta prima il repository GitHub",
+                            "Set up the GitHub repository first",
+                        ),
                     )
                     UpdateCheckResult.Throttled -> state.copy(isCheckingUpdate = false)
                     is UpdateCheckResult.Error -> state.copy(
                         isCheckingUpdate = false,
-                        statusToast = "Controllo aggiornamenti non riuscito (${result.message})",
+                        statusToast = tr(
+                            "Controllo aggiornamenti non riuscito (${result.message})",
+                            "Update check failed (${result.message})",
+                        ),
                     )
                 }
             }
@@ -117,7 +127,7 @@ internal class AppUpdateCoordinator(
                     uiState.update {
                         it.copy(
                             updateInstallState = UpdateInstallState.Error(
-                                err.message ?: "Download non riuscito",
+                                err.message ?: tr("Download non riuscito", "Download failed"),
                             ),
                         )
                     }
@@ -145,7 +155,11 @@ internal class AppUpdateCoordinator(
         val file = File(path)
         if (!file.exists()) {
             uiState.update {
-                it.copy(updateInstallState = UpdateInstallState.Error("File APK non trovato, riprova il download"))
+                it.copy(
+                    updateInstallState = UpdateInstallState.Error(
+                        tr("File APK non trovato, riprova il download", "APK file not found, retry download"),
+                    ),
+                )
             }
             return
         }
@@ -232,7 +246,11 @@ internal class AppUpdateCoordinator(
         uiState.update {
             it.copy(
                 githubRepoSlug = preferences.getGithubRepo(),
-                statusToast = if (slug.isBlank()) "Repository GitHub rimosso" else "Repository salvato: $slug",
+                statusToast = if (slug.isBlank()) {
+                    tr("Repository GitHub rimosso", "GitHub repository removed")
+                } else {
+                    tr("Repository salvato: $slug", "Repository saved: $slug")
+                },
             )
         }
         if (slug.isNotBlank()) {

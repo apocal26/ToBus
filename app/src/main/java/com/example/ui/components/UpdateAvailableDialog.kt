@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
+import com.example.data.model.tr
 import com.example.data.network.AppUpdateChecker
 import com.example.data.network.AppUpdateDownloader
 import com.example.data.network.AppUpdateInfo
@@ -118,11 +119,11 @@ fun UpdateAvailableDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when (installState) {
-                                is UpdateInstallState.Downloading -> "Download aggiornamento…"
-                                is UpdateInstallState.ReadyToInstall -> "Pronto per l'installazione"
-                                is UpdateInstallState.NeedsInstallPermission -> "Consenti installazione"
-                                is UpdateInstallState.Error -> "Errore aggiornamento"
-                                UpdateInstallState.Idle -> "Aggiornamento disponibile"
+                                is UpdateInstallState.Downloading -> tr("Download aggiornamento…", "Downloading update…")
+                                is UpdateInstallState.ReadyToInstall -> tr("Pronto per l'installazione", "Ready to install")
+                                is UpdateInstallState.NeedsInstallPermission -> tr("Consenti installazione", "Allow installation")
+                                is UpdateInstallState.Error -> tr("Errore aggiornamento", "Update error")
+                                UpdateInstallState.Idle -> tr("Aggiornamento disponibile", "Update available")
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = TextHero,
@@ -131,7 +132,7 @@ fun UpdateAvailableDialog(
                         )
                         val abiSuffix = update.selectedApkAbi?.let { " · $it" }.orEmpty()
                         Text(
-                            text = "${update.tagName} · installata v${BuildConfig.VERSION_NAME}$abiSuffix",
+                            text = "${update.tagName} · ${tr("installata", "installed")} v${BuildConfig.VERSION_NAME}$abiSuffix",
                             style = MaterialTheme.typography.bodySmall,
                             color = badgeAccent,
                             maxLines = 1,
@@ -239,7 +240,10 @@ fun UpdateAvailableDialog(
                     }
                 } else if (installState is UpdateInstallState.Idle) {
                     Text(
-                        text = "Nuova versione pronta da scaricare direttamente nell'app. Al termine verrà chiesta la conferma di Android e l'APK verrà eliminato automaticamente.",
+                        text = tr(
+                            "Nuova versione pronta da scaricare direttamente nell'app. Al termine verrà chiesta la conferma di Android e l'APK verrà eliminato automaticamente.",
+                            "New version ready to download directly in the app. When finished, Android will ask for confirmation and the APK will be deleted automatically.",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtitle,
                     )
@@ -265,9 +269,9 @@ fun UpdateAvailableDialog(
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = if (update.apkDownloadUrl != null) {
-                                        "Scarica e installa$sizeSuffix"
+                                        "${tr("Scarica e installa", "Download & install")}$sizeSuffix"
                                     } else {
-                                        "Apri release su GitHub"
+                                        tr("Apri release su GitHub", "Open release on GitHub")
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkInkOnAccent,
@@ -291,7 +295,7 @@ fun UpdateAvailableDialog(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "Più tardi",
+                                    text = tr("Più tardi", "Later"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextPrimary,
                                 )
@@ -308,7 +312,7 @@ fun UpdateAvailableDialog(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "Ignora versione",
+                                    text = tr("Ignora versione", "Skip version"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextSubtitle,
                                 )
@@ -324,9 +328,9 @@ fun UpdateAvailableDialog(
                             val totalLabel = AppUpdateDownloader.formatByteSize(installState.totalBytes)
                             "$downloadedLabel / $totalLabel · $pct%"
                         } else if (installState.bytesDownloaded > 0L) {
-                            "Scaricati $downloadedLabel…"
+                            tr("Scaricati $downloadedLabel…", "Downloaded $downloadedLabel…")
                         } else {
-                            "Connessione a GitHub…"
+                            tr("Connessione a GitHub…", "Connecting to GitHub…")
                         }
 
                         Column(
@@ -380,7 +384,7 @@ fun UpdateAvailableDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "Annulla download",
+                                text = tr("Annulla download", "Cancel download"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
                             )
@@ -389,7 +393,10 @@ fun UpdateAvailableDialog(
 
                     is UpdateInstallState.NeedsInstallPermission -> {
                         Text(
-                            text = "Download completato. Attiva «Consenti da questa origine» per ToBus nelle impostazioni Android: appena torni indietro partirà subito il prompt di installazione.",
+                            text = tr(
+                                "Download completato. Attiva «Consenti da questa origine» per ToBus nelle impostazioni Android: appena torni indietro partirà subito il prompt di installazione.",
+                                "Download complete. Enable \"Allow from this source\" for ToBus in Android Settings: as soon as you come back, the installation prompt will start.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextBody,
                         )
@@ -405,7 +412,7 @@ fun UpdateAvailableDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "Consenti installazione",
+                                    text = tr("Consenti installazione", "Allow installation"),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkInkOnAccent,
                                 )
@@ -423,7 +430,7 @@ fun UpdateAvailableDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "Annulla",
+                                text = tr("Annulla", "Cancel"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextPrimary,
                             )
@@ -432,7 +439,10 @@ fun UpdateAvailableDialog(
 
                     is UpdateInstallState.ReadyToInstall -> {
                         Text(
-                            text = "Pacchetto verificato e pronto. Conferma l'aggiornamento nella finestra di Android; il file APK verrà eliminato automaticamente dopo l'installazione.",
+                            text = tr(
+                                "Pacchetto verificato e pronto. Conferma l'aggiornamento nella finestra di Android; il file APK verrà eliminato automaticamente dopo l'installazione.",
+                                "Package verified and ready. Confirm the update in the Android dialog; the APK file will be deleted automatically after installation.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextBody,
                         )
@@ -448,7 +458,7 @@ fun UpdateAvailableDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "Installa ora",
+                                    text = tr("Installa ora", "Install now"),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkInkOnAccent,
                                 )
@@ -466,7 +476,7 @@ fun UpdateAvailableDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "Chiudi",
+                                text = tr("Chiudi", "Close"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextPrimary,
                             )
@@ -499,7 +509,7 @@ fun UpdateAvailableDialog(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "Riprova download",
+                                    text = tr("Riprova download", "Retry download"),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkInkOnAccent,
                                 )
@@ -521,7 +531,7 @@ fun UpdateAvailableDialog(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "Apri su GitHub",
+                                    text = tr("Apri su GitHub", "Open on GitHub"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextPrimary,
                                 )
@@ -538,7 +548,7 @@ fun UpdateAvailableDialog(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "Chiudi",
+                                    text = tr("Chiudi", "Close"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextSubtitle,
                                 )
@@ -571,12 +581,15 @@ fun ConfigureGithubRepoDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Repository GitHub",
+                text = tr("Repository GitHub", "GitHub Repository"),
                 style = MaterialTheme.typography.titleMedium,
                 color = TextHero,
             )
             Text(
-                text = "Inserisci utente/nome-repo (es. mario/ToBus) o l'URL GitHub per controllare una volta al giorno le nuove release.",
+                text = tr(
+                    "Inserisci utente/nome-repo (es. mario/ToBus) o l'URL GitHub per controllare una volta al giorno le nuove release.",
+                    "Enter user/repo-name (e.g. mario/ToBus) or the GitHub URL to check daily for new releases.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,
             )
@@ -584,7 +597,7 @@ fun ConfigureGithubRepoDialog(
                 value = repoText,
                 onValueChange = { repoText = it },
                 singleLine = true,
-                placeholder = { Text("utente/repository", color = TextSubtitle) },
+                placeholder = { Text(tr("utente/repository", "user/repository"), color = TextSubtitle) },
                 isError = repoText.isNotBlank() && normalized == null,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = TextPrimary,
@@ -612,7 +625,7 @@ fun ConfigureGithubRepoDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Annulla",
+                        text = tr("Annulla", "Cancel"),
                         style = MaterialTheme.typography.labelLarge,
                         color = TextSubtitle,
                     )
@@ -631,7 +644,7 @@ fun ConfigureGithubRepoDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Salva",
+                        text = tr("Salva", "Save"),
                         style = MaterialTheme.typography.labelLarge,
                         color = if (canSave) DarkInkOnAccent else TextSubtitle,
                     )

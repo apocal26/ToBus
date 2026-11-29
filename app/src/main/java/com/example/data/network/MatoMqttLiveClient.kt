@@ -100,6 +100,12 @@ class MatoMqttLiveClient(
     @Volatile
     private var lastPayloadPreview: String? = null
 
+    private val occupancyTagCounts = ConcurrentHashMap<String, AtomicLong>()
+    private val occupancyHitSamples = ConcurrentHashMap<String, String>()
+
+    @Volatile
+    private var lastParsedRawFrameSample: String? = null
+
     @Volatile
     private var workingProfileIdx: Int = -1
 
@@ -155,6 +161,68 @@ class MatoMqttLiveClient(
     fun focusedLineCode(): String = focusedLine
 
     fun reconnectAttemptCount(): Int = reconnectAttempt
+
+    fun resetOccupancyProbe() {
+        occupancyTagCounts.clear()
+        occupancyHitSamples.clear()
+        lastParsedRawFrameSample = null
+    }
+
+    fun occupancyProbeSummary(): String {
+        val total = occupancyTagCounts.values.sumOf { it.get() }
+        if (total == 0L) return "0 msg (in attesa)"
+        val breakdown = occupancyTagCounts.entries
+            .sortedByDescending { it.value.get() }
+            .take(8)
+            .joinToString(", ") { "${it.key}=${it.value.get()}" }
+        val hits = occupancyHitSamples.entries
+            .sortedBy { it.key }
+            .take(4)
+            .joinToString(", ") { "${it.key}=${it.value}" }
+        val sample = lastParsedRawFrameSample
+        return buildString {
+            append("$total msg [$breakdown]")
+            if (hits.isNotEmpty()) {
+                append(" hit=[$hits]")
+            }
+            if (!sample.isNullOrBlank()) {
+                append(" raw=$sample")
+            }
+        }
+    }
+
+    private fun recordOccupancyProbe(
+        parsed: List<BusVehicle>,
+        rawPayload: ByteArray,
+        isRetained: Boolean,
+    ) {
+        if (parsed.isEmpty()) return
+        var anyInteresting = false
+        for (bus in parsed) {
+            val baseTag = bus.rawOccupancyTag ?: "none"
+            val key = if (isRetained) "ret:$baseTag" else baseTag
+            if (occupancyTagCounts.containsKey(key) || occupancyTagCounts.size < 32) {
+                occupancyTagCounts.computeIfAbsent(key) { AtomicLong(0L) }.incrementAndGet()
+            }
+            if (isInterestingMatoOccupancyTag(baseTag)) {
+                anyInteresting = true
+                val sampleKey = "#${bus.vehicleId}(L.${bus.lineCode})"
+                if (occupancyHitSamples.containsKey(sampleKey) || occupancyHitSamples.size < 16) {
+                    occupancyHitSamples[sampleKey] = baseTag
+                }
+            }
+        }
+        if (anyInteresting || (lastParsedRawFrameSample == null && !isRetained)) {
+            val preview = runCatching {
+                String(rawPayload.copyOfRange(0, rawPayload.size.coerceAtMost(96)), StandardCharsets.UTF_8)
+                    .replace(Regex("[\\r\\n\\t]+"), " ")
+                    .trim()
+            }.getOrNull()
+            if (!preview.isNullOrBlank()) {
+                lastParsedRawFrameSample = preview
+            }
+        }
+    }
 
     fun activeProfileLabel(): String {
         val idx = if (workingProfileIdx in HANDSHAKE_PROFILES.indices) {
@@ -546,9 +614,6 @@ class MatoMqttLiveClient(
                         }
                         return
                     }
-                    if (!acceptsKinematicUpdate(oldKey, existing, normalizedBus)) {
-                        return
-                    }
                     val stepDist = GttVehicleMergeEngine.haversineMeters(
                         existing.latitude,
                         existing.longitude,
@@ -585,9 +650,6 @@ class MatoMqttLiveClient(
                         severity = DiagSeverity.INFO,
                     )
                 }
-                return
-            }
-            if (!acceptsKinematicUpdate(canonId, existing, normalizedBus)) {
                 return
             }
             val stepDist = GttVehicleMergeEngine.haversineMeters(
@@ -783,6 +845,7 @@ class MatoMqttLiveClient(
                                     isRetained = pkt.isRetained,
                                 )
                                 if (parsed.isNotEmpty()) {
+                                    recordOccupancyProbe(parsed, pkt.payload, isRetained = pkt.isRetained)
                                     lastParsedVehicleAtMillis.set(nowMillis)
                                     if (!pkt.isRetained) {
                                         lastLiveParsedVehicleAtMillis.set(nowMillis)
@@ -839,8 +902,10 @@ class MatoMqttLiveClient(
                     val nowMillis = System.currentTimeMillis()
                     lastMessageReceivedAtMillis.set(nowMillis)
                     rawPublishCount.incrementAndGet()
-                    val parsed = parseMatoMessage("", text.toByteArray(StandardCharsets.UTF_8), nowMillis)
+                    val textBytes = text.toByteArray(StandardCharsets.UTF_8)
+                    val parsed = parseMatoMessage("", textBytes, nowMillis)
                     if (parsed.isNotEmpty()) {
+                        recordOccupancyProbe(parsed, textBytes, isRetained = false)
                         isMqttConnected.set(true)
                         workingProfileIdx = profileIdx
                         lastParsedVehicleAtMillis.set(nowMillis)
@@ -1740,6 +1805,11 @@ class MatoMqttLiveClient(
                 val sec = if (raw > 1_000_000_000_000L) raw / 1000L else raw
                 sec.takeIf { it in 1_600_000_000L..(nowSec + 120L) }
             }
+            val rawOccTag = buildPositionalField7OccupancyTag(
+                list = list,
+                coordStart = coordStart,
+                isEpochTimestamp = explicitTs != null,
+            )
 
             return BusVehicle(
                 entityId = "mato_${cleanVehId}_$normalizedLine",
@@ -1761,6 +1831,7 @@ class MatoMqttLiveClient(
                 nextStopId = nextStop,
                 fetchedAtMillis = nowMillis,
                 hasExplicitTimestamp = explicitTs != null,
+                rawOccupancyTag = rawOccTag,
             )
         }
 
@@ -1993,6 +2064,18 @@ class MatoMqttLiveClient(
 
             val explicitTs = parseExplicitTimestampSeconds(fields, nowMillis)
             val tsSeconds = explicitTs ?: (nowMillis / 1000L)
+            val jsonOccTag = listOf(
+                "full",
+                "occupancy",
+                "occupancy_status",
+                "occupancystatus",
+                "occupancy_percentage",
+                "occupancypercentage",
+                "crowding",
+                "load",
+            ).firstNotNullOfOrNull { key ->
+                fields[key]?.trim()?.takeIf { it.isNotEmpty() }?.let { v -> "json:$key=${v.take(24)}" }
+            }
 
             return BusVehicle(
                 entityId = "mato_${cleanVehId}_$normalizedLine",
@@ -2014,7 +2097,56 @@ class MatoMqttLiveClient(
                 nextStopId = nextStop,
                 fetchedAtMillis = nowMillis,
                 hasExplicitTimestamp = explicitTs != null,
+                rawOccupancyTag = jsonOccTag,
             )
+        }
+
+        internal fun buildPositionalField7OccupancyTag(
+            list: List<*>,
+            coordStart: Int,
+            isEpochTimestamp: Boolean,
+        ): String {
+            val field7Idx = coordStart + 7
+            val trailingLen = (list.size - coordStart).coerceAtLeast(0)
+            if (field7Idx >= list.size) {
+                return "len=$trailingLen(no_f7)"
+            }
+            if (isEpochTimestamp) {
+                return "f7=ts"
+            }
+            val raw7 = list[field7Idx]
+            val token = when (raw7) {
+                null -> "null"
+                is Boolean -> "bool:$raw7"
+                is Number -> {
+                    val d = raw7.toDouble()
+                    if (d.isFinite() && d % 1.0 == 0.0) "num:${d.toLong()}" else "num:$raw7"
+                }
+                else -> {
+                    val clean = raw7.toString().trim().take(24)
+                    val asNum = clean.toDoubleOrNull()?.takeIf { it.isFinite() }
+                    when {
+                        clean.isEmpty() -> "empty"
+                        asNum != null -> if (asNum % 1.0 == 0.0) "num:${asNum.toLong()}" else "num:$clean"
+                        else -> "str:$clean"
+                    }
+                }
+            }
+            val extraCols = if (list.size > field7Idx + 1) "+${list.size - (field7Idx + 1)}col" else ""
+            return "f7=$token$extraCols"
+        }
+
+        internal fun isInterestingMatoOccupancyTag(tag: String): Boolean {
+            if (tag.isBlank() || tag == "none" || tag == "f7=ts") return false
+            if (tag.startsWith("len=")) return false
+            val base = tag.substringBefore('+')
+            return base != "f7=null" &&
+                base != "f7=empty" &&
+                base != "f7=bool:false" &&
+                base != "f7=num:0" &&
+                base != "f7=str:false" &&
+                base != "f7=str:0" &&
+                base != "f7=str:null"
         }
 
         private fun isPlausibleRouteToken(raw: String): Boolean {
@@ -2323,9 +2455,10 @@ class MatoMqttLiveClient(
             } else {
                 ((candidate.fetchedAtMillis - prev.fetchedAtMillis) / 1000L).coerceAtLeast(1L)
             }
+            val minJumpDistM = (85.0 + dtSec * 15.0).coerceAtMost(380.0)
             return dtSec in 1L..45L &&
-                distM > 380.0 &&
-                ((distM / dtSec.toDouble()) * 3.6) > 145.0
+                distM > minJumpDistM &&
+                ((distM / dtSec.toDouble()) * 3.6) > 135.0
         }
 
         internal fun acceptsKinematicUpdate(
@@ -2344,7 +2477,10 @@ class MatoMqttLiveClient(
                     candidate.longitude,
                 )
                 val ageSincePendingMs = candidate.fetchedAtMillis - pendingOutlier.fetchedAtMillis
-                if (pendingDistM <= 220.0 && ageSincePendingMs in 0L..90_000L) {
+                if (pendingDistM <= 180.0 &&
+                    ageSincePendingMs in 0L..90_000L &&
+                    !isImplausibleKinematicJump(pendingOutlier, candidate)
+                ) {
                     return true
                 }
             }

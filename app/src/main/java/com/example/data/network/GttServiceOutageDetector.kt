@@ -9,6 +9,7 @@ import com.example.data.model.DataSourceMode
 import com.example.data.model.GttDataOutageReport
 import com.example.data.model.GttFleetAnalyzer
 import com.example.data.model.GttOutageKind
+import com.example.data.model.tr
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.Locale
@@ -341,10 +342,19 @@ internal class GttServiceOutageDetector(
             consecutiveTotalFailures++
             val elapsedSec = ((nowMillis - firstTotalFailureMillis) / 1000L).coerceAtLeast(0L)
             if (consecutiveTotalFailures >= MIN_TOTAL_FAILURE_STREAK && elapsedSec >= MIN_TOTAL_FAILURE_DURATION_SEC) {
+                val transportEn = when (connectivity.transportLabel) {
+                    "Rete mobile" -> "Mobile data"
+                    "Altro" -> "Other"
+                    "N/D" -> "N/A"
+                    else -> connectivity.transportLabel
+                }
                 val report = GttDataOutageReport(
                     kind = GttOutageKind.SERVERS_UNREACHABLE,
-                    title = "Probabile disservizio server GTT",
-                    detail = "I server GTT/5T non rispondono da ${formatElapsedIt(elapsedSec)} mentre la tua rete (${connectivity.transportLabel}) è regolare.",
+                    title = tr("Probabile disservizio server GTT", "Possible GTT server outage"),
+                    detail = tr(
+                        "I server GTT/5T non rispondono da ${formatElapsedIt(elapsedSec)} mentre la tua rete (${connectivity.transportLabel}) è regolare.",
+                        "GTT/5T servers have not responded for ${formatElapsedIt(elapsedSec)} while your network ($transportEn) is online.",
+                    ),
                     detectedAtMillis = firstTotalFailureMillis,
                     isSimulated = false,
                 )
@@ -469,8 +479,11 @@ internal class GttServiceOutageDetector(
                     val pct = (staleRatio * 100.0).toInt().coerceIn(80, 100)
                     detectedStaleReport = GttDataOutageReport(
                         kind = GttOutageKind.CITYWIDE_STALE_FEED,
-                        title = "Probabile rallentamento dati GTT",
-                        detail = "Il $pct% dei mezzi ($staleCount/$withTsCount su $distinctLines linee) non riceve aggiornamenti GTT da circa $medianAgeMin min.",
+                        title = tr("Probabile rallentamento dati GTT", "Possible GTT data delay"),
+                        detail = tr(
+                            "Il $pct% dei mezzi ($staleCount/$withTsCount su $distinctLines linee) non riceve aggiornamenti GTT da circa $medianAgeMin min.",
+                            "$pct% of vehicles ($staleCount/$withTsCount across $distinctLines lines) have not received GTT updates for ~$medianAgeMin min.",
+                        ),
                         detectedAtMillis = firstStalePollMillis,
                         isSimulated = false,
                     )
@@ -523,11 +536,15 @@ internal class GttServiceOutageDetector(
                 if (consecutiveFrozenPolls >= MIN_FROZEN_CONSECUTIVE_POLLS) {
                     val maxFrozenMin = (citywideReports.maxOf { it.frozenDurationSeconds } / 60L).coerceAtLeast(3L)
                     val srcCount = citywideReports.size
-                    val srcPhrase = if (srcCount > 1) "su tutte le $srcCount fonti GTT" else "sul feed GTT"
+                    val srcPhraseIt = if (srcCount > 1) "su tutte le $srcCount fonti GTT" else "sul feed GTT"
+                    val srcPhraseEn = if (srcCount > 1) "across all $srcCount GTT feeds" else "on the GTT feed"
                     detectedFrozenReport = GttDataOutageReport(
                         kind = GttOutageKind.CITYWIDE_FROZEN_FLEET,
-                        title = "Probabile blocco GPS sui server GTT",
-                        detail = "$nonDepotCount mezzi su $distinctLines linee risultano completamente fermi da $maxFrozenMin min $srcPhrase.",
+                        title = tr("Probabile blocco GPS sui server GTT", "Possible GPS freeze on GTT servers"),
+                        detail = tr(
+                            "$nonDepotCount mezzi su $distinctLines linee risultano completamente fermi da $maxFrozenMin min $srcPhraseIt.",
+                            "$nonDepotCount vehicles across $distinctLines lines have been completely frozen for $maxFrozenMin min $srcPhraseEn.",
+                        ),
                         detectedAtMillis = firstFrozenPollMillis,
                         isSimulated = false,
                     )
@@ -579,8 +596,11 @@ internal class GttServiceOutageDetector(
 
     private fun buildSimulatedReport(nowMillis: Long): GttDataOutageReport = GttDataOutageReport(
         kind = GttOutageKind.CITYWIDE_FROZEN_FLEET,
-        title = "Probabile blocco GPS sui server GTT",
-        detail = "Test debug: 94% dei mezzi su 38 linee non riceve aggiornamenti reali da 6 min (simulazione manuale).",
+        title = tr("Probabile blocco GPS sui server GTT", "Possible GPS freeze on GTT servers"),
+        detail = tr(
+            "Test debug: 94% dei mezzi su 38 linee non riceve aggiornamenti reali da 6 min (simulazione manuale).",
+            "Debug test: 94% of vehicles across 38 lines have not received live updates for 6 min (manual simulation).",
+        ),
         detectedAtMillis = nowMillis,
         isSimulated = true,
     )

@@ -13,6 +13,7 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.example.data.model.CameraState
 import com.example.data.model.shortTurinPlaceName
+import com.example.data.model.tr
 import com.example.data.network.GttVehicleMergeEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -58,7 +59,7 @@ internal class MapLocationController(
                     isUserLocationEnabled = false,
                     isLocatingUser = false,
                     userLocation = null,
-                    statusToast = "Permesso posizione non concesso",
+                    statusToast = tr("Permesso posizione non concesso", "Location permission denied"),
                 )
             }
             syncLinePickerState()
@@ -100,7 +101,7 @@ internal class MapLocationController(
                     isUserLocationEnabled = false,
                     isLocatingUser = false,
                     userLocation = null,
-                    statusToast = "Posizione GPS disattivata",
+                    statusToast = tr("Posizione GPS disattivata", "GPS location disabled"),
                 )
             }
             syncLinePickerState()
@@ -119,7 +120,7 @@ internal class MapLocationController(
     private fun enableAndCenterUserLocation() {
         val lm = locationManager
         if (lm == null) {
-            uiState.update { it.copy(statusToast = "Servizio GPS non disponibile") }
+            uiState.update { it.copy(statusToast = tr("Servizio GPS non disponibile", "GPS service unavailable")) }
             return
         }
         val anyEnabled = runCatching {
@@ -131,7 +132,10 @@ internal class MapLocationController(
                 it.copy(
                     isUserLocationEnabled = false,
                     isLocatingUser = false,
-                    statusToast = "Attiva la geolocalizzazione sul dispositivo",
+                    statusToast = tr(
+                        "Attiva la geolocalizzazione sul dispositivo",
+                        "Enable location services on your device",
+                    ),
                 )
             }
             return
@@ -238,7 +242,10 @@ internal class MapLocationController(
             if (nearest != null) {
                 val meters = GttVehicleMergeEngine.haversineMeters(loc.lat, loc.lon, nearest.lat, nearest.lon).toInt()
                 if (meters <= 500) {
-                    "Fermata vicina: ${shortTurinPlaceName(nearest.name)} (${meters} m)"
+                    tr(
+                        "Fermata vicina: ${shortTurinPlaceName(nearest.name)} (${meters} m)",
+                        "Nearby stop: ${shortTurinPlaceName(nearest.name)} (${meters} m)",
+                    )
                 } else {
                     null
                 }

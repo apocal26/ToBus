@@ -40,6 +40,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.data.model.AppLocale
+import com.example.data.model.DebugLocaleMode
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.network.DiagCategory
 import com.example.data.network.DiagSeverity
@@ -177,6 +179,11 @@ internal fun DebugStatusAndSourcesTab(
                     text = "${m.sourceName}: ${m.statusLabel} · nonDep=${m.observedNonDepot} · moto=${m.movingCount} · fermi=${m.stuckCount}",
                 )
             }
+            runtime?.occupancyProbe?.let { occ ->
+                DebugDetailNote(text = "Sonda Capienza GTT: ${occ.gtt}")
+                DebugDetailNote(text = "Sonda Capienza BusOne: ${occ.busOne}")
+                DebugDetailNote(text = "Sonda Capienza MaTO: ${occ.mato}")
+            }
         }
 
         // 2b. Per-Vehicle Forensic Telemetry (Active Line)
@@ -311,6 +318,8 @@ internal fun DebugTestsTab(
     targetTestLine: String,
     isRunningAction: Boolean,
     isSimulatedOutageEnabled: Boolean,
+    localeOverrideMode: DebugLocaleMode = AppLocale.currentOverrideMode(),
+    onSelectLocaleOverride: (DebugLocaleMode) -> Unit = {},
     onRunFullSourcesProbe: () -> Unit,
     onReconnectMqtt: () -> Unit,
     onToggleSimulatedOutage: () -> Unit,
@@ -324,6 +333,12 @@ internal fun DebugTestsTab(
     onClearSeenAlerts: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DebugGroupHeader("LINGUA INTERFACCIA (TEST LOCALIZZAZIONE)")
+        DebugLanguageOverrideSelector(
+            selectedMode = localeOverrideMode,
+            onSelectMode = onSelectLocaleOverride,
+        )
+
         DebugGroupHeader("FONTI DATI & DISSERVIZI")
         DebugActionButton(
             title = "Test completo fonti + probe internet",
@@ -595,6 +610,9 @@ internal fun copyFullDiagnosticReportToClipboard(
             if (runtime.sourceMotion.isNotEmpty()) {
                 add("Motion: " + runtime.sourceMotion.joinToString(" | ") { "${it.sourceName}:${it.statusLabel} nonDep=${it.observedNonDepot} mov=${it.movingCount} stuck=${it.stuckCount}" })
             }
+            add("Occupancy Probe GTT: ${runtime.occupancyProbe.gtt}")
+            add("Occupancy Probe BusOne: ${runtime.occupancyProbe.busOne}")
+            add("Occupancy Probe MaTO: ${runtime.occupancyProbe.mato}")
             add("Percorso: ${runtime.lastRouteLoadSummary} · Fermata: ${runtime.lastStopArrivalsSummary}")
             add("Cache: RAM=${runtime.routeCacheRamCount} Disco=${runtime.routeCacheDiskCount} Track=${runtime.movementTrackedCount} Kin=${runtime.kinematicTrackedCount} Grace=${runtime.verifiedGraceCount} TU=${runtime.tripUpdatesCount} DepotsOSM=${runtime.depotPolygonsLoaded}/${runtime.depotTotalCount} · ${runtime.staticStoreSummary}")
 
@@ -836,3 +854,90 @@ internal fun DebugActionButton(
         }
     }
 }
+
+@Composable
+private fun DebugLanguageOverrideSelector(
+    selectedMode: DebugLocaleMode,
+    onSelectMode: (DebugLocaleMode) -> Unit,
+) {
+    val activeLabel = if (AppLocale.isItalian()) "Italiano" else "English"
+    val systemLabel = if (AppLocale.isSystemItalian()) "Italiano" else "English (${Locale.getDefault().language})"
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(GlassPillFill, RoundedCornerShape(16.dp))
+            .border(1.dp, AccentGold.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("debug_language_override_card"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Forza lingua UI (Italiano / English)",
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
+            )
+            Text(
+                text = "Attiva: $activeLabel",
+                style = MaterialTheme.typography.labelSmall,
+                color = AccentGold,
+            )
+        }
+        Text(
+            text = "Sistema rilevato: $systemLabel · Cambia al volo senza riavviare",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSubtitle,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DebugLocaleMode.entries.forEach { mode ->
+                val isSelected = mode == selectedMode
+                val interaction = remember(mode.id) { MutableInteractionSource() }
+                val accent = when (mode) {
+                    DebugLocaleMode.AUTO -> AccentCyan
+                    DebugLocaleMode.ITALIAN -> AccentEmerald
+                    DebugLocaleMode.ENGLISH -> AccentGold
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp)
+                        .glassInteractive(interaction, enableHoverScale = false) {
+                            onSelectMode(mode)
+                        }
+                        .background(
+                            if (isSelected) accent.copy(alpha = 0.24f) else GlassRowFill,
+                            RoundedCornerShape(12.dp),
+                        )
+                        .border(
+                            1.dp,
+                            if (isSelected) accent.copy(alpha = 0.72f) else GlassRowBorder,
+                            RoundedCornerShape(12.dp),
+                        )
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                        .testTag("debug_locale_${mode.id}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = when (mode) {
+                            DebugLocaleMode.AUTO -> "Auto"
+                            DebugLocaleMode.ITALIAN -> "🇮🇹 Italiano"
+                            DebugLocaleMode.ENGLISH -> "🇬🇧 English"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isSelected) accent else TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+

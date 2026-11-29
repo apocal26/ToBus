@@ -18,10 +18,21 @@ class TurinVectorStyleAndOverlayTest {
 
     @Test
     fun allThemesAndSatelliteConfigurationAreValid() {
-        assertEquals("Scuro", MapStyle.DARK.labelIt)
-        assertEquals("Chiaro", MapStyle.POSITRON.labelIt)
-        assertEquals("Classico", MapStyle.VOYAGER.labelIt)
-        assertEquals("Satellite", MapStyle.SATELLITE.labelIt)
+        try {
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ITALIAN)
+            assertEquals("Scuro", MapStyle.DARK.labelIt)
+            assertEquals("Chiaro", MapStyle.POSITRON.labelIt)
+            assertEquals("Classico", MapStyle.VOYAGER.labelIt)
+            assertEquals("Satellite", MapStyle.SATELLITE.labelIt)
+
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ENGLISH)
+            assertEquals("Dark", MapStyle.DARK.labelIt)
+            assertEquals("Light", MapStyle.POSITRON.labelIt)
+            assertEquals("Classic", MapStyle.VOYAGER.labelIt)
+            assertEquals("Satellite", MapStyle.SATELLITE.labelIt)
+        } finally {
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.AUTO)
+        }
         assertTrue(MapStyle.DARK.isDark)
         assertTrue(MapStyle.SATELLITE.isDark)
         assertFalse(MapStyle.POSITRON.isDark)
@@ -78,18 +89,27 @@ class TurinVectorStyleAndOverlayTest {
             stopId = null,
             status = VehicleStopStatus.IN_TRANSIT_TO,
         )
-        val fcArrow = buildExternalBusFeatureCollection(busWithBearing)
-        val featuresArrow = fcArrow.features().orEmpty()
-        assertEquals(1, featuresArrow.size)
-        val f1 = featuresArrow.first()
-        val pt1 = f1.geometry() as? Point
-        assertNotNull(pt1)
-        assertEquals(7.7044, pt1!!.longitude(), 1e-6)
-        assertEquals(45.1082, pt1.latitude(), 1e-6)
-        assertEquals("859", f1.getStringProperty("id"))
-        assertEquals(MapLibreTransitIds.ICON_EXT_ARROW, f1.getStringProperty("icon"))
-        assertEquals(142.0, f1.getNumberProperty("bearing").toDouble(), 1e-3)
-        assertEquals("Linea 46 · #859", f1.getStringProperty("label"))
+        try {
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ITALIAN)
+            val fcArrow = buildExternalBusFeatureCollection(busWithBearing)
+            val featuresArrow = fcArrow.features().orEmpty()
+            assertEquals(1, featuresArrow.size)
+            val f1 = featuresArrow.first()
+            val pt1 = f1.geometry() as? Point
+            assertNotNull(pt1)
+            assertEquals(7.7044, pt1!!.longitude(), 1e-6)
+            assertEquals(45.1082, pt1.latitude(), 1e-6)
+            assertEquals("859", f1.getStringProperty("id"))
+            assertEquals(MapLibreTransitIds.ICON_EXT_ARROW, f1.getStringProperty("icon"))
+            assertEquals(142.0, f1.getNumberProperty("bearing").toDouble(), 1e-3)
+            assertEquals("Linea 46 · #859", f1.getStringProperty("label"))
+
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ENGLISH)
+            val fcArrowEn = buildExternalBusFeatureCollection(busWithBearing)
+            assertEquals("Line 46 · #859", fcArrowEn.features()!!.first().getStringProperty("label"))
+        } finally {
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.AUTO)
+        }
 
         val busNoBearing = busWithBearing.copy(bearing = null)
         val fcNoDir = buildExternalBusFeatureCollection(busNoBearing)

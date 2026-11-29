@@ -695,4 +695,74 @@ class BusDiagnosticsForensicsTest {
         val recentDropEntries = tracker.getRecentDroppedBuses().count { it.vehicleId == "3402" }
         assertEquals("Recent drops list must not be flooded by the same dropped ghost", 1, recentDropEntries)
     }
+
+    @Test
+    fun kinematicQuarantine_suppressesRunawayLoopingVehicleLike9715WithoutPrematureLift() {
+        val poses = HashMap<String, GttVehicleMergeEngine.VehicleKinematicPose>()
+        val quarantined = mutableListOf<String>()
+
+        // 1. Initial frame of #9715 L.2 at Sofia Cap
+        val t0 = baseNowMillis
+        val f0 = makeBus(
+            id = "9715",
+            line = "2",
+            lat = 45.09426,
+            lon = 7.71680,
+            ageSec = 0L,
+            sourceName = "MaTO Live",
+            sources = setOf("MaTO Live"),
+        ).copy(fetchedAtMillis = t0)
+        val s0 = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(f0), poses, t0) { b, _ -> quarantined.add(b.vehicleId) }
+        assertEquals(1, s0.size)
+
+        // 2. 2s later: sub-380m hop (~220m in 2s = ~396 km/h) must be caught and HELD at f0 coordinates
+        val t1 = t0 + 2_000L
+        val f1 = f0.copy(
+            latitude = 45.09624,
+            longitude = 7.71680,
+            timestampSeconds = (t1 / 1000L),
+            fetchedAtMillis = t1,
+        )
+        val s1 = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(f1), poses, t1) { b, _ -> quarantined.add(b.vehicleId) }
+        assertEquals(1, s1.size)
+        assertEquals("Strike 1 must hold original latitude", 45.09426, s1.first().latitude, 0.00001)
+
+        // 3. 2s later: second 220m hop (~440m from f0 in 4s = ~396 km/h) -> QUARANTINED immediately!
+        val t2 = t0 + 4_000L
+        val f2 = f0.copy(
+            latitude = 45.09822,
+            longitude = 7.71680,
+            timestampSeconds = (t2 / 1000L),
+            fetchedAtMillis = t2,
+        )
+        val s2 = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(f2), poses, t2) { b, _ -> quarantined.add(b.vehicleId) }
+        assertTrue("Strike 2 must quarantine runaway vehicle", s2.isEmpty())
+        assertTrue("9715" in quarantined)
+
+        // 4. 12s later: an unchanged cached packet (e.g. during 11s MQTT silence/reconnect) must NEVER self-lift quarantine!
+        val t3 = t0 + 16_000L
+        val s3 = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(f2), poses, t3)
+        assertTrue("Unchanged cached packet must not lift quarantine via coherent_with_outlier", s3.isEmpty())
+
+        // 5. Even after 80s (>75s initial quarantine timer), if #9715 loops back within 100m of f0 at high speed,
+        //    it must remain quarantined instead of being restored!
+        val t4 = t0 + 80_000L
+        val f4LoopingBackFast = f0.copy(
+            latitude = 45.09450,
+            longitude = 7.71680,
+            timestampSeconds = (t4 / 1000L),
+            fetchedAtMillis = t4,
+        )
+        // Simulate intermediate sprint frame at t0 + 78s 400m away so step from 78s -> 80s is 400m/2s (720 km/h)
+        val tPre4 = t0 + 78_000L
+        val fPre4 = f0.copy(
+            latitude = 45.09810,
+            longitude = 7.71680,
+            timestampSeconds = (tPre4 / 1000L),
+            fetchedAtMillis = tPre4,
+        )
+        assertTrue(GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(fPre4), poses, tPre4).isEmpty())
+        val s4 = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(f4LoopingBackFast), poses, t4)
+        assertTrue("Runaway vehicle still sprinting at >75s mark must remain quarantined", s4.isEmpty())
+    }
 }

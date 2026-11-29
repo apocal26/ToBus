@@ -2202,6 +2202,6 @@ internal fun buildExternalBusFeatureCollection(
     feature.addStringProperty("id", bus.vehicleId)
     feature.addStringProperty("icon", iconId)
     feature.addNumberProperty("bearing", if (hasArrow) (bearing ?: 0f).toDouble() else 0.0)
-    feature.addStringProperty("label", "Linea ${bus.lineCode} · #${bus.label}")
+    feature.addStringProperty("label", "${com.example.data.model.tr("Linea", "Line")} ${bus.lineCode} · #${bus.label}")
     return FeatureCollection.fromFeature(feature)
 }

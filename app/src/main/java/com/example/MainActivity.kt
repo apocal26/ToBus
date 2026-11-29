@@ -109,6 +109,7 @@ import com.example.ui.theme.TextSubtitle
 import com.example.ui.theme.ToBusTheme
 import com.example.ui.viewmodel.ToBusViewModel
 
+import com.example.data.model.tr
 import com.example.notifications.FavoriteAlertNotifier
 import com.example.widget.StopArrivalsWidgetProvider
 
@@ -119,7 +120,12 @@ private enum class AppDestination(
     val unselectedIcon: ImageVector,
 ) {
     MAP("map_screen", R.string.tab_map, ToBusIcons.MapRounded, ToBusIcons.MapOutlined),
-    WIDGET("widget_studio_screen", R.string.tab_widget, Icons.Rounded.Settings, Icons.Outlined.Settings),
+    WIDGET("widget_studio_screen", R.string.tab_widget, Icons.Rounded.Settings, Icons.Outlined.Settings);
+
+    fun localizedLabel(): String = when (this) {
+        MAP -> tr("Mappa", "Map")
+        WIDGET -> tr("Impostazioni", "Settings")
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -181,6 +187,9 @@ fun ToBusApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val appContext = LocalContext.current
+    // Observe device configuration so system language changes trigger immediate recomposition
+    @Suppress("UNUSED_VARIABLE")
+    val currentConfig = androidx.compose.ui.platform.LocalConfiguration.current
     var isForegroundActive by remember { mutableStateOf(true) }
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.MAP) }
     var showLinePicker by rememberSaveable { mutableStateOf(!uiState.settings.hasSelectedLine) }
@@ -758,7 +767,7 @@ private fun FloatingGlassBottomBar(
             Row(modifier = Modifier.fillMaxSize()) {
                 entries.forEach { dest ->
                     val isSelected = dest == selected
-                    val label = stringResource(dest.labelRes)
+                    val label = dest.localizedLabel()
                     val interaction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
@@ -834,7 +843,7 @@ private fun GlassNavigationRail(
                 Column(verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
                     entries.forEach { dest ->
                         val isSelected = dest == selected
-                        val label = stringResource(dest.labelRes)
+                        val label = dest.localizedLabel()
                         val interaction = remember { MutableInteractionSource() }
                         Column(
                             modifier = Modifier

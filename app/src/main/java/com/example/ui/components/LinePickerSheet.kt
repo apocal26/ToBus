@@ -85,6 +85,7 @@ import com.example.R
 import com.example.data.model.GttFleetAnalyzer
 import com.example.data.model.LineSummary
 import com.example.data.model.StopSearchEntry
+import com.example.data.model.tr
 import com.example.data.network.GtfsRtProtobufParser
 import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.glassInteractive
@@ -143,9 +144,16 @@ private val PickerSliderRimBrush = liquidGlassRimBrush(
     bottomAlpha = 0.24f,
 )
 
-private enum class PickerTab(val label: String) {
-    LINES("Linee"),
-    STOPS("Fermate"),
+private enum class PickerTab {
+    LINES,
+    STOPS,
+    ;
+
+    val label: String
+        get() = when (this) {
+            LINES -> tr("Linee", "Lines")
+            STOPS -> tr("Fermate", "Stops")
+        }
 }
 
 @androidx.compose.runtime.Immutable
@@ -429,9 +437,9 @@ fun LinePickerSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when {
-                                isInitialSetup && activeTab == PickerTab.LINES -> "Scegli la tua linea"
-                                activeTab == PickerTab.LINES -> "Linea GTT"
-                                else -> "Cerca Fermata"
+                                isInitialSetup && activeTab == PickerTab.LINES -> tr("Scegli la tua linea", "Choose your line")
+                                activeTab == PickerTab.LINES -> tr("Linea GTT", "GTT Line")
+                                else -> tr("Cerca Fermata", "Search Stop")
                             },
                             style = MaterialTheme.typography.headlineMedium,
                             color = TextHero,
@@ -441,25 +449,31 @@ fun LinePickerSheet(
                             text = if (activeTab == PickerTab.LINES) {
                                 when {
                                     isInitialSetup && activeNowCount > 0 ->
-                                        "$activeNowCount linee attive ora · usata su mappa e widget"
+                                        tr(
+                                            "$activeNowCount linee attive ora · usata su mappa e widget",
+                                            "$activeNowCount active lines now · used on map & widgets",
+                                        )
                                     isInitialSetup && stableActiveLines.isNotEmpty() ->
-                                        "${stableActiveLines.size} linee GTT disponibili · usata su mappa e widget"
+                                        tr(
+                                            "${stableActiveLines.size} linee GTT disponibili · usata su mappa e widget",
+                                            "${stableActiveLines.size} GTT lines available · used on map & widgets",
+                                        )
                                     isInitialSetup ->
-                                        "Seleziona la linea da seguire su mappa e widget"
+                                        tr("Seleziona la linea da seguire su mappa e widget", "Select the line to track on map and widgets")
                                     activeNowCount > 0 ->
-                                        "$activeNowCount linee attive ora su Torino"
+                                        tr("$activeNowCount linee attive ora su Torino", "$activeNowCount active lines in Turin now")
                                     stableActiveLines.isNotEmpty() ->
-                                        "${stableActiveLines.size} linee GTT disponibili · tocca o cerca"
+                                        tr("${stableActiveLines.size} linee GTT disponibili · tocca o cerca", "${stableActiveLines.size} GTT lines available · tap or search")
                                     else ->
-                                        "Cerca o inserisci il numero della linea"
+                                        tr("Cerca o inserisci il numero della linea", "Search or enter the line number")
                                 }
                             } else {
                                 if (stopQuery.isBlank() && userLocation != null) {
-                                    "Paline più vicine con linee e direzione"
+                                    tr("Paline più vicine con linee e direzione", "Nearest stops with lines and direction")
                                 } else if (stopQuery.isBlank()) {
-                                    "Scrivi nome, #palina o anche la linea (es. Porta Nuova 4)"
+                                    tr("Scrivi nome, #palina o anche la linea (es. Porta Nuova 4)", "Type stop name, #code or line (e.g. Porta Nuova 4)")
                                 } else {
-                                    "Ogni risultato mostra #palina, direzione e linee"
+                                    tr("Ogni risultato mostra #palina, direzione e linee", "Each result shows #code, direction and lines")
                                 }
                             },
                             style = MaterialTheme.typography.bodyMedium,
@@ -504,7 +518,7 @@ fun LinePickerSheet(
                             .testTag("line_search_input"),
                         placeholder = {
                             Text(
-                                text = "Cerca linea (es. 4, 15, 55, 68, SF2…)",
+                                text = tr("Cerca linea (es. 4, 15, 55, 68, SF2…)", "Search line (e.g. 4, 15, 55, 68, SF2…)"),
                                 color = TextTertiary,
                             )
                         },
@@ -526,7 +540,7 @@ fun LinePickerSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Cancella ricerca",
+                                        contentDescription = tr("Cancella ricerca", "Clear search"),
                                         tint = TextSubtitle,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -576,7 +590,7 @@ fun LinePickerSheet(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Monitora linea $cleanedLineQuery",
+                                    text = tr("Monitora linea $cleanedLineQuery", "Track line $cleanedLineQuery"),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = DarkInkOnAccent,
                                 )
@@ -592,7 +606,7 @@ fun LinePickerSheet(
                             .testTag("stop_search_input"),
                         placeholder = {
                             Text(
-                                text = "Es. Porta Nuova 12, #317, Politecnico…",
+                                text = tr("Es. Porta Nuova 12, #317, Politecnico…", "E.g. Porta Nuova 12, #317, Politecnico…"),
                                 color = TextTertiary,
                             )
                         },
@@ -614,7 +628,7 @@ fun LinePickerSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Cancella ricerca",
+                                        contentDescription = tr("Cancella ricerca", "Clear search"),
                                         tint = TextSubtitle,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -666,13 +680,16 @@ fun LinePickerSheet(
                                             color = AccentGold,
                                         )
                                         Text(
-                                            text = "Caricamento linee GTT…",
+                                            text = tr("Caricamento linee GTT…", "Loading GTT lines…"),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = TextPrimary,
                                         )
                                     }
                                     Text(
-                                        text = "Puoi comunque digitare subito un numero linea qui sopra",
+                                        text = tr(
+                                            "Puoi comunque digitare subito un numero linea qui sopra",
+                                            "You can still type a line number right above",
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSubtitle,
                                         textAlign = TextAlign.Center,
@@ -684,13 +701,16 @@ fun LinePickerSheet(
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Text(
-                                        text = lineCatalogError ?: "Elenco linee non disponibile",
+                                        text = lineCatalogError ?: tr("Elenco linee non disponibile", "Line list unavailable"),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = TextPrimary,
                                         textAlign = TextAlign.Center,
                                     )
                                     Text(
-                                        text = "Cerca manualmente qualsiasi numero linea qui sopra oppure riprova",
+                                        text = tr(
+                                            "Cerca manualmente qualsiasi numero linea qui sopra oppure riprova",
+                                            "Search any line number manually above or retry",
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSubtitle,
                                         textAlign = TextAlign.Center,
@@ -717,7 +737,7 @@ fun LinePickerSheet(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
-                                            text = "Riprova",
+                                            text = tr("Riprova", "Retry"),
                                             style = MaterialTheme.typography.labelLarge,
                                             color = AccentGold,
                                         )
@@ -726,7 +746,7 @@ fun LinePickerSheet(
                             }
                         } else {
                             Text(
-                                text = "Nessuna linea trovata per \"$cleanedLineQuery\"",
+                                text = tr("Nessuna linea trovata per \"$cleanedLineQuery\"", "No line found for \"$cleanedLineQuery\""),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSubtitle,
                                 textAlign = TextAlign.Center,
@@ -787,7 +807,7 @@ fun LinePickerSheet(
                                     contentType = "section_header",
                                 ) {
                                     LineSectionHeader(
-                                        title = "Linee preferite",
+                                        title = tr("Linee preferite", "Favorite lines"),
                                         count = favoriteSummaries.size,
                                         isFavoriteHeader = true,
                                         modifier = Modifier.testTag("favorite_lines_section_header"),
@@ -816,7 +836,7 @@ fun LinePickerSheet(
                                         contentType = "section_header",
                                     ) {
                                         LineSectionHeader(
-                                            title = if (hasActiveAny) "Tutte le linee attive" else "Tutte le linee",
+                                            title = if (hasActiveAny) tr("Tutte le linee attive", "All active lines") else tr("Tutte le linee", "All lines"),
                                             count = primaryRegularLines.size,
                                             isFavoriteHeader = false,
                                             modifier = Modifier.padding(top = 6.dp),
@@ -897,7 +917,7 @@ fun LinePickerSheet(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Indicizzazione fermate GTT…",
+                                text = tr("Indicizzazione fermate GTT…", "Indexing GTT stops…"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSubtitle,
                             )
@@ -913,9 +933,9 @@ fun LinePickerSheet(
                         ) {
                             Text(
                                 text = if (stopQuery.isBlank()) {
-                                    "Digita il nome o il numero di una palina"
+                                    tr("Digita il nome o il numero di una palina", "Type a stop name or number")
                                 } else {
-                                    "Nessuna fermata trovata per \"${stopQuery.trim()}\""
+                                    tr("Nessuna fermata trovata per \"${stopQuery.trim()}\"", "No stop found for \"${stopQuery.trim()}\"")
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSubtitle,
@@ -1266,7 +1286,7 @@ private fun InactiveLinesSectionHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "Linee senza mezzi ora",
+            text = tr("Linee senza mezzi ora", "Lines with no buses now"),
             style = MaterialTheme.typography.labelLarge,
             color = TextSubtitle,
             modifier = Modifier.weight(1f),
@@ -1284,13 +1304,13 @@ private fun InactiveLinesSectionHeader(
             )
         }
         Text(
-            text = if (expanded) "Nascondi" else "Mostra",
+            text = if (expanded) tr("Nascondi", "Hide") else tr("Mostra", "Show"),
             style = MaterialTheme.typography.labelSmall,
             color = TextTertiary,
         )
         Icon(
             imageVector = Icons.Rounded.KeyboardArrowDown,
-            contentDescription = if (expanded) "Nascondi linee senza mezzi" else "Mostra linee senza mezzi",
+            contentDescription = if (expanded) tr("Nascondi linee senza mezzi", "Hide inactive lines") else tr("Mostra linee senza mezzi", "Show inactive lines"),
             tint = TextSubtitle,
             modifier = Modifier
                 .size(18.dp)
@@ -1361,10 +1381,10 @@ private fun GlassLineTile(
     val isNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(summary.lineCode) &&
         summary.activeVehicleCount == 0
     val countLabel = when {
-        isNonLiveLine -> "Orari stimati"
-        summary.activeVehicleCount == 0 -> "0 mezzi"
-        summary.activeVehicleCount == 1 -> "1 mezzo"
-        else -> "${summary.activeVehicleCount} mezzi"
+        isNonLiveLine -> tr("Orari stimati", "Scheduled")
+        summary.activeVehicleCount == 0 -> tr("0 mezzi", "0 buses")
+        summary.activeVehicleCount == 1 -> tr("1 mezzo", "1 bus")
+        else -> "${summary.activeVehicleCount} ${tr("mezzi", "buses")}"
     }
     val fillColor = when {
         highlightedFavorite && isSelected -> FavoriteTileSelectedFill
@@ -1392,9 +1412,9 @@ private fun GlassLineTile(
         else -> TextPrimary
     }
     val starContentDesc = if (isFavorite) {
-        "Rimuovi linea ${summary.lineCode} dalle preferite"
+        tr("Rimuovi linea ${summary.lineCode} dalle preferite", "Remove line ${summary.lineCode} from favorites")
     } else {
-        "Aggiungi linea ${summary.lineCode} alle preferite"
+        tr("Aggiungi linea ${summary.lineCode} alle preferite", "Add line ${summary.lineCode} to favorites")
     }
 
     Box(

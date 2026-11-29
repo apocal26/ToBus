@@ -74,11 +74,28 @@ private const val MIN_ML_ZOOM = 9.5
 private const val MAX_ML_ZOOM = 18.5
 private const val MAP_LOG_TAG = "ToBusMapLibre"
 
+private const val BOTTOM_SHEET_CAMERA_OFFSET_DP = 88.0
+private const val FOLLOW_DETACH_PAN_THRESHOLD_DP = 84.0
+private const val FOLLOW_ZOOM_KEEP_MAX_PAN_DP = 140.0
+private const val FOLLOW_SIGNIFICANT_ZOOM_DELTA = 0.20
+private const val FOLLOW_FLY_MATCH_RADIUS_METERS = 120.0
+
 private data class AnimatedBusPose(
     val lat: Double,
     val lon: Double,
     val bearing: Float?,
 )
+
+private class CameraFollowRefs {
+    var activeInitialFlyToken: Long = 0L
+    var activeFollowAnimToken: Long = 0L
+    var gestureStartLat: Double = Double.NaN
+    var gestureStartLon: Double = Double.NaN
+    var gestureStartMlZoom: Double = Double.NaN
+    var lastFollowedVehicleId: String? = null
+    var lastFollowedLat: Double = Double.NaN
+    var lastFollowedLon: Double = Double.NaN
+}
 
 @Immutable
 private data class BusMapVisualHealth(
@@ -96,6 +113,81 @@ private fun lerpAngleDeg(from: Float?, to: Float?, t: Float): Float? {
     val delta = (((to - from + 540f) % 360f) - 180f)
     return (from + delta * t + 360f) % 360f
 }
+
+/**
+ * When a bottom glass inspector/stop sheet is open on compact screens, shifts the camera target
+ * gently south so the focused bus/stop stays centered in the visible map viewport above the card.
+ */
+internal fun computeBottomSheetAdjustedLat(
+    lat: Double,
+    mlZoom: Double,
+    shiftForBottomSheet: Boolean,
+): Double {
+    if (!shiftForBottomSheet) return lat
+    val worldDp = 512.0 * 2.0.pow(mlZoom)
+    val degLatPerDp = (360.0 / worldDp) * cos(Math.toRadians(lat))
+    return (lat - BOTTOM_SHEET_CAMERA_OFFSET_DP * degLatPerDp).coerceIn(-85.0, 85.0)
+}
+
+internal fun computeScreenDisplacementDp(
+    lat1: Double,
+    lon1: Double,
+    lat2: Double,
+    lon2: Double,
+    mlZoom: Double,
+): Double {
+    val worldDp = 512.0 * 2.0.pow(mlZoom)
+    val cosLat = cos(Math.toRadians((lat1 + lat2) * 0.5)).coerceAtLeast(0.01)
+    val dLonDp = (lon2 - lon1) * (worldDp / 360.0)
+    val dLatDp = (lat2 - lat1) * (worldDp / (360.0 * cosLat))
+    return hypot(dLonDp, dLatDp)
+}
+
+/**
+ * Distinguishes pinch/double-tap zooming (keep following at the new zoom level) from deliberate
+ * manual panning away from the followed bus (detach follow so the camera never fights the user).
+ */
+internal fun shouldDetachBusFollowAfterGesture(
+    gestureStartLat: Double,
+    gestureStartLon: Double,
+    gestureStartMlZoom: Double,
+    endLat: Double,
+    endLon: Double,
+    endMlZoom: Double,
+    busLat: Double,
+    busLon: Double,
+    shiftForBottomSheet: Boolean,
+): Boolean {
+    if (!gestureStartLat.isNaN() && !gestureStartLon.isNaN() && !gestureStartMlZoom.isNaN()) {
+        val zoomDelta = abs(endMlZoom - gestureStartMlZoom)
+        val panFromStartDp = computeScreenDisplacementDp(
+            lat1 = gestureStartLat,
+            lon1 = gestureStartLon,
+            lat2 = endLat,
+            lon2 = endLon,
+            mlZoom = minOf(gestureStartMlZoom, endMlZoom),
+        )
+        if (zoomDelta >= FOLLOW_SIGNIFICANT_ZOOM_DELTA && panFromStartDp < FOLLOW_ZOOM_KEEP_MAX_PAN_DP) {
+            return false
+        }
+    }
+    val expectedBusAnchorLat = computeBottomSheetAdjustedLat(busLat, endMlZoom, shiftForBottomSheet)
+    val offsetFromBusAnchorDp = computeScreenDisplacementDp(
+        lat1 = expectedBusAnchorLat,
+        lon1 = busLon,
+        lat2 = endLat,
+        lon2 = endLon,
+        mlZoom = endMlZoom,
+    )
+    return offsetFromBusAnchorDp > FOLLOW_DETACH_PAN_THRESHOLD_DP
+}
+
+internal fun isCameraFlyTargetingVehicle(
+    targetLat: Double,
+    targetLon: Double,
+    busLat: Double,
+    busLon: Double,
+): Boolean = GttFleetAnalyzer.haversineMeters(targetLat, targetLon, busLat, busLon) <= FOLLOW_FLY_MATCH_RADIUS_METERS
 
 @Composable
 fun InteractiveTurinMap(
@@ -128,6 +220,7 @@ fun InteractiveTurinMap(
     onViewportSizeChange: (Int, Int) -> Unit,
     onCameraFlyConsumed: (Long) -> Unit = {},
     onMapReadyChanged: (Boolean) -> Unit = {},
+    onBusFollowStateChange: (Boolean) -> Unit = {},
     onVehicleTap: (BusVehicle?) -> Unit,
     onStopTap: (TransitStop?) -> Unit,
     modifier: Modifier = Modifier,
@@ -149,6 +242,10 @@ fun InteractiveTurinMap(
 
     val allAnimatableVehicles = remember(vehicles, activeExternalBus) {
         if (activeExternalBus != null) vehicles + activeExternalBus else vehicles
+    }
+
+    val selectedVehicle = remember(selectedVehicleId, allAnimatableVehicles) {
+        selectedVehicleId?.let { id -> allAnimatableVehicles.firstOrNull { it.vehicleId == id } }
     }
 
     val baseVisibleStops = remember(routePatterns, focusedDirectionFilter, showStopsOnMap) {
@@ -236,6 +333,14 @@ fun InteractiveTurinMap(
     var styleReadyTick by remember { mutableIntStateOf(0) }
     var hasViewportLayout by remember { mutableStateOf(false) }
 
+    // Stable unkeyed follow-camera states so long-lived MapLibre listeners always mutate the active instances
+    var isFollowingSelectedBus by remember { mutableStateOf(selectedVehicleId != null) }
+    var isUserGestureActive by remember { mutableStateOf(false) }
+    var isInitialFlyInProgress by remember { mutableStateOf(false) }
+    var isFollowAnimationInProgress by remember { mutableStateOf(false) }
+    var lastTrackedSelectionId by remember { mutableStateOf<String?>(null) }
+    val cameraFollowRefs = remember { CameraFollowRefs() }
+
     val latestRoutePatterns by rememberUpdatedState(routePatterns)
     val latestDepotZones by rememberUpdatedState(depotZones)
     val latestFavoriteStopIds by rememberUpdatedState(favoriteStopIds)
@@ -247,6 +352,8 @@ fun InteractiveTurinMap(
     val latestVehicles by rememberUpdatedState(vehicles)
     val latestExternalBus by rememberUpdatedState(activeExternalBus)
     val latestSelectedVehicleId by rememberUpdatedState(selectedVehicleId)
+    val latestSelectedVehicle by rememberUpdatedState(selectedVehicle)
+    val latestShiftCameraForBottomSheet by rememberUpdatedState(shiftCameraForBottomSheet)
     val latestBusHealthById by rememberUpdatedState(busHealthById)
     val latestResolvedDirectionById by rememberUpdatedState(resolvedDirectionById)
     val latestColorByDirection by rememberUpdatedState(colorByDirection)
@@ -260,6 +367,7 @@ fun InteractiveTurinMap(
     val latestOnCameraChange by rememberUpdatedState(onCameraChange)
     val latestOnCameraFlyConsumed by rememberUpdatedState(onCameraFlyConsumed)
     val latestOnMapReadyChanged by rememberUpdatedState(onMapReadyChanged)
+    val latestOnBusFollowStateChange by rememberUpdatedState(onBusFollowStateChange)
     val latestOnVehicleTap by rememberUpdatedState(onVehicleTap)
     val latestOnStopTap by rememberUpdatedState(onStopTap)
 
@@ -456,9 +564,45 @@ fun InteractiveTurinMap(
                 isQuickZoomGesturesEnabled = true
             }
 
+            map.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    val startPos = map.cameraPosition
+                    val startTarget = startPos.target
+                    cameraFollowRefs.gestureStartLat = startTarget?.latitude ?: Double.NaN
+                    cameraFollowRefs.gestureStartLon = startTarget?.longitude ?: Double.NaN
+                    cameraFollowRefs.gestureStartMlZoom = startPos.zoom
+                    isUserGestureActive = true
+                    isInitialFlyInProgress = false
+                    isFollowAnimationInProgress = false
+                }
+            }
+
             map.addOnCameraIdleListener {
                 val pos = map.cameraPosition
                 val target = pos.target ?: return@addOnCameraIdleListener
+                if (isUserGestureActive) {
+                    isUserGestureActive = false
+                    val followedBus = latestSelectedVehicle
+                    if (isFollowingSelectedBus && followedBus != null) {
+                        val shouldDetach = shouldDetachBusFollowAfterGesture(
+                            gestureStartLat = cameraFollowRefs.gestureStartLat,
+                            gestureStartLon = cameraFollowRefs.gestureStartLon,
+                            gestureStartMlZoom = cameraFollowRefs.gestureStartMlZoom,
+                            endLat = target.latitude,
+                            endLon = target.longitude,
+                            endMlZoom = pos.zoom,
+                            busLat = followedBus.latitude,
+                            busLon = followedBus.longitude,
+                            shiftForBottomSheet = latestShiftCameraForBottomSheet,
+                        )
+                        if (shouldDetach) {
+                            isFollowingSelectedBus = false
+                        }
+                    }
+                    cameraFollowRefs.gestureStartLat = Double.NaN
+                    cameraFollowRefs.gestureStartLon = Double.NaN
+                    cameraFollowRefs.gestureStartMlZoom = Double.NaN
+                }
                 latestOnCameraChange(
                     CameraState(
                         centerLat = target.latitude,
@@ -627,24 +771,65 @@ fun InteractiveTurinMap(
         }
     }
 
+    // Arm camera-follow when a bus is selected and detach cleanly as soon as the popup closes
+    LaunchedEffect(selectedVehicleId) {
+        if (selectedVehicleId != lastTrackedSelectionId) {
+            lastTrackedSelectionId = selectedVehicleId
+            isFollowingSelectedBus = selectedVehicleId != null
+            cameraFollowRefs.lastFollowedVehicleId = selectedVehicleId
+            cameraFollowRefs.lastFollowedLat = Double.NaN
+            cameraFollowRefs.lastFollowedLon = Double.NaN
+            if (selectedVehicleId == null && isFollowAnimationInProgress) {
+                mapLibreMap?.cancelTransitions()
+                isFollowAnimationInProgress = false
+            }
+        }
+    }
+
+    LaunchedEffect(isFollowingSelectedBus) {
+        latestOnBusFollowStateChange(isFollowingSelectedBus)
+    }
+
+    // Clear transient gesture/flight flags if the map pauses (e.g. backgrounding or overlay sheet)
+    LaunchedEffect(isMapResumed) {
+        if (!isMapResumed) {
+            isUserGestureActive = false
+            isInitialFlyInProgress = false
+            isFollowAnimationInProgress = false
+        }
+    }
+
     // Smooth GPU camera flight when centering on GPS, a bus, a favorite stop, or a newly selected line
     LaunchedEffect(mapLibreMap, hasViewportLayout, isMapResumed, cameraFlyRequest?.id) {
         val map = mapLibreMap ?: return@LaunchedEffect
         val req = cameraFlyRequest ?: return@LaunchedEffect
         if (!hasViewportLayout) return@LaunchedEffect
         if (!req.instant && !isMapResumed) return@LaunchedEffect
-        val mlZoom = (req.target.zoom - ML_ZOOM_OFFSET).coerceIn(MIN_ML_ZOOM, MAX_ML_ZOOM)
-        // When a bottom glass inspector/stop sheet is open on compact screens, shift target gently south
-        // so the focused bus/stop lands dead-center in the open map viewport ABOVE the card instead of hidden behind it.
-        val hasBottomCard = shiftCameraForBottomSheet && (selectedVehicleId != null || selectedStopId != null)
-        val adjustedLat = if (hasBottomCard) {
-            val offsetDp = 88.0
-            val worldDp = 512.0 * 2.0.pow(mlZoom)
-            val degLatPerDp = (360.0 / worldDp) * cos(Math.toRadians(req.target.centerLat))
-            (req.target.centerLat - offsetDp * degLatPerDp).coerceIn(-85.0, 85.0)
-        } else {
-            req.target.centerLat
+
+        // Re-arm follow when explicitly flying to the selected bus; detach if flying elsewhere (GPS / Fit Route)
+        val selBus = latestSelectedVehicle
+        if (selBus != null) {
+            val targetsBus = isCameraFlyTargetingVehicle(
+                targetLat = req.target.centerLat,
+                targetLon = req.target.centerLon,
+                busLat = selBus.latitude,
+                busLon = selBus.longitude,
+            )
+            isFollowingSelectedBus = targetsBus
+            if (targetsBus) {
+                cameraFollowRefs.lastFollowedVehicleId = selBus.vehicleId
+                cameraFollowRefs.lastFollowedLat = selBus.latitude
+                cameraFollowRefs.lastFollowedLon = selBus.longitude
+            }
         }
+
+        val mlZoom = (req.target.zoom - ML_ZOOM_OFFSET).coerceIn(MIN_ML_ZOOM, MAX_ML_ZOOM)
+        val hasBottomCard = shiftCameraForBottomSheet && (selectedVehicleId != null || selectedStopId != null)
+        val adjustedLat = computeBottomSheetAdjustedLat(
+            lat = req.target.centerLat,
+            mlZoom = mlZoom,
+            shiftForBottomSheet = hasBottomCard,
+        )
         val targetPos = CameraPosition.Builder()
             .target(LatLng(adjustedLat, req.target.centerLon))
             .zoom(mlZoom)
@@ -658,17 +843,115 @@ fun InteractiveTurinMap(
             abs(currentTarget.longitude - req.target.centerLon) < 1e-6 &&
             abs(current.zoom - targetPos.zoom) < 0.02
         ) {
+            isInitialFlyInProgress = false
+            isFollowAnimationInProgress = false
             latestOnCameraFlyConsumed(req.id)
             return@LaunchedEffect
         }
         map.cancelTransitions()
+        isFollowAnimationInProgress = false
         if (req.instant) {
+            isInitialFlyInProgress = false
             map.moveCamera(CameraUpdateFactory.newCameraPosition(targetPos))
         } else {
+            val flyToken = ++cameraFollowRefs.activeInitialFlyToken
+            isInitialFlyInProgress = true
             val durationMs = if (selectedVehicleId != null || selectedStopId != null) 540 else 820
-            map.animateCamera(CameraUpdateFactory.newCameraPosition(targetPos), durationMs)
+            map.animateCamera(
+                CameraUpdateFactory.newCameraPosition(targetPos),
+                durationMs,
+                object : MapLibreMap.CancelableCallback {
+                    override fun onCancel() {
+                        if (cameraFollowRefs.activeInitialFlyToken == flyToken) {
+                            isInitialFlyInProgress = false
+                        }
+                    }
+
+                    override fun onFinish() {
+                        if (cameraFollowRefs.activeInitialFlyToken == flyToken) {
+                            isInitialFlyInProgress = false
+                        }
+                    }
+                },
+            )
         }
         latestOnCameraFlyConsumed(req.id)
+    }
+
+    // Automatically follow the selected bus smoothly as its live coordinates update,
+    // preserving the user's current zoom level and keeping the bus framed above the bottom card.
+    LaunchedEffect(
+        mapLibreMap,
+        hasViewportLayout,
+        isMapResumed,
+        selectedVehicle?.vehicleId,
+        selectedVehicle?.latitude,
+        selectedVehicle?.longitude,
+        isFollowingSelectedBus,
+        isUserGestureActive,
+        isInitialFlyInProgress,
+        shiftCameraForBottomSheet,
+    ) {
+        val map = mapLibreMap ?: return@LaunchedEffect
+        val bus = selectedVehicle ?: return@LaunchedEffect
+        if (!isFollowingSelectedBus || isUserGestureActive || isInitialFlyInProgress) return@LaunchedEffect
+        if (!hasViewportLayout || !isMapResumed) return@LaunchedEffect
+
+        val currentCam = map.cameraPosition
+        val currentTarget = currentCam.target ?: return@LaunchedEffect
+        val targetLat = computeBottomSheetAdjustedLat(
+            lat = bus.latitude,
+            mlZoom = currentCam.zoom,
+            shiftForBottomSheet = shiftCameraForBottomSheet,
+        )
+        val targetLon = bus.longitude
+        val deltaM = GttFleetAnalyzer.haversineMeters(
+            currentTarget.latitude,
+            currentTarget.longitude,
+            targetLat,
+            targetLon,
+        )
+        val busPositionChanged = cameraFollowRefs.lastFollowedVehicleId != bus.vehicleId ||
+            cameraFollowRefs.lastFollowedLat.isNaN() ||
+            GttFleetAnalyzer.haversineMeters(
+                cameraFollowRefs.lastFollowedLat,
+                cameraFollowRefs.lastFollowedLon,
+                bus.latitude,
+                bus.longitude,
+            ) >= 1.5
+
+        cameraFollowRefs.lastFollowedVehicleId = bus.vehicleId
+        cameraFollowRefs.lastFollowedLat = bus.latitude
+        cameraFollowRefs.lastFollowedLon = bus.longitude
+
+        if (deltaM < 1.5) return@LaunchedEffect
+
+        val followToken = ++cameraFollowRefs.activeFollowAnimToken
+        isFollowAnimationInProgress = true
+        // Synchronize camera glide with the 1000ms bus-marker interpolation when the bus moves;
+        // use a snappier re-center after a pinch-zoom adjustment.
+        val durationMs = when {
+            !busPositionChanged -> 420
+            deltaM <= 650.0 -> 950
+            else -> 600
+        }
+        map.animateCamera(
+            CameraUpdateFactory.newLatLng(LatLng(targetLat, targetLon)),
+            durationMs,
+            object : MapLibreMap.CancelableCallback {
+                override fun onCancel() {
+                    if (cameraFollowRefs.activeFollowAnimToken == followToken) {
+                        isFollowAnimationInProgress = false
+                    }
+                }
+
+                override fun onFinish() {
+                    if (cameraFollowRefs.activeFollowAnimToken == followToken) {
+                        isFollowAnimationInProgress = false
+                    }
+                }
+            },
+        )
     }
 
     // Update verified OSM GTT depot polygons, labels, and visibility reactively

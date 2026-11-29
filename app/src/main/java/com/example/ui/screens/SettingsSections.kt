@@ -60,6 +60,7 @@ import com.example.data.model.RouteColorPalette
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.WidgetCameraMode
 import com.example.data.model.shortTurinPlaceName
+import com.example.data.model.tr
 import com.example.ui.glass.AccentIconBadge
 import com.example.ui.glass.DirectionColorBadge
 import com.example.ui.glass.GlassBand
@@ -131,10 +132,10 @@ internal fun WidgetControlsColumn(
         // 1. LINEA E FERMATE PREFERITE
         // ═══════════════════════════════════════════════════════════════════════
         SettingsSection(
-            title = "LINEA E PREFERITI",
+            title = tr("LINEA E PREFERITI", "LINE & FAVORITES"),
             icon = ToBusIcons.DirectionsBus,
             accent = AccentGold,
-            trailingBadge = if (uiState.favoriteStops.isNotEmpty()) "${uiState.favoriteStops.size}/6 fermate" else null,
+            trailingBadge = if (uiState.favoriteStops.isNotEmpty()) "${uiState.favoriteStops.size}/6 ${tr("fermate", "stops")}" else null,
         ) {
             // Active line picker card
             val lineInt = remember { MutableInteractionSource() }
@@ -160,9 +161,9 @@ internal fun WidgetControlsColumn(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (settings.hasSelectedLine) {
-                                "Linea ${settings.selectedLine}"
+                                tr("Linea ${settings.selectedLine}", "Line ${settings.selectedLine}")
                             } else {
-                                "Nessuna linea selezionata"
+                                tr("Nessuna linea selezionata", "No line selected")
                             },
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary,
@@ -181,14 +182,17 @@ internal fun WidgetControlsColumn(
                         }
                         Text(
                             text = when {
-                                !settings.hasSelectedLine -> "Scegli una linea per iniziare"
+                                !settings.hasSelectedLine -> tr("Scegli una linea per iniziare", "Choose a line to get started")
                                 com.example.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(settings.selectedLine) &&
                                     uiState.lineVehicles.isEmpty() ->
-                                    "La linea ${settings.selectedLine} non viene tracciata in tempo reale"
-                                uiState.lineVehicles.isEmpty() -> "Nessun mezzo attivo ora"
-                                activeReliableCount == 0 -> "${uiState.lineVehicles.size} in deposito o fermi · ${uiState.onlineSourcesCount} fonti"
-                                activeReliableCount == 1 -> "1 pullman attivo · ${uiState.onlineSourcesCount} fonti"
-                                else -> "$activeReliableCount pullman attivi · ${uiState.onlineSourcesCount} fonti"
+                                    tr(
+                                        "La linea ${settings.selectedLine} non viene tracciata in tempo reale",
+                                        "Line ${settings.selectedLine} is not tracked in real time",
+                                    )
+                                uiState.lineVehicles.isEmpty() -> tr("Nessun mezzo attivo ora", "No active buses now")
+                                activeReliableCount == 0 -> "${uiState.lineVehicles.size} ${tr("in deposito o fermi", "in depot or stopped")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
+                                activeReliableCount == 1 -> "${tr("1 pullman attivo", "1 active bus")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
+                                else -> "$activeReliableCount ${tr("pullman attivi", "active buses")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSubtitle,
@@ -201,7 +205,7 @@ internal fun WidgetControlsColumn(
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = if (settings.hasSelectedLine) "Cambia" else "Scegli",
+                            text = if (settings.hasSelectedLine) tr("Cambia", "Change") else tr("Scegli", "Choose"),
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary,
                         )
@@ -219,7 +223,7 @@ internal fun WidgetControlsColumn(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Fermate preferite",
+                    text = tr("Fermate preferite", "Favorite stops"),
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                 )
@@ -234,7 +238,10 @@ internal fun WidgetControlsColumn(
             Spacer(modifier = Modifier.height(8.dp))
             if (uiState.favoriteStops.isEmpty()) {
                 Text(
-                    text = "Tocca una fermata sulla mappa e premi ★ per salvarla e usarla nel widget Fermate Live.",
+                    text = tr(
+                        "Tocca una fermata sulla mappa e premi ★ per salvarla e usarla nel widget Fermate Live.",
+                        "Tap a stop on the map and press ★ to save it and use it in the Live Stops widget.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSubtitle,
                 )
@@ -282,7 +289,7 @@ internal fun WidgetControlsColumn(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Text(
-                                        text = "Linea ${fav.lineCode}",
+                                        text = tr("Linea ${fav.lineCode}", "Line ${fav.lineCode}"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSubtitle,
                                     )
@@ -297,7 +304,7 @@ internal fun WidgetControlsColumn(
                             }
                             GlassCircleIconButton(
                                 icon = Icons.Rounded.Close,
-                                contentDescription = "Rimuovi fermata preferita",
+                                contentDescription = tr("Rimuovi fermata preferita", "Remove favorite stop"),
                                 onClick = { onRemoveFavoriteStop(fav.stopId) },
                                 modifier = Modifier.testTag("remove_fav_stop_${fav.stopId}"),
                             )
@@ -311,13 +318,13 @@ internal fun WidgetControlsColumn(
         // 2. MAPPA (solo opzioni dedicate alla mappa interattiva)
         // ═══════════════════════════════════════════════════════════════════════
         SettingsSection(
-            title = "MAPPA",
+            title = tr("MAPPA", "MAP"),
             icon = ToBusIcons.MapRounded,
             accent = AccentCyan,
         ) {
             GlassToggleRow(
-                title = "Percorso linea",
-                subtitle = "Mostra il tracciato GTT sotto ai mezzi",
+                title = tr("Percorso linea", "Route line"),
+                subtitle = tr("Mostra il tracciato GTT sotto ai mezzi", "Show the GTT route line under buses"),
                 icon = ToBusIcons.MapRounded,
                 iconAccent = AccentCyan,
                 checked = settings.showRouteLine,
@@ -326,8 +333,8 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = "Pallini delle fermate",
-                subtitle = "Mostra le fermate lungo il percorso",
+                title = tr("Pallini delle fermate", "Stop markers"),
+                subtitle = tr("Mostra le fermate lungo il percorso", "Show stops along the route"),
                 icon = Icons.Rounded.Place,
                 iconAccent = AccentCyan,
                 checked = settings.showStopsOnMap,
@@ -336,8 +343,8 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = "Depositi GTT sulla mappa",
-                subtitle = "Evidenzia i piazzali e depositi GTT di Torino",
+                title = tr("Depositi GTT sulla mappa", "GTT depots on map"),
+                subtitle = tr("Evidenzia i piazzali e depositi GTT di Torino", "Highlight Turin GTT yards and depots"),
                 icon = ToBusIcons.DirectionsBus,
                 iconAccent = AccentGold,
                 checked = settings.showDepotsOnMap,
@@ -346,8 +353,8 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = "Numero vettura sui pullman",
-                subtitle = "Mostra la matricola GTT sulla mappa interattiva",
+                title = tr("Numero vettura sui pullman", "Fleet numbers on buses"),
+                subtitle = tr("Mostra la matricola GTT sulla mappa interattiva", "Show GTT fleet ID on the interactive map"),
                 icon = ToBusIcons.DirectionsBus,
                 iconAccent = AccentCyan,
                 checked = settings.showVehicleLabels,
@@ -356,8 +363,8 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = "Nascondi mezzi fermi",
-                subtitle = "Esclude dalla mappa bus in deposito o con GPS vecchio",
+                title = tr("Nascondi mezzi fermi", "Hide inactive buses"),
+                subtitle = tr("Esclude dalla mappa bus in deposito o con GPS vecchio", "Hide buses in depot or with stale GPS from the map"),
                 icon = ToBusIcons.MyLocation,
                 iconAccent = AccentCyan,
                 checked = settings.hideInactiveOnMap,
@@ -366,8 +373,8 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = "Schermo sempre acceso",
-                subtitle = "Evita lo spegnimento mentre aspetti il pullman",
+                title = tr("Schermo sempre acceso", "Keep screen on"),
+                subtitle = tr("Evita lo spegnimento mentre aspetti il pullman", "Prevent screen timeout while waiting for the bus"),
                 icon = ToBusIcons.AutoAwesome,
                 iconAccent = AccentCyan,
                 checked = settings.keepScreenOn,
@@ -380,18 +387,18 @@ internal fun WidgetControlsColumn(
         // 3. ASPETTO E TEMA (stile basemap e colori direzione)
         // ═══════════════════════════════════════════════════════════════════════
         SettingsSection(
-            title = "ASPETTO E TEMA",
+            title = tr("ASPETTO E TEMA", "APPEARANCE & THEME"),
             icon = ToBusIcons.AutoAwesome,
             accent = AccentGold,
         ) {
             Text(
-                text = "Stile mappa",
+                text = tr("Stile mappa", "Map style"),
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = "Tema grafico della mappa nell'app e nei widget.",
+                text = tr("Tema grafico della mappa nell'app e nei widget.", "Map visual theme in the app and Home widgets."),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,
             )
@@ -435,27 +442,31 @@ internal fun WidgetControlsColumn(
         val totalCategories = ServiceAlertCategory.entries.size
         val activeCategoriesCount = settings.notifyAlertCategories.size
         SettingsSection(
-            title = "NOTIFICHE E AVVISI",
+            title = tr("NOTIFICHE E AVVISI", "NOTIFICATIONS & ALERTS"),
             icon = ToBusIcons.NotificationsActive,
             accent = AccentOrange,
             trailingBadge = when {
                 !settings.notifyFavoriteLineAlerts -> null
-                activeCategoriesCount == totalCategories -> "Tutte"
-                activeCategoriesCount == 0 -> "Nessuna"
-                else -> "$activeCategoriesCount/$totalCategories tipi"
+                activeCategoriesCount == totalCategories -> tr("Tutte", "All")
+                activeCategoriesCount == 0 -> tr("Nessuna", "None")
+                else -> "$activeCategoriesCount/$totalCategories ${tr("tipi", "types")}"
             },
         ) {
-            val favLinesPreview = remember(uiState.favoriteLines) {
-                if (uiState.favoriteLines.isEmpty()) {
-                    "Aggiungi almeno una linea ai preferiti (★) per ricevere notifiche"
-                } else {
-                    val head = uiState.favoriteLines.take(5).joinToString(", ")
-                    val suffix = if (uiState.favoriteLines.size > 5) "…" else ""
-                    "Solo nuovi avvisi per $head$suffix (senza ripetizioni)"
-                }
+            val favLinesPreview = if (uiState.favoriteLines.isEmpty()) {
+                tr(
+                    "Aggiungi almeno una linea ai preferiti (★) per ricevere notifiche",
+                    "Add at least one favorite line (★) to receive notifications",
+                )
+            } else {
+                val head = uiState.favoriteLines.take(5).joinToString(", ")
+                val suffix = if (uiState.favoriteLines.size > 5) "…" else ""
+                tr(
+                    "Solo nuovi avvisi per $head$suffix (senza ripetizioni)",
+                    "Only new alerts for $head$suffix (no duplicates)",
+                )
             }
             GlassToggleRow(
-                title = "Notifiche linee preferite",
+                title = tr("Notifiche linee preferite", "Favorite line notifications"),
                 subtitle = favLinesPreview,
                 icon = ToBusIcons.NotificationsActive,
                 iconAccent = AccentGold,
@@ -472,8 +483,8 @@ internal fun WidgetControlsColumn(
             }
             SettingsRowDivider()
             GlassToggleRow(
-                title = "Avvisi e deviazioni GTT",
-                subtitle = "Mostra il pulsante avvisi in mappa e controlla le deviazioni",
+                title = tr("Avvisi e deviazioni GTT", "GTT alerts & diversions"),
+                subtitle = tr("Mostra il pulsante avvisi in mappa e controlla le deviazioni", "Show the alerts button on the map and monitor diversions"),
                 icon = ToBusIcons.WarningAmber,
                 iconAccent = AccentOrange,
                 checked = settings.showServiceAlerts,
@@ -486,12 +497,12 @@ internal fun WidgetControlsColumn(
         // 5. WIDGET HOME (inquadratura, filtri widget e frequenza aggiornamento)
         // ═══════════════════════════════════════════════════════════════════════
         SettingsSection(
-            title = "WIDGET HOME",
+            title = tr("WIDGET HOME", "HOME WIDGETS"),
             icon = ToBusIcons.Widgets,
             accent = AccentCyan,
         ) {
             Text(
-                text = "Inquadratura mappa",
+                text = tr("Inquadratura mappa", "Map framing"),
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
             )
@@ -561,7 +572,7 @@ internal fun WidgetControlsColumn(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Usa inquadratura attuale della Mappa",
+                                text = tr("Usa inquadratura attuale della Mappa", "Use current Map area"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = TextPrimary,
                             )
@@ -575,8 +586,8 @@ internal fun WidgetControlsColumn(
             Spacer(modifier = Modifier.height(4.dp))
 
             GlassToggleRow(
-                title = "Percorso nel widget",
-                subtitle = "Disegna il tracciato della linea nella mappa del widget",
+                title = tr("Percorso nel widget", "Route line in widget"),
+                subtitle = tr("Disegna il tracciato della linea nella mappa del widget", "Draw the route path inside the widget map"),
                 icon = ToBusIcons.MapRounded,
                 iconAccent = AccentCyan,
                 checked = settings.showRouteInWidget,
@@ -585,8 +596,8 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = "Fermate preferite nel widget",
-                subtitle = "Mostra i segnaposto delle tue fermate ★ nel widget",
+                title = tr("Fermate preferite nel widget", "Favorite stops in widget"),
+                subtitle = tr("Mostra i segnaposto delle tue fermate ★ nel widget", "Show markers for your ★ favorite stops in the widget"),
                 icon = Icons.Rounded.Place,
                 iconAccent = AccentGold,
                 checked = settings.showFavoriteStopsInWidget,
@@ -595,8 +606,8 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = "Nascondi mezzi fermi nel widget",
-                subtitle = "Esclude dal widget bus in deposito o con GPS vecchio",
+                title = tr("Nascondi mezzi fermi nel widget", "Hide inactive buses in widget"),
+                subtitle = tr("Esclude dal widget bus in deposito o con GPS vecchio", "Hide buses in depot or with stale GPS from the widget"),
                 icon = ToBusIcons.Widgets,
                 iconAccent = AccentCyan,
                 checked = settings.hideInactiveInWidget,
@@ -609,13 +620,16 @@ internal fun WidgetControlsColumn(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Aggiornamento automatico",
+                text = tr("Aggiornamento automatico", "Auto refresh"),
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = "Intervallo di aggiornamento in background dei widget sulla Home.",
+                text = tr(
+                    "Intervallo di aggiornamento in background dei widget sulla Home.",
+                    "Background refresh interval for Home Screen widgets.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,
             )
@@ -634,10 +648,10 @@ internal fun WidgetControlsColumn(
         // 6. DATI LIVE E PRESTAZIONI
         // ═══════════════════════════════════════════════════════════════════════
         SettingsSection(
-            title = "DATI E PRESTAZIONI",
+            title = tr("DATI E PRESTAZIONI", "DATA & PERFORMANCE"),
             icon = ToBusIcons.Sensors,
             accent = AccentEmerald,
-            trailingBadge = if (settings.dataSourceMode.isFixed) "Fissa" else "Auto",
+            trailingBadge = if (settings.dataSourceMode.isFixed) tr("Fissa", "Fixed") else "Auto",
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -646,15 +660,15 @@ internal fun WidgetControlsColumn(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Fonte dati live",
+                        text = tr("Fonte dati live", "Live data source"),
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                     )
                     Text(
                         text = if (settings.dataSourceMode.isFixed) {
-                            "Fonte fissa · nessun fallback automatico"
+                            tr("Fonte fissa · nessun fallback automatico", "Fixed source · no automatic fallback")
                         } else {
-                            "Multi-fonte intelligente con fallback"
+                            tr("Multi-fonte intelligente con fallback", "Smart multi-source with automatic fallback")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtitle,
@@ -739,12 +753,12 @@ internal fun WidgetControlsColumn(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Frequenza mappa live",
+                        text = tr("Frequenza mappa live", "Live map poll rate"),
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                     )
                     Text(
-                        text = "Bilancia reattività in app e autonomia della batteria.",
+                        text = tr("Bilancia reattività in app e autonomia della batteria.", "Balance in-app responsiveness and battery life."),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtitle,
                     )
@@ -765,7 +779,7 @@ internal fun WidgetControlsColumn(
         // 7. APP E MANUTENZIONE (aggiornamenti, repo GitHub, cache & debug nascosto)
         // ═══════════════════════════════════════════════════════════════════════
         SettingsSection(
-            title = "APP E MANUTENZIONE",
+            title = tr("APP E MANUTENZIONE", "APP & MAINTENANCE"),
             icon = ToBusIcons.SystemUpdate,
             accent = TextSubtitle,
             trailingBadge = "v${BuildConfig.VERSION_NAME}",
@@ -803,7 +817,7 @@ internal fun WidgetControlsColumn(
                         },
                 ) {
                     Text(
-                        text = "Aggiornamenti app",
+                        text = tr("Aggiornamenti app", "App updates"),
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                     )
@@ -811,7 +825,7 @@ internal fun WidgetControlsColumn(
                         text = if (uiState.githubRepoSlug.isNotBlank()) {
                             "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug}"
                         } else {
-                            "v${BuildConfig.VERSION_NAME} · Controllo quotidiano su GitHub"
+                            "v${BuildConfig.VERSION_NAME} · ${tr("Controllo quotidiano su GitHub", "Daily check on GitHub")}"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtitle,
@@ -833,9 +847,9 @@ internal fun WidgetControlsColumn(
                 ) {
                     Text(
                         text = when {
-                            uiState.isCheckingUpdate -> "Controllo…"
-                            uiState.githubRepoSlug.isBlank() -> "Configura"
-                            else -> "Controlla"
+                            uiState.isCheckingUpdate -> tr("Controllo…", "Checking…")
+                            uiState.githubRepoSlug.isBlank() -> tr("Configura", "Setup")
+                            else -> tr("Controlla", "Check")
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = TextPrimary,
@@ -854,7 +868,7 @@ internal fun WidgetControlsColumn(
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        text = "Cambia repository GitHub",
+                        text = tr("Cambia repository GitHub", "Change GitHub repository"),
                         style = MaterialTheme.typography.labelSmall,
                         color = AccentCyan,
                     )
@@ -876,12 +890,12 @@ internal fun WidgetControlsColumn(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Cache percorsi e linee",
+                        text = tr("Cache percorsi e linee", "Routes & lines cache"),
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                     )
                     Text(
-                        text = "Ricarica tracciati e fermate GTT aggiornati",
+                        text = tr("Ricarica tracciati e fermate GTT aggiornati", "Reload updated GTT routes and stops"),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtitle,
                     )
@@ -899,7 +913,7 @@ internal fun WidgetControlsColumn(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Svuota",
+                        text = tr("Svuota", "Clear"),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextPrimary,
                     )
@@ -1069,13 +1083,13 @@ private fun RoutePalettePickerRow(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "Colori linee e mezzi",
+            text = tr("Colori linee e mezzi", "Route & bus colors"),
             style = MaterialTheme.typography.titleSmall,
             color = TextPrimary,
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
-            text = "Tonalità di percorsi, fermate e pullman su mappa e widget.",
+            text = tr("Tonalità di percorsi, fermate e pullman su mappa e widget.", "Color palette for routes, stops and buses on map and widgets."),
             style = MaterialTheme.typography.bodySmall,
             color = TextSubtitle,
         )
@@ -1184,7 +1198,7 @@ private fun DirectionColorsToggleRow(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = "Colori per direzione",
+                text = tr("Colori per direzione", "Color by direction"),
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
             )
@@ -1204,7 +1218,7 @@ private fun DirectionColorsToggleRow(
                 }
             } else {
                 Text(
-                    text = "Colori distinti per i due capolinea",
+                    text = tr("Colori distinti per i due capolinea", "Distinct colors for the two directions"),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSubtitle,
                 )
@@ -1257,7 +1271,7 @@ private fun NotifyAlertCategoriesChecklist(
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "Tutte le categorie",
+                text = tr("Tutte le categorie", "All categories"),
                 style = MaterialTheme.typography.titleSmall,
                 color = TextPrimary,
                 modifier = Modifier.weight(1f),
@@ -1335,7 +1349,10 @@ private fun NotifyAlertCategoriesChecklist(
 
         if (selectedCategories.isEmpty()) {
             Text(
-                text = "Seleziona almeno un tipo di avviso per ricevere notifiche.",
+                text = tr(
+                    "Seleziona almeno un tipo di avviso per ricevere notifiche.",
+                    "Select at least one alert type to receive notifications.",
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = AccentOrange,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),

@@ -84,10 +84,20 @@ class GttFleetAnalyzerTest {
 
     @Test
     fun decodesCommonTurinFleetSeries() {
-        assertEquals("Bus elettrico BYD", GttFleetAnalyzer.decodeFleetModel("2411"))
-        assertEquals("Tram Alstom Cityway", GttFleetAnalyzer.decodeFleetModel("6012"))
-        assertEquals("Bus elettrico GTT", GttFleetAnalyzer.decodeFleetModel("9027"))
-        assertNull(GttFleetAnalyzer.decodeFleetModel("ABC"))
+        try {
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ITALIAN)
+            assertEquals("Bus elettrico BYD", GttFleetAnalyzer.decodeFleetModel("2411"))
+            assertEquals("Tram Alstom Cityway", GttFleetAnalyzer.decodeFleetModel("6012"))
+            assertEquals("Bus elettrico GTT", GttFleetAnalyzer.decodeFleetModel("9027"))
+            assertNull(GttFleetAnalyzer.decodeFleetModel("ABC"))
+
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ENGLISH)
+            assertEquals("BYD Electric Bus", GttFleetAnalyzer.decodeFleetModel("2411"))
+            assertEquals("Alstom Cityway Tram", GttFleetAnalyzer.decodeFleetModel("6012"))
+            assertEquals("GTT Electric Bus", GttFleetAnalyzer.decodeFleetModel("9027"))
+        } finally {
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.AUTO)
+        }
     }
 
     @Test
@@ -416,10 +426,20 @@ class GttFleetAnalyzerTest {
         val h4Min = GttFleetAnalyzer.assess(mato4MinPhantom, patterns, now)
         assertTrue(h4Min.isStuck)
         assertTrue(h4Min.showBlockedWarningOnMap)
-        assertEquals(
-            "Vettura ferma da 4 min senza movimento — il segnale potrebbe essere bloccato.",
-            h4Min.warningMessage(),
-        )
+        try {
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ITALIAN)
+            assertEquals(
+                "Vettura ferma da 4 min senza movimento — il segnale potrebbe essere bloccato.",
+                h4Min.warningMessage(),
+            )
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ENGLISH)
+            assertEquals(
+                "Stationary for 4 min without movement — GPS signal may be frozen.",
+                h4Min.warningMessage(),
+            )
+        } finally {
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.AUTO)
+        }
         assertTrue(GttFleetAnalyzer.isConfirmedMatoPhantom(mato4MinPhantom, patterns, now))
 
         // 3. Corroborated or non-official-online MaTO bus stationary for 5 min AT TERMINUS -> Capolinea, NO !

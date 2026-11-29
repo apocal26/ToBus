@@ -235,6 +235,12 @@ class GttRealtimeRepository private constructor(context: Context) {
         val stagedRetainedCount: Int = 0,
     )
 
+    data class DebugOccupancyProbeSummary(
+        val gtt: String = "n/d",
+        val busOne: String = "n/d",
+        val mato: String = "0 msg (in attesa)",
+    )
+
     data class DebugRuntimeTelemetry(
         val outageSnapshot: OutageDetectorSnapshot,
         val mqtt: DebugMqttSummary,
@@ -254,6 +260,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         val depotTotalCount: Int = 0,
         val verifiedGraceCount: Int = 0,
         val kinematicTrackedCount: Int = 0,
+        val occupancyProbe: DebugOccupancyProbeSummary = DebugOccupancyProbeSummary(),
     )
 
     fun getCurrentOutageReport(): GttDataOutageReport? = outageDetector.currentActiveOutage()
@@ -291,6 +298,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         busDiagnosticTracker.reset()
         stopArrivalsCache.clear()
         outageDetector.reset()
+        matoMqttClient.resetOccupancyProbe()
         lastSourceReports = emptyMap()
         ToBusDiagnosticsLog.record(
             category = DiagCategory.DEBUG,
@@ -354,6 +362,11 @@ class GttRealtimeRepository private constructor(context: Context) {
             depotTotalCount = depots.size,
             verifiedGraceCount = verifiedDropoutGraceCache.size,
             kinematicTrackedCount = kinematicTracker.size,
+            occupancyProbe = DebugOccupancyProbeSummary(
+                gtt = if (lastGttRawVehicles.isEmpty()) "n/d" else GtfsRtProtobufParser.summarizeGtfsOccupancyProbe(lastGttRawVehicles),
+                busOne = if (lastBusOneRawVehicles.isEmpty()) "n/d" else GtfsRtProtobufParser.summarizeGtfsOccupancyProbe(lastBusOneRawVehicles),
+                mato = matoMqttClient.occupancyProbeSummary(),
+            ),
         )
     }
 

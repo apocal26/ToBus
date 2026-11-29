@@ -41,7 +41,7 @@
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
-                android:text="Avvisi Preferite"
+                android:text="@string/widget_alerts_title"
                 android:textColor="#FFFFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -52,7 +52,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Aggiornamento…"
+                android:text="@string/widget_updating_long"
                 android:textColor="#99FFFFFF"
                 android:textSize="10.5sp" />
         </LinearLayout>
@@ -67,7 +67,7 @@
             android:maxLines="1"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
-            android:text="2 attivi"
+            android:text="@string/widget_preview_alerts_count"
             android:textColor="#FFFBBF24"
             android:textSize="10sp"
             android:textStyle="bold"
@@ -148,7 +148,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:gravity="center"
                 android:maxLines="1"
-                android:text="✓ Servizio regolare"
+                android:text="@string/widget_alerts_all_clear_title"
                 android:textColor="#FF34D399"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -161,7 +161,7 @@
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="3"
-                android:text="Nessun avviso o deviazione attiva sulle tue linee preferite."
+                android:text="@string/widget_alerts_all_clear_body"
                 android:textColor="#C8FFFFFF"
                 android:textSize="11.5sp" />
         </LinearLayout>

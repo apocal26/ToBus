@@ -38,7 +38,7 @@
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
-                android:text="Fermata Live"
+                android:text="@string/widget_stop_live_title"
                 android:textColor="#FFFFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -49,7 +49,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Aggiornamento…"
+                android:text="@string/widget_updating_long"
                 android:textColor="#99FFFFFF"
                 android:textSize="10.5sp" />
         </LinearLayout>
@@ -135,7 +135,7 @@
             android:background="@drawable/widget_stop_row_bg"
             android:gravity="center"
             android:padding="14dp"
-            android:text="Tocca una fermata nella Mappa di ToBus e premi ★ per vedere qui tutti i pullman in arrivo."
+            android:text="@string/widget_stop_empty_prompt"
             android:textColor="#B8FFFFFF"
             android:textSize="12sp"
             android:visibility="gone" />

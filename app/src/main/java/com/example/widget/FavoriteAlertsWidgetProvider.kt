@@ -15,6 +15,7 @@ import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
 import com.example.data.model.ServiceAlertInfo
+import com.example.data.model.tr
 import com.example.data.network.DiagCategory
 import com.example.data.network.DiagSeverity
 import com.example.data.network.GttRealtimeRepository
@@ -208,17 +209,19 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 val category = alert.classifyCategory()
                 val validity = alert.validityLabel(nowEpochSeconds)?.takeIf { it.isNotBlank() }
                 val timePart = when {
-                    isActiveNow && validity != null && !validity.equals("Attivo ora", ignoreCase = true) -> validity
-                    isActiveNow -> "In corso"
+                    isActiveNow && validity != null &&
+                        !validity.equals("Attivo ora", ignoreCase = true) &&
+                        !validity.equals("Active now", ignoreCase = true) -> validity
+                    isActiveNow -> tr("In corso", "Active")
                     validity != null -> validity
-                    else -> "In programma"
+                    else -> tr("In programma", "Scheduled")
                 }
                 val dot = if (isActiveNow) "●" else "○"
                 val statusLabel = "$dot ${category.label} · $timePart"
 
                 val cleanHeader = alert.headerText.trim().replace(Regex("\\s+"), " ")
                 val cleanBody = alert.descriptionText.trim().replace(Regex("\\s+"), " ")
-                val title = cleanHeader.ifBlank { cleanBody.ifBlank { "Avviso GTT" } }
+                val title = cleanHeader.ifBlank { cleanBody.ifBlank { tr("Avviso GTT", "GTT Alert") } }
                 val body = if (cleanBody.equals(title, ignoreCase = true)) "" else cleanBody
 
                 out.add(
@@ -263,7 +266,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             if (showLoading) {
                 for (id in targetIds) {
                     val loading = RemoteViews(context.packageName, R.layout.widget_favorite_alerts)
-                    loading.setTextViewText(R.id.alerts_widget_subtitle, "Aggiorno avvisi GTT…")
+                    loading.setTextViewText(R.id.alerts_widget_subtitle, tr("Aggiorno avvisi GTT…", "Updating GTT alerts…"))
                     manager.partiallyUpdateAppWidget(id, loading)
                 }
             }
@@ -378,7 +381,10 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             val isNarrow = minWidthDp < 215
             views.setViewVisibility(R.id.alerts_widget_scroll_hint, View.GONE)
 
-            views.setTextViewText(R.id.alerts_widget_title, if (isNarrow) "Avvisi ★" else "Avvisi Preferite")
+            views.setTextViewText(
+                R.id.alerts_widget_title,
+                if (isNarrow) tr("Avvisi ★", "Alerts ★") else tr("Avvisi Preferite", "Favorite Alerts"),
+            )
 
             val hasAlerts = rows.isNotEmpty()
             when {
@@ -386,16 +392,22 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.alerts_widget_icon, "★")
                     views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_alert_count_pill)
                     views.setTextColor(R.id.alerts_widget_icon, 0xFFFBBF24.toInt())
-                    views.setTextViewText(R.id.alerts_widget_subtitle, "Nessuna linea preferita")
+                    views.setTextViewText(R.id.alerts_widget_subtitle, tr("Nessuna linea preferita", "No favorite lines"))
                     views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
                     views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
-                    views.setTextViewText(R.id.alerts_widget_empty_title, "★ Aggiungi le tue linee")
+                    views.setTextViewText(
+                        R.id.alerts_widget_empty_title,
+                        tr("★ Aggiungi le tue linee", "★ Add your lines"),
+                    )
                     views.setTextColor(R.id.alerts_widget_empty_title, 0xFFFBBF24.toInt())
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
-                        "Apri ToBus e tocca ★ sulle linee che usi per vedere qui deviazioni e avvisi GTT.",
+                        tr(
+                            "Apri ToBus e tocca ★ sulle linee che usi per vedere qui deviazioni e avvisi GTT.",
+                            "Open ToBus and tap ★ on the lines you use to see GTT detours and alerts here.",
+                        ),
                     )
                 }
 
@@ -408,11 +420,17 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
                     views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
-                    views.setTextViewText(R.id.alerts_widget_empty_title, "Feed GTT non raggiungibile")
+                    views.setTextViewText(
+                        R.id.alerts_widget_empty_title,
+                        tr("Feed GTT non raggiungibile", "GTT feed unreachable"),
+                    )
                     views.setTextColor(R.id.alerts_widget_empty_title, 0xE6FFFFFF.toInt())
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
-                        "Tocca aggiorna appena torna la connessione.",
+                        tr(
+                            "Tocca aggiorna appena torna la connessione.",
+                            "Tap refresh as soon as your connection is back.",
+                        ),
                     )
                 }
 
@@ -425,7 +443,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                         views.setViewVisibility(R.id.alerts_widget_count_pill, View.VISIBLE)
                         views.setTextViewText(
                             R.id.alerts_widget_count_pill,
-                            if (rows.size == 1) "1 attivo" else "${rows.size} attivi",
+                            if (rows.size == 1) tr("1 attivo", "1 active") else "${rows.size} ${tr("attivi", "active")}",
                         )
                     } else {
                         views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
@@ -477,11 +495,17 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
                     views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_alert_ok_bg)
-                    views.setTextViewText(R.id.alerts_widget_empty_title, "✓ Servizio regolare")
+                    views.setTextViewText(
+                        R.id.alerts_widget_empty_title,
+                        tr("✓ Servizio regolare", "✓ Regular service"),
+                    )
                     views.setTextColor(R.id.alerts_widget_empty_title, 0xFF34D399.toInt())
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
-                        "Nessun avviso o deviazione attiva sulle linee $favPreview.",
+                        tr(
+                            "Nessun avviso o deviazione attiva sulle linee $favPreview.",
+                            "No active alerts or detours on lines $favPreview.",
+                        ),
                     )
                 }
             }

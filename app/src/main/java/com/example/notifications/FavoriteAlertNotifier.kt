@@ -20,6 +20,7 @@ import com.example.R
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.ServiceAlertInfo
 import com.example.data.model.ServiceAlertOrganizer
+import com.example.data.model.tr
 import com.example.data.preferences.ToBusPreferences
 import java.security.MessageDigest
 import java.text.Normalizer
@@ -432,17 +433,21 @@ object FavoriteAlertNotifier {
             if (matches.size > MAX_INDIVIDUAL_NOTIFICATIONS) {
                 val allLines = matches
                     .flatMap { it.matchedLines }
-                    .map { if (it == NETWORK_WIDE_MATCH_TOKEN) "Rete GTT" else it }
+                    .map { if (it == NETWORK_WIDE_MATCH_TOKEN) tr("Rete GTT", "GTT Network") else it }
                     .distinct()
                 val primaryLine = matches
                     .flatMap { it.matchedLines }
                     .firstOrNull { it != NETWORK_WIDE_MATCH_TOKEN }
                     .orEmpty()
                 val linesLabel = allLines.take(5).joinToString(", ") + if (allLines.size > 5) "…" else ""
-                val title = "${matches.size} nuovi avvisi GTT · $linesLabel"
+                val title = "${matches.size} ${tr("nuovi avvisi GTT", "new GTT alerts")} · $linesLabel"
                 val previewLines = matches.take(4).joinToString("\n") { m ->
                     val isNetwork = m.matchedLines.size == 1 && m.matchedLines.first() == NETWORK_WIDE_MATCH_TOKEN
-                    val prefix = if (isNetwork) "Rete GTT" else "Linea ${m.matchedLines.take(2).joinToString("/")}"
+                    val prefix = if (isNetwork) {
+                        tr("Rete GTT", "GTT Network")
+                    } else {
+                        "${tr("Linea", "Line")} ${m.matchedLines.take(2).joinToString("/")}"
+                    }
                     val header = m.alert.headerText.ifBlank { m.alert.descriptionText }.trim()
                     "• $prefix: $header"
                 }
@@ -463,9 +468,15 @@ object FavoriteAlertNotifier {
                 for (match in matches) {
                     val isNetworkWide = match.matchedLines.size == 1 && match.matchedLines.first() == NETWORK_WIDE_MATCH_TOKEN
                     val linesPrefix = when {
-                        isNetworkWide -> "Avviso Rete GTT"
-                        match.matchedLines.size == 1 -> "Avviso Linea ${match.matchedLines.first()}"
-                        else -> "Avviso Linee ${match.matchedLines.take(4).joinToString(", ")}"
+                        isNetworkWide -> tr("Avviso Rete GTT", "GTT Network Alert")
+                        match.matchedLines.size == 1 -> tr(
+                            "Avviso Linea ${match.matchedLines.first()}",
+                            "Line ${match.matchedLines.first()} Alert",
+                        )
+                        else -> tr(
+                            "Avviso Linee ${match.matchedLines.take(4).joinToString(", ")}",
+                            "Lines ${match.matchedLines.take(4).joinToString(", ")} Alert",
+                        )
                     }
                     val header = match.alert.headerText.trim()
                     val body = match.alert.descriptionText.trim().ifBlank { header }

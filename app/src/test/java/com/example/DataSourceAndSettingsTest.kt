@@ -70,26 +70,38 @@ class DataSourceAndSettingsTest {
 
     @Test
     fun routeColorPaletteFromIdResolvesAndFallsBack() {
-        assertEquals(RouteColorPalette.TURIN_GOLD, RouteColorPalette.fromId(null))
-        assertEquals(RouteColorPalette.TURIN_GOLD, RouteColorPalette.fromId("unknown"))
-        assertEquals("Classico", RouteColorPalette.TURIN_GOLD.labelIt)
-        assertEquals(RouteColorPalette.COBALT_MAGENTA, RouteColorPalette.fromId("cobalt_amber"))
-        assertEquals(
-            com.example.data.model.ServiceAlertCategory.DEFAULT_NOTIFY_CATEGORIES,
-            UserWidgetSettings().notifyAlertCategories,
-        )
-        assertFalse(com.example.data.model.ServiceAlertCategory.INFO in UserWidgetSettings().notifyAlertCategories)
+        try {
+            assertEquals(RouteColorPalette.TURIN_GOLD, RouteColorPalette.fromId(null))
+            assertEquals(RouteColorPalette.TURIN_GOLD, RouteColorPalette.fromId("unknown"))
 
-        val unorderedColorPairs = mutableSetOf<Set<Int>>()
-        RouteColorPalette.entries.forEach { palette ->
-            assertEquals(palette, RouteColorPalette.fromId(palette.id))
-            assertTrue(palette.primaryHex.startsWith("#"))
-            assertTrue(palette.secondaryHex.startsWith("#"))
-            assertTrue(palette.labelIt.isNotBlank())
-            assertTrue(
-                "Palette ${palette.id} must not duplicate another palette's color pair",
-                unorderedColorPairs.add(setOf(palette.primaryArgb, palette.secondaryArgb)),
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ITALIAN)
+            assertEquals("Classico", RouteColorPalette.TURIN_GOLD.labelIt)
+            assertEquals("Automatico", DataSourceMode.AUTO.labelIt)
+
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.ENGLISH)
+            assertEquals("Classic", RouteColorPalette.TURIN_GOLD.labelIt)
+            assertEquals("Automatic", DataSourceMode.AUTO.labelIt)
+
+            assertEquals(RouteColorPalette.COBALT_MAGENTA, RouteColorPalette.fromId("cobalt_amber"))
+            assertEquals(
+                com.example.data.model.ServiceAlertCategory.DEFAULT_NOTIFY_CATEGORIES,
+                UserWidgetSettings().notifyAlertCategories,
             )
+            assertFalse(com.example.data.model.ServiceAlertCategory.INFO in UserWidgetSettings().notifyAlertCategories)
+
+            val unorderedColorPairs = mutableSetOf<Set<Int>>()
+            RouteColorPalette.entries.forEach { palette ->
+                assertEquals(palette, RouteColorPalette.fromId(palette.id))
+                assertTrue(palette.primaryHex.startsWith("#"))
+                assertTrue(palette.secondaryHex.startsWith("#"))
+                assertTrue(palette.labelIt.isNotBlank())
+                assertTrue(
+                    "Palette ${palette.id} must not duplicate another palette's color pair",
+                    unorderedColorPairs.add(setOf(palette.primaryArgb, palette.secondaryArgb)),
+                )
+            }
+        } finally {
+            com.example.data.model.AppLocale.setOverrideMode(com.example.data.model.DebugLocaleMode.AUTO)
         }
     }
 }

@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.example.R
+import com.example.data.model.tr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -175,11 +176,18 @@ private class StopArrivalsRemoteViewsFactory(
         views.setInt(R.id.widget_line_badge, "setBackgroundResource", badgeBg)
         views.setTextColor(R.id.widget_line_badge, badgeTextColor)
 
-        val headsignLabel = if (row.headsign.isNotBlank()) "→ ${row.headsign}" else "Linea ${row.lineCode}"
+        val headsignLabel = if (row.headsign.isNotBlank()) {
+            "→ ${row.headsign}"
+        } else {
+            "${tr("Linea", "Line")} ${row.lineCode}"
+        }
         views.setTextViewText(R.id.widget_line_headsign, headsignLabel)
 
         val hasAnyLive = row.arrivals.any { it.isRealtime }
-        views.setTextViewText(R.id.widget_line_status, if (hasAnyLive) "● Live" else "○ Orario")
+        views.setTextViewText(
+            R.id.widget_line_status,
+            if (hasAnyLive) "● Live" else tr("○ Orario", "○ Sched."),
+        )
         views.setTextColor(
             R.id.widget_line_status,
             if (hasAnyLive) 0xFF34D399.toInt() else 0x8AFFFFFF.toInt(),
@@ -187,6 +195,7 @@ private class StopArrivalsRemoteViewsFactory(
 
         val nowMillis = System.currentTimeMillis()
         val etaIds = intArrayOf(R.id.widget_line_eta1, R.id.widget_line_eta2, R.id.widget_line_eta3)
+        val nowWord = tr("Ora", "Now")
         for (idx in etaIds.indices) {
             val viewId = etaIds[idx]
             val item = row.arrivals.getOrNull(idx)
@@ -202,15 +211,15 @@ private class StopArrivalsRemoteViewsFactory(
                 val dot = if (item.isRealtime) "● " else "○ "
                 val label = when (idx) {
                     0 -> {
-                        val minText = if (mins <= 0) "Ora" else "$mins min"
+                        val minText = if (mins <= 0) nowWord else "$mins min"
                         "$dot$minText · $clock"
                     }
                     1 -> {
-                        val minText = if (mins <= 0) "Ora" else "${mins}'"
+                        val minText = if (mins <= 0) nowWord else "${mins}'"
                         "$dot$minText · $clock"
                     }
                     else -> {
-                        val minText = if (mins <= 0) "Ora" else "${mins}'"
+                        val minText = if (mins <= 0) nowWord else "${mins}'"
                         "$dot$minText"
                     }
                 }

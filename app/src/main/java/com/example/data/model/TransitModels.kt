@@ -8,17 +8,29 @@ data class GeoPoint(
     val lon: Double,
 )
 
-enum class VehicleStopStatus(val labelIt: String) {
-    INCOMING_AT("In arrivo alla fermata"),
-    STOPPED_AT("Fermo alla fermata"),
-    IN_TRANSIT_TO("In transito"),
-    UNKNOWN("In servizio"),
+enum class VehicleStopStatus(
+    private val itLabel: String,
+    private val enLabel: String,
+) {
+    INCOMING_AT("In arrivo alla fermata", "Arriving at stop"),
+    STOPPED_AT("Fermo alla fermata", "At stop"),
+    IN_TRANSIT_TO("In transito", "In transit"),
+    UNKNOWN("In servizio", "In service");
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
 }
 
-enum class VehicleFreshness(val labelIt: String) {
-    LIVE("Segnale live"),
-    SLOW("Aggiornamento lento"),
-    STALE("Segnale fermo / datato"),
+enum class VehicleFreshness(
+    private val itLabel: String,
+    private val enLabel: String,
+) {
+    LIVE("Segnale live", "Live signal"),
+    SLOW("Aggiornamento lento", "Slow update"),
+    STALE("Segnale fermo / datato", "Outdated signal");
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
 }
 
 @Immutable
@@ -49,15 +61,58 @@ data class AlertTimeRange(
 @Immutable
 enum class ServiceAlertCategory(
     val id: String,
-    val label: String,
-    val filterLabelIt: String,
+    private val itLabel: String,
+    private val enLabel: String,
+    private val itFilterLabel: String,
+    private val enFilterLabel: String,
     val priority: Int,
 ) {
-    CRITICAL(id = "critical", label = "Disservizio", filterLabelIt = "Disservizi e scioperi", priority = 5),
-    DISRUPTION(id = "disruption", label = "Deviazione", filterLabelIt = "Deviazioni e lavori", priority = 4),
-    NOTICE(id = "notice", label = "Avviso", filterLabelIt = "Avvisi e impianti", priority = 3),
-    POSITIVE(id = "positive", label = "Potenziamento", filterLabelIt = "Potenziamenti", priority = 2),
-    INFO(id = "info", label = "Info", filterLabelIt = "Informazioni generali", priority = 1);
+    CRITICAL(
+        id = "critical",
+        itLabel = "Disservizio",
+        enLabel = "Disruption",
+        itFilterLabel = "Disservizi e scioperi",
+        enFilterLabel = "Outages & strikes",
+        priority = 5,
+    ),
+    DISRUPTION(
+        id = "disruption",
+        itLabel = "Deviazione",
+        enLabel = "Detour",
+        itFilterLabel = "Deviazioni e lavori",
+        enFilterLabel = "Detours & works",
+        priority = 4,
+    ),
+    NOTICE(
+        id = "notice",
+        itLabel = "Avviso",
+        enLabel = "Notice",
+        itFilterLabel = "Avvisi e impianti",
+        enFilterLabel = "Notices & facilities",
+        priority = 3,
+    ),
+    POSITIVE(
+        id = "positive",
+        itLabel = "Potenziamento",
+        enLabel = "Extra service",
+        itFilterLabel = "Potenziamenti",
+        enFilterLabel = "Extra service",
+        priority = 2,
+    ),
+    INFO(
+        id = "info",
+        itLabel = "Info",
+        enLabel = "Info",
+        itFilterLabel = "Informazioni generali",
+        enFilterLabel = "General info",
+        priority = 1,
+    );
+
+    val label: String
+        get() = tr(itLabel, enLabel)
+
+    val filterLabelIt: String
+        get() = tr(itFilterLabel, enFilterLabel)
 
     companion object {
         /**
@@ -220,8 +275,8 @@ data class ServiceAlertInfo(
     }
 
     fun validityLabel(nowEpochSeconds: Long = System.currentTimeMillis() / 1000L): String? {
-        if (activePeriods.isEmpty()) return "Attivo ora"
-        val fmt = java.text.SimpleDateFormat("dd/MM", java.util.Locale.ITALY)
+        if (activePeriods.isEmpty()) return tr("Attivo ora", "Active now")
+        val fmt = java.text.SimpleDateFormat("dd/MM", AppLocale.currentLocale())
         val activeNowPeriod = activePeriods.firstOrNull { p ->
             val s = p.startEpochSeconds?.takeIf { it > 0L }
             val e = p.endEpochSeconds?.takeIf { it > 0L }
@@ -230,16 +285,18 @@ data class ServiceAlertInfo(
         if (activeNowPeriod != null) {
             val end = activeNowPeriod.endEpochSeconds?.takeIf { it > 0L }
             return if (end != null && end - nowEpochSeconds <= 21L * 86_400L) {
-                "Attivo · fino al ${fmt.format(java.util.Date(end * 1000L))}"
+                val dateStr = fmt.format(java.util.Date(end * 1000L))
+                tr("Attivo · fino al $dateStr", "Active · until $dateStr")
             } else {
-                "Attivo ora"
+                tr("Attivo ora", "Active now")
             }
         }
         val nextStart = activePeriods
             .mapNotNull { it.startEpochSeconds?.takeIf { s -> s > nowEpochSeconds } }
             .minOrNull()
         return if (nextStart != null) {
-            "Dal ${fmt.format(java.util.Date(nextStart * 1000L))}"
+            val dateStr = fmt.format(java.util.Date(nextStart * 1000L))
+            tr("Dal $dateStr", "From $dateStr")
         } else {
             null
         }
@@ -625,6 +682,9 @@ data class BusVehicle(
     val isMqttRetained: Boolean = false,
     val hasExplicitTimestamp: Boolean = true,
     val isHoldover: Boolean = false,
+    val occupancyStatus: Int? = null,
+    val occupancyPercentage: Int? = null,
+    val rawOccupancyTag: String? = null,
 ) {
     /**
      * Exact age in seconds since the bus's onboard GPS last emitted this position.
@@ -952,11 +1012,15 @@ data class StopSearchEntry(
 
 enum class GttOutageKind(
     val id: String,
-    val labelIt: String,
+    private val itLabel: String,
+    private val enLabel: String,
 ) {
-    SERVERS_UNREACHABLE("servers_unreachable", "Server GTT irraggiungibili"),
-    CITYWIDE_STALE_FEED("citywide_stale_feed", "Dati GTT non aggiornati"),
-    CITYWIDE_FROZEN_FLEET("citywide_frozen_fleet", "GPS fermi su tutta la rete"),
+    SERVERS_UNREACHABLE("servers_unreachable", "Server GTT irraggiungibili", "GTT servers unreachable"),
+    CITYWIDE_STALE_FEED("citywide_stale_feed", "Dati GTT non aggiornati", "Outdated GTT feed"),
+    CITYWIDE_FROZEN_FLEET("citywide_frozen_fleet", "GPS fermi su tutta la rete", "Network-wide frozen GPS");
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
 }
 
 @Immutable
@@ -984,34 +1048,50 @@ data class LiveFeedSnapshot(
 
 enum class MapStyle(
     val id: String,
-    val labelIt: String,
-    val subtitleIt: String,
+    private val itLabel: String,
+    private val enLabel: String,
+    private val itSubtitle: String,
+    private val enSubtitle: String,
     val isDark: Boolean,
 ) {
     DARK(
         id = "dark",
-        labelIt = "Scuro",
-        subtitleIt = "Contrasto scuro OLED",
+        itLabel = "Scuro",
+        enLabel = "Dark",
+        itSubtitle = "Contrasto scuro OLED",
+        enSubtitle = "OLED dark contrast",
         isDark = true,
     ),
     POSITRON(
         id = "positron",
-        labelIt = "Chiaro",
-        subtitleIt = "Minimalista morbido",
+        itLabel = "Chiaro",
+        enLabel = "Light",
+        itSubtitle = "Minimalista morbido",
+        enSubtitle = "Soft minimal",
         isDark = false,
     ),
     VOYAGER(
         id = "voyager",
-        labelIt = "Classico",
-        subtitleIt = "Vettoriale a colori",
+        itLabel = "Classico",
+        enLabel = "Classic",
+        itSubtitle = "Vettoriale a colori",
+        enSubtitle = "Full-color vector",
         isDark = false,
     ),
     SATELLITE(
         id = "satellite",
-        labelIt = "Satellite",
-        subtitleIt = "Vista aerea ibrida HD",
+        itLabel = "Satellite",
+        enLabel = "Satellite",
+        itSubtitle = "Vista aerea ibrida HD",
+        enSubtitle = "HD hybrid aerial view",
         isDark = true,
     );
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
+
+    val subtitleIt: String
+        get() = tr(itSubtitle, enSubtitle)
 
     companion object {
         fun fromId(id: String?): MapStyle = entries.firstOrNull { it.id == id } ?: DARK
@@ -1020,19 +1100,31 @@ enum class MapStyle(
 
 enum class WidgetCameraMode(
     val id: String,
-    val labelIt: String,
-    val descriptionIt: String,
+    private val itLabel: String,
+    private val enLabel: String,
+    private val itDescription: String,
+    private val enDescription: String,
 ) {
     AUTO_FIT_BUSES(
         id = "auto_fit",
-        labelIt = "Automatica sui pullman",
-        descriptionIt = "Inquadra sempre tutti i mezzi attivi della linea",
+        itLabel = "Automatica sui pullman",
+        enLabel = "Auto-fit active buses",
+        itDescription = "Inquadra sempre tutti i mezzi attivi della linea",
+        enDescription = "Automatically frames all active buses on the line",
     ),
     FIXED_AREA(
         id = "fixed_area",
-        labelIt = "Area fissa personalizzata",
-        descriptionIt = "Resta centrata sulla tua zona o fermata preferita",
+        itLabel = "Area fissa personalizzata",
+        enLabel = "Custom fixed area",
+        itDescription = "Resta centrata sulla tua zona o fermata preferita",
+        enDescription = "Stays centered on your preferred area or stop",
     );
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
+
+    val descriptionIt: String
+        get() = tr(itDescription, enDescription)
 
     companion object {
         fun fromId(id: String?): WidgetCameraMode =
@@ -1042,12 +1134,16 @@ enum class WidgetCameraMode(
 
 enum class RefreshInterval(
     val minutes: Int,
-    val labelIt: String,
+    private val itLabel: String,
+    private val enLabel: String,
 ) {
-    MANUAL(0, "Manuale"),
-    MIN_2(2, "2 min"),
-    MIN_5(5, "5 min"),
-    MIN_15(15, "15 min");
+    MANUAL(0, "Manuale", "Manual"),
+    MIN_2(2, "2 min", "2 min"),
+    MIN_5(5, "5 min", "5 min"),
+    MIN_15(15, "15 min", "15 min");
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
 
     companion object {
         fun fromMinutes(minutes: Int): RefreshInterval =
@@ -1057,34 +1153,58 @@ enum class RefreshInterval(
 
 enum class DataSourceMode(
     val id: String,
-    val labelIt: String,
-    val shortLabelIt: String,
-    val descriptionIt: String,
+    private val itLabel: String,
+    private val enLabel: String,
+    private val itShortLabel: String,
+    private val enShortLabel: String,
+    private val itDescription: String,
+    private val enDescription: String,
 ) {
     AUTO(
         id = "auto",
-        labelIt = "Automatico",
-        shortLabelIt = "Auto",
-        descriptionIt = "Combina MaTO Live, GTT e BusOne con fallback automatico se i GPS si bloccano",
+        itLabel = "Automatico",
+        enLabel = "Automatic",
+        itShortLabel = "Auto",
+        enShortLabel = "Auto",
+        itDescription = "Combina MaTO Live, GTT e BusOne con fallback automatico se i GPS si bloccano",
+        enDescription = "Merges MaTO Live, GTT, and BusOne with automatic fallback if GPS stalls",
     ),
     MATO_LIVE(
         id = "mato_live",
-        labelIt = "MaTO Live",
-        shortLabelIt = "MaTO",
-        descriptionIt = "Usa solo Muoversi a Torino (MQTT + GraphQL in tempo reale)",
+        itLabel = "MaTO Live",
+        enLabel = "MaTO Live",
+        itShortLabel = "MaTO",
+        enShortLabel = "MaTO",
+        itDescription = "Usa solo Muoversi a Torino (MQTT + GraphQL in tempo reale)",
+        enDescription = "Uses only Muoversi a Torino (real-time MQTT + GraphQL)",
     ),
     GTT_OFFICIAL(
         id = "gtt_official",
-        labelIt = "GTT Ufficiale",
-        shortLabelIt = "GTT",
-        descriptionIt = "Usa solo il feed GTFS-RT ufficiale GTT senza fallback",
+        itLabel = "GTT Ufficiale",
+        enLabel = "GTT Official",
+        itShortLabel = "GTT",
+        enShortLabel = "GTT",
+        itDescription = "Usa solo il feed GTFS-RT ufficiale GTT senza fallback",
+        enDescription = "Uses only the official GTT GTFS-RT feed without fallback",
     ),
     BUSONE_PROXY(
         id = "busone_proxy",
-        labelIt = "BusOne Proxy",
-        shortLabelIt = "BusOne",
-        descriptionIt = "Usa solo il proxy GTFS-RT BusOne normalizzato",
+        itLabel = "BusOne Proxy",
+        enLabel = "BusOne Proxy",
+        itShortLabel = "BusOne",
+        enShortLabel = "BusOne",
+        itDescription = "Usa solo il proxy GTFS-RT BusOne normalizzato",
+        enDescription = "Uses only the normalized BusOne GTFS-RT proxy",
     );
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
+
+    val shortLabelIt: String
+        get() = tr(itShortLabel, enShortLabel)
+
+    val descriptionIt: String
+        get() = tr(itDescription, enDescription)
 
     val isFixed: Boolean
         get() = this != AUTO
@@ -1128,7 +1248,8 @@ data class CameraState(
 
 enum class RouteColorPalette(
     val id: String,
-    val labelIt: String,
+    private val itLabel: String,
+    private val enLabel: String,
     val primaryHex: String,
     val secondaryHex: String,
     val primaryGlowRgba: String,
@@ -1138,7 +1259,8 @@ enum class RouteColorPalette(
 ) {
     TURIN_GOLD(
         id = "turin_gold",
-        labelIt = "Classico",
+        itLabel = "Classico",
+        enLabel = "Classic",
         primaryHex = "#FFB300",
         secondaryHex = "#38BDF8",
         primaryGlowRgba = "rgba(255, 179, 0, 0.24)",
@@ -1148,7 +1270,8 @@ enum class RouteColorPalette(
     ),
     EMERALD_VIOLET(
         id = "emerald_violet",
-        labelIt = "Smeraldo",
+        itLabel = "Smeraldo",
+        enLabel = "Emerald",
         primaryHex = "#10B981",
         secondaryHex = "#A78BFA",
         primaryGlowRgba = "rgba(16, 185, 129, 0.24)",
@@ -1158,7 +1281,8 @@ enum class RouteColorPalette(
     ),
     CORAL_TEAL(
         id = "coral_teal",
-        labelIt = "Corallo",
+        itLabel = "Corallo",
+        enLabel = "Coral",
         primaryHex = "#FB7185",
         secondaryHex = "#2DD4BF",
         primaryGlowRgba = "rgba(251, 113, 133, 0.24)",
@@ -1168,7 +1292,8 @@ enum class RouteColorPalette(
     ),
     COBALT_MAGENTA(
         id = "cobalt_magenta",
-        labelIt = "Cobalto",
+        itLabel = "Cobalto",
+        enLabel = "Cobalt",
         primaryHex = "#3B82F6",
         secondaryHex = "#EC4899",
         primaryGlowRgba = "rgba(59, 130, 246, 0.24)",
@@ -1176,6 +1301,9 @@ enum class RouteColorPalette(
         primaryArgb = 0xFF3B82F6.toInt(),
         secondaryArgb = 0xFFEC4899.toInt(),
     );
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
 
     companion object {
         fun fromId(id: String?): RouteColorPalette {

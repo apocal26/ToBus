@@ -113,7 +113,14 @@ internal class WidgetPreviewCoordinator(
             }
             else -> regenerateWidgetPreview()
         }
-        uiState.update { it.copy(statusToast = "Widget sulla Home aggiornati") }
+        uiState.update {
+            it.copy(
+                statusToast = com.example.data.model.tr(
+                    "Widget sulla Home aggiornati",
+                    "Home widgets updated",
+                ),
+            )
+        }
     }
 
     fun refreshStopWidgetPreview() {

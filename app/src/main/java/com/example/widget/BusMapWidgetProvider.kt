@@ -24,6 +24,7 @@ import com.example.data.model.GttFleetAnalyzer
 import com.example.data.model.LiveFeedSnapshot
 import com.example.data.model.RefreshInterval
 import com.example.data.model.RoutePattern
+import com.example.data.model.tr
 import com.example.data.network.DiagCategory
 import com.example.data.network.DiagSeverity
 import com.example.data.network.GttRealtimeRepository
@@ -394,7 +395,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             if (showLoadingFeedback) {
                 wideIds.forEach { id ->
                     val loading = RemoteViews(context.packageName, R.layout.widget_bus_map)
-                    loading.setTextViewText(R.id.widget_status_text, context.getString(R.string.widget_loading))
+                    loading.setTextViewText(R.id.widget_status_text, tr("Aggiorno…", "Updating…"))
                     manager.partiallyUpdateAppWidget(id, loading)
                 }
                 squareIds.forEach { id ->
@@ -792,12 +793,12 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_line_badge, lineCode.ifEmpty { "—" })
 
             val statusLabel = when {
-                lineCode.isEmpty() -> if (compactVisual) "—" else "Scegli linea"
-                failed && snapshot == null && !usedDiskCacheFallback -> context.getString(R.string.widget_error)
+                lineCode.isEmpty() -> if (compactVisual) "—" else tr("Scegli linea", "Choose line")
+                failed && snapshot == null && !usedDiskCacheFallback -> tr("Offline", "Offline")
                 compactVisual -> "$displayedVehiclesCount"
-                displayedVehiclesCount == 0 -> context.getString(R.string.widget_no_buses)
-                displayedVehiclesCount == 1 -> "1 mezzo"
-                else -> "$displayedVehiclesCount mezzi"
+                displayedVehiclesCount == 0 -> tr("Nessun mezzo", "No buses")
+                displayedVehiclesCount == 1 -> tr("1 mezzo", "1 bus")
+                else -> "$displayedVehiclesCount ${tr("mezzi", "buses")}"
             }
             views.setTextViewText(R.id.widget_status_text, statusLabel)
 

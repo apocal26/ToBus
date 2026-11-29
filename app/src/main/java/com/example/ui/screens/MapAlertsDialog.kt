@@ -56,6 +56,7 @@ import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.ServiceAlertInfo
 import com.example.data.model.ServiceAlertOrganizer
 import com.example.data.model.highestAlertCategory
+import com.example.data.model.tr
 import com.example.ui.glass.AccentIconBadge
 import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.GlassModalDialog
@@ -226,21 +227,21 @@ internal fun GttAlertsDialog(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Avvisi GTT",
+                    text = tr("Avvisi GTT", "GTT Alerts"),
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                 )
                 val subtitleText = when {
-                    isRefreshing && deduplicatedAll.isEmpty() -> "Caricamento avvisi GTT in corso…"
-                    deduplicatedAll.isEmpty() -> "Nessun avviso attivo o nei prossimi 7 gg"
+                    isRefreshing && deduplicatedAll.isEmpty() -> tr("Caricamento avvisi GTT in corso…", "Loading GTT alerts…")
+                    deduplicatedAll.isEmpty() -> tr("Nessun avviso attivo o nei prossimi 7 gg", "No active or upcoming 7-day alerts")
                     else -> buildList {
                         if (organized.selectedLineAlerts.isNotEmpty()) {
-                            add("${organized.selectedLineAlerts.size} Linea $normalizedSelected")
+                            add("${organized.selectedLineAlerts.size} ${tr("Linea", "Line")} $normalizedSelected")
                         }
                         if (organized.networkWideAlerts.isNotEmpty()) {
-                            add("${organized.networkWideAlerts.size} rete")
+                            add("${organized.networkWideAlerts.size} ${tr("rete", "network")}")
                         }
-                        add("${deduplicatedAll.size} unici")
+                        add("${deduplicatedAll.size} ${tr("unici", "total")}")
                     }.joinToString(" · ")
                 }
                 Text(
@@ -268,7 +269,7 @@ internal fun GttAlertsDialog(
             } else {
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Refresh,
-                    contentDescription = "Aggiorna avvisi GTT",
+                    contentDescription = tr("Aggiorna avvisi GTT", "Refresh GTT alerts"),
                     onClick = onRefresh,
                     modifier = Modifier.testTag("refresh_alerts_dialog_button"),
                 )
@@ -305,7 +306,10 @@ internal fun GttAlertsDialog(
                     .padding(14.dp),
             ) {
                 Text(
-                    text = "Nessuna deviazione o avviso GTT attivo oggi o previsto nella prossima settimana.",
+                    text = tr(
+                        "Nessuna deviazione o avviso GTT attivo oggi o previsto nella prossima settimana.",
+                        "No GTT diversions or service alerts active today or scheduled for the next week.",
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextBody,
                 )
@@ -318,7 +322,7 @@ internal fun GttAlertsDialog(
             ) {
                 item {
                     AlertFilterPill(
-                        label = "Tutti (${deduplicatedAll.size})",
+                        label = "${tr("Tutti", "All")} (${deduplicatedAll.size})",
                         selected = effectiveScope == AlertsScopeFilter.ALL,
                         accent = AccentCyan,
                         onClick = { scopeFilter = AlertsScopeFilter.ALL },
@@ -328,7 +332,7 @@ internal fun GttAlertsDialog(
                 if (normalizedSelected.isNotEmpty()) {
                     item {
                         AlertFilterPill(
-                            label = "Linea $normalizedSelected (${organized.selectedLineAlerts.size})",
+                            label = "${tr("Linea", "Line")} $normalizedSelected (${organized.selectedLineAlerts.size})",
                             selected = effectiveScope == AlertsScopeFilter.ACTIVE_LINE,
                             accent = highestHeaderStyle?.accent ?: AccentGold,
                             onClick = { scopeFilter = AlertsScopeFilter.ACTIVE_LINE },
@@ -339,7 +343,7 @@ internal fun GttAlertsDialog(
                 if (favoriteSet.isNotEmpty()) {
                     item {
                         AlertFilterPill(
-                            label = "★ Preferite ($allFavoritesCount)",
+                            label = "${tr("★ Preferite", "★ Favorites")} ($allFavoritesCount)",
                             selected = effectiveScope == AlertsScopeFilter.FAVORITES,
                             accent = AccentGold,
                             onClick = { scopeFilter = AlertsScopeFilter.FAVORITES },
@@ -350,7 +354,7 @@ internal fun GttAlertsDialog(
                 if (organized.networkWideAlerts.isNotEmpty()) {
                     item {
                         AlertFilterPill(
-                            label = "Rete GTT (${organized.networkWideAlerts.size})",
+                            label = "${tr("Rete GTT", "Network")} (${organized.networkWideAlerts.size})",
                             selected = effectiveScope == AlertsScopeFilter.NETWORK_WIDE,
                             accent = AccentCyan,
                             onClick = { scopeFilter = AlertsScopeFilter.NETWORK_WIDE },
@@ -369,7 +373,7 @@ internal fun GttAlertsDialog(
                 ) {
                     item {
                         AlertFilterPill(
-                            label = "Tutte le tipologie",
+                            label = tr("Tutte le tipologie", "All types"),
                             selected = effectiveCategory == null,
                             accent = AccentCyan,
                             compact = true,
@@ -424,11 +428,11 @@ internal fun GttAlertsDialog(
                 ) {
                     Text(
                         text = if (normalizedQuery.isNotEmpty()) {
-                            "Nessun avviso trovato per \"$searchQuery\"."
+                            tr("Nessun avviso trovato per \"$searchQuery\".", "No alerts found for \"$searchQuery\".")
                         } else if (effectiveScope == AlertsScopeFilter.ACTIVE_LINE) {
-                            "Nessun avviso specifico attivo per la Linea $normalizedSelected."
+                            tr("Nessun avviso specifico attivo per la Linea $normalizedSelected.", "No specific active alerts for Line $normalizedSelected.")
                         } else {
-                            "Nessun avviso corrisponde ai filtri selezionati."
+                            tr("Nessun avviso corrisponde ai filtri selezionati.", "No alerts match the selected filters.")
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextBody,
@@ -450,7 +454,7 @@ internal fun GttAlertsDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "Mostra tutti gli avvisi",
+                                text = tr("Mostra tutti gli avvisi", "Show all alerts"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextPrimary,
                             )
@@ -469,8 +473,8 @@ internal fun GttAlertsDialog(
                         if (filteredSelected.isNotEmpty()) {
                             alertSectionBlock(
                                 sectionKey = "sec_active",
-                                title = "LINEA $normalizedSelected",
-                                badge = "Linea attiva",
+                                title = "${tr("LINEA", "LINE")} $normalizedSelected",
+                                badge = tr("Linea attiva", "Active line"),
                                 accent = highestHeaderStyle?.accent ?: AccentCyan,
                                 alerts = filteredSelected,
                                 selectedLine = normalizedSelected,
@@ -482,7 +486,7 @@ internal fun GttAlertsDialog(
                         if (filteredFavorites.isNotEmpty()) {
                             alertSectionBlock(
                                 sectionKey = "sec_favorites",
-                                title = "LINEE PREFERITE ★",
+                                title = tr("LINEE PREFERITE ★", "FAVORITE LINES ★"),
                                 badge = "${filteredFavorites.size}",
                                 accent = AccentGold,
                                 alerts = filteredFavorites,
@@ -495,7 +499,7 @@ internal fun GttAlertsDialog(
                         if (filteredNetwork.isNotEmpty()) {
                             alertSectionBlock(
                                 sectionKey = "sec_network",
-                                title = "RETE GTT · TUTTE LE LINEE",
+                                title = tr("RETE GTT · TUTTE LE LINEE", "GTT NETWORK · ALL LINES"),
                                 badge = "${filteredNetwork.size}",
                                 accent = AccentCyan,
                                 alerts = filteredNetwork,
@@ -508,7 +512,7 @@ internal fun GttAlertsDialog(
                         if (filteredOther.isNotEmpty()) {
                             alertSectionBlock(
                                 sectionKey = "sec_other",
-                                title = "ALTRE LINEE",
+                                title = tr("ALTRE LINEE", "OTHER LINES"),
                                 badge = "${filteredOther.size}",
                                 accent = TextSubtitle,
                                 alerts = filteredOther,
@@ -672,7 +676,7 @@ private fun AlertsSearchBar(
         Box(modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) {
                 Text(
-                    text = "Cerca linea, via o evento…",
+                    text = tr("Cerca linea, via o evento…", "Search line, street or event…"),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSubtitle,
                 )
@@ -699,7 +703,7 @@ private fun AlertsSearchBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Cancella ricerca",
+                    contentDescription = tr("Cancella ricerca", "Clear search"),
                     tint = TextSubtitle,
                     modifier = Modifier.size(16.dp),
                 )
@@ -721,7 +725,8 @@ private fun AlertItemCard(
     val cardShape = remember { RoundedCornerShape(16.dp) }
     val bgColor = if (highlightForLine) style.accent.copy(alpha = 0.16f) else GlassRowFill
     val borderColor = if (highlightForLine) style.accent.copy(alpha = 0.56f) else GlassRowBorder
-    val validity = remember(alert, nowSec) { alert.validityLabel(nowSec) }
+    val isItalian = com.example.data.model.AppLocale.isItalian()
+    val validity = remember(alert, nowSec, isItalian) { alert.validityLabel(nowSec) }
     val activeNow = remember(alert, nowSec) { alert.isActiveNow(nowSec) }
     val isLongDesc = alert.descriptionText.length > 170
     var isExpanded by remember(alert.id, alert.headerText) { mutableStateOf(false) }
@@ -845,7 +850,7 @@ private fun AlertItemCard(
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         Text(
-                            text = if (isFavLine && !isSelectedLineChip) "★ $line" else "Linea $line",
+                            text = if (isFavLine && !isSelectedLineChip) "★ $line" else tr("Linea $line", "Line $line"),
                             style = MaterialTheme.typography.labelSmall,
                             color = when {
                                 isSelectedLineChip -> style.onAccentInk
@@ -864,7 +869,7 @@ private fun AlertItemCard(
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Text(
-                                text = "+$extraLinesCount altre",
+                                text = "+$extraLinesCount ${tr("altre", "more")}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSubtitle,
                             )
@@ -880,7 +885,7 @@ private fun AlertItemCard(
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(
-                    text = "Tutta la rete GTT",
+                    text = tr("Tutta la rete GTT", "Entire GTT network"),
                     style = MaterialTheme.typography.labelSmall,
                     color = AccentCyan,
                 )
@@ -904,7 +909,7 @@ private fun AlertItemCard(
             )
             if (isLongDesc) {
                 Text(
-                    text = if (isExpanded) "Riduci" else "Leggi tutto",
+                    text = if (isExpanded) tr("Riduci", "Less") else tr("Leggi tutto", "Read more"),
                     style = MaterialTheme.typography.labelSmall,
                     color = style.softText,
                 )

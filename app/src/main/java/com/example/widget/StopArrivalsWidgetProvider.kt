@@ -18,6 +18,7 @@ import com.example.data.model.FavoriteStop
 import com.example.data.model.StopArrival
 import com.example.data.model.isGenericDirectionLabel
 import com.example.data.model.shortTurinPlaceName
+import com.example.data.model.tr
 import com.example.data.network.DiagCategory
 import com.example.data.network.DiagSeverity
 import com.example.data.network.GttRealtimeRepository
@@ -212,7 +213,10 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     val (idx, fav) = stopByWidgetId[id] ?: continue
                     val loading = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
                     loading.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
-                    loading.setTextViewText(R.id.stop_widget_subtitle, "#${fav.stopCode} · aggiorno…")
+                    loading.setTextViewText(
+                        R.id.stop_widget_subtitle,
+                        "#${fav.stopCode} · ${tr("aggiorno…", "updating…")}",
+                    )
                     if (favorites.size > 1) {
                         loading.setViewVisibility(R.id.stop_widget_switch_btn, View.VISIBLE)
                         loading.setTextViewText(R.id.stop_widget_switch_btn, "${idx + 1}/${favorites.size} ›")
@@ -325,9 +329,9 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
 
                 val lineCountPart = when (groupedRows.size) {
-                    0 -> "nessun bus"
-                    1 -> "1 linea"
-                    else -> "${groupedRows.size} linee"
+                    0 -> tr("nessun bus", "no buses")
+                    1 -> tr("1 linea", "1 line")
+                    else -> "${groupedRows.size} ${tr("linee", "lines")}"
                 }
                 views.setTextViewText(R.id.stop_widget_subtitle, "#${fav.stopCode} · $lineCountPart · $timeStr")
 
@@ -360,7 +364,10 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 views.setEmptyView(R.id.stop_widget_list, R.id.stop_widget_empty_text)
                 views.setTextViewText(
                     R.id.stop_widget_empty_text,
-                    "Nessun passaggio imminente rilevato per ${shortTurinPlaceName(fav.name)}.",
+                    tr(
+                        "Nessun passaggio imminente rilevato per ${shortTurinPlaceName(fav.name)}.",
+                        "No upcoming departures detected for ${shortTurinPlaceName(fav.name)}.",
+                    ),
                 )
 
                 val options = manager.getAppWidgetOptions(id)
@@ -475,15 +482,18 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
 
         private fun buildEmptyFavoritesViews(context: Context, appWidgetId: Int): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
-            views.setTextViewText(R.id.stop_widget_title, "Fermate Live")
-            views.setTextViewText(R.id.stop_widget_subtitle, "Nessuna fermata preferita")
+            views.setTextViewText(R.id.stop_widget_title, tr("Fermate Live", "Live Stops"))
+            views.setTextViewText(R.id.stop_widget_subtitle, tr("Nessuna fermata preferita", "No favorite stops"))
             views.setViewVisibility(R.id.stop_widget_switch_btn, View.GONE)
             views.setViewVisibility(R.id.stop_widget_list, View.GONE)
             views.setViewVisibility(R.id.stop_widget_scroll_hint, View.GONE)
             views.setViewVisibility(R.id.stop_widget_empty_text, View.VISIBLE)
             views.setTextViewText(
                 R.id.stop_widget_empty_text,
-                "Tocca una fermata nella Mappa di ToBus e premi ★ per vedere qui tutti i pullman in arrivo.",
+                tr(
+                    "Tocca una fermata nella Mappa di ToBus e premi ★ per vedere qui tutti i pullman in arrivo.",
+                    "Tap a stop on the ToBus Map and press ★ to see all incoming buses here.",
+                ),
             )
 
             val openIntent = Intent(context, MainActivity::class.java).apply {

@@ -69,6 +69,7 @@ import com.example.data.model.VehicleFreshness
 import com.example.data.model.VehicleHealthAssessment
 import com.example.data.model.isGenericDirectionLabel
 import com.example.data.model.shortTurinPlaceName
+import com.example.data.model.tr
 import com.example.ui.glass.AccentIconBadge
 import com.example.ui.glass.DirectionColorBadge
 import com.example.ui.glass.GlassCircleIconButton
@@ -112,6 +113,8 @@ internal fun SelectedBusInspectorCard(
     colorByDirection: Boolean,
     routeColorPalette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
     onSwitchToLine: (() -> Unit)?,
+    isFollowingBus: Boolean = true,
+    onRecenterBus: (() -> Unit)? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -123,8 +126,9 @@ internal fun SelectedBusInspectorCard(
         freshness == VehicleFreshness.SLOW -> AccentGold
         else -> AccentGold
     }
-    val warningText = remember(health) { health.warningMessage() }
-    val terminusText = remember(health) { health.terminusMessage() }
+    val isItalian = com.example.data.model.AppLocale.isItalian()
+    val warningText = remember(health, isItalian) { health.warningMessage() }
+    val terminusText = remember(health, isItalian) { health.terminusMessage() }
     val ageSeconds = bus.gpsAgeSeconds(nowMillis)
     val isAltDir = colorByDirection && resolvedDirectionId == 1
     val badgeAccent = when {
@@ -143,19 +147,19 @@ internal fun SelectedBusInspectorCard(
     }
     val isActuallyStationary = stationarySeconds >= 25L
     val movementText = when {
-        health.isInDepot -> "In deposito"
-        health.isAtTerminus -> "Al capolinea"
-        isActuallyStationary -> "Fermo da ${formatCompactAge(stationarySeconds)}"
-        else -> "In movimento"
+        health.isInDepot -> tr("In deposito", "In depot")
+        health.isAtTerminus -> tr("Al capolinea", "At terminus")
+        isActuallyStationary -> tr("Fermo da ${formatCompactAge(stationarySeconds)}", "Stopped ${formatCompactAge(stationarySeconds)}")
+        else -> tr("In movimento", "Moving")
     }
 
-    val delayText = remember(bus.delaySeconds) {
-        val d = bus.delaySeconds ?: return@remember "Non disp."
+    val delayText = remember(bus.delaySeconds, isItalian) {
+        val d = bus.delaySeconds ?: return@remember tr("Non disp.", "N/A")
         val mins = (abs(d) / 60)
         when {
-            abs(d) < 45 -> "In orario"
-            d > 0 -> "+${mins.coerceAtLeast(1)} min ritardo"
-            else -> "-${mins.coerceAtLeast(1)} min anticipo"
+            abs(d) < 45 -> tr("In orario", "On time")
+            d > 0 -> tr("+${mins.coerceAtLeast(1)} min ritardo", "+${mins.coerceAtLeast(1)} min late")
+            else -> tr("-${mins.coerceAtLeast(1)} min anticipo", "${mins.coerceAtLeast(1)} min early")
         }
     }
     val delayColor = remember(bus.delaySeconds) {
@@ -199,9 +203,12 @@ internal fun SelectedBusInspectorCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = "Vettura #${bus.label}",
+                            text = tr("Vettura #${bus.label}", "Bus #${bus.label}"),
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (onSwitchToLine != null) {
                             val switchInteraction = remember { MutableInteractionSource() }
@@ -214,7 +221,7 @@ internal fun SelectedBusInspectorCard(
                                     .testTag("switch_to_external_line_button"),
                             ) {
                                 Text(
-                                    text = "Passa a ${bus.lineCode} ↗",
+                                    text = tr("Passa a ${bus.lineCode} ↗", "Switch to ${bus.lineCode} ↗"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = badgeAccent,
                                 )
@@ -227,7 +234,7 @@ internal fun SelectedBusInspectorCard(
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = "Linea ${bus.lineCode}",
+                                    text = tr("Linea ${bus.lineCode}", "Line ${bus.lineCode}"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = badgeAccent,
                                 )
@@ -267,11 +274,29 @@ internal fun SelectedBusInspectorCard(
                         }
                     }
                 }
-                GlassCircleIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.cd_close),
-                    onClick = onClose,
-                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (onRecenterBus != null) {
+                        GlassCircleIconButton(
+                            icon = ToBusIcons.MyLocation,
+                            contentDescription = if (isFollowingBus) {
+                                tr("Telecamera agganciata al mezzo", "Following bus")
+                            } else {
+                                tr("Ricentra e segui mezzo", "Recenter and follow bus")
+                            },
+                            tint = if (isFollowingBus) badgeAccent else TextSubtitle,
+                            isActive = isFollowingBus,
+                            onClick = onRecenterBus,
+                            modifier = Modifier.testTag("follow_bus_button"),
+                        )
+                    }
+                    GlassCircleIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_close),
+                        onClick = onClose,
+                        modifier = Modifier.testTag("close_bus_card_button"),
+                    )
+                }
             }
 
             // Smart Depot / Stale / Stuck / Off-Route Alert Strip OR calm Capolinea info strip
@@ -328,13 +353,13 @@ internal fun SelectedBusInspectorCard(
 
             // Compact inline Live GPS indicator: pulsing dot + status + elapsed age
             val statusShortLabel = when {
-                health.isInDepot -> "Deposito"
-                health.isOffRoute -> "Fuori linea"
-                health.isAtTerminus -> "Capolinea"
-                health.showBlockedWarningOnMap -> "Segnale bloccato"
+                health.isInDepot -> tr("Deposito", "Depot")
+                health.isOffRoute -> tr("Fuori linea", "Off-route")
+                health.isAtTerminus -> tr("Capolinea", "Terminus")
+                health.showBlockedWarningOnMap -> tr("Segnale bloccato", "Frozen signal")
                 freshness == VehicleFreshness.LIVE -> "Live"
-                freshness == VehicleFreshness.SLOW -> "Segnale lento"
-                else -> "Segnale lento"
+                freshness == VehicleFreshness.SLOW -> tr("Segnale lento", "Slow signal")
+                else -> tr("Segnale lento", "Slow signal")
             }
             val shouldPulse = !health.isInDepot && !health.isOffRoute && !health.showBlockedWarningOnMap && freshness == VehicleFreshness.LIVE
             val pulseAlpha: Float
@@ -365,7 +390,9 @@ internal fun SelectedBusInspectorCard(
                 pulseAlpha = 0f
                 pulseScale = 1f
             }
-            val ageDisplay = ageSeconds?.let { "agg. ${formatDetailedAge(it)}" } ?: "agg. N/D"
+            val ageDisplay = ageSeconds?.let {
+                tr("agg. ${formatDetailedAge(it)}", "upd. ${formatDetailedAge(it)}")
+            } ?: tr("agg. N/D", "upd. N/A")
 
             Row(
                 modifier = Modifier
@@ -421,13 +448,13 @@ internal fun SelectedBusInspectorCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 RecessedMetricPill(
-                    label = "Posizione",
+                    label = tr("Posizione", "Status"),
                     value = movementText,
                     valueColor = if (isActuallyStationary) AccentGold else AccentEmerald,
                     modifier = Modifier.weight(1f),
                 )
                 RecessedMetricPill(
-                    label = "Ritardo",
+                    label = tr("Ritardo", "Schedule"),
                     value = delayText,
                     valueColor = delayColor,
                     modifier = Modifier.weight(1f),
@@ -449,7 +476,7 @@ internal fun SelectedBusInspectorCard(
                         .background(AccentCyan.copy(alpha = 0.72f), CircleShape),
                 )
                 Text(
-                    text = "Fonti: ${bus.contributingSources.joinToString(" · ")}",
+                    text = tr("Fonti: ", "Feeds: ") + bus.contributingSources.joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSubtitle.copy(alpha = 0.78f),
                     maxLines = 1,
@@ -469,14 +496,15 @@ internal fun formatCompactAge(seconds: Long): String {
 }
 
 internal fun formatDetailedAge(seconds: Long): String {
+    val suffix = tr("fa", "ago")
     return when {
-        seconds < 60L -> "${seconds}s fa"
+        seconds < 60L -> "${seconds}s $suffix"
         seconds < 3600L -> {
             val m = seconds / 60L
             val s = seconds % 60L
-            "${m}m ${s}s fa"
+            "${m}m ${s}s $suffix"
         }
-        else -> "${seconds / 3600L}h fa"
+        else -> "${seconds / 3600L}h $suffix"
     }
 }
 
@@ -616,7 +644,7 @@ internal fun SelectedStopArrivalsCard(
                             strokeWidth = 2.dp,
                         )
                         Text(
-                            text = "Cerco i pullman in arrivo…",
+                            text = tr("Cerco i pullman in arrivo…", "Searching arriving buses…"),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextBody,
                         )
@@ -632,7 +660,10 @@ internal fun SelectedStopArrivalsCard(
                             .padding(horizontal = 14.dp, vertical = 14.dp),
                     ) {
                         Text(
-                            text = "Nessun passaggio imminente rilevato per questa fermata.",
+                            text = tr(
+                                "Nessun passaggio imminente rilevato per questa fermata.",
+                                "No upcoming arrivals found for this stop.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSubtitle,
                         )
@@ -666,7 +697,10 @@ internal fun SelectedStopArrivalsCard(
                     )
 
                     Text(
-                        text = "Tocca un arrivo Live · mirino = posizione GPS attiva",
+                        text = tr(
+                            "Tocca un arrivo Live · mirino = posizione GPS attiva",
+                            "Tap a Live arrival · crosshair = active GPS position",
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSubtitle,
                     )
@@ -813,7 +847,7 @@ internal fun SelectedStopArrivalsCard(
                                         lineArrivals.forEachIndexed { indexInLine, arrival ->
                                             val mins = arrival.minutesUntil(nowMillis).coerceAtLeast(0)
                                             val countdownText = when {
-                                                mins <= 0 -> "Ora"
+                                                mins <= 0 -> tr("Ora", "Now")
                                                 mins == 1 -> "1 min"
                                                 else -> "$mins min"
                                             }
@@ -864,7 +898,7 @@ internal fun SelectedStopArrivalsCard(
                                                 val statusLabel = when {
                                                     arrival.isRealtime && linkedVid != null -> "Live · #$linkedVid"
                                                     arrival.isRealtime -> "Live"
-                                                    else -> "Stimato"
+                                                    else -> tr("Stimato", "Sched.")
                                                 }
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -886,7 +920,7 @@ internal fun SelectedStopArrivalsCard(
                                                     if (canLocateLive) {
                                                         Icon(
                                                             imageVector = ToBusIcons.MyLocation,
-                                                            contentDescription = "Mostra pullman sulla mappa",
+                                                            contentDescription = tr("Mostra pullman sulla mappa", "Locate bus on map"),
                                                             tint = AccentEmerald.copy(alpha = 0.85f),
                                                             modifier = Modifier.size(11.dp),
                                                         )

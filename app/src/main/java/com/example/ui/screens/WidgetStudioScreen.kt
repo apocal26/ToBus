@@ -80,6 +80,7 @@ import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.StopArrival
 import com.example.data.model.WidgetCameraMode
 import com.example.data.model.shortTurinPlaceName
+import com.example.data.model.tr
 import com.example.ui.components.ConfigureGithubRepoDialog
 import com.example.ui.components.HiddenDebugMenuDialog
 import com.example.ui.glass.AccentIconBadge
@@ -205,7 +206,7 @@ fun WidgetStudioScreen(
                     accent = AccentCyan,
                 )
                 Text(
-                    text = "Aggiungi sulla Home",
+                    text = tr("Aggiungi sulla Home", "Add to Home Screen"),
                     style = MaterialTheme.typography.titleLarge,
                     color = TextHero,
                     modifier = Modifier.weight(1f),
@@ -218,10 +219,16 @@ fun WidgetStudioScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "1. Torna alla schermata Home del telefono o tablet.\n" +
-                    "2. Tieni premuto su uno spazio vuoto dello sfondo.\n" +
-                    "3. Apri \"Widget\" e cerca \"ToBus\".\n" +
-                    "4. Scegli \"Mappa 2×2\", \"Mappa 4×2\", \"Fermate Live\" oppure \"Avvisi Preferite\".",
+                text = tr(
+                    "1. Torna alla schermata Home del telefono o tablet.\n" +
+                        "2. Tieni premuto su uno spazio vuoto dello sfondo.\n" +
+                        "3. Apri \"Widget\" e cerca \"ToBus\".\n" +
+                        "4. Scegli \"Mappa 2×2\", \"Mappa 4×2\", \"Fermate Live\" oppure \"Avvisi Preferite\".",
+                    "1. Return to your phone or tablet Home Screen.\n" +
+                        "2. Long-press on an empty area of the wallpaper.\n" +
+                        "3. Tap \"Widgets\" and look for \"ToBus\".\n" +
+                        "4. Choose \"2×2 Map\", \"4×2 Map\", \"Live Stops\" or \"Favorite Alerts\".",
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextBody,
             )
@@ -412,7 +419,7 @@ private fun StudioTopBar(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             HeroEntranceText(
-                text = "Impostazioni",
+                text = tr("Impostazioni", "Settings"),
                 key = "studio_$lineCode",
                 style = MaterialTheme.typography.headlineLarge,
                 color = TextHero,
@@ -420,9 +427,9 @@ private fun StudioTopBar(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = if (lineCode.isNotBlank()) {
-                    "Linea $lineCode · Widget Home e mappa"
+                    tr("Linea $lineCode · Widget Home e mappa", "Line $lineCode · Home widgets & map")
                 } else {
-                    "Widget Home e mappa Torino"
+                    tr("Widget Home e mappa Torino", "Turin Home widgets & map")
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSubtitle,
@@ -432,7 +439,7 @@ private fun StudioTopBar(
         }
         GlassCircleIconButton(
             icon = Icons.Rounded.Info,
-            contentDescription = "Guida Home",
+            contentDescription = tr("Guida Home", "Home Guide"),
             onClick = onShowGuide,
             modifier = Modifier.testTag("widget_guide_button"),
         )
@@ -605,9 +612,9 @@ private fun LiveWidgetShowcaseBand(
                         Text(
                             text = when {
                                 isSquare -> "$displayedCount"
-                                displayedCount == 0 -> "Nessun mezzo"
-                                displayedCount == 1 -> "1 mezzo"
-                                else -> "$displayedCount mezzi"
+                                displayedCount == 0 -> tr("Nessun mezzo", "No buses")
+                                displayedCount == 1 -> tr("1 mezzo", "1 bus")
+                                else -> "$displayedCount ${tr("mezzi", "buses")}"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = TextPrimary,
@@ -725,22 +732,22 @@ private fun StopsLiveWidgetPreviewCard(
             Spacer(modifier = Modifier.width(7.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = activeFav?.let { shortTurinPlaceName(it.name) } ?: "Fermate Live",
+                    text = activeFav?.let { shortTurinPlaceName(it.name) } ?: tr("Fermate Live", "Live Stops"),
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val lineCountPart = when (groupedLines.size) {
-                    0 -> "nessun bus"
-                    1 -> "1 linea"
-                    else -> "${groupedLines.size} linee"
+                    0 -> tr("nessun bus", "no buses")
+                    1 -> tr("1 linea", "1 line")
+                    else -> "${groupedLines.size} ${tr("linee", "lines")}"
                 }
                 Text(
                     text = if (activeFav != null) {
                         "#${activeFav.stopCode} · $lineCountPart · $timeLabel"
                     } else {
-                        "Nessuna fermata preferita"
+                        tr("Nessuna fermata preferita", "No favorite stops")
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSubtitle,
@@ -793,7 +800,10 @@ private fun StopsLiveWidgetPreviewCard(
                     .padding(12.dp),
             ) {
                 Text(
-                    text = "Tocca una fermata nella Mappa e premi ★ per vedere qui tutte le linee in arrivo in tempo reale.",
+                    text = tr(
+                        "Tocca una fermata nella Mappa e premi ★ per vedere qui tutte le linee in arrivo in tempo reale.",
+                        "Tap a stop on the Map and press ★ to see all incoming lines here in real time.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSubtitle,
                 )
@@ -851,8 +861,12 @@ private fun StopsLiveWidgetPreviewCard(
                     .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
                     .padding(12.dp),
             ) {
+                val placeName = shortTurinPlaceName(activeFav.name)
                 Text(
-                    text = "Nessun passaggio imminente rilevato per ${shortTurinPlaceName(activeFav.name)}.",
+                    text = tr(
+                        "Nessun passaggio imminente rilevato per $placeName.",
+                        "No upcoming arrivals found for $placeName.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSubtitle,
                 )
@@ -1016,7 +1030,7 @@ private fun PreviewStopCardRow(
                 )
             }
             Text(
-                text = if (headsign.isNotBlank()) "→ $headsign" else "Linea $lineCode",
+                text = if (headsign.isNotBlank()) "→ $headsign" else tr("Linea $lineCode", "Line $lineCode"),
                 style = MaterialTheme.typography.labelMedium,
                 color = TextBody,
                 maxLines = 1,
@@ -1024,7 +1038,7 @@ private fun PreviewStopCardRow(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = if (hasAnyLive) "● Live" else "○ Orario",
+                text = if (hasAnyLive) tr("● Live", "● Live") else tr("○ Orario", "○ Sched."),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (hasAnyLive) AccentEmerald else TextSubtitle,
                 maxLines = 1,
@@ -1034,14 +1048,15 @@ private fun PreviewStopCardRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val nowWord = tr("Ora", "Now")
             arrivals.forEachIndexed { idx, arr ->
                 val mins = arr.minutesUntil(nowMillis).coerceAtLeast(0)
                 val clock = clockFormat.format(Date(arr.arrivalEpochSeconds * 1000L))
                 val prefix = if (arr.isRealtime) "● " else "○ "
                 val text = when (idx) {
-                    0 -> "$prefix${if (mins <= 0) "Ora" else "$mins min"} · $clock"
-                    1 -> "$prefix${if (mins <= 0) "Ora" else "${mins}'"} · $clock"
-                    else -> "$prefix${if (mins <= 0) "Ora" else "${mins}'"}"
+                    0 -> "$prefix${if (mins <= 0) nowWord else "$mins min"} · $clock"
+                    1 -> "$prefix${if (mins <= 0) nowWord else "${mins}'"} · $clock"
+                    else -> "$prefix${if (mins <= 0) nowWord else "${mins}'"}"
                 }
                 val highlight = arr.isRealtime && idx == 0
                 Box(
@@ -1077,7 +1092,8 @@ private fun FavoriteAlertsWidgetPreviewCard(
 ) {
     val favorites = uiState.favoriteLines
     val refreshInt = remember { MutableInteractionSource() }
-    val rows = remember(uiState.allAlerts, favorites, uiState.nowMillis) {
+    val isItalian = com.example.data.model.AppLocale.isItalian()
+    val rows = remember(uiState.allAlerts, favorites, uiState.nowMillis, isItalian) {
         FavoriteAlertsWidgetProvider.buildAlertRows(
             alerts = uiState.allAlerts,
             favoriteLines = favorites,
@@ -1131,7 +1147,7 @@ private fun FavoriteAlertsWidgetPreviewCard(
             Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Avvisi Preferite",
+                    text = tr("Avvisi Preferite", "Favorite Alerts"),
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                     maxLines = 1,
@@ -1139,7 +1155,7 @@ private fun FavoriteAlertsWidgetPreviewCard(
                 )
                 Text(
                     text = if (favorites.isEmpty()) {
-                        "Nessuna linea preferita"
+                        tr("Nessuna linea preferita", "No favorite lines")
                     } else {
                         "$favPreview · $timeLabel"
                     },
@@ -1158,7 +1174,7 @@ private fun FavoriteAlertsWidgetPreviewCard(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = if (rows.size == 1) "1 attivo" else "${rows.size} attivi",
+                        text = if (rows.size == 1) tr("1 attivo", "1 active") else "${rows.size} ${tr("attivi", "active")}",
                         style = MaterialTheme.typography.labelSmall,
                         color = AccentGold,
                     )
@@ -1194,12 +1210,15 @@ private fun FavoriteAlertsWidgetPreviewCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "★ Aggiungi le tue linee",
+                        text = tr("★ Aggiungi le tue linee", "★ Add your lines"),
                         style = MaterialTheme.typography.labelLarge,
                         color = AccentGold,
                     )
                     Text(
-                        text = "Tocca ★ sulle linee che usi per vedere qui deviazioni e avvisi GTT.",
+                        text = tr(
+                            "Tocca ★ sulle linee che usi per vedere qui deviazioni e avvisi GTT.",
+                            "Tap ★ on the lines you use to see GTT diversions and alerts here.",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextBody,
                     )
@@ -1322,12 +1341,15 @@ private fun FavoriteAlertsWidgetPreviewCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "✓ Servizio regolare",
+                        text = tr("✓ Servizio regolare", "✓ Regular service"),
                         style = MaterialTheme.typography.labelLarge,
                         color = AccentEmerald,
                     )
                     Text(
-                        text = "Nessun avviso o deviazione attiva sulle linee $favPreview.",
+                        text = tr(
+                            "Nessun avviso o deviazione attiva sulle linee $favPreview.",
+                            "No active alerts or diversions on lines $favPreview.",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = TextBody,
                     )
@@ -1346,11 +1368,11 @@ private fun PinWidgetActionButton(
     val isStops = previewSize == WidgetPreviewSize.STOPS_LIVE
     val isAlerts = previewSize == WidgetPreviewSize.ALERTS_LIVE
     val label = when (previewSize) {
-        WidgetPreviewSize.SQUARE_2X2 -> "Aggiungi widget 2×2 alla Home"
-        WidgetPreviewSize.WIDE_4X2 -> "Aggiungi widget 4×2 alla Home"
-        WidgetPreviewSize.TABLET_5X3 -> "Aggiungi widget 5×3 alla Home"
-        WidgetPreviewSize.STOPS_LIVE -> "Aggiungi widget Fermate alla Home"
-        WidgetPreviewSize.ALERTS_LIVE -> "Aggiungi widget Avvisi alla Home"
+        WidgetPreviewSize.SQUARE_2X2 -> tr("Aggiungi widget 2×2 alla Home", "Add 2×2 widget to Home")
+        WidgetPreviewSize.WIDE_4X2 -> tr("Aggiungi widget 4×2 alla Home", "Add 4×2 widget to Home")
+        WidgetPreviewSize.TABLET_5X3 -> tr("Aggiungi widget 5×3 alla Home", "Add 5×3 widget to Home")
+        WidgetPreviewSize.STOPS_LIVE -> tr("Aggiungi widget Fermate alla Home", "Add Stops widget to Home")
+        WidgetPreviewSize.ALERTS_LIVE -> tr("Aggiungi widget Avvisi alla Home", "Add Alerts widget to Home")
     }
     val interaction = remember { MutableInteractionSource() }
     Surface(

@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.data.model.AppLocale
+import com.example.data.model.DebugLocaleMode
 import com.example.data.network.DiagCategory
 import com.example.data.network.DiagSeverity
 import com.example.data.network.DiagnosticLogEntry
@@ -238,6 +240,29 @@ fun HiddenDebugMenuDialog(
                         targetTestLine = targetTestLine,
                         isRunningAction = isRunningAction,
                         isSimulatedOutageEnabled = snapshot.simulatedOutageEnabled,
+                        localeOverrideMode = AppLocale.currentOverrideMode(),
+                        onSelectLocaleOverride = { mode ->
+                            AppLocale.setOverrideMode(mode)
+                            onDebugStateChanged(false)
+                            scope.launch(Dispatchers.IO) {
+                                BusMapWidgetProvider.requestUpdateAllWidgets(context)
+                                StopArrivalsWidgetProvider.requestUpdateAll(context)
+                                FavoriteAlertsWidgetProvider.requestUpdateAll(context)
+                            }
+                            val activeLang = if (AppLocale.isItalian()) "Italiano" else "English"
+                            val msg = when (mode) {
+                                DebugLocaleMode.AUTO -> "Lingua UI: Automatica da sistema ($activeLang attivo)."
+                                DebugLocaleMode.ITALIAN -> "Lingua UI forzata su ITALIANO."
+                                DebugLocaleMode.ENGLISH -> "Lingua UI forzata su ENGLISH."
+                            }
+                            ToBusDiagnosticsLog.record(
+                                category = DiagCategory.DEBUG,
+                                message = msg,
+                                severity = DiagSeverity.OK,
+                            )
+                            recordConsoleOutput(msg)
+                            refreshTick++
+                        },
                         onRunFullSourcesProbe = {
                             if (isRunningAction) return@DebugTestsTab
                             isRunningAction = true

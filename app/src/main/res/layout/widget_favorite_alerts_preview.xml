@@ -34,7 +34,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
-                android:text="Avvisi Preferite"
+                android:text="@string/widget_alerts_title"
                 android:textColor="#FFFFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -43,7 +43,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
-                android:text="Linee 4, 15, 13 · 14:25"
+                android:text="@string/widget_preview_alerts_subtitle"
                 android:textColor="#99FFFFFF"
                 android:textSize="10.5sp" />
         </LinearLayout>
@@ -55,7 +55,7 @@
             android:gravity="center"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
-            android:text="2 attivi"
+            android:text="@string/widget_preview_alerts_count"
             android:textColor="#FFFBBF24"
             android:textSize="10sp"
             android:textStyle="bold" />
@@ -108,7 +108,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:text="● In corso"
+                android:text="@string/widget_preview_alert_active"
                 android:textColor="#FFFBBF24"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -120,7 +120,7 @@
             android:layout_marginTop="4dp"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
-            android:text="Deviazione in Corso Regina Margherita"
+            android:text="@string/widget_preview_alert1_title"
             android:textColor="#FFFFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -130,7 +130,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:maxLines="2"
-            android:text="Cantiere stradale: deviazione temporanea in direzione nord."
+            android:text="@string/widget_preview_alert1_body"
             android:textColor="#CCFFFFFF"
             android:textSize="10.5sp" />
     </LinearLayout>
@@ -168,7 +168,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:gravity="end"
-                android:text="○ In programma"
+                android:text="@string/widget_preview_alert_upcoming"
                 android:textColor="#FF38BDF8"
                 android:textSize="10sp"
                 android:textStyle="bold" />
@@ -180,7 +180,7 @@
             android:layout_marginTop="4dp"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
-            android:text="Fermata temporaneamente spostata"
+            android:text="@string/widget_preview_alert2_title"
             android:textColor="#FFFFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />

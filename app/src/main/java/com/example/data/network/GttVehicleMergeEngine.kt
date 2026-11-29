@@ -45,6 +45,8 @@ internal object GttVehicleMergeEngine {
         val lastOutlierTimestampSeconds: Long = 0L,
         val lastOutlierSourceName: String = "",
         val quarantinedUntilMillis: Long = 0L,
+        val lastPacketFetchedAtMillis: Long = 0L,
+        val calmConfirmCount: Int = 0,
     )
 
     data class VerifiedBusGraceEntry(
@@ -91,9 +93,16 @@ internal object GttVehicleMergeEngine {
     ): Boolean {
         if (!prev.lineCode.equals(next.lineCode, ignoreCase = true)) return false
         val distM = haversineMeters(prev.lat, prev.lon, next.latitude, next.longitude)
-        if (distM <= 380.0) return false
         val dtSec = effectiveKinematicDtSeconds(prev, next, nowMillis)
-        if (dtSec !in 1L..60L) return false
+        if (dtSec !in 1L..120L) return false
+        val sourceChanged = prev.sourceName.isNotEmpty() &&
+            !prev.sourceName.equals(next.sourceName, ignoreCase = true)
+        val minJumpDistMeters = if (sourceChanged) {
+            380.0
+        } else {
+            (85.0 + dtSec * 15.0).coerceAtMost(380.0)
+        }
+        if (distM <= minJumpDistMeters) return false
         val impliedKmh = (distM / dtSec.toDouble()) * 3.6
         return impliedKmh > KINEMATIC_MAX_URBAN_SPEED_KMH
     }
@@ -851,30 +860,24 @@ internal object GttVehicleMergeEngine {
                     timestampSeconds = bus.timestampSeconds,
                     observedAtMillis = nowMillis,
                     sourceName = bus.sourceName,
+                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
                 )
                 surviving.add(bus)
                 continue
             }
 
-            // If previously quarantined, lift early if corroborated OR coherent with last outlier / prev pose
-            if (nowMillis < prev.quarantinedUntilMillis) {
-                val coherentWithOutlier = prev.lastOutlierLat != null && prev.lastOutlierLon != null &&
-                    haversineMeters(prev.lastOutlierLat, prev.lastOutlierLon, bus.latitude, bus.longitude) <= 120.0 &&
-                    (nowMillis - prev.lastOutlierAtMillis) >= 10_000L
-                val coherentWithPrev = haversineMeters(prev.lat, prev.lon, bus.latitude, bus.longitude) <= 140.0
-                if (hasIndependentCorroboration || coherentWithOutlier || coherentWithPrev) {
-                    val liftWhy = when {
-                        hasIndependentCorroboration -> "multi_source_corroborated"
-                        coherentWithOutlier -> "coherent_with_outlier"
-                        else -> "coherent_with_prev"
-                    }
+            // If previously quarantined (or awaiting calm recovery after quarantine expiry), evaluate continuous
+            // step speed against the latest quarantined observation so a runaway looping vehicle (e.g. #9715 L.2)
+            // never returns to the map while it is still sprinting or via an unchanged cached packet!
+            if (prev.quarantinedUntilMillis > 0L) {
+                if (hasIndependentCorroboration) {
                     onDecision?.invoke(
                         PipelineBusDecision(
                             vehicleId = vid,
                             lineCode = bus.lineCode,
                             stage = "KINEMATIC",
                             action = "QUARANTINE_LIFT",
-                            reason = liftWhy,
+                            reason = "multi_source_corroborated",
                             detail = "src=${compactSourceTag(bus.sourceName)}",
                         ),
                     )
@@ -885,9 +888,23 @@ internal object GttVehicleMergeEngine {
                         timestampSeconds = bus.timestampSeconds,
                         observedAtMillis = nowMillis,
                         sourceName = bus.sourceName,
+                        lastPacketFetchedAtMillis = bus.fetchedAtMillis,
                     )
                     surviving.add(bus)
-                } else {
+                    continue
+                }
+
+                val lastRefLat = prev.lastOutlierLat ?: prev.lat
+                val lastRefLon = prev.lastOutlierLon ?: prev.lon
+                val lastRefMillis = prev.lastOutlierAtMillis.takeIf { it > 0L } ?: prev.observedAtMillis
+                val lastRefTs = if (prev.lastOutlierAtMillis > 0L) prev.lastOutlierTimestampSeconds else prev.timestampSeconds
+                val stepDistM = haversineMeters(lastRefLat, lastRefLon, bus.latitude, bus.longitude)
+                val isUnchangedCachedPacket = stepDistM < 1.5 &&
+                    (
+                        (prev.lastPacketFetchedAtMillis > 0L && bus.fetchedAtMillis == prev.lastPacketFetchedAtMillis) ||
+                            (bus.timestampSeconds > 0L && bus.timestampSeconds == lastRefTs && (nowMillis - lastRefMillis) < 25_000L)
+                    )
+                if (isUnchangedCachedPacket) {
                     val remSec = ((prev.quarantinedUntilMillis - nowMillis) / 1000L).coerceAtLeast(0L)
                     onDecision?.invoke(
                         PipelineBusDecision(
@@ -899,16 +916,122 @@ internal object GttVehicleMergeEngine {
                             detail = "src=${compactSourceTag(bus.sourceName)} strikes=${prev.strikeCount}",
                         ),
                     )
+                    continue
+                }
+
+                val wallStepSec = ((nowMillis - lastRefMillis) / 1000L).coerceAtLeast(1L)
+                val tsStepSec = if (lastRefTs > 0L && bus.timestampSeconds > lastRefTs) {
+                    bus.timestampSeconds - lastRefTs
+                } else {
+                    wallStepSec
+                }
+                val stepDtSec = maxOf(wallStepSec, tsStepSec).coerceAtLeast(1L)
+                val stepKmh = (stepDistM / stepDtSec.toDouble()) * 3.6
+                val minRunawayDistM = (85.0 + stepDtSec * 15.0).coerceAtMost(350.0)
+                val isStepRunaway = stepDistM > minRunawayDistM && stepKmh > 110.0
+
+                if (isStepRunaway) {
+                    val nextStrikes = (prev.strikeCount + 1).coerceAtMost(20)
+                    val backoffFactor = (nextStrikes - 1).coerceIn(1, 4)
+                    val newQuarantineUntil = maxOf(
+                        prev.quarantinedUntilMillis,
+                        nowMillis + KINEMATIC_QUARANTINE_MS * backoffFactor,
+                    )
+                    val remSec = ((newQuarantineUntil - nowMillis) / 1000L).coerceAtLeast(0L)
+                    onDecision?.invoke(
+                        PipelineBusDecision(
+                            vehicleId = vid,
+                            lineCode = bus.lineCode,
+                            stage = "KINEMATIC",
+                            action = "QUARANTINE",
+                            reason = "quarantine_active(${remSec}s_left)",
+                            detail = "src=${compactSourceTag(bus.sourceName)} strikes=$nextStrikes step=${stepDistM.toInt()}m/${stepDtSec}s(${stepKmh.toInt()}kmh)",
+                        ),
+                    )
+                    kinematicPoses[vid] = prev.copy(
+                        strikeCount = nextStrikes,
+                        lastOutlierAtMillis = nowMillis,
+                        lastOutlierLat = bus.latitude,
+                        lastOutlierLon = bus.longitude,
+                        lastOutlierTimestampSeconds = bus.timestampSeconds,
+                        lastOutlierSourceName = bus.sourceName,
+                        quarantinedUntilMillis = newQuarantineUntil,
+                        lastPacketFetchedAtMillis = bus.fetchedAtMillis,
+                        calmConfirmCount = 0,
+                    )
+                    continue
+                }
+
+                val isCalmStep = (nowMillis - lastRefMillis) >= 2_500L && stepKmh <= 95.0
+                val nextCalmCount = if (isCalmStep) prev.calmConfirmCount + 1 else prev.calmConfirmCount
+                val timerExpired = nowMillis >= prev.quarantinedUntilMillis
+                val canLiftNow = when {
+                    prev.strikeCount >= 3 -> timerExpired && nextCalmCount >= 2
+                    else -> (timerExpired && nextCalmCount >= 1) || (nextCalmCount >= 2 && stepDistM <= 90.0)
+                }
+
+                if (canLiftNow) {
+                    val liftWhy = if (timerExpired) "quarantine_expired_calm" else "coherent_with_outlier"
+                    onDecision?.invoke(
+                        PipelineBusDecision(
+                            vehicleId = vid,
+                            lineCode = bus.lineCode,
+                            stage = "KINEMATIC",
+                            action = "QUARANTINE_LIFT",
+                            reason = liftWhy,
+                            detail = "src=${compactSourceTag(bus.sourceName)} calm=$nextCalmCount",
+                        ),
+                    )
+                    // Keep 1 probation strike for 90s so any resume of runaway sprinting re-quarantines on frame 1!
+                    kinematicPoses[vid] = VehicleKinematicPose(
+                        lineCode = bus.lineCode,
+                        lat = bus.latitude,
+                        lon = bus.longitude,
+                        timestampSeconds = bus.timestampSeconds,
+                        observedAtMillis = nowMillis,
+                        sourceName = bus.sourceName,
+                        strikeCount = 1,
+                        lastOutlierAtMillis = nowMillis,
+                        lastPacketFetchedAtMillis = bus.fetchedAtMillis,
+                        calmConfirmCount = 0,
+                    )
+                    surviving.add(bus)
+                } else {
+                    val remSec = ((prev.quarantinedUntilMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+                    onDecision?.invoke(
+                        PipelineBusDecision(
+                            vehicleId = vid,
+                            lineCode = bus.lineCode,
+                            stage = "KINEMATIC",
+                            action = "QUARANTINE",
+                            reason = "quarantine_active(${remSec}s_left)",
+                            detail = "src=${compactSourceTag(bus.sourceName)} strikes=${prev.strikeCount} calm=$nextCalmCount",
+                        ),
+                    )
                     kinematicPoses[vid] = prev.copy(
                         lastOutlierAtMillis = nowMillis,
                         lastOutlierLat = bus.latitude,
                         lastOutlierLon = bus.longitude,
+                        lastOutlierTimestampSeconds = bus.timestampSeconds,
+                        lastOutlierSourceName = bus.sourceName,
+                        lastPacketFetchedAtMillis = bus.fetchedAtMillis,
+                        calmConfirmCount = nextCalmCount,
                     )
                 }
                 continue
             }
 
             val distM = haversineMeters(prev.lat, prev.lon, bus.latitude, bus.longitude)
+            val isUnchangedNormalPacket = distM < 1.5 &&
+                prev.strikeCount == 0 &&
+                prev.sourceName.equals(bus.sourceName, ignoreCase = true) &&
+                prev.lastPacketFetchedAtMillis > 0L &&
+                bus.fetchedAtMillis == prev.lastPacketFetchedAtMillis
+            if (isUnchangedNormalPacket) {
+                surviving.add(bus)
+                continue
+            }
+
             val dtSec = effectiveKinematicDtSeconds(prev, bus, nowMillis)
             val impliedKmh = (distM / dtSec.toDouble()) * 3.6
             val isJumpImpossible = isKinematicJumpImpossible(prev, bus, nowMillis)
@@ -924,6 +1047,7 @@ internal object GttVehicleMergeEngine {
                     sourceName = bus.sourceName,
                     strikeCount = decayedStrikes,
                     lastOutlierAtMillis = prev.lastOutlierAtMillis,
+                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
                 )
                 surviving.add(bus)
                 continue
@@ -936,7 +1060,8 @@ internal object GttVehicleMergeEngine {
                 haversineMeters(prev.lastOutlierLat, prev.lastOutlierLon, bus.latitude, bus.longitude) < 5.0 &&
                 prev.lastOutlierSourceName.equals(bus.sourceName, ignoreCase = true) &&
                 (
-                    (bus.timestampSeconds > 0L && bus.timestampSeconds == prev.lastOutlierTimestampSeconds) ||
+                    (prev.lastPacketFetchedAtMillis > 0L && bus.fetchedAtMillis == prev.lastPacketFetchedAtMillis) ||
+                        (bus.timestampSeconds > 0L && bus.timestampSeconds == prev.lastOutlierTimestampSeconds) ||
                         (nowMillis - prev.lastOutlierAtMillis) < 4_000L
                 )
             if (isDuplicateCachedOutlier) {
@@ -951,9 +1076,16 @@ internal object GttVehicleMergeEngine {
             }
 
             // Check if a held 1-tick jump is actually corroborated by a second coherent frame near that new position
-            val nearPrevOutlier = prev.lastOutlierLat != null && prev.lastOutlierLon != null &&
-                haversineMeters(prev.lastOutlierLat, prev.lastOutlierLon, bus.latitude, bus.longitude) <= 180.0 &&
-                (nowMillis - prev.lastOutlierAtMillis) in 4_000L..65_000L
+            val outlierStepDistM = if (prev.lastOutlierLat != null && prev.lastOutlierLon != null) {
+                haversineMeters(prev.lastOutlierLat, prev.lastOutlierLon, bus.latitude, bus.longitude)
+            } else {
+                Double.MAX_VALUE
+            }
+            val outlierElapsedMs = (nowMillis - prev.lastOutlierAtMillis).coerceAtLeast(1L)
+            val outlierStepKmh = (outlierStepDistM / (outlierElapsedMs / 1000.0).coerceAtLeast(1.0)) * 3.6
+            val nearPrevOutlier = outlierStepDistM <= 120.0 &&
+                outlierElapsedMs in 4_000L..65_000L &&
+                outlierStepKmh <= 95.0
 
             if (hasIndependentCorroboration && impliedKmh <= KINEMATIC_EXTREME_WARP_KMH) {
                 kinematicPoses[vid] = VehicleKinematicPose(
@@ -963,6 +1095,7 @@ internal object GttVehicleMergeEngine {
                     timestampSeconds = bus.timestampSeconds,
                     observedAtMillis = nowMillis,
                     sourceName = bus.sourceName,
+                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
                 )
                 surviving.add(bus)
                 continue
@@ -989,6 +1122,7 @@ internal object GttVehicleMergeEngine {
                     timestampSeconds = bus.timestampSeconds,
                     observedAtMillis = nowMillis,
                     sourceName = bus.sourceName,
+                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
                 )
                 surviving.add(bus)
                 continue
@@ -996,6 +1130,7 @@ internal object GttVehicleMergeEngine {
 
             if (nextStrikes >= 2 || isExtremeSoloWarp) {
                 val reason = "${distM.toInt()}m in ${dtSec}s (${impliedKmh.toInt()} km/h, strikes=$nextStrikes)"
+                val backoffFactor = (nextStrikes - 1).coerceIn(1, 4)
                 kinematicPoses[vid] = prev.copy(
                     strikeCount = nextStrikes,
                     lastOutlierAtMillis = nowMillis,
@@ -1003,7 +1138,9 @@ internal object GttVehicleMergeEngine {
                     lastOutlierLon = bus.longitude,
                     lastOutlierTimestampSeconds = bus.timestampSeconds,
                     lastOutlierSourceName = bus.sourceName,
-                    quarantinedUntilMillis = nowMillis + KINEMATIC_QUARANTINE_MS,
+                    quarantinedUntilMillis = nowMillis + KINEMATIC_QUARANTINE_MS * backoffFactor,
+                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
+                    calmConfirmCount = 0,
                 )
                 onDecision?.invoke(
                     PipelineBusDecision(
@@ -1035,6 +1172,7 @@ internal object GttVehicleMergeEngine {
                     lastOutlierLon = bus.longitude,
                     lastOutlierTimestampSeconds = bus.timestampSeconds,
                     lastOutlierSourceName = bus.sourceName,
+                    lastPacketFetchedAtMillis = bus.fetchedAtMillis,
                 )
                 surviving.add(
                     bus.copy(

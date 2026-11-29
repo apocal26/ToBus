@@ -434,6 +434,9 @@ object GtfsRtProtobufParser {
         var stopId: String? = null
         var vehicleId = ""
         var vehicleLabel = ""
+        var occupancyStatus: Int? = null
+        var occupancyPercentage: Int? = null
+        var hasMultiCarriage = false
 
         while (reader.hasRemaining()) {
             val tag = reader.readVarint32()
@@ -492,6 +495,16 @@ object GtfsRtProtobufParser {
                         }
                     }
                 }
+                fieldNumber == 9 && wireType == WIRE_VARINT -> {
+                    occupancyStatus = reader.readVarint32()
+                }
+                fieldNumber == 10 && wireType == WIRE_VARINT -> {
+                    occupancyPercentage = reader.readVarint32()
+                }
+                fieldNumber == 11 && wireType == WIRE_LENGTH_DELIMITED -> {
+                    hasMultiCarriage = true
+                    reader.skipField(wireType)
+                }
                 else -> reader.skipField(wireType)
             }
         }
@@ -521,6 +534,28 @@ object GtfsRtProtobufParser {
             else -> normalizedTs
         }
 
+        val rawOccTag = if (occupancyStatus != null || occupancyPercentage != null || hasMultiCarriage) {
+            buildString {
+                occupancyStatus?.let { st ->
+                    append(occupancyStatusLabel(st))
+                    append('(')
+                    append(st)
+                    append(')')
+                }
+                occupancyPercentage?.let { pct ->
+                    if (isNotEmpty()) append('/')
+                    append(pct)
+                    append('%')
+                }
+                if (hasMultiCarriage) {
+                    if (isNotEmpty()) append('+')
+                    append("mc")
+                }
+            }
+        } else {
+            null
+        }
+
         return BusVehicle(
             entityId = entityId.ifBlank { "${effectiveVehicleId}_${effectiveRoute}" },
             vehicleId = effectiveVehicleId,
@@ -539,7 +574,73 @@ object GtfsRtProtobufParser {
             sourceName = sourceName,
             contributingSources = setOf(sourceName),
             fetchedAtMillis = fetchedAtMillis,
+            occupancyStatus = occupancyStatus,
+            occupancyPercentage = occupancyPercentage,
+            rawOccupancyTag = rawOccTag,
         )
+    }
+
+    fun occupancyStatusLabel(code: Int): String = when (code) {
+        0 -> "EMPTY"
+        1 -> "MANY_SEATS"
+        2 -> "FEW_SEATS"
+        3 -> "STANDING"
+        4 -> "CRUSHED"
+        5 -> "FULL"
+        6 -> "NOT_ACCEPTING"
+        7 -> "NO_DATA"
+        8 -> "NOT_BOARDABLE"
+        else -> "CODE_$code"
+    }
+
+    /**
+     * Produces a compact passive diagnostic summary of GTFS-RT occupancy fields across a feed snapshot.
+     */
+    fun summarizeGtfsOccupancyProbe(vehicles: List<BusVehicle>): String {
+        val total = vehicles.size
+        if (total == 0) return "0/0"
+        val withOcc = vehicles.filter {
+            it.occupancyStatus != null || it.occupancyPercentage != null || it.rawOccupancyTag != null
+        }
+        if (withOcc.isEmpty()) {
+            return "0/$total (nessun campo occupancy)"
+        }
+        val statusCounts = LinkedHashMap<String, Int>()
+        var pctCount = 0
+        var minPct = Int.MAX_VALUE
+        var maxPct = Int.MIN_VALUE
+        val samples = mutableListOf<String>()
+        for (v in withOcc) {
+            v.occupancyStatus?.let { code ->
+                val key = "${occupancyStatusLabel(code)}($code)"
+                statusCounts[key] = (statusCounts[key] ?: 0) + 1
+            }
+            v.occupancyPercentage?.let { pct ->
+                pctCount++
+                if (pct < minPct) minPct = pct
+                if (pct > maxPct) maxPct = pct
+            }
+            val isInformative = (v.occupancyStatus != null && v.occupancyStatus != 7) || v.occupancyPercentage != null
+            if (isInformative && samples.size < 4) {
+                samples.add("#${v.vehicleId}(L.${v.lineCode})=${v.rawOccupancyTag ?: v.occupancyStatus}")
+            }
+        }
+        return buildString {
+            append("${withOcc.size}/$total")
+            if (statusCounts.isNotEmpty()) {
+                append(" [")
+                append(statusCounts.entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key}=${it.value}" })
+                append(']')
+            }
+            if (pctCount > 0) {
+                append(" pct=$pctCount($minPct..$maxPct%)")
+            }
+            if (samples.isNotEmpty()) {
+                append(" es=[")
+                append(samples.joinToString(", "))
+                append(']')
+            }
+        }
     }
 
     private fun parseFeedEntityTripUpdate(reader: ProtoReader): TripDelayInfo? {

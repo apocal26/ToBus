@@ -60,6 +60,7 @@ import com.example.data.model.BusVehicle
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.VehicleFreshness
 import com.example.data.model.VehicleHealthAssessment
+import com.example.data.model.tr
 import com.example.ui.glass.GlassProgressBar
 import com.example.ui.glass.GlassShimmerBox
 import com.example.ui.glass.LiquidGlassOverlaySurface
@@ -121,11 +122,11 @@ internal fun StartupGlassLoadingOverlay(
     )
     val cardShape = remember { RoundedCornerShape(28.dp) }
     val statusText = when {
-        !isRouteReady && !isFeedReady -> "Caricamento percorso e fonti live…"
-        !isRouteReady -> "Caricamento percorso e fermate…"
-        !isFeedReady -> "Sincronizzazione mezzi live…"
-        !isMapReady -> "Inizializzazione mappa…"
-        else -> "Mappa pronta"
+        !isRouteReady && !isFeedReady -> tr("Caricamento percorso e fonti live…", "Loading route & live feeds…")
+        !isRouteReady -> tr("Caricamento percorso e fermate…", "Loading route & stops…")
+        !isFeedReady -> tr("Sincronizzazione mezzi live…", "Syncing live vehicles…")
+        !isMapReady -> tr("Inizializzazione mappa…", "Initializing map…")
+        else -> tr("Mappa pronta", "Map ready")
     }
 
     Box(
@@ -181,7 +182,7 @@ internal fun StartupGlassLoadingOverlay(
                             }
                         }
                         Text(
-                            text = "Preparazione mappa",
+                            text = tr("Preparazione mappa", "Preparing map"),
                             style = MaterialTheme.typography.titleMedium,
                             color = TextHero,
                             maxLines = 1,
@@ -242,17 +243,17 @@ internal fun StartupGlassLoadingOverlay(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         StartupStepChip(
-                            label = "Percorso",
+                            label = tr("Percorso", "Route"),
                             done = isRouteReady,
                             modifier = Modifier.weight(1f),
                         )
                         StartupStepChip(
-                            label = "Fonti",
+                            label = tr("Fonti", "Feeds"),
                             done = isFeedReady,
                             modifier = Modifier.weight(1f),
                         )
                         StartupStepChip(
-                            label = "Mappa",
+                            label = tr("Mappa", "Map"),
                             done = isMapReady,
                             modifier = Modifier.weight(1f),
                         )
@@ -331,18 +332,18 @@ internal fun ActiveBusDirectionGlassPill(
         else -> AccentGold
     }
     val statusTag = when {
-        health.isInDepot -> "Deposito"
-        health.isOffRoute -> "Fuori linea"
+        health.isInDepot -> tr("Deposito", "Depot")
+        health.isOffRoute -> tr("Fuori linea", "Off-route")
         health.isStuck -> health.stationarySeconds?.let {
-            "fermo ${formatCompactAge(it)}"
-        } ?: "bloccato"
+            tr("fermo ${formatCompactAge(it)}", "stalled ${formatCompactAge(it)}")
+        } ?: tr("bloccato", "stalled")
         health.showBlockedWarningOnMap -> bus.gpsAgeSeconds(nowMillis)?.let {
-            "agg. ${formatCompactAge(it)} fa"
-        } ?: "GPS fermo"
-        health.isAtTerminus -> "Capolinea"
+            tr("agg. ${formatCompactAge(it)} fa", "upd. ${formatCompactAge(it)} ago")
+        } ?: tr("GPS fermo", "GPS frozen")
+        health.isAtTerminus -> tr("Capolinea", "Terminus")
         else -> bus.gpsAgeSeconds(nowMillis)?.let {
-            "agg. ${formatCompactAge(it)} fa"
-        } ?: "agg. N/D"
+            tr("agg. ${formatCompactAge(it)} fa", "upd. ${formatCompactAge(it)} ago")
+        } ?: tr("agg. N/D", "upd. N/A")
     }
 
     val isDimmed = health.isInDepot || health.showBlockedWarningOnMap || health.isOffRoute

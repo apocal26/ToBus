@@ -89,6 +89,7 @@ import com.example.data.model.StopArrival
 import com.example.data.model.TransitStop
 import com.example.data.model.highestAlertCategory
 import com.example.data.model.shortTurinPlaceName
+import com.example.data.model.tr
 import com.example.ui.components.InteractiveTurinMap
 import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.HeroEntranceText
@@ -277,6 +278,7 @@ fun MapScreen(
         healthByVehicleId.values.count { !it.isInDepot && it.showBlockedWarningOnMap }
     }
     var focusedDirectionFilter by remember(uiState.settings.selectedLine) { mutableStateOf<Int?>(null) }
+    var isFollowingSelectedBus by remember { mutableStateOf(false) }
     val directionTermini = remember(uiState.routePatterns) {
         uiState.routePatterns
             .groupBy { it.directionId }
@@ -385,6 +387,7 @@ fun MapScreen(
             onViewportSizeChange = onViewportSizeChange,
             onCameraFlyConsumed = onCameraFlyConsumed,
             onMapReadyChanged = onMapReadyChanged,
+            onBusFollowStateChange = { isFollowingSelectedBus = it },
             onVehicleTap = handleSelectVehicle,
             onStopTap = handleSelectStop,
             modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && startupBlurDp > 0.5.dp) {
@@ -487,13 +490,13 @@ fun MapScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 HeroEntranceText(
                                     text = when {
-                                        !uiState.settings.hasSelectedLine -> "Scegli una linea"
-                                        uiState.isLoadingFeed -> "Connessione…"
-                                        uiState.lineVehicles.isEmpty() -> "Nessun mezzo"
-                                        activeReliableCount == 0 && depotCount > 0 -> "$depotCount in deposito"
-                                        activeReliableCount == 0 && offRouteCount > 0 -> "$offRouteCount fuori linea"
-                                        activeReliableCount == 1 -> "1 pullman attivo"
-                                        else -> "$activeReliableCount pullman attivi"
+                                        !uiState.settings.hasSelectedLine -> tr("Scegli una linea", "Select a line")
+                                        uiState.isLoadingFeed -> tr("Connessione…", "Connecting…")
+                                        uiState.lineVehicles.isEmpty() -> tr("Nessun mezzo", "No buses")
+                                        activeReliableCount == 0 && depotCount > 0 -> tr("$depotCount in deposito", "$depotCount in depot")
+                                        activeReliableCount == 0 && offRouteCount > 0 -> tr("$offRouteCount fuori linea", "$offRouteCount off-route")
+                                        activeReliableCount == 1 -> tr("1 pullman attivo", "1 active bus")
+                                        else -> tr("$activeReliableCount pullman attivi", "$activeReliableCount active buses")
                                     },
                                     key = "${uiState.settings.selectedLine}_${activeReliableCount}_${depotCount}_$offRouteCount",
                                     style = MaterialTheme.typography.labelLarge,
@@ -503,22 +506,22 @@ fun MapScreen(
                             Text(
                                 text = when {
                                     !uiState.settings.hasSelectedLine ->
-                                        "Tocca per scegliere linea o fermata"
+                                        tr("Tocca per scegliere linea o fermata", "Tap to choose line or stop")
                                     uiState.settings.dataSourceMode.isFixed ->
-                                        "Solo ${uiState.settings.dataSourceMode.labelIt} · Cambia linea"
+                                        tr("Solo ${uiState.settings.dataSourceMode.labelIt} · Cambia linea", "${uiState.settings.dataSourceMode.labelIt} only · Switch line")
                                     depotCount > 0 && staleOrStuckCount > 0 ->
-                                        "$depotCount deposito · $staleOrStuckCount fermo · Cambia"
+                                        tr("$depotCount deposito · $staleOrStuckCount fermo · Cambia", "$depotCount depot · $staleOrStuckCount stalled · Switch")
                                     depotCount > 0 && activeReliableCount > 0 ->
-                                        "+$depotCount in deposito · Cambia linea"
+                                        tr("+$depotCount in deposito · Cambia linea", "+$depotCount in depot · Switch line")
                                     offRouteCount > 0 && activeReliableCount > 0 ->
-                                        "+$offRouteCount fuori percorso · Cambia linea"
+                                        tr("+$offRouteCount fuori percorso · Cambia linea", "+$offRouteCount off-route · Switch line")
                                     staleOrStuckCount == 1 ->
-                                        "1 non aggiornato · Cambia linea"
+                                        tr("1 non aggiornato · Cambia linea", "1 outdated · Switch line")
                                     staleOrStuckCount > 1 ->
-                                        "$staleOrStuckCount non aggiornati · Cambia linea"
+                                        tr("$staleOrStuckCount non aggiornati · Cambia linea", "$staleOrStuckCount outdated · Switch line")
                                     uiState.onlineSourcesCount > 0 ->
-                                        "${uiState.onlineSourcesCount} fonti attive · Linee e fermate"
-                                    else -> "Linee e fermate GTT"
+                                        tr("${uiState.onlineSourcesCount} fonti attive · Linee e fermate", "${uiState.onlineSourcesCount} active feeds · Lines & stops")
+                                    else -> tr("Linee e fermate GTT", "GTT lines & stops")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (uiState.settings.dataSourceMode.isFixed) AccentGold else TextSubtitle,
@@ -599,8 +602,8 @@ fun MapScreen(
                         item(key = "direction_filter_chip") {
                             val palettePrimary = Color(uiState.settings.routeColorPalette.primaryArgb)
                             val paletteSecondary = Color(uiState.settings.routeColorPalette.secondaryArgb)
-                            val dir0Name = directionTermini[0] ?: "Andata"
-                            val dir1Name = directionTermini[1] ?: "Ritorno"
+                            val dir0Name = directionTermini[0] ?: tr("Andata", "Outbound")
+                            val dir1Name = directionTermini[1] ?: tr("Ritorno", "Inbound")
                             val activeAccent = when (focusedDirectionFilter) {
                                 0 -> palettePrimary
                                 1 -> if (uiState.settings.colorByDirection) paletteSecondary else palettePrimary
@@ -675,7 +678,7 @@ fun MapScreen(
                                                 )
                                             }
                                             Text(
-                                                text = "2 direzioni",
+                                                text = tr("2 direzioni", "2 directions"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = TextPrimary,
                                                 maxLines = 1,
@@ -813,7 +816,7 @@ fun MapScreen(
                         ) {
                             Icon(
                                 imageVector = ToBusIcons.WarningAmber,
-                                contentDescription = "Avviso disservizio dati GTT",
+                                contentDescription = tr("Avviso disservizio dati GTT", "GTT data outage warning"),
                                 tint = accent,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -842,7 +845,7 @@ fun MapScreen(
                             }
                             GlassCircleIconButton(
                                 icon = Icons.Rounded.Close,
-                                contentDescription = "Nascondi avviso disservizio GTT",
+                                contentDescription = tr("Nascondi avviso disservizio GTT", "Dismiss GTT outage alert"),
                                 onClick = onDismissGttOutage,
                                 modifier = Modifier.testTag("dismiss_gtt_outage_button"),
                             )
@@ -859,7 +862,10 @@ fun MapScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "Rete dispositivo verificata · problema lato server GTT",
+                                text = tr(
+                                    "Rete dispositivo verificata · problema lato server GTT",
+                                    "Device network verified · GTT server-side issue",
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSubtitle,
                                 maxLines = 1,
@@ -873,7 +879,7 @@ fun MapScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("retry_gtt_outage_button"),
                             ) {
-                                Text("Riprova", color = AccentCyan)
+                                Text(tr("Riprova", "Retry"), color = AccentCyan)
                             }
                         }
                     }
@@ -918,7 +924,7 @@ fun MapScreen(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onRefresh) {
-                            Text("Riprova", color = AccentCyan)
+                            Text(tr("Riprova", "Retry"), color = AccentCyan)
                         }
                     }
                 }
@@ -1014,6 +1020,8 @@ fun MapScreen(
                                 } else {
                                     null
                                 },
+                                isFollowingBus = isFollowingSelectedBus,
+                                onRecenterBus = { handleSelectVehicle(bus) },
                                 onClose = { onSelectVehicle(null) },
                                 modifier = cardModifier,
                             )
@@ -1119,19 +1127,34 @@ fun MapScreen(
                             Text(
                                 text = when {
                                     isNonLiveLine ->
-                                        "La linea ${uiState.settings.selectedLine} non viene tracciata in tempo reale"
+                                        tr(
+                                            "La linea ${uiState.settings.selectedLine} non viene tracciata in tempo reale",
+                                            "Line ${uiState.settings.selectedLine} is not tracked in real time",
+                                        )
                                     uiState.settings.hideInactiveOnMap && uiState.lineVehicles.isNotEmpty() ->
-                                        "${uiState.lineVehicles.size} mezzi in deposito o fermi nascosti"
+                                        tr(
+                                            "${uiState.lineVehicles.size} mezzi in deposito o fermi nascosti",
+                                            "${uiState.lineVehicles.size} depot or stalled vehicles hidden",
+                                        )
                                     isFixedMato ->
-                                        "MaTO Live · 0 mezzi sulla linea ${uiState.settings.selectedLine}"
+                                        tr(
+                                            "MaTO Live · 0 mezzi sulla linea ${uiState.settings.selectedLine}",
+                                            "MaTO Live · 0 vehicles on line ${uiState.settings.selectedLine}",
+                                        )
                                     else ->
-                                        "Nessun mezzo attivo ora sulla linea ${uiState.settings.selectedLine}"
+                                        tr(
+                                            "Nessun mezzo attivo ora sulla linea ${uiState.settings.selectedLine}",
+                                            "No active buses right now on line ${uiState.settings.selectedLine}",
+                                        )
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextBody,
                             )
                             val secondaryLine = when {
-                                isNonLiveLine -> "Fermate, arrivi stimati e avvisi GTT disponibili"
+                                isNonLiveLine -> tr(
+                                    "Fermate, arrivi stimati e avvisi GTT disponibili",
+                                    "Stops, scheduled arrivals, and GTT alerts available",
+                                )
                                 !matoStatusDetail.isNullOrBlank() -> matoStatusDetail
                                 else -> null
                             }
@@ -1155,7 +1178,7 @@ fun MapScreen(
                                     .testTag("switch_to_auto_source_button"),
                             ) {
                                 Text(
-                                    text = "Usa Auto",
+                                    text = tr("Usa Auto", "Use Auto"),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = AccentCyan,
                                     fontWeight = FontWeight.SemiBold,

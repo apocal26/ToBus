@@ -52,17 +52,29 @@ data class VehicleHealthAssessment(
     fun warningMessage(): String? {
         return when {
             depotName != null ->
-                "Vettura al $depotName — in sosta o fuori servizio."
+                tr(
+                    "Vettura al $depotName — in sosta o fuori servizio.",
+                    "Vehicle at $depotName — parked or out of service.",
+                )
             isStuck -> {
                 val mins = ((stationarySeconds ?: GttFleetAnalyzer.STUCK_STATIONARY_SECONDS) / 60L).coerceAtLeast(4L)
-                "Vettura ferma da ${mins} min senza movimento — il segnale potrebbe essere bloccato."
+                tr(
+                    "Vettura ferma da ${mins} min senza movimento — il segnale potrebbe essere bloccato.",
+                    "Stationary for ${mins} min without movement — GPS signal may be frozen.",
+                )
             }
             isStaleGps && gpsAgeSeconds != null -> {
                 val mins = (gpsAgeSeconds / 60L).coerceAtLeast(4L)
-                "Segnale GPS vecchio ($mins min fa) — la posizione potrebbe non essere più reale."
+                tr(
+                    "Segnale GPS vecchio ($mins min fa) — la posizione potrebbe non essere più reale.",
+                    "Old GPS signal ($mins min ago) — position may no longer be current.",
+                )
             }
             isOffRoute ->
-                "Vettura fuori percorso — probabile rientro in deposito o deviazione."
+                tr(
+                    "Vettura fuori percorso — probabile rientro in deposito o deviazione.",
+                    "Vehicle off-route — likely returning to depot or on detour.",
+                )
             else -> null
         }
     }
@@ -71,9 +83,15 @@ data class VehicleHealthAssessment(
         if (!isAtTerminus || isInactiveOrSuspicious) return null
         val stopLabel = terminusStopName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
         return if (stopLabel != null) {
-            "Al capolinea ($stopLabel) — in attesa della prossima partenza."
+            tr(
+                "Al capolinea ($stopLabel) — in attesa della prossima partenza.",
+                "At terminus ($stopLabel) — waiting for next departure.",
+            )
         } else {
-            "Al capolinea — in attesa della prossima partenza."
+            tr(
+                "Al capolinea — in attesa della prossima partenza.",
+                "At terminus — waiting for next departure.",
+            )
         }
     }
 }
@@ -691,21 +709,21 @@ object GttFleetAnalyzer {
     fun decodeFleetModel(rawLabel: String): String? {
         val num = rawLabel.trim().filter { it.isDigit() }.toIntOrNull() ?: return null
         return when (num) {
-            in 100..199 -> "Elettrico BYD / E-Way"
-            in 790..879 -> "Autosnodato 18m"
+            in 100..199 -> tr("Elettrico BYD / E-Way", "Electric BYD / E-Way")
+            in 790..879 -> tr("Autosnodato 18m", "Articulated 18m")
             in 1000..1199 -> "Mercedes Conecto 12m"
-            in 1200..1399 -> "Autosnodato 18m"
-            in 2200..2499 -> "Bus elettrico BYD"
+            in 1200..1399 -> tr("Autosnodato 18m", "Articulated 18m")
+            in 2200..2499 -> tr("Bus elettrico BYD", "BYD Electric Bus")
             in 2500..2699 -> "Iveco Urbanway"
-            in 2700..2799 -> "Bus urbano 12m"
-            in 2800..2899 -> "Tram serie 2800"
+            in 2700..2799 -> tr("Bus urbano 12m", "City Bus 12m")
+            in 2800..2899 -> tr("Tram serie 2800", "2800-series Tram")
             in 3000..3199 -> "Iveco Crossway / Citelis"
             in 3200..3499 -> "Mercedes Citaro"
-            in 3500..3699 -> "Iveco E-Way Elettrico"
-            in 5000..5054 -> "Tram serie 5000"
-            in 6000..6054 -> "Tram Alstom Cityway"
-            in 8000..8099 -> "Tram Hitachi"
-            in 9000..9199 -> "Bus elettrico GTT"
+            in 3500..3699 -> tr("Iveco E-Way Elettrico", "Iveco E-Way Electric")
+            in 5000..5054 -> tr("Tram serie 5000", "5000-series Tram")
+            in 6000..6054 -> tr("Tram Alstom Cityway", "Alstom Cityway Tram")
+            in 8000..8099 -> tr("Tram Hitachi", "Hitachi Tram")
+            in 9000..9199 -> tr("Bus elettrico GTT", "GTT Electric Bus")
             else -> null
         }
     }

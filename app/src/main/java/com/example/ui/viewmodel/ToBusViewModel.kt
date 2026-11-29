@@ -27,6 +27,7 @@ import com.example.data.model.TransitStop
 import com.example.data.model.UserWidgetSettings
 import com.example.data.model.WidgetCameraMode
 import com.example.data.model.formatTurinLabel
+import com.example.data.model.tr
 import com.example.data.network.AppUpdateInfo
 import com.example.data.network.GttRealtimeRepository
 import com.example.data.network.GttStaticRouteStore
@@ -50,16 +51,24 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 enum class WidgetPreviewSize(
-    val labelIt: String,
     val widthDp: Int,
     val heightDp: Int,
     val isSquare: Boolean,
 ) {
-    SQUARE_2X2("2×2", 176, 176, true),
-    WIDE_4X2("4×2", 320, 168, false),
-    TABLET_5X3("5×3", 380, 224, false),
-    STOPS_LIVE("Fermate", 340, 178, false),
-    ALERTS_LIVE("Avvisi", 340, 178, false),
+    SQUARE_2X2(176, 176, true),
+    WIDE_4X2(320, 168, false),
+    TABLET_5X3(380, 224, false),
+    STOPS_LIVE(340, 178, false),
+    ALERTS_LIVE(340, 178, false);
+
+    val labelIt: String
+        get() = when (this) {
+            SQUARE_2X2 -> "2×2"
+            WIDE_4X2 -> "4×2"
+            TABLET_5X3 -> "5×3"
+            STOPS_LIVE -> tr("Fermate", "Stops")
+            ALERTS_LIVE -> tr("Avvisi", "Alerts")
+        }
 }
 
 @androidx.compose.runtime.Immutable
@@ -412,14 +421,18 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                             state.copy(
                                 allActiveLines = merged,
                                 isLoadingLines = false,
-                                lineCatalogError = if (merged.isEmpty()) "Nessuna linea GTT disponibile al momento" else null,
+                                lineCatalogError = if (merged.isEmpty()) {
+                                    tr("Nessuna linea GTT disponibile al momento", "No GTT lines available right now")
+                                } else {
+                                    null
+                                },
                             )
                         },
                         onFailure = { err ->
                             state.copy(
                                 isLoadingLines = false,
                                 lineCatalogError = if (state.allActiveLines.isEmpty()) {
-                                    err.message ?: "Impossibile caricare la lista linee"
+                                    err.message ?: tr("Impossibile caricare la lista linee", "Unable to load line list")
                                 } else {
                                     null
                                 },
@@ -682,7 +695,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                                 isLoadingFeed = false,
                                 isRefreshing = false,
                                 errorMessage = if (showOfflineBanner) {
-                                    err.message ?: "Errore di connessione ai feed GTT"
+                                    err.message ?: tr("Errore di connessione ai feed GTT", "Connection error to GTT feeds")
                                 } else {
                                     state.errorMessage
                                 },
@@ -851,7 +864,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 isLoadingStopArrivals = false,
                 camera = nextCamera,
                 cameraFlyRequest = selectFlyReq ?: it.cameraFlyRequest,
-                statusToast = "Linea $cleaned attiva",
+                statusToast = tr("Linea $cleaned attiva", "Line $cleaned active"),
             )
         }
         syncLinePickerState()
@@ -1210,9 +1223,15 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         statusToast = if (arrival.isRealtime) {
-                            "Orario live AVM confermato (linea $targetLine, $clockStr) · GPS del mezzo non trasmesso da GTT"
+                            tr(
+                                "Orario live AVM confermato (linea $targetLine, $clockStr) · GPS del mezzo non trasmesso da GTT",
+                                "Live AVM time confirmed (line $targetLine, $clockStr) · Bus GPS not broadcast by GTT",
+                            )
                         } else {
-                            "Corsa programmata linea $targetLine ($clockStr) · mezzo non ancora tracciato dal vivo"
+                            tr(
+                                "Corsa programmata linea $targetLine ($clockStr) · mezzo non ancora tracciato dal vivo",
+                                "Scheduled trip line $targetLine ($clockStr) · bus not tracked live yet",
+                            )
                         },
                     )
                 }
@@ -1255,7 +1274,10 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                     focusedExternalRoutePatterns = if (isExternal) targetLinePatterns else emptyList(),
                     cameraFlyRequest = CameraFlyRequest(target = targetCam, id = cameraFlySeq),
                     nowMillis = nowMillis,
-                    statusToast = "Linea ${matched.lineCode} · Vettura #${matched.label}",
+                    statusToast = tr(
+                        "Linea ${matched.lineCode} · Vettura #${matched.label}",
+                        "Line ${matched.lineCode} · Bus #${matched.label}",
+                    ),
                 )
             }
             resolveMissingVehicleStopNames(listOf(matched))
@@ -1422,7 +1444,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 favoriteStops = updated,
                 favoriteStopIds = updated.map { favStop -> favStop.stopId }.toSet(),
-                statusToast = if (added) "Fermata \"$label\" salvata nei preferiti" else "Rimossa dai preferiti",
+                statusToast = if (added) {
+                    tr("Fermata \"$label\" salvata nei preferiti", "Stop \"$label\" saved to favorites")
+                } else {
+                    tr("Rimossa dai preferiti", "Removed from favorites")
+                },
             )
         }
         regenerateWidgetPreview()
@@ -1436,7 +1462,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 favoriteStops = updated,
                 favoriteStopIds = updated.map { favStop -> favStop.stopId }.toSet(),
-                statusToast = "Fermata rimossa dai preferiti",
+                statusToast = tr("Fermata rimossa dai preferiti", "Stop removed from favorites"),
             )
         }
         regenerateWidgetPreview()
@@ -1454,9 +1480,9 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 favoriteLines = updated,
                 statusToast = if (added) {
-                    "Linea $cleaned aggiunta ai preferiti"
+                    tr("Linea $cleaned aggiunta ai preferiti", "Line $cleaned added to favorites")
                 } else {
-                    "Linea $cleaned rimossa dai preferiti"
+                    tr("Linea $cleaned rimossa dai preferiti", "Line $cleaned removed from favorites")
                 },
             )
         }
@@ -1531,7 +1557,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 settings = updated,
-                statusToast = "Inquadratura salvata per il widget",
+                statusToast = tr("Inquadratura salvata per il widget", "Map framing saved for widget"),
             )
         }
         regenerateWidgetPreview()
@@ -1640,9 +1666,9 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 settings = updated,
                 errorMessage = null,
                 statusToast = if (mode == DataSourceMode.AUTO) {
-                    "Fonte dati: Automatico (multi-fonte)"
+                    tr("Fonte dati: Automatico (multi-fonte)", "Data source: Automatic (multi-source)")
                 } else {
-                    "Fonte fissa: ${mode.labelIt}"
+                    tr("Fonte fissa: ${mode.labelIt}", "Fixed source: ${mode.labelIt}")
                 },
             )
         }
@@ -1655,7 +1681,10 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 settings = updated,
-                statusToast = "Aggiornamento mappa ogni ${interval.labelIt}",
+                statusToast = tr(
+                    "Aggiornamento mappa ogni ${interval.labelIt}",
+                    "Map refresh every ${interval.labelIt}",
+                ),
             )
         }
     }
@@ -1683,10 +1712,19 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         val updated = preferences.updateSettings { it.copy(notifyFavoriteLineAlerts = enabled) }
         val favorites = _uiState.value.favoriteLines
         val toast = when {
-            !enabled -> "Notifiche avvisi disattivate"
-            favorites.isEmpty() -> "Notifiche attivate · aggiungi una linea ai preferiti (★)"
-            favorites.size == 1 -> "Notifiche attivate per la linea ${favorites.first()}"
-            else -> "Notifiche attivate per ${favorites.size} linee preferite"
+            !enabled -> tr("Notifiche avvisi disattivate", "Alert notifications disabled")
+            favorites.isEmpty() -> tr(
+                "Notifiche attivate · aggiungi una linea ai preferiti (★)",
+                "Notifications enabled · add a line to favorites (★)",
+            )
+            favorites.size == 1 -> tr(
+                "Notifiche attivate per la linea ${favorites.first()}",
+                "Notifications enabled for line ${favorites.first()}",
+            )
+            else -> tr(
+                "Notifiche attivate per ${favorites.size} linee preferite",
+                "Notifications enabled for ${favorites.size} favorite lines",
+            )
         }
         _uiState.update { it.copy(settings = updated, statusToast = toast) }
 
@@ -1720,7 +1758,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 settings = updated,
-                statusToast = "Permesso notifiche non concesso",
+                statusToast = tr("Permesso notifiche non concesso", "Notification permission denied"),
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -1793,7 +1831,10 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update { state ->
                         state.copy(
                             isRefreshingAlerts = false,
-                            statusToast = "Impossibile aggiornare gli avvisi GTT ora",
+                            statusToast = tr(
+                                "Impossibile aggiornare gli avvisi GTT ora",
+                                "Unable to refresh GTT alerts right now",
+                            ),
                         )
                     }
                 }
@@ -1847,7 +1888,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             val currentLine = _uiState.value.settings.selectedLine.trim().uppercase()
             _uiState.update {
                 it.copy(
-                    statusToast = "Cache svuotata · percorsi ricaricati",
+                    statusToast = tr("Cache svuotata · percorsi ricaricati", "Cache cleared · routes reloaded"),
                 )
             }
             if (currentLine.isNotEmpty()) {
