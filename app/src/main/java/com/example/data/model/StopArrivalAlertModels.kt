@@ -433,6 +433,7 @@ object ArrivalScheduleCalculator {
                 routePatterns = routePatterns,
                 nowMillis = nowMillis,
                 allowTrafficPaused = true,
+                isLockedTrack = true,
             ) ?: return LiveBusMatchResult.NoLiveBusFound
 
             if (approach.alreadyPassed || approach.remainingMeters <= -45.0) {
@@ -461,6 +462,7 @@ object ArrivalScheduleCalculator {
                 routePatterns = routePatterns,
                 nowMillis = nowMillis,
                 allowTrafficPaused = false,
+                requireDepartedFromOrigin = true,
             ) ?: continue
             if (approach.alreadyPassed) continue
             if (approach.remainingMeters < -35.0) continue

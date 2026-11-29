@@ -541,6 +541,8 @@ internal object GttVehicleMergeEngine {
                 )
             }
         }
+        val corroboratedRetainedKeys = corroboratedRetained
+            .mapNotNullTo(HashSet()) { GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId.trim() }.takeIf { k -> k.isNotEmpty() } }
 
         val allRaw = buildList(matoVehicles.size + corroboratedRetained.size + gttVehicles.size + busOneVehicles.size) {
             addAll(matoVehicles.filterNot { it.isMqttRetained })
@@ -775,13 +777,22 @@ internal object GttVehicleMergeEngine {
                 winner.label.ifBlank { preferredPhysicalId }
             }
 
+            val loserFromRetained = loser.sourceName == "MaTO Live" &&
+                preferredPhysicalId in corroboratedRetainedKeys &&
+                (winner.timestampSeconds > 0L && loser.timestampSeconds > 0L &&
+                    (winner.timestampSeconds - loser.timestampSeconds) >= MATO_PRECEDENCE_WINDOW_SECONDS)
+
             val mergedBus = if (winner.lineCode.equals(loser.lineCode, ignoreCase = true)) {
-                if (loserStaleDiverged) {
-                    val allowTripBorrow = distMeters < 800.0
+                if (loserStaleDiverged || (loserFromRetained && coordsDiverge)) {
+                    val allowTripBorrow = !loserFromRetained && distMeters < 800.0
                     winner.copy(
                         vehicleId = preferredPhysicalId,
                         label = preferredLabel,
-                        contributingSources = winner.contributingSources,
+                        contributingSources = if (loserFromRetained) {
+                            winner.contributingSources + loser.contributingSources
+                        } else {
+                            winner.contributingSources
+                        },
                         directionId = winner.directionId ?: if (allowTripBorrow) loser.directionId else null,
                         tripId = winner.tripId ?: if (allowTripBorrow) loser.tripId else null,
                     )

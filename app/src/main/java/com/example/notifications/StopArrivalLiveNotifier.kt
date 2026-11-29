@@ -29,6 +29,7 @@ import com.example.data.model.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 /**
@@ -58,9 +59,47 @@ object StopArrivalLiveNotifier {
     private const val COLOR_ARRIVED_EMERALD = 0xFF10B981.toInt()
     private const val COLOR_STOP_PIN_CYAN = 0xFF38BDF8.toInt()
     private const val ARRIVED_AUTO_TIMEOUT_MS = 90_000L
+    private const val ARRIVED_MARKER_TTL_MS = 3L * 60L * 1000L
+
+    data class RecentArrivedEntry(
+        val rule: StopArrivalAlertRule,
+        val vehicleLabel: String,
+        val postedAtMillis: Long,
+    )
+
+    private val recentArrivedByRuleId = ConcurrentHashMap<String, RecentArrivedEntry>()
+    private val pendingCancelRuleIds = ConcurrentHashMap<String, Long>()
 
     fun notificationIdForRule(ruleId: String): Int =
         NOTIFICATION_ID_BASE + (ruleId.hashCode() and 0x3FFF)
+
+    fun markRuleCancelled(ruleId: String) {
+        if (ruleId.isBlank()) return
+        recentArrivedByRuleId.remove(ruleId)
+        pendingCancelRuleIds[ruleId] = System.currentTimeMillis()
+    }
+
+    fun hasRecentArrivedNotification(ruleId: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val entry = recentArrivedByRuleId[ruleId] ?: return false
+        return (nowMillis - entry.postedAtMillis) in 0L..ARRIVED_MARKER_TTL_MS
+    }
+
+    fun consumeArrivedEntry(ruleId: String, nowMillis: Long = System.currentTimeMillis()): RecentArrivedEntry? {
+        val entry = recentArrivedByRuleId.remove(ruleId) ?: return null
+        return entry.takeIf { (nowMillis - it.postedAtMillis) in 0L..ARRIVED_MARKER_TTL_MS }
+    }
+
+    fun flushPendingCancellations(context: Context, nowMillis: Long = System.currentTimeMillis()) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val iterator = pendingCancelRuleIds.entries.iterator()
+        while (iterator.hasNext()) {
+            val (ruleId, addedAt) = iterator.next()
+            iterator.remove()
+            if (nowMillis - addedAt <= ARRIVED_MARKER_TTL_MS) {
+                nm.cancel(notificationIdForRule(ruleId))
+            }
+        }
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -247,6 +286,8 @@ object StopArrivalLiveNotifier {
         alertSoundNow: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
     ) {
+        recentArrivedByRuleId.remove(rule.id)
+        pendingCancelRuleIds.remove(rule.id)
         if (!hasNotificationPermission(context)) return
         val notification = buildTrackingLiveNotification(
             context = context,
@@ -270,7 +311,16 @@ object StopArrivalLiveNotifier {
         context: Context,
         rule: StopArrivalAlertRule,
         vehicleLabel: String,
+        recordRecentMarker: Boolean = true,
     ) {
+        pendingCancelRuleIds.remove(rule.id)
+        if (recordRecentMarker) {
+            recentArrivedByRuleId[rule.id] = RecentArrivedEntry(
+                rule = rule,
+                vehicleLabel = vehicleLabel,
+                postedAtMillis = System.currentTimeMillis(),
+            )
+        }
         if (!hasNotificationPermission(context)) return
         ensureChannel(context)
 
@@ -313,6 +363,7 @@ object StopArrivalLiveNotifier {
     }
 
     fun cancelNotification(context: Context, ruleId: String) {
+        markRuleCancelled(ruleId)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         nm.cancel(notificationIdForRule(ruleId))
     }

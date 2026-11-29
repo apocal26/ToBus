@@ -1107,6 +1107,8 @@ object GttFleetAnalyzer {
         routePatterns: List<RoutePattern>,
         nowMillis: Long,
         allowTrafficPaused: Boolean = false,
+        isLockedTrack: Boolean = false,
+        requireDepartedFromOrigin: Boolean = false,
     ): BusStopApproach? {
         val spatial = assessSpatial(bus, routePatterns)
         val health = assessWithSpatial(bus, spatial, nowMillis)
@@ -1121,7 +1123,11 @@ object GttFleetAnalyzer {
             (!health.isAtTerminus && health.stationarySeconds != null && health.stationarySeconds >= 120L)
         if (isTrafficPaused && !allowTrafficPaused) return null
 
-        val resolvedDir = resolveDirectionId(bus, routePatterns)
+        val resolvedDir = resolveDirectionId(
+            bus = bus,
+            routePatterns = routePatterns,
+            previousDirectionId = if (isLockedTrack) stop.directionId else null,
+        )
         if (resolvedDir != null && resolvedDir != stop.directionId) return null
 
         val matchingPattern = routePatterns
@@ -1140,13 +1146,37 @@ object GttFleetAnalyzer {
             val stopProj = projectAlongPolyline(stop.lat, stop.lon, poly) ?: return null
 
             // Bus must actually be near this route branch
-            if (busProj.perpMeters > 230.0 || stopProj.perpMeters > 200.0) return null
+            val maxBusPerpMeters = if (isLockedTrack) 280.0 else 230.0
+            if (busProj.perpMeters > maxBusPerpMeters || stopProj.perpMeters > 200.0) return null
 
-            // If we have BOTH directions on this route, never guess that a stationary bus with
-            // unknown direction AND unknown bearing is approaching this stop unless its reported
-            // stopId explicitly matches a stop on this exact direction.
+            // Do NOT lock onto a bus that is still laying over or looping at its origin capolinea:
+            // wait until it either clears the capolinea zone (>165m & outside terminus proximity)
+            // or shows clear outbound cruise motion along the departure branch.
+            if (requireDepartedFromOrigin) {
+                val atOriginCapolineaZone = busProj.alongMeters <= 165.0 ||
+                    (spatial.isNearTerminus && busProj.alongMeters <= 300.0)
+                if (atOriginCapolineaZone && stopProj.alongMeters > busProj.alongMeters) {
+                    if (health.isAtTerminus || bus.stationarySinceMillis != null) {
+                        return null
+                    }
+                    val movingOutbound = (bus.speedKmh ?: 0f) >= 12f
+                    val alignedOutbound = bus.bearing != null &&
+                        angleDiffDeg(bus.bearing.toDouble(), busProj.tangentBearingDeg) <= 70.0
+                    val explicitSameDirection = bus.directionId == null || bus.directionId == stop.directionId
+                    val clearlyDeparting = movingOutbound &&
+                        alignedOutbound &&
+                        explicitSameDirection &&
+                        busProj.alongMeters >= 45.0
+                    if (!clearlyDeparting) return null
+                }
+            }
+
+            // If we have BOTH directions on this route, never guess during initial discovery that a
+            // bus with unknown direction AND unknown bearing is approaching this stop unless its reported
+            // stopId explicitly matches a stop on this exact direction. Already-locked buses retain
+            // their route continuity across temporary red-light pauses when bearing goes null.
             val hasOppositeDirection = routePatterns.any { it.directionId != stop.directionId && it.points.size >= 2 }
-            if (resolvedDir == null && bus.bearing == null && hasOppositeDirection) {
+            if (!isLockedTrack && resolvedDir == null && bus.bearing == null && hasOppositeDirection) {
                 val reportedStop = bus.stopId?.trim()?.takeIf { it.isNotEmpty() }
                 val matchesThisDirStop = reportedStop != null && matchingPattern.stops.any {
                     it.stopId.equals(reportedStop, ignoreCase = true) ||
@@ -1156,8 +1186,10 @@ object GttFleetAnalyzer {
             }
 
             // Reject if live heading clearly opposes this polyline's forward direction
+            // (locked buses tolerate sharp 90-130° city-block turns and roundabouts)
+            val maxTangentAngleDiff = if (isLockedTrack) 135.0 else 105.0
             bus.bearing?.let { b ->
-                if (angleDiffDeg(b.toDouble(), busProj.tangentBearingDeg) > 105.0) return null
+                if (angleDiffDeg(b.toDouble(), busProj.tangentBearingDeg) > maxTangentAngleDiff) return null
             }
 
             val remaining = stopProj.alongMeters - busProj.alongMeters
@@ -1206,10 +1238,11 @@ object GttFleetAnalyzer {
         val distMeters = haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
         if (distMeters > 5500.0) return null
         val bearing = bus.bearing
+        val maxFallbackAngleDiff = if (isLockedTrack) 130.0 else 95.0
         if (bearing != null && distMeters > 120.0) {
             val toStop = initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
             val diff = angleDiffDeg(bearing.toDouble(), toStop)
-            if (diff > 95.0) {
+            if (diff > maxFallbackAngleDiff) {
                 return BusStopApproach(
                     bus = bus,
                     remainingMeters = -distMeters,
@@ -1219,7 +1252,7 @@ object GttFleetAnalyzer {
                     isTrafficPaused = isTrafficPaused,
                 )
             }
-        } else if (resolvedDir == null && distMeters > 220.0) {
+        } else if (!isLockedTrack && resolvedDir == null && distMeters > 220.0) {
             return null
         }
 

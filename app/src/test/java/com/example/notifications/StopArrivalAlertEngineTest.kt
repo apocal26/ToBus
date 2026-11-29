@@ -361,4 +361,212 @@ class StopArrivalAlertEngineTest {
             ),
         )
     }
+
+    @Test
+    fun lockedBusStaysTrackedAcrossSharpCornerAndNullBearingOnBidirectionalCorridor() {
+        val now = epochAt(2026, 11, 29, 20, 51)
+        val rule = sampleRule(leadMinutes = 12)
+        val dir0 = corridorPatterns().first()
+        val dir1Points = dir0.points.reversed()
+        val dir1Stops = dir0.stops.reversed().map { it.copy(stopId = "${it.stopId}_opp", directionId = 1) }
+        val bidirectionalPatterns = listOf(
+            dir0,
+            RoutePattern(
+                id = "12_dir1",
+                name = "Allamano Ritorno",
+                directionId = 1,
+                segments = listOf(dir1Points),
+                stops = dir1Stops,
+            ),
+        )
+
+        // Bus #9070 rounding a sharp 120° urban intersection (~210° vs 90° eastbound tangent) ->
+        // already-locked session must NOT drop into LIVE MISS!
+        val turningLockedBus = BusVehicle(
+            entityId = "ent_9070",
+            vehicleId = "9070",
+            label = "9070",
+            rawRouteId = "12",
+            lineCode = "12",
+            tripId = "trip_9070",
+            directionId = 0,
+            latitude = 45.0620,
+            longitude = 7.6480,
+            bearing = 210f,
+            speedKmh = 14f,
+            timestampSeconds = (now / 1000L) - 5L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            sourceName = "GTT Ufficiale",
+            contributingSources = setOf("GTT Ufficiale"),
+        )
+        val turningResult = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(turningLockedBus),
+            routePatterns = bidirectionalPatterns,
+            lockedVehicleId = "9070",
+            nowMillis = now,
+        )
+        assertTrue("Expected Approaching during sharp turn, got $turningResult", turningResult is LiveBusMatchResult.Approaching)
+
+        // Same locked bus stops at traffic light with null bearing and null directionId ->
+        // locked continuity keeps it tracked, whereas unlocked initial discovery refuses to guess.
+        val stoppedNullHeading = turningLockedBus.copy(
+            bearing = null,
+            directionId = null,
+            speedKmh = 0f,
+            timestampSeconds = (now / 1000L) - 3L,
+        )
+        val lockedNullResult = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(stoppedNullHeading),
+            routePatterns = bidirectionalPatterns,
+            lockedVehicleId = "9070",
+            nowMillis = now,
+        )
+        assertTrue("Expected locked Approaching with null bearing, got $lockedNullResult", lockedNullResult is LiveBusMatchResult.Approaching)
+
+        val unlockedNullResult = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(stoppedNullHeading),
+            routePatterns = bidirectionalPatterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+        )
+        assertTrue("Unlocked discovery should still avoid ambiguous null-dir/null-bearing bus", unlockedNullResult is LiveBusMatchResult.NoLiveBusFound)
+    }
+
+    @Test
+    fun mergeDoesNotBackfillStaleDirectionOrBearingFromDivergingRetainedMqtt() {
+        val nowMillis = epochAt(2026, 11, 29, 20, 51)
+        val nowSec = nowMillis / 1000L
+
+        val officialGtt = BusVehicle(
+            entityId = "ent_9070",
+            vehicleId = "9070",
+            label = "9070",
+            rawRouteId = "12",
+            lineCode = "12",
+            tripId = "trip_new",
+            directionId = null,
+            latitude = 45.0635,
+            longitude = 7.6745,
+            bearing = null,
+            speedKmh = 18f,
+            timestampSeconds = nowSec - 10L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            sourceName = "GTT Ufficiale",
+            contributingSources = setOf("GTT Ufficiale"),
+        )
+        // Stale MQTT RETAINED candidate ~210m away carrying opposite direction and heading
+        val staleRetained = BusVehicle(
+            entityId = "mato_9070_12",
+            vehicleId = "9070",
+            label = "9070",
+            rawRouteId = "12",
+            lineCode = "12",
+            tripId = "trip_old_retained",
+            directionId = 1,
+            latitude = 45.0635,
+            longitude = 7.6771,
+            bearing = 270f,
+            speedKmh = 0f,
+            timestampSeconds = nowSec,
+            stopId = "old_stop",
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            sourceName = "MaTO Live",
+            contributingSources = setOf("MaTO Live"),
+            isMqttRetained = true,
+            hasExplicitTimestamp = false,
+            fetchedAtMillis = nowMillis,
+        )
+
+        val merged = com.example.data.network.GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(officialGtt),
+            busOneVehicles = emptyList(),
+            nowMillis = nowMillis,
+            focusLine = "12",
+            matoRetainedCandidates = listOf(staleRetained),
+        )
+        assertEquals(1, merged.size)
+        val result = merged.first()
+        assertEquals("GTT Ufficiale", result.sourceName)
+        assertNull("Official bus must NOT inherit stale retained directionId", result.directionId)
+        assertNull("Official bus must NOT inherit stale retained bearing", result.bearing)
+        assertNull("Official bus must NOT inherit stale retained stopId", result.stopId)
+    }
+
+    @Test
+    fun notifierArrivedMarkerIsClearedOnCancellationAndConsumedOnce() {
+        val rule = sampleRule()
+        StopArrivalLiveNotifier.markRuleCancelled(rule.id)
+        assertFalse(StopArrivalLiveNotifier.hasRecentArrivedNotification(rule.id))
+        assertNull(StopArrivalLiveNotifier.consumeArrivedEntry(rule.id))
+    }
+
+    @Test
+    fun candidateDiscoveryWaitsWhileBusIsParkedAtOriginCapolineaThenLocksOnDeparture() {
+        val now = epochAt(2026, 11, 29, 20, 51)
+        val rule = sampleRule(leadMinutes = 12)
+        val patterns = corridorPatterns() // starts at lon 7.6400 (~1727m before stop at lon 7.6620)
+
+        // 1. Bus sitting stationary at origin capolinea bay (lon 7.6402 -> ~16m from start)
+        val parkedAtCapolinea = liveBus(
+            id = "9070",
+            lon = 7.6402,
+            nowMillis = now,
+            directionId = 0,
+            bearing = 90f,
+            speedKmh = 0f,
+            stationarySinceMillis = now - 300_000L,
+        )
+        val parkedMatch = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(parkedAtCapolinea),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+        )
+        assertTrue("Must NOT start Live countdown while bus is parked at origin capolinea", parkedMatch is LiveBusMatchResult.NoLiveBusFound)
+
+        // 2. Cold-start observation still inside capolinea loop moving slowly/pivoting (speed 6 km/h, 70m from start) -> still waits
+        val maneuveringInBay = liveBus(
+            id = "9070",
+            lon = 7.6409,
+            nowMillis = now + 15_000L,
+            directionId = 0,
+            bearing = 185f,
+            speedKmh = 6f,
+            stationarySinceMillis = null,
+        )
+        val bayMatch = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(maneuveringInBay),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now + 15_000L,
+        )
+        assertTrue("Must wait while bus maneuvers inside capolinea bay", bayMatch is LiveBusMatchResult.NoLiveBusFound)
+
+        // 3. Bus actively pulls out outbound down corridor (lon 7.6413 -> ~102m, 22 km/h, aligned east 90°) -> locks immediately!
+        val departingOutbound = liveBus(
+            id = "9070",
+            lon = 7.6413,
+            nowMillis = now + 30_000L,
+            directionId = 0,
+            bearing = 90f,
+            speedKmh = 22f,
+            stationarySinceMillis = null,
+        )
+        val departMatch = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(departingOutbound),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now + 30_000L,
+        )
+        assertTrue("Expected Approaching once bus actively departs capolinea, got $departMatch", departMatch is LiveBusMatchResult.Approaching)
+    }
 }

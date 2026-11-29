@@ -54,6 +54,12 @@ class StopArrivalLiveTrackingService : Service() {
     private var currentMqttLine: String = ""
     private val lastMqttPushHandledAtMs = AtomicLong(0L)
 
+    @Volatile
+    private var foregroundRuleId: String? = null
+
+    @Volatile
+    private var foregroundNotificationId: Int = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -64,7 +70,7 @@ class StopArrivalLiveTrackingService : Service() {
                 message = "LIVE SVC: stop richiesto",
                 severity = DiagSeverity.INFO,
             )
-            detachAndStop()
+            detachAndStop(preserveRemainingTracks = false)
             return START_NOT_STICKY
         }
 
@@ -76,6 +82,7 @@ class StopArrivalLiveTrackingService : Service() {
         }
 
         if (primaryEntry == null || !StopArrivalLiveNotifier.hasNotificationPermission(applicationContext)) {
+            val prevRuleId = foregroundRuleId
             val tempNotif = NotificationCompat.Builder(applicationContext, StopArrivalLiveNotifier.CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_tobus_alert)
                 .setContentTitle(tr("Arrivi bus Live", "Live bus arrivals"))
@@ -86,12 +93,30 @@ class StopArrivalLiveTrackingService : Service() {
                 startForegroundCompat(FALLBACK_TEMP_NOTIF_ID, tempNotif)
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             }
+            if (!prevRuleId.isNullOrBlank()) {
+                val arrived = StopArrivalLiveNotifier.consumeArrivedEntry(prevRuleId)
+                if (arrived != null) {
+                    StopArrivalLiveNotifier.postArrivedNotification(
+                        context = applicationContext,
+                        rule = arrived.rule,
+                        vehicleLabel = arrived.vehicleLabel,
+                        recordRecentMarker = false,
+                    )
+                } else {
+                    StopArrivalLiveNotifier.cancelNotification(applicationContext, prevRuleId)
+                }
+            }
+            StopArrivalLiveNotifier.flushPendingCancellations(applicationContext)
+            foregroundRuleId = null
+            foregroundNotificationId = 0
+            activeForegroundRuleId = null
             cleanupResources()
             stopSelf()
             return START_NOT_STICKY
         }
 
         val (rule, track) = primaryEntry
+        val prevFgRuleId = foregroundRuleId
         val notifId = StopArrivalLiveNotifier.notificationIdForRule(rule.id)
         val notif = StopArrivalLiveNotifier.buildTrackingLiveNotification(
             context = applicationContext,
@@ -104,6 +129,9 @@ class StopArrivalLiveTrackingService : Service() {
         )
         runCatching {
             startForegroundCompat(notifId, notif)
+            foregroundRuleId = rule.id
+            foregroundNotificationId = notifId
+            activeForegroundRuleId = rule.id
             isServiceRunning = true
         }.onFailure { err ->
             Log.w(TAG, "Unable to enter foreground for Live Update: ${err.message}")
@@ -117,6 +145,21 @@ class StopArrivalLiveTrackingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+
+        if (!prevFgRuleId.isNullOrBlank() && prevFgRuleId != rule.id && !activeTracks.containsKey(prevFgRuleId)) {
+            val arrived = StopArrivalLiveNotifier.consumeArrivedEntry(prevFgRuleId)
+            if (arrived != null) {
+                StopArrivalLiveNotifier.postArrivedNotification(
+                    context = applicationContext,
+                    rule = arrived.rule,
+                    vehicleLabel = arrived.vehicleLabel,
+                    recordRecentMarker = false,
+                )
+            } else {
+                StopArrivalLiveNotifier.cancelNotification(applicationContext, prevFgRuleId)
+            }
+        }
+        StopArrivalLiveNotifier.flushPendingCancellations(applicationContext)
 
         acquireBoundedWakeLock()
         ensureDedicatedMatoMqtt(rule.lineCode)
@@ -138,8 +181,9 @@ class StopArrivalLiveTrackingService : Service() {
             message = "LIVE SVC: timeout FGS dataSync, passo ad AlarmManager",
             severity = DiagSeverity.WARN,
         )
+        val hasRemaining = ToBusPreferences.getInstance(applicationContext).getActiveLiveTrackStates().isNotEmpty()
         StopArrivalAlertScheduler.syncSchedule(applicationContext)
-        detachAndStop()
+        detachAndStop(preserveRemainingTracks = hasRemaining)
     }
 
     override fun onDestroy() {
@@ -327,19 +371,49 @@ class StopArrivalLiveTrackingService : Service() {
 
     private fun cleanupResources() {
         isServiceRunning = false
+        activeForegroundRuleId = null
         pollingJob?.cancel()
         pollingJob = null
         stopDedicatedMatoMqtt()
         releaseWakeLock()
     }
 
-    private fun detachAndStop() {
+    private fun detachAndStop(preserveRemainingTracks: Boolean = false) {
         cleanupResources()
-        // DETACH preserves any final "In arrivo" completion notification (auto-clears after 90s);
-        // user-cancelled alerts are explicitly cancelled via NotificationManager.cancel().
-        runCatching {
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+        val fgRuleId = foregroundRuleId
+        val fgNotifId = foregroundNotificationId
+        val arrivedEntry = fgRuleId?.let { StopArrivalLiveNotifier.consumeArrivedEntry(it) }
+        foregroundRuleId = null
+        foregroundNotificationId = 0
+
+        if (arrivedEntry != null || preserveRemainingTracks) {
+            // Detach ONLY when keeping an active handover notification OR a just-posted "In arrivo" summary
+            runCatching {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+            }
+            if (arrivedEntry != null) {
+                // Re-post after FGS detach so Android clears FLAG_ONGOING_EVENT and runs the 90s auto-timeout
+                StopArrivalLiveNotifier.postArrivedNotification(
+                    context = applicationContext,
+                    rule = arrivedEntry.rule,
+                    vehicleLabel = arrivedEntry.vehicleLabel,
+                    recordRecentMarker = false,
+                )
+            }
+        } else {
+            // Silent close (gps_lost / window expired) or explicit user stop ("Ferma" / swipe):
+            // ALWAYS remove the foreground notification so an old ETA can never stay frozen on screen.
+            runCatching {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            }
+            if (!fgRuleId.isNullOrBlank()) {
+                StopArrivalLiveNotifier.cancelNotification(applicationContext, fgRuleId)
+            } else if (fgNotifId != 0) {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                nm?.cancel(fgNotifId)
+            }
         }
+        StopArrivalLiveNotifier.flushPendingCancellations(applicationContext)
         stopSelf()
     }
 
@@ -363,6 +437,9 @@ class StopArrivalLiveTrackingService : Service() {
             private set
 
         @Volatile
+        private var activeForegroundRuleId: String? = null
+
+        @Volatile
         private var activeMqttClientRef: MatoMqttLiveClient? = null
 
         @Volatile
@@ -370,6 +447,27 @@ class StopArrivalLiveTrackingService : Service() {
 
         fun resetBackgroundStartThrottle() {
             bgStartBlockedUntilChange = false
+        }
+
+        fun syncForegroundRuleIfNeeded(context: Context) {
+            if (!isServiceRunning) return
+            val appContext = context.applicationContext
+            val activeTracks = ToBusPreferences.getInstance(appContext).getActiveLiveTrackStates()
+            if (activeTracks.isEmpty()) {
+                stopIfRunning(appContext)
+                return
+            }
+            val currentFgRule = activeForegroundRuleId
+            if (!currentFgRule.isNullOrBlank() && !activeTracks.containsKey(currentFgRule)) {
+                runCatching {
+                    val intent = Intent(appContext, StopArrivalLiveTrackingService::class.java).apply {
+                        action = ACTION_SYNC_TRACKING
+                    }
+                    appContext.startService(intent)
+                }
+            } else {
+                StopArrivalLiveNotifier.flushPendingCancellations(appContext)
+            }
         }
 
         fun currentServiceMatoVehicles(nowMillis: Long = System.currentTimeMillis()): List<com.example.data.model.BusVehicle> =

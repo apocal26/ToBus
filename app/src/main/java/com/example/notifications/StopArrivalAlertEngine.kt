@@ -132,9 +132,10 @@ object StopArrivalAlertScheduler {
 object StopArrivalAlertEngine {
 
     private const val TAG = "ArrivalAlertEngine"
-    private const val MISSING_GPS_GRACE_MS = 75_000L
+    private const val MISSING_GPS_GRACE_MS = 110_000L
     private const val NEAR_STOP_MISSING_GPS_GRACE_MS = 35_000L
     private const val NEAR_STOP_MISSING_THRESHOLD_METERS = 380.0
+    private const val RECOVERABLE_GPS_LOST_MIN_REMAINING_METERS = 650.0
     private const val NETWORK_TIMEOUT_MS = 10_000L
     private const val TRACK_POST_WINDOW_GRACE_MS = 20L * 60L * 1000L
     private const val FALLBACK_POLL_MS = 12_000L
@@ -227,10 +228,11 @@ object StopArrivalAlertEngine {
                 )
             }
             val fetchedBaseline = snapResult?.getOrNull()?.allVehicles
-                ?: repo.getLastCachedSnapshot()?.takeIf { nowMillis - it.fetchedAtMillis <= 75_000L }?.allVehicles
+                ?: repo.getLastCachedSnapshot()?.takeIf { nowMillis - it.fetchedAtMillis <= BASELINE_MAX_AGE_MS }?.allVehicles
+                ?: lastBaselineVehicles.takeIf { it.isNotEmpty() && (nowMillis - lastBaselineAtMillis) <= BASELINE_MAX_AGE_MS }
                 ?: emptyList()
 
-            if (fetchedBaseline.isNotEmpty()) {
+            if (snapResult?.getOrNull() != null && fetchedBaseline.isNotEmpty()) {
                 lastBaselineVehicles = fetchedBaseline
                 lastBaselineAtMillis = System.currentTimeMillis()
             }
@@ -412,6 +414,7 @@ object StopArrivalAlertEngine {
             prefs.markArrivalWindowCompleted(existing.windowInstanceKey, nowMillis)
         }
         prefs.removeActiveLiveTrackState(ruleId)
+        StopArrivalLiveNotifier.markRuleCancelled(ruleId)
         StopArrivalLiveNotifier.cancelNotification(appContext, ruleId)
         if (existing != null) {
             ToBusDiagnosticsLog.record(
@@ -439,6 +442,7 @@ object StopArrivalAlertEngine {
         }
         val fgsStarted = StopArrivalLiveTrackingService.ensureRunning(appContext, forceRetry = forceFgsRetry)
         if (fgsStarted) {
+            StopArrivalLiveTrackingService.syncForegroundRuleIfNeeded(appContext)
             fallbackLoopJob?.cancel()
             fallbackLoopJob = null
         } else {
@@ -604,19 +608,38 @@ object StopArrivalAlertEngine {
                                 nowMillis = nowMillis,
                             )
                         } else {
+                            // If a locked bus loses telemetry while still far from the stop (> 650m)
+                            // and the scheduled window is still open, clear this stalled card cleanly
+                            // WITHOUT marking the daily window done so the next tick can re-lock!
+                            val canRetryInWindow = !existingTrack.isManualTest &&
+                                existingTrack.lastRemainingMeters > RECOVERABLE_GPS_LOST_MIN_REMAINING_METERS &&
+                                nowMillis < existingTrack.windowEndEpochMillis
                             finishTrackingSilently(
-                                appContext,
-                                prefs,
-                                existingTrack,
-                                nowMillis,
-                                "gps_lost(${existingTrack.lastRemainingMeters.toInt()}m,miss=${missingForMs / 1000}s)",
+                                appContext = appContext,
+                                prefs = prefs,
+                                track = existingTrack,
+                                nowMillis = nowMillis,
+                                reason = "gps_lost(${existingTrack.lastRemainingMeters.toInt()}m,miss=${missingForMs / 1000}s)",
+                                markWindowCompleted = !canRetryInWindow,
                             )
                         }
                     } else {
+                        val rawMatch = liveVehicles.firstOrNull {
+                            (it.lineCode.equals(rule.lineCode, ignoreCase = true) ||
+                                it.rawRouteId.equals(rule.lineCode, ignoreCase = true)) &&
+                                (it.vehicleId.equals(existingTrack.lockedVehicleId, ignoreCase = true) ||
+                                    it.label.equals(existingTrack.lockedVehicleId, ignoreCase = true))
+                        }
+                        val poolInfo = if (rawMatch != null) {
+                            val ageSec = rawMatch.gpsAgeSeconds(nowMillis) ?: -1L
+                            "inPool=true(src=${rawMatch.sourceName},dir=${rawMatch.directionId},brg=${rawMatch.bearing?.roundToInt() ?: -1},spd=${rawMatch.speedKmh?.roundToInt() ?: -1},age=${ageSec}s)"
+                        } else {
+                            "inPool=false"
+                        }
                         ToBusDiagnosticsLog.record(
                             category = DiagCategory.ALERTS,
                             message = "LIVE MISS L.${rule.lineCode} #${existingTrack.vehicleLabel} @ $stopShort (attesa ${missingForMs / 1000}s/${graceMs / 1000}s)",
-                            detail = "trig=$triggerTag lastDist=${existingTrack.lastRemainingMeters.toInt()}m pool=${liveVehicles.size}",
+                            detail = "trig=$triggerTag lastDist=${existingTrack.lastRemainingMeters.toInt()}m pool=${liveVehicles.size} $poolInfo",
                             severity = DiagSeverity.WARN,
                         )
                     }
@@ -724,16 +747,18 @@ object StopArrivalAlertEngine {
         track: ActiveLiveTrackState,
         nowMillis: Long,
         reason: String,
+        markWindowCompleted: Boolean = true,
     ) {
-        if (!track.isManualTest && track.windowInstanceKey.isNotBlank()) {
+        if (markWindowCompleted && !track.isManualTest && track.windowInstanceKey.isNotBlank()) {
             prefs.markArrivalWindowCompleted(track.windowInstanceKey, nowMillis)
         }
         prefs.removeActiveLiveTrackState(track.ruleId)
+        StopArrivalLiveNotifier.markRuleCancelled(track.ruleId)
         StopArrivalLiveNotifier.cancelNotification(appContext, track.ruleId)
         ToBusDiagnosticsLog.record(
             category = DiagCategory.ALERTS,
             message = "LIVE CLOSED #${track.vehicleLabel} ($reason)",
-            detail = "win=${track.windowInstanceKey}",
+            detail = "win=${track.windowInstanceKey} markCompleted=$markWindowCompleted",
             severity = DiagSeverity.WARN,
         )
     }
