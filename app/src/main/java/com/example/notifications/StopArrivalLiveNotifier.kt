@@ -204,6 +204,11 @@ object StopArrivalLiveNotifier {
         ensureChannel(context)
 
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
+        val isPreDeparture = trackState.isPreDepartureCapolinea && !isArrivingNow
+        val nowSec = nowMillis / 1000L
+        val isOverdueAtCapolinea = isPreDeparture &&
+            trackState.scheduledArrivalEpochSeconds > 0L &&
+            nowSec > trackState.scheduledArrivalEpochSeconds + 15L
         val etaSeconds = trackState.lastEtaSeconds.coerceAtLeast(0L)
         val etaMinutes = ((etaSeconds + 25L) / 60L).toInt().coerceAtLeast(1)
         val progress = if (isArrivingNow) {
@@ -214,15 +219,23 @@ object StopArrivalLiveNotifier {
 
         val shortChipText = when {
             isArrivingNow -> tr("Ora", "Now")
+            isOverdueAtCapolinea -> tr("Part.", "Soon")
+            isPreDeparture && etaSeconds < 60L -> "~1m"
             etaSeconds < 60L -> "<1m"
             else -> "$etaMinutes min"
         }
         val title = when {
             isArrivingNow -> tr("In arrivo ora · $stopLabel", "Arriving now · $stopLabel")
+            isOverdueAtCapolinea -> tr("In partenza · $stopLabel", "Departing soon · $stopLabel")
+            isPreDeparture && etaSeconds < 60L -> tr("In partenza · $stopLabel", "Departing soon · $stopLabel")
             etaSeconds < 60L -> tr("< 1 min · $stopLabel", "< 1 min · $stopLabel")
             else -> tr("Tra $etaMinutes min · $stopLabel", "In $etaMinutes min · $stopLabel")
         }
-        val subText = tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
+        val subText = if (isPreDeparture) {
+            tr("Linea ${rule.lineCode} · Al capolinea", "Line ${rule.lineCode} · At terminus")
+        } else {
+            tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
+        }
         val distanceText = formatDistanceCompact(trackState.lastRemainingMeters)
         val stopsText = when {
             isArrivingNow -> tr("Alla fermata", "At stop")
@@ -230,9 +243,13 @@ object StopArrivalLiveNotifier {
             trackState.lastIntermediateStops == 1 -> tr("1 fermata", "1 stop")
             else -> tr("${trackState.lastIntermediateStops} fermate", "${trackState.lastIntermediateStops} stops")
         }
+        val targetEtaMillis = if (isPreDeparture && trackState.scheduledArrivalEpochSeconds > nowSec) {
+            trackState.scheduledArrivalEpochSeconds * 1000L
+        } else {
+            nowMillis + etaSeconds * 1000L
+        }
         val etaClockText = if (!isArrivingNow) {
-            val etaMillis = nowMillis + etaSeconds * 1000L
-            SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(etaMillis)) + " · "
+            SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(targetEtaMillis)) + " · "
         } else {
             ""
         }
@@ -241,9 +258,25 @@ object StopArrivalLiveNotifier {
         } else {
             ""
         }
-        val contentText = "$etaClockText$distanceText · $stopsText · #${trackState.vehicleLabel}$trafficSuffix"
+        val hasPhysicalVehicleLabel = trackState.vehicleLabel.isNotBlank() &&
+            !trackState.vehicleLabel.startsWith(ArrivalScheduleCalculator.PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX) &&
+            trackState.vehicleLabel != ArrivalScheduleCalculator.PRE_DEPARTURE_DISPLAY_LABEL
+        val contentText = if (isPreDeparture) {
+            val busTag = if (hasPhysicalVehicleLabel) " · #${trackState.vehicleLabel}" else ""
+            val phaseText = if (isOverdueAtCapolinea) {
+                tr("In partenza dal capolinea", "Departing from terminus")
+            } else {
+                tr("Partenza dal capolinea", "Terminus departure")
+            }
+            "$etaClockText$phaseText · $distanceText$busTag"
+        } else {
+            "$etaClockText$distanceText · $stopsText · #${trackState.vehicleLabel}$trafficSuffix"
+        }
 
-        val contentIntent = buildOpenStopPendingIntent(context, rule, trackState.lockedVehicleId)
+        val intentVehicleId = trackState.lockedVehicleId.takeUnless {
+            it.startsWith(ArrivalScheduleCalculator.PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX)
+        }
+        val contentIntent = buildOpenStopPendingIntent(context, rule, intentVehicleId)
         val stopActionIntent = buildStopActionPendingIntent(context, rule.id)
         val deleteIntent = buildDismissPendingIntent(context, rule.id)
 

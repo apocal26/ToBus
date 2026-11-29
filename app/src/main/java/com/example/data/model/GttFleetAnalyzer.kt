@@ -481,9 +481,9 @@ object GttFleetAnalyzer {
         val nearTerminus = spatial.isNearTerminus ||
             spatial.distanceToTerminusMeters <= TERMINUS_PHANTOM_GUARD_METERS
         if (nearTerminus) {
-            // Legitimate corroborated terminus layovers up to 30 min stay visible; drop deeply dead GPS (>= 10m)
-            if (gpsAgeSec != null && gpsAgeSec >= 600L && !hasMovedRecently) {
-                return "terminus_stale_gps_10m(age=${gpsAgeSec}s)"
+            // Legitimate corroborated terminus layovers up to 30 min stay visible; drop deeply dead GPS (>= 15m)
+            if (gpsAgeSec != null && gpsAgeSec >= 900L && !hasMovedRecently) {
+                return "terminus_stale_gps_15m(age=${gpsAgeSec}s)"
             }
             if (healthyOfficialGtfsOnline && isMatoOnlySource(bus) &&
                 statSec != null && statSec >= TERMINUS_UNCORROBORATED_MAX_STATIONARY_SECONDS
@@ -514,7 +514,7 @@ object GttFleetAnalyzer {
     /**
      * Returns true when ANY vehicle (including corroborated GTFS-RT) is provably dead/abandoned:
      * - Uncorroborated MQTT retained ghost -> always hidden.
-     * - Terminus overstay: motionless at/near a terminus for > 30 minutes (1800s), OR stale GPS >= 10 min
+     * - Terminus overstay: motionless at/near a terminus for > 30 minutes (1800s), OR stale GPS >= 15 min
      *   with no movement at terminus -> hidden. Legitimate corroborated layovers <= 30 min are preserved.
      * - Mid-route dead ghost: outside depots & termini, GPS stale >= 10 min with no recent movement, OR
      *   motionless >= 8 min (480s), OR motionless >= 7 min (420s) with stale GPS >= 3 min.

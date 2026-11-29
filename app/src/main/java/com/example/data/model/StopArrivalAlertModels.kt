@@ -173,6 +173,15 @@ data class ActiveLiveTrackState(
     val isManualTest: Boolean,
     val windowEndEpochMillis: Long,
     val lastBusTimestampSeconds: Long = 0L,
+    val isPreDepartureCapolinea: Boolean = false,
+    val scheduledArrivalEpochSeconds: Long = 0L,
+)
+
+data class OriginStopMetrics(
+    val distanceMeters: Double,
+    val intermediateStops: Int,
+    val travelSeconds: Long,
+    val originPoint: GeoPoint?,
 )
 
 data class ActiveWindowInstance(
@@ -217,6 +226,10 @@ object ArrivalScheduleCalculator {
     const val ARRIVAL_THRESHOLD_SECONDS = 40L
     const val LEAD_TIME_GRACE_SECONDS = 30L
     const val MANUAL_TEST_HORIZON_SECONDS = 25L * 60L
+    const val PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX = "CAPOLINEA_"
+    const val PRE_DEPARTURE_DISPLAY_LABEL = "CAPOLINEA"
+    const val PRE_DEPARTURE_MAX_PROGRESS_PERMILLE = 115
+    private const val ORIGIN_TERMINUS_PROXIMITY_METERS = 260.0
 
     /**
      * Calibrated, damped Turin urban ETA computed strictly from real along-route GPS distance,
@@ -485,6 +498,196 @@ object ArrivalScheduleCalculator {
             approach = chosen,
             isArrivingNow = arrivingNow,
         )
+    }
+
+    /**
+     * Computes along-route distance and baseline urban travel time from the origin capolinea
+     * of [stop.directionId] to [stop]. Used to detect stops located close enough to a capolinea
+     * that a user's `leadMinutes` window begins before the bus leaves the bay.
+     */
+    fun estimateOriginToStopMetrics(
+        stop: TransitStop,
+        routePatterns: List<RoutePattern>,
+    ): OriginStopMetrics? {
+        val matchingPattern = routePatterns
+            .filter { it.directionId == stop.directionId && it.points.size >= 2 }
+            .firstOrNull { pat ->
+                pat.stops.any {
+                    it.stopId.equals(stop.stopId, ignoreCase = true) ||
+                        it.stopCode.equals(stop.stopCode, ignoreCase = true)
+                }
+            }
+            ?: routePatterns.firstOrNull { it.directionId == stop.directionId && it.points.size >= 2 }
+            ?: return null
+
+        val poly = matchingPattern.points
+        val stopProj = GttFleetAnalyzer.projectAlongPolyline(stop.lat, stop.lon, poly) ?: return null
+        if (stopProj.perpMeters > 200.0) return null
+
+        var intermediateStops = 0
+        if (stopProj.alongMeters > 100.0 && matchingPattern.stops.isNotEmpty()) {
+            for (st in matchingPattern.stops) {
+                if (st.stopId.equals(stop.stopId, ignoreCase = true) ||
+                    st.stopCode.equals(stop.stopCode, ignoreCase = true)
+                ) {
+                    continue
+                }
+                val p = GttFleetAnalyzer.projectAlongPolyline(st.lat, st.lon, poly) ?: continue
+                if (p.perpMeters <= 120.0 && p.alongMeters > 45.0 && p.alongMeters < stopProj.alongMeters - 50.0) {
+                    intermediateStops++
+                }
+            }
+        }
+
+        val distance = stopProj.alongMeters.coerceAtLeast(0.0)
+        val travelSec = computeLiveGpsEtaSeconds(
+            remainingMeters = distance,
+            intermediateStops = intermediateStops,
+            speedKmh = null,
+        )
+        val originPoint = matchingPattern.stops.firstOrNull()?.let { GeoPoint(it.lat, it.lon) }
+            ?: matchingPattern.points.firstOrNull()
+        return OriginStopMetrics(
+            distanceMeters = distance,
+            intermediateStops = intermediateStops,
+            travelSeconds = travelSec,
+            originPoint = originPoint,
+        )
+    }
+
+    /**
+     * Returns true when a real live non-depot vehicle of [lineCode] is currently sitting near
+     * the origin capolinea of [originPoint].
+     */
+    fun hasBusAtOriginTerminus(
+        lineCode: String,
+        originPoint: GeoPoint?,
+        liveVehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern>,
+        nowMillis: Long,
+    ): Boolean {
+        if (originPoint == null || liveVehicles.isEmpty()) return false
+        return liveVehicles.any { v ->
+            val matchesLine = v.lineCode.equals(lineCode, ignoreCase = true) ||
+                v.rawRouteId.equals(lineCode, ignoreCase = true)
+            if (!matchesLine) return@any false
+            val health = GttFleetAnalyzer.assess(v, routePatterns, nowMillis)
+            if (health.isInDepot || health.isStaleGps) return@any false
+            GttFleetAnalyzer.haversineMeters(
+                v.latitude,
+                v.longitude,
+                originPoint.lat,
+                originPoint.lon,
+            ) <= ORIGIN_TERMINUS_PROXIMITY_METERS
+        }
+    }
+
+    /**
+     * Selects a reliable upcoming pre-departure arrival from Palina / MaTO when no moving GPS bus
+     * has left the origin capolinea yet and the stop is close enough (or a bus is parked at the
+     * origin bay) that the user's `leadMinutes` window starts prior to departure.
+     *
+     * Rejects uncorroborated static/scheduled entries when city fleet telemetry is active and the
+     * requested line has zero buses in service.
+     */
+    fun selectPreDepartureCapolineaArrival(
+        rule: StopArrivalAlertRule,
+        arrivals: List<StopArrival>,
+        liveVehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern>,
+        nowMillis: Long,
+        maxLeadSecondsOverride: Long? = null,
+        anchorEpochSeconds: Long? = null,
+    ): StopArrival? {
+        if (arrivals.isEmpty()) return null
+        val stop = rule.toTransitStop()
+        val nowSec = nowMillis / 1000L
+        val maxLeadSec = maxLeadSecondsOverride
+            ?: (rule.leadMinutes.coerceIn(1, 45) * 60L + LEAD_TIME_GRACE_SECONDS)
+
+        val originMetrics = estimateOriginToStopMetrics(stop, routePatterns)
+        val withinOriginLead = originMetrics != null && originMetrics.travelSeconds <= maxLeadSec
+        val busAtOrigin = hasBusAtOriginTerminus(
+            lineCode = rule.lineCode,
+            originPoint = originMetrics?.originPoint,
+            liveVehicles = liveVehicles,
+            routePatterns = routePatterns,
+            nowMillis = nowMillis,
+        )
+        if (!withinOriginLead && !busAtOrigin) return null
+
+        val lineVehicles = liveVehicles.filter { v ->
+            (v.lineCode.equals(rule.lineCode, ignoreCase = true) ||
+                v.rawRouteId.equals(rule.lineCode, ignoreCase = true)) &&
+                !GttFleetAnalyzer.assess(v, routePatterns, nowMillis).isInDepot
+        }
+        val lineActiveInService = lineVehicles.isNotEmpty()
+        val fleetOnline = liveVehicles.isNotEmpty()
+
+        val candidates = arrivals.filter { arr ->
+            if (!arr.lineCode.equals(rule.lineCode, ignoreCase = true)) return@filter false
+            val etaSec = arr.arrivalEpochSeconds - nowSec
+            if (etaSec !in 45L..maxLeadSec) return@filter false
+
+            if (anchorEpochSeconds != null && anchorEpochSeconds > 0L) {
+                if (kotlin.math.abs(arr.arrivalEpochSeconds - anchorEpochSeconds) > 8L * 60L) {
+                    return@filter false
+                }
+            }
+
+            // Anti-ghost check:
+            // - GTT Palina (`isRealtime = true` or official Palina AVM slot) is authoritative.
+            // - Other scheduled slots (`Orario GTT` offline / `Orario MATO` / `Orario`) require
+            //   line activity on GPS when the city feed is online so suppressed trips cannot fire.
+            val trustedSource = arr.isRealtime ||
+                arr.sourceLabel.equals("GTT Palina", ignoreCase = true) ||
+                (lineActiveInService || (!fleetOnline && originMetrics != null))
+            if (!trustedSource) return@filter false
+
+            val linkedVid = arr.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
+            if (linkedVid != null) {
+                val linkedBus = lineVehicles.firstOrNull {
+                    it.vehicleId.equals(linkedVid, ignoreCase = true) ||
+                        it.label.equals(linkedVid, ignoreCase = true)
+                }
+                if (linkedBus != null) {
+                    val linkedApproach = GttFleetAnalyzer.estimateBusApproachToStop(
+                        bus = linkedBus,
+                        stop = stop,
+                        routePatterns = routePatterns,
+                        nowMillis = nowMillis,
+                        allowTrafficPaused = true,
+                        isLockedTrack = true,
+                    )
+                    if (linkedApproach != null && linkedApproach.alreadyPassed) {
+                        return@filter false
+                    }
+                }
+            }
+            true
+        }
+
+        return candidates.sortedWith(
+            compareBy<StopArrival> { it.arrivalEpochSeconds }
+                .thenByDescending { it.isRealtime }
+                .thenByDescending { !it.vehicleId.isNullOrBlank() },
+        ).firstOrNull()
+    }
+
+    /**
+     * Progress (`35..PRE_DEPARTURE_MAX_PROGRESS_PERMILLE`) while waiting at capolinea before departure,
+     * keeping ~88% of the progress bar available for the real street ride once the bus departs.
+     */
+    fun computePreDepartureProgressPermille(
+        previousMaxPermille: Int,
+        etaSeconds: Long,
+        leadMinutes: Int,
+    ): Int {
+        val totalSec = (leadMinutes.coerceIn(1, 45) * 60L).toDouble().coerceAtLeast(60.0)
+        val fraction = ((totalSec - etaSeconds.coerceAtLeast(0L).toDouble()) / totalSec).coerceIn(0.0, 1.0)
+        val scaled = (35 + (fraction * (PRE_DEPARTURE_MAX_PROGRESS_PERMILLE - 35)).roundToInt())
+            .coerceIn(35, PRE_DEPARTURE_MAX_PROGRESS_PERMILLE)
+        return maxOf(previousMaxPermille.coerceIn(35, PROGRESS_MAX), scaled)
     }
 
     fun formatNextTriggerLabel(

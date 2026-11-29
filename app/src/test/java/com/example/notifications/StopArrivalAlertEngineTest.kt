@@ -3,8 +3,10 @@ package com.example.notifications
 import com.example.data.model.ArrivalScheduleCalculator
 import com.example.data.model.BusVehicle
 import com.example.data.model.GeoPoint
+import com.example.data.model.GttFleetAnalyzer
 import com.example.data.model.LiveBusMatchResult
 import com.example.data.model.RoutePattern
+import com.example.data.model.StopArrival
 import com.example.data.model.StopArrivalAlertRule
 import com.example.data.model.TimeWindow
 import com.example.data.model.TransitStop
@@ -568,5 +570,131 @@ class StopArrivalAlertEngineTest {
             nowMillis = now + 30_000L,
         )
         assertTrue("Expected Approaching once bus actively departs capolinea, got $departMatch", departMatch is LiveBusMatchResult.Approaching)
+    }
+
+    @Test
+    fun preDepartureCapolineaActivatesWithinLeadTimeForStopNearTerminusAndRejectsGhosts() {
+        val now = epochAt(2026, 11, 29, 20, 45)
+        val nowSec = now / 1000L
+        val patterns = corridorPatterns() // origin at lon 7.6400; stop s1 is at 7.6450 (~392m, ~1.5 min from capolinea)
+        val nearCapolineaRule = sampleRule(leadMinutes = 15).copy(
+            stopId = "s1",
+            stopCode = "1001",
+            stopName = "Fermata 1",
+            lat = 45.0620,
+            lon = 7.6450,
+        )
+        val parkedAtCapolinea = liveBus(
+            id = "9070",
+            lon = 7.6402,
+            nowMillis = now,
+            directionId = 0,
+            bearing = 90f,
+            speedKmh = 0f,
+            stationarySinceMillis = now - 420_000L,
+        )
+        val palinaNextRun = StopArrival(
+            lineCode = "12",
+            headsign = "Allamano",
+            arrivalEpochSeconds = nowSec + 13L * 60L,
+            isRealtime = false,
+            vehicleId = "9070",
+            sourceLabel = "GTT Palina",
+        )
+
+        // 1. Live GPS selector waits (bus hasn't departed capolinea yet)
+        assertTrue(
+            ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+                rule = nearCapolineaRule,
+                liveVehicles = listOf(parkedAtCapolinea),
+                routePatterns = patterns,
+                lockedVehicleId = null,
+                nowMillis = now,
+            ) is LiveBusMatchResult.NoLiveBusFound,
+        )
+
+        // 2. Pre-departure capolinea selector accepts the Palina dispatch inside 15m lead window
+        val selected = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = nearCapolineaRule,
+            arrivals = listOf(palinaNextRun),
+            liveVehicles = listOf(parkedAtCapolinea),
+            routePatterns = patterns,
+            nowMillis = now,
+        )
+        assertNotNull("Expected pre-departure Palina trip to activate near capolinea", selected)
+        assertEquals(palinaNextRun.arrivalEpochSeconds, selected!!.arrivalEpochSeconds)
+
+        // 3. Progress stays bounded strictly below 12% while waiting at capolinea
+        val progStart = ArrivalScheduleCalculator.computePreDepartureProgressPermille(0, 13L * 60L, 15)
+        val progSoon = ArrivalScheduleCalculator.computePreDepartureProgressPermille(progStart, 90L, 15)
+        assertTrue(progStart in 35..ArrivalScheduleCalculator.PRE_DEPARTURE_MAX_PROGRESS_PERMILLE)
+        assertTrue(progSoon in progStart..ArrivalScheduleCalculator.PRE_DEPARTURE_MAX_PROGRESS_PERMILLE)
+
+        // 4. Rejects uncorroborated offline/static MATO schedule when other city lines run yet line 12 has 0 buses
+        val otherLineActiveBus = liveBus("3301", lon = 7.6500, nowMillis = now).copy(
+            lineCode = "55",
+            rawRouteId = "55U",
+        )
+        val staticMatoGhost = StopArrival(
+            lineCode = "12",
+            headsign = "Allamano",
+            arrivalEpochSeconds = nowSec + 10L * 60L,
+            isRealtime = false,
+            vehicleId = null,
+            sourceLabel = "Orario MATO",
+        )
+        val ghostRejected = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = nearCapolineaRule,
+            arrivals = listOf(staticMatoGhost),
+            liveVehicles = listOf(otherLineActiveBus),
+            routePatterns = patterns,
+            nowMillis = now,
+        )
+        assertNull("Uncorroborated schedule must not fire when line has 0 active buses", ghostRejected)
+    }
+
+    @Test
+    fun parkedBusAtCapolineaSurvivesUpToFifteenMinutesStaleGpsLayover() {
+        val now = epochAt(2026, 11, 29, 21, 0)
+        val nowSec = now / 1000L
+        val patterns = corridorPatterns()
+
+        val layover13Min = liveBus(
+            id = "9070",
+            lon = 7.6450,
+            nowMillis = now,
+            directionId = 0,
+            speedKmh = 0f,
+            stationarySinceMillis = now - 13L * 60_000L,
+        ).copy(
+            timestampSeconds = nowSec - 13L * 60L,
+            sourceName = "GTT Ufficiale",
+            contributingSources = setOf("GTT Ufficiale"),
+        )
+        val dead16Min = layover13Min.copy(
+            timestampSeconds = nowSec - 16L * 60L,
+            stationarySinceMillis = now - 16L * 60_000L,
+        )
+
+        val spatial13 = GttFleetAnalyzer.assessSpatial(layover13Min, patterns)
+        val verdict13 = GttFleetAnalyzer.explainDeadGhostWithSpatial(
+            bus = layover13Min,
+            spatial = spatial13,
+            hasKnownRoutePatterns = true,
+            nowMillis = now,
+            healthyOfficialGtfsOnline = true,
+        )
+        assertNull("13m corroborated capolinea layover should remain visible, got $verdict13", verdict13)
+
+        val spatial16 = GttFleetAnalyzer.assessSpatial(dead16Min, patterns)
+        val verdict16 = GttFleetAnalyzer.explainDeadGhostWithSpatial(
+            bus = dead16Min,
+            spatial = spatial16,
+            hasKnownRoutePatterns = true,
+            nowMillis = now,
+            healthyOfficialGtfsOnline = true,
+        )
+        assertNotNull("16m stale capolinea bus should be filtered cleanly", verdict16)
+        assertTrue(verdict16!!.startsWith("terminus_stale_gps_15m"))
     }
 }
