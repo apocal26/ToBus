@@ -887,7 +887,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             refreshLiveData(isInitial = cachedSnapshot == null)
         }
         regenerateWidgetPreview()
-        requestWidgetUpdatesAsync(includeMap = true, includeStops = false)
     }
 
     private fun filterAlertsForLine(
@@ -1154,7 +1153,27 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         focusArrivalJob?.cancel()
         focusArrivalJob = viewModelScope.launch {
             val nowMillis = System.currentTimeMillis()
-            val baseAllLive = repository.getLastCachedSnapshot()?.allVehicles.orEmpty().ifEmpty { state.lineVehicles }
+            val baseAllLive = run {
+                val snapshotAll = repository.getLastCachedSnapshot()?.allVehicles.orEmpty()
+                if (snapshotAll.isEmpty()) {
+                    state.lineVehicles
+                } else if (state.lineVehicles.isEmpty()) {
+                    snapshotAll
+                } else {
+                    val byCanon = LinkedHashMap<String, BusVehicle>(snapshotAll.size + state.lineVehicles.size)
+                    for (v in snapshotAll) {
+                        val key = com.example.data.network.GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
+                        val prev = byCanon[key]
+                        if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) byCanon[key] = v
+                    }
+                    for (v in state.lineVehicles) {
+                        val key = com.example.data.network.GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
+                        val prev = byCanon[key]
+                        if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) byCanon[key] = v
+                    }
+                    byCanon.values.toList()
+                }
+            }
             val cachedExtraLine = repository.getCachedSingleLineVehicles(targetLine, nowMillis)
             val allLive = if (cachedExtraLine.isNotEmpty()) {
                 GttRealtimeRepository.mergeMultiSourceVehicles(

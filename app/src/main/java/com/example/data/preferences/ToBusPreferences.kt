@@ -242,6 +242,97 @@ class ToBusPreferences private constructor(context: Context) {
         prefs.edit().putLong(KEY_LAST_WIDGET_SUCCESS_MS, millis).apply()
     }
 
+    /**
+     * Returns the fixed GTT line configured for a specific Home Screen map widget instance,
+     * or `null` if this widget ID has not been assigned a line yet.
+     */
+    fun getMapWidgetLine(appWidgetId: Int): String? {
+        if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return null
+        val raw = prefs.getString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", null)?.trim()?.uppercase()
+            ?: return null
+        if (raw.isEmpty()) return null
+        return com.example.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+            .takeIf { it.isNotBlank() && it != "?" } ?: raw
+    }
+
+    /**
+     * Permanently binds a Home Screen map widget instance to a fixed GTT line.
+     * Uses synchronous commit so immediate broadcasts / Activity results never race on read.
+     */
+    fun setMapWidgetLine(appWidgetId: Int, lineCode: String) {
+        if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val raw = lineCode.trim().uppercase()
+        if (raw.isEmpty()) return
+        val clean = com.example.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+            .takeIf { it.isNotBlank() && it != "?" } ?: raw
+        prefs.edit()
+            .putString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", clean)
+            .commit()
+    }
+
+    fun getMapWidgetRenderedLine(appWidgetId: Int): String {
+        val perWidgetKey = "${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId"
+        return if (prefs.contains(perWidgetKey)) {
+            prefs.getString(perWidgetKey, "")?.trim()?.uppercase().orEmpty()
+        } else {
+            getLastWidgetRenderedLine()
+        }
+    }
+
+    fun setMapWidgetRenderedLine(appWidgetId: Int, lineCode: String) {
+        val clean = lineCode.trim().uppercase()
+        prefs.edit()
+            .putString("${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId", clean)
+            .putString(KEY_LAST_WIDGET_RENDERED_LINE, clean)
+            .apply()
+    }
+
+    fun clearMapWidgetPrefs(appWidgetId: Int) {
+        prefs.edit()
+            .remove("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId")
+            .remove("${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId")
+            .apply()
+    }
+
+    /**
+     * Stores a short-lived line selection made inside the app right before calling
+     * `AppWidgetManager.requestPinAppWidget`, bridging launchers that fire `onUpdate`
+     * or `android:configure` before/instead of the pin `successCallback`.
+     */
+    fun setPendingPinWidgetLine(lineCode: String, nowMillis: Long = System.currentTimeMillis()) {
+        val raw = lineCode.trim().uppercase()
+        if (raw.isEmpty()) return
+        val clean = com.example.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+            .takeIf { it.isNotBlank() && it != "?" } ?: raw
+        prefs.edit()
+            .putString(KEY_PENDING_PIN_WIDGET_LINE, clean)
+            .putLong(KEY_PENDING_PIN_WIDGET_TS, nowMillis)
+            .commit()
+    }
+
+    fun consumePendingPinWidgetLineIfFresh(nowMillis: Long = System.currentTimeMillis()): String? {
+        synchronized(pendingPinLock) {
+            val line = prefs.getString(KEY_PENDING_PIN_WIDGET_LINE, null)?.trim()?.uppercase()
+                ?.takeIf { it.isNotEmpty() }
+                ?: return null
+            val ts = prefs.getLong(KEY_PENDING_PIN_WIDGET_TS, 0L)
+            prefs.edit()
+                .remove(KEY_PENDING_PIN_WIDGET_LINE)
+                .remove(KEY_PENDING_PIN_WIDGET_TS)
+                .commit()
+            return if (nowMillis - ts in 0L..PENDING_PIN_LINE_TTL_MS) line else null
+        }
+    }
+
+    fun clearPendingPinWidgetLine() {
+        synchronized(pendingPinLock) {
+            prefs.edit()
+                .remove(KEY_PENDING_PIN_WIDGET_LINE)
+                .remove(KEY_PENDING_PIN_WIDGET_TS)
+                .commit()
+        }
+    }
+
     private fun readSettings(): UserWidgetSettings {
         val rawSelected = prefs.getString(KEY_LINE, "")?.trim()?.uppercase().orEmpty()
         val migratedSelected = if (rawSelected.isNotEmpty()) {
@@ -448,12 +539,18 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_LAST_WIDGET_REFRESH_MS = "last_widget_refresh_attempt_ms"
         private const val KEY_LAST_WIDGET_RENDERED_LINE = "last_widget_rendered_line"
         private const val KEY_LAST_WIDGET_SUCCESS_MS = "last_widget_success_ms"
+        private const val KEY_MAP_WIDGET_LINE_PREFIX = "map_widget_line_"
+        private const val KEY_MAP_WIDGET_RENDERED_LINE_PREFIX = "map_widget_rendered_line_"
+        private const val KEY_PENDING_PIN_WIDGET_LINE = "pending_pin_widget_line"
+        private const val KEY_PENDING_PIN_WIDGET_TS = "pending_pin_widget_ts"
+        private const val PENDING_PIN_LINE_TTL_MS = 30_000L
         private const val KEY_DISMISSED_UPDATE_TAG = "github_dismissed_update_tag"
         private const val MAX_FAVORITES = 6
         private const val MAX_FAVORITE_LINES = 12
         private const val MAX_SEEN_ALERT_FINGERPRINTS = 600
         private const val SEEN_ALERT_RETENTION_MS = 90L * 24L * 60L * 60L * 1_000L
         private val seenAlertsLock = Any()
+        private val pendingPinLock = Any()
 
         @Volatile
         private var instance: ToBusPreferences? = null

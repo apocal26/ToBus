@@ -8,6 +8,7 @@
     <string name="widget_description_square">Widget quadrato 2×2 compatto con mappa live GTT Torino.</string>
     <string name="widget_description_stops">Passaggi in tempo reale alle tue fermate preferite GTT di Torino.</string>
     <string name="widget_description_alerts">Avvisi e deviazioni GTT attivi sulle tue linee preferite di Torino.</string>
+    <string name="widget_configure_title">Scegli linea widget</string>
     <string name="tab_map">Mappa</string>
     <string name="tab_widget">Impostazioni</string>
     <string name="cd_refresh_map">Aggiorna posizione pullman</string>

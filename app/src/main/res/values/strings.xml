@@ -8,6 +8,7 @@
     <string name="widget_description_square">Compact 2×2 square widget with live GTT Turin transit map.</string>
     <string name="widget_description_stops">Real-time arrivals at your favorite GTT stops in Turin.</string>
     <string name="widget_description_alerts">Active GTT service alerts and detours on your favorite Turin lines.</string>
+    <string name="widget_configure_title">Choose widget line</string>
     <string name="tab_map">Map</string>
     <string name="tab_widget">Settings</string>
     <string name="cd_refresh_map">Refresh vehicle positions</string>

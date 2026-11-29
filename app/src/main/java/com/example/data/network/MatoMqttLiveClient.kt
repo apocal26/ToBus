@@ -63,6 +63,7 @@ class MatoMqttLiveClient(
     private val pendingTeleportById = ConcurrentHashMap<String, BusVehicle>()
     private val subscribedTopicsForConn = ConcurrentHashMap.newKeySet<String>()
     private val subscribedTopicsByLine = ConcurrentHashMap<String, MutableSet<String>>()
+    private val broadFallbackTopicsForConn = ConcurrentHashMap.newKeySet<String>()
     private val packetIdGen = AtomicInteger(1)
     private val connectionGen = AtomicLong(0L)
     private val isActiveDesired = AtomicBoolean(false)
@@ -99,12 +100,6 @@ class MatoMqttLiveClient(
 
     @Volatile
     private var lastPayloadPreview: String? = null
-
-    private val occupancyTagCounts = ConcurrentHashMap<String, AtomicLong>()
-    private val occupancyHitSamples = ConcurrentHashMap<String, String>()
-
-    @Volatile
-    private var lastParsedRawFrameSample: String? = null
 
     @Volatile
     private var workingProfileIdx: Int = -1
@@ -162,68 +157,6 @@ class MatoMqttLiveClient(
 
     fun reconnectAttemptCount(): Int = reconnectAttempt
 
-    fun resetOccupancyProbe() {
-        occupancyTagCounts.clear()
-        occupancyHitSamples.clear()
-        lastParsedRawFrameSample = null
-    }
-
-    fun occupancyProbeSummary(): String {
-        val total = occupancyTagCounts.values.sumOf { it.get() }
-        if (total == 0L) return "0 msg (in attesa)"
-        val breakdown = occupancyTagCounts.entries
-            .sortedByDescending { it.value.get() }
-            .take(8)
-            .joinToString(", ") { "${it.key}=${it.value.get()}" }
-        val hits = occupancyHitSamples.entries
-            .sortedBy { it.key }
-            .take(4)
-            .joinToString(", ") { "${it.key}=${it.value}" }
-        val sample = lastParsedRawFrameSample
-        return buildString {
-            append("$total msg [$breakdown]")
-            if (hits.isNotEmpty()) {
-                append(" hit=[$hits]")
-            }
-            if (!sample.isNullOrBlank()) {
-                append(" raw=$sample")
-            }
-        }
-    }
-
-    private fun recordOccupancyProbe(
-        parsed: List<BusVehicle>,
-        rawPayload: ByteArray,
-        isRetained: Boolean,
-    ) {
-        if (parsed.isEmpty()) return
-        var anyInteresting = false
-        for (bus in parsed) {
-            val baseTag = bus.rawOccupancyTag ?: "none"
-            val key = if (isRetained) "ret:$baseTag" else baseTag
-            if (occupancyTagCounts.containsKey(key) || occupancyTagCounts.size < 32) {
-                occupancyTagCounts.computeIfAbsent(key) { AtomicLong(0L) }.incrementAndGet()
-            }
-            if (isInterestingMatoOccupancyTag(baseTag)) {
-                anyInteresting = true
-                val sampleKey = "#${bus.vehicleId}(L.${bus.lineCode})"
-                if (occupancyHitSamples.containsKey(sampleKey) || occupancyHitSamples.size < 16) {
-                    occupancyHitSamples[sampleKey] = baseTag
-                }
-            }
-        }
-        if (anyInteresting || (lastParsedRawFrameSample == null && !isRetained)) {
-            val preview = runCatching {
-                String(rawPayload.copyOfRange(0, rawPayload.size.coerceAtMost(96)), StandardCharsets.UTF_8)
-                    .replace(Regex("[\\r\\n\\t]+"), " ")
-                    .trim()
-            }.getOrNull()
-            if (!preview.isNullOrBlank()) {
-                lastParsedRawFrameSample = preview
-            }
-        }
-    }
-
     fun activeProfileLabel(): String {
         val idx = if (workingProfileIdx in HANDSHAKE_PROFILES.indices) {
             workingProfileIdx
@@ -273,6 +206,8 @@ class MatoMqttLiveClient(
         onFocusedLineUpdate = onFocusedUpdate
         if (lineChanged) {
             hasPushedFocusedVehicle = false
+            silentFallbackJob?.cancel()
+            silentFallbackJob = null
             pruneNonFocusedLineCaches(norm)
         }
         val wasActive = isActiveDesired.getAndSet(true)
@@ -283,11 +218,14 @@ class MatoMqttLiveClient(
             } else if (isMqttConnected.get()) {
                 val ws = activeWebSocket
                 val gen = connectionGen.get()
-                if (lineChanged && prevLine.isNotEmpty()) {
-                    unsubscribeForLine(ws, prevLine)
+                if (lineChanged) {
+                    if (prevLine.isNotEmpty()) {
+                        unsubscribeForLine(ws, prevLine)
+                    }
+                    unsubscribeBroadFallbacks(ws, reason = "cambio linea → L.$norm")
                 }
                 subscribeForLine(ws, focusedLine, includeSecondaryGroups = false)
-                if (ws != null && connectionGen.get() == gen) {
+                if (ws != null && connectionGen.get() == gen && shouldAllowBroadFallbackForLine(norm)) {
                     val hasLineCached = vehiclesById.values.any {
                         it.lineCode.equals(norm, ignoreCase = true) ||
                             it.rawRouteId.equals(norm, ignoreCase = true)
@@ -306,6 +244,8 @@ class MatoMqttLiveClient(
         val prevLine = focusedLine
         focusedLine = norm
         hasPushedFocusedVehicle = false
+        silentFallbackJob?.cancel()
+        silentFallbackJob = null
         pruneNonFocusedLineCaches(norm)
         if (isMqttConnected.get()) {
             val ws = activeWebSocket
@@ -314,12 +254,15 @@ class MatoMqttLiveClient(
                 if (prevLine.isNotEmpty()) {
                     unsubscribeForLine(ws, prevLine)
                 }
+                unsubscribeBroadFallbacks(ws, reason = "cambio linea → L.$norm")
                 subscribeForLine(ws, norm, includeSecondaryGroups = false)
                 val hasLineCached = vehiclesById.values.any {
                     it.lineCode.equals(norm, ignoreCase = true) ||
                         it.rawRouteId.equals(norm, ignoreCase = true)
                 }
-                if (!hasLineCached && ws != null && isMqttConnected.get() && connectionGen.get() == gen) {
+                if (!hasLineCached && ws != null && isMqttConnected.get() && connectionGen.get() == gen &&
+                    shouldAllowBroadFallbackForLine(norm)
+                ) {
                     scheduleSilentTopicFallback(ws, gen, norm, onlyIfNoParsedSince = System.currentTimeMillis())
                 }
             }
@@ -399,9 +342,14 @@ class MatoMqttLiveClient(
         scope.launch {
             if (!isActiveDesired.get()) return@launch
             if (ws != null && isMqttConnected.get() && !socketTrulyDead) {
-                subscribeForLine(ws, targetLine, includeSecondaryGroups = true)
-                if (connectedAgeMs >= 8_000L && lastParsedVehicleAtMillis.get() < connSince) {
-                    sendBroadFallbackSubscriptions(ws)
+                if (shouldAllowBroadFallbackForLine(targetLine)) {
+                    subscribeForLine(ws, targetLine, includeSecondaryGroups = true)
+                    if (connectedAgeMs >= 8_000L && lastParsedVehicleAtMillis.get() < connSince) {
+                        sendBroadFallbackSubscriptions(ws)
+                    }
+                } else {
+                    unsubscribeBroadFallbacks(ws, reason = "linea senza GPS (L.$targetLine)")
+                    subscribeForLine(ws, targetLine, includeSecondaryGroups = false)
                 }
             } else if (ws == null || !isMqttConnected.get() || socketTrulyDead) {
                 if (socketTrulyDead) {
@@ -424,6 +372,9 @@ class MatoMqttLiveClient(
         keepAliveJob = null
         silentFallbackJob?.cancel()
         silentFallbackJob = null
+        subscribedTopicsForConn.clear()
+        subscribedTopicsByLine.clear()
+        broadFallbackTopicsForConn.clear()
         val ws = activeWebSocket
         activeWebSocket = null
         if (ws != null) {
@@ -712,6 +663,7 @@ class MatoMqttLiveClient(
         activeWebSocket = null
         subscribedTopicsForConn.clear()
         subscribedTopicsByLine.clear()
+        broadFallbackTopicsForConn.clear()
         rawPublishCount.set(0L)
         livePublishCount.set(0L)
         retainedPublishCount.set(0L)
@@ -787,12 +739,14 @@ class MatoMqttLiveClient(
                                     )
                                     subscribeForLine(webSocket, focusedLine, includeSecondaryGroups = false)
                                     startKeepAliveLoop(webSocket, myGen)
-                                    scheduleSilentTopicFallback(
-                                        webSocket = webSocket,
-                                        myGen = myGen,
-                                        lineCode = focusedLine,
-                                        onlyIfNoParsedSince = nowMillis,
-                                    )
+                                    if (shouldAllowBroadFallbackForLine(focusedLine)) {
+                                        scheduleSilentTopicFallback(
+                                            webSocket = webSocket,
+                                            myGen = myGen,
+                                            lineCode = focusedLine,
+                                            onlyIfNoParsedSince = nowMillis,
+                                        )
+                                    }
                                 } else {
                                     lastErrorDetail = "CONNACK ${pkt.returnCode}"
                                     ToBusDiagnosticsLog.record(
@@ -845,7 +799,6 @@ class MatoMqttLiveClient(
                                     isRetained = pkt.isRetained,
                                 )
                                 if (parsed.isNotEmpty()) {
-                                    recordOccupancyProbe(parsed, pkt.payload, isRetained = pkt.isRetained)
                                     lastParsedVehicleAtMillis.set(nowMillis)
                                     if (!pkt.isRetained) {
                                         lastLiveParsedVehicleAtMillis.set(nowMillis)
@@ -902,10 +855,8 @@ class MatoMqttLiveClient(
                     val nowMillis = System.currentTimeMillis()
                     lastMessageReceivedAtMillis.set(nowMillis)
                     rawPublishCount.incrementAndGet()
-                    val textBytes = text.toByteArray(StandardCharsets.UTF_8)
-                    val parsed = parseMatoMessage("", textBytes, nowMillis)
+                    val parsed = parseMatoMessage("", text.toByteArray(StandardCharsets.UTF_8), nowMillis)
                     if (parsed.isNotEmpty()) {
-                        recordOccupancyProbe(parsed, textBytes, isRetained = false)
                         isMqttConnected.set(true)
                         workingProfileIdx = profileIdx
                         lastParsedVehicleAtMillis.set(nowMillis)
@@ -992,6 +943,7 @@ class MatoMqttLiveClient(
         topics: List<String>,
         onePerPacket: Boolean,
         ownerLine: String? = null,
+        isBroadFallback: Boolean = false,
     ) {
         val fresh = topics.filter { topic -> subscribedTopicsForConn.add(topic) }
         if (fresh.isEmpty()) return
@@ -999,6 +951,9 @@ class MatoMqttLiveClient(
             subscribedTopicsByLine
                 .computeIfAbsent(ownerLine.uppercase()) { ConcurrentHashMap.newKeySet() }
                 .addAll(fresh)
+        }
+        if (isBroadFallback) {
+            broadFallbackTopicsForConn.addAll(fresh)
         }
         if (onePerPacket) {
             for (singleTopic in fresh) {
@@ -1015,6 +970,40 @@ class MatoMqttLiveClient(
                 }
             }
         }
+    }
+
+    internal fun activeBroadFallbackTopics(): Set<String> = broadFallbackTopicsForConn.toSet()
+
+    internal fun unsubscribeBroadFallbacks(
+        webSocket: WebSocket?,
+        reason: String? = null,
+    ): List<String> {
+        val topics = ArrayList<String>()
+        val iter = broadFallbackTopicsForConn.iterator()
+        while (iter.hasNext()) {
+            val topic = iter.next()
+            if (broadFallbackTopicsForConn.remove(topic)) {
+                topics.add(topic)
+            }
+        }
+        if (topics.isEmpty()) return emptyList()
+        subscribedTopicsForConn.removeAll(topics.toSet())
+        val ws = webSocket
+        if (ws != null) {
+            for (batch in topics.chunked(6)) {
+                val packetId = (packetIdGen.getAndIncrement() and 0x7FFF).coerceAtLeast(1)
+                runCatching {
+                    ws.send(encodeUnsubscribePacket(packetId, batch).toByteString())
+                }
+            }
+        }
+        ToBusDiagnosticsLog.record(
+            category = DiagCategory.MQTT,
+            message = "Unsubscribe fallback ampio (${topics.size} topic)",
+            detail = reason ?: "cleanup wildcard",
+            severity = DiagSeverity.INFO,
+        )
+        return topics
     }
 
     private fun unsubscribeForLine(
@@ -1069,17 +1058,22 @@ class MatoMqttLiveClient(
         }
     }
 
-    private fun sendBroadFallbackSubscriptions(webSocket: WebSocket) {
-        val broadTopics = listOf(
-            "/ALL",
-            "ALL",
-            "/map/v1/eta/#",
-            "/gtfsrt/vp/#",
-            "/hfp/v2/journey/ongoing/vp/#",
-            "/+/#",
-            "+/#",
+    internal fun sendBroadFallbackSubscriptions(webSocket: WebSocket) {
+        sendUniqueSubscriptions(
+            webSocket = webSocket,
+            topics = BROAD_FALLBACK_TOPICS,
+            onePerPacket = true,
+            isBroadFallback = true,
         )
-        sendUniqueSubscriptions(webSocket, broadTopics, onePerPacket = true)
+    }
+
+    internal fun sendRootWildcardSubscriptions(webSocket: WebSocket) {
+        sendUniqueSubscriptions(
+            webSocket = webSocket,
+            topics = ROOT_WILDCARD_TOPICS,
+            onePerPacket = true,
+            isBroadFallback = true,
+        )
     }
 
     /**
@@ -1087,6 +1081,9 @@ class MatoMqttLiveClient(
      * - +2.0s: send prefixed / GTFS-RT / HFP line topics only if Stage 0+1 received no vehicles yet.
      * - +4.0s: send broad citywide filters (`/ALL`, `ALL`, `/+/#`, `+/#`, `/map/v1/eta/#`).
      * - +7.0s: send root wildcards (`/#`, `#`) unless the broker previously kicked on root wildcards.
+     *
+     * Skipped completely for lines known to have no surface GPS on MaTO (e.g. underground `METRO`),
+     * and aborted immediately if the user switches away from [lineCode].
      */
     private fun scheduleSilentTopicFallback(
         webSocket: WebSocket,
@@ -1095,9 +1092,11 @@ class MatoMqttLiveClient(
         onlyIfNoParsedSince: Long,
     ) {
         silentFallbackJob?.cancel()
+        if (!shouldAllowBroadFallbackForLine(lineCode)) return
         silentFallbackJob = scope.launch {
             delay(2_000L)
             if (!isActive || connectionGen.get() != myGen || !isMqttConnected.get()) return@launch
+            if (!focusedLine.equals(lineCode, ignoreCase = true)) return@launch
             if (lastParsedVehicleAtMillis.get() >= onlyIfNoParsedSince) return@launch
 
             sendSecondaryLineGroups(webSocket, buildLineSubscriptionGroups(lineCode), ownerLine = lineCode)
@@ -1110,6 +1109,7 @@ class MatoMqttLiveClient(
 
             delay(2_000L)
             if (!isActive || connectionGen.get() != myGen || !isMqttConnected.get()) return@launch
+            if (!focusedLine.equals(lineCode, ignoreCase = true)) return@launch
             if (lastParsedVehicleAtMillis.get() >= onlyIfNoParsedSince) return@launch
 
             sendBroadFallbackSubscriptions(webSocket)
@@ -1122,6 +1122,7 @@ class MatoMqttLiveClient(
 
             delay(3_000L)
             if (!isActive || connectionGen.get() != myGen || !isMqttConnected.get()) return@launch
+            if (!focusedLine.equals(lineCode, ignoreCase = true)) return@launch
             if (lastParsedVehicleAtMillis.get() >= onlyIfNoParsedSince) return@launch
             if (rootWildcardDisallowed) return@launch
 
@@ -1132,12 +1133,7 @@ class MatoMqttLiveClient(
                 detail = "raw=${rawPublishCount.get()} parsed=${parsedVehicleCount.get()}",
                 severity = DiagSeverity.WARN,
             )
-            for (rootTopic in listOf("/#", "#")) {
-                val pid = (packetIdGen.getAndIncrement() and 0x7FFF).coerceAtLeast(1)
-                runCatching {
-                    webSocket.send(encodeSubscribePacket(pid, listOf(rootTopic)).toByteString())
-                }
-            }
+            sendRootWildcardSubscriptions(webSocket)
         }
     }
 
@@ -1307,6 +1303,30 @@ class MatoMqttLiveClient(
             HandshakeProfile("scre-mqisdp", "wss://mapi.5t.torino.it:443/scre", "mqttv3.1", useMqtt31 = true),
             HandshakeProfile("scre-nosub", "wss://mapi.5t.torino.it/scre", null, useMqtt31 = false),
         )
+
+        internal val BROAD_FALLBACK_TOPICS = listOf(
+            "/ALL",
+            "ALL",
+            "/map/v1/eta/#",
+            "/gtfsrt/vp/#",
+            "/hfp/v2/journey/ongoing/vp/#",
+            "/+/#",
+            "+/#",
+        )
+
+        internal val ROOT_WILDCARD_TOPICS = listOf("/#", "#")
+
+        /**
+         * Underground Turin Metro (`METRO` / `M1`) has no surface GPS feed on 5T MaTO, so
+         * escalating to citywide `/ALL` or `/#` only wastes mobile bandwidth and CPU parsing
+         * ~170 unrelated buses per second. Surface Metro replacement (`M1S`) and all regular
+         * bus/tram lines keep normal staged escalation.
+         */
+        internal fun shouldAllowBroadFallbackForLine(lineCode: String): Boolean {
+            val norm = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
+            if (norm.isEmpty() || norm == "?") return false
+            return !GtfsRtProtobufParser.isNonLiveTrackedLine(norm)
+        }
 
         internal fun buildLineSubscriptionGroups(lineCode: String): List<List<String>> {
             val base = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
@@ -1805,11 +1825,6 @@ class MatoMqttLiveClient(
                 val sec = if (raw > 1_000_000_000_000L) raw / 1000L else raw
                 sec.takeIf { it in 1_600_000_000L..(nowSec + 120L) }
             }
-            val rawOccTag = buildPositionalField7OccupancyTag(
-                list = list,
-                coordStart = coordStart,
-                isEpochTimestamp = explicitTs != null,
-            )
 
             return BusVehicle(
                 entityId = "mato_${cleanVehId}_$normalizedLine",
@@ -1831,7 +1846,6 @@ class MatoMqttLiveClient(
                 nextStopId = nextStop,
                 fetchedAtMillis = nowMillis,
                 hasExplicitTimestamp = explicitTs != null,
-                rawOccupancyTag = rawOccTag,
             )
         }
 
@@ -2064,18 +2078,6 @@ class MatoMqttLiveClient(
 
             val explicitTs = parseExplicitTimestampSeconds(fields, nowMillis)
             val tsSeconds = explicitTs ?: (nowMillis / 1000L)
-            val jsonOccTag = listOf(
-                "full",
-                "occupancy",
-                "occupancy_status",
-                "occupancystatus",
-                "occupancy_percentage",
-                "occupancypercentage",
-                "crowding",
-                "load",
-            ).firstNotNullOfOrNull { key ->
-                fields[key]?.trim()?.takeIf { it.isNotEmpty() }?.let { v -> "json:$key=${v.take(24)}" }
-            }
 
             return BusVehicle(
                 entityId = "mato_${cleanVehId}_$normalizedLine",
@@ -2097,56 +2099,7 @@ class MatoMqttLiveClient(
                 nextStopId = nextStop,
                 fetchedAtMillis = nowMillis,
                 hasExplicitTimestamp = explicitTs != null,
-                rawOccupancyTag = jsonOccTag,
             )
-        }
-
-        internal fun buildPositionalField7OccupancyTag(
-            list: List<*>,
-            coordStart: Int,
-            isEpochTimestamp: Boolean,
-        ): String {
-            val field7Idx = coordStart + 7
-            val trailingLen = (list.size - coordStart).coerceAtLeast(0)
-            if (field7Idx >= list.size) {
-                return "len=$trailingLen(no_f7)"
-            }
-            if (isEpochTimestamp) {
-                return "f7=ts"
-            }
-            val raw7 = list[field7Idx]
-            val token = when (raw7) {
-                null -> "null"
-                is Boolean -> "bool:$raw7"
-                is Number -> {
-                    val d = raw7.toDouble()
-                    if (d.isFinite() && d % 1.0 == 0.0) "num:${d.toLong()}" else "num:$raw7"
-                }
-                else -> {
-                    val clean = raw7.toString().trim().take(24)
-                    val asNum = clean.toDoubleOrNull()?.takeIf { it.isFinite() }
-                    when {
-                        clean.isEmpty() -> "empty"
-                        asNum != null -> if (asNum % 1.0 == 0.0) "num:${asNum.toLong()}" else "num:$clean"
-                        else -> "str:$clean"
-                    }
-                }
-            }
-            val extraCols = if (list.size > field7Idx + 1) "+${list.size - (field7Idx + 1)}col" else ""
-            return "f7=$token$extraCols"
-        }
-
-        internal fun isInterestingMatoOccupancyTag(tag: String): Boolean {
-            if (tag.isBlank() || tag == "none" || tag == "f7=ts") return false
-            if (tag.startsWith("len=")) return false
-            val base = tag.substringBefore('+')
-            return base != "f7=null" &&
-                base != "f7=empty" &&
-                base != "f7=bool:false" &&
-                base != "f7=num:0" &&
-                base != "f7=str:false" &&
-                base != "f7=str:0" &&
-                base != "f7=str:null"
         }
 
         private fun isPlausibleRouteToken(raw: String): Boolean {

@@ -7,6 +7,8 @@ import com.example.data.model.RoutePattern
 import com.example.data.model.TransitStop
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -254,6 +256,7 @@ internal class GttRouteGeometryService(
                 cacheRouteStops(fromZip)
                 routeMemoryCache[memKey] = fromZip
                 routeMemoryCache[normalized] = fromZip
+                runCatching { diskFile.writeText(serializePatterns(fromZip)) }
                 return@withContext fromZip
             }
         }
@@ -261,6 +264,105 @@ internal class GttRouteGeometryService(
         withTimeoutOrNull(3_600L) {
             fetchRoutePatterns(normalized, activeTripIds)
         }.orEmpty()
+    }
+
+    /**
+     * Batch route pattern loader for multi-line stop arrivals:
+     * 1. Serves all lines already in RAM cache in < 1ms.
+     * 2. Hydrates any lines cached on disk today in ~2ms each.
+     * 3. Extracts ALL remaining missing lines from the local GTFS ZIP in ONE single pass
+     *    (avoiding N× parallel 60MB decompressions that previously timed out at 2.4s),
+     *    persisting each result into both RAM and today's disk cache.
+     * 4. Only falls back to bounded network fetches if the GTFS ZIP isn't on disk yet.
+     */
+    suspend fun getFastRoutePatternsBatch(
+        lineCodes: Collection<String>,
+        activeTripIdsByLine: Map<String, Set<String>> = emptyMap(),
+    ): Map<String, List<RoutePattern>> = withContext(Dispatchers.IO) {
+        val normalizedLines = lineCodes
+            .map { GtfsRtProtobufParser.normalizeGttLineCode(it) }
+            .filter { it.isNotEmpty() && it != "?" }
+            .distinct()
+        if (normalizedLines.isEmpty()) return@withContext emptyMap()
+
+        val nowMillis = System.currentTimeMillis()
+        val todayYyyyMmDd = formatRomeYyyyMmDd(nowMillis)
+        val result = ConcurrentHashMap<String, List<RoutePattern>>(normalizedLines.size)
+        val missingAfterRamAndDisk = ArrayList<String>()
+
+        for (norm in normalizedLines) {
+            val memKey = "${norm}_$todayYyyyMmDd"
+            val fromRam = routeMemoryCache[memKey]?.takeIf { it.isNotEmpty() }
+            if (fromRam != null) {
+                result[norm] = fromRam
+                continue
+            }
+            val safeKey = norm.replace(SAFE_ROUTE_KEY_REGEX, "_")
+            val diskFile = File(cacheDirProvider(), "route_v5_${safeKey}_$todayYyyyMmDd.json")
+            val fromDisk = if (diskFile.exists() && nowMillis - diskFile.lastModified() < ROUTE_CACHE_TTL_MS) {
+                runCatching { parseCachedPatterns(diskFile.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }
+            } else {
+                null
+            }
+            if (fromDisk != null) {
+                cacheRouteStops(fromDisk)
+                routeMemoryCache[memKey] = fromDisk
+                routeMemoryCache[norm] = fromDisk
+                result[norm] = fromDisk
+            } else {
+                missingAfterRamAndDisk.add(norm)
+            }
+        }
+
+        if (missingAfterRamAndDisk.isEmpty()) return@withContext HashMap(result)
+
+        val store = staticRouteStoreProvider()
+        val stillMissing = ArrayList<String>()
+        if (store.hasCachedGtfsZip()) {
+            val fromZipBatch = runCatching {
+                store.getRoutePatternsBatchForLines(
+                    lineCodes = missingAfterRamAndDisk,
+                    nowMillis = nowMillis,
+                    activeTripIdsByLine = activeTripIdsByLine,
+                )
+            }.getOrNull().orEmpty()
+            for (norm in missingAfterRamAndDisk) {
+                val patterns = fromZipBatch[norm].orEmpty()
+                if (patterns.isNotEmpty()) {
+                    val memKey = "${norm}_$todayYyyyMmDd"
+                    val safeKey = norm.replace(SAFE_ROUTE_KEY_REGEX, "_")
+                    val diskFile = File(cacheDirProvider(), "route_v5_${safeKey}_$todayYyyyMmDd.json")
+                    cacheRouteStops(patterns)
+                    routeMemoryCache[memKey] = patterns
+                    routeMemoryCache[norm] = patterns
+                    runCatching { diskFile.writeText(serializePatterns(patterns)) }
+                    result[norm] = patterns
+                } else {
+                    stillMissing.add(norm)
+                }
+            }
+        } else {
+            stillMissing.addAll(missingAfterRamAndDisk)
+        }
+
+        if (stillMissing.isNotEmpty()) {
+            withTimeoutOrNull(2_400L) {
+                coroutineScope {
+                    stillMissing.take(6).forEach { norm ->
+                        async {
+                            val fetched = runCatching {
+                                fetchRoutePatterns(norm, activeTripIdsByLine[norm].orEmpty())
+                            }.getOrNull().orEmpty()
+                            if (fetched.isNotEmpty()) {
+                                result[norm] = fetched
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        HashMap(result)
     }
 
     private fun cacheRouteStops(patterns: List<RoutePattern>) {

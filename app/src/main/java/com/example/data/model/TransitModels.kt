@@ -682,9 +682,6 @@ data class BusVehicle(
     val isMqttRetained: Boolean = false,
     val hasExplicitTimestamp: Boolean = true,
     val isHoldover: Boolean = false,
-    val occupancyStatus: Int? = null,
-    val occupancyPercentage: Int? = null,
-    val rawOccupancyTag: String? = null,
 ) {
     /**
      * Exact age in seconds since the bus's onboard GPS last emitted this position.

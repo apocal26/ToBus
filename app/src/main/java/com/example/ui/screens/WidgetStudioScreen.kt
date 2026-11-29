@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -159,6 +160,7 @@ fun WidgetStudioScreen(
     onSaveGithubRepo: (String) -> Unit = {},
     onClearAppCaches: () -> Unit = {},
     onDebugStateChanged: (Boolean) -> Unit = {},
+    onRequestPinMapWidget: (WidgetPreviewSize) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -223,11 +225,13 @@ fun WidgetStudioScreen(
                     "1. Torna alla schermata Home del telefono o tablet.\n" +
                         "2. Tieni premuto su uno spazio vuoto dello sfondo.\n" +
                         "3. Apri \"Widget\" e cerca \"ToBus\".\n" +
-                        "4. Scegli \"Mappa 2×2\", \"Mappa 4×2\", \"Fermate Live\" oppure \"Avvisi Preferite\".",
+                        "4. Scegli \"Mappa 2×2\", \"Mappa 4×2\", \"Fermate Live\" oppure \"Avvisi Preferite\".\n" +
+                        "5. Per i widget Mappa, scegli la linea fissa da tracciare: resterà indipendente dall'app.",
                     "1. Return to your phone or tablet Home Screen.\n" +
                         "2. Long-press on an empty area of the wallpaper.\n" +
                         "3. Tap \"Widgets\" and look for \"ToBus\".\n" +
-                        "4. Choose \"2×2 Map\", \"4×2 Map\", \"Live Stops\" or \"Favorite Alerts\".",
+                        "4. Choose \"2×2 Map\", \"4×2 Map\", \"Live Stops\" or \"Favorite Alerts\".\n" +
+                        "5. For Map widgets, choose the fixed line to track: it stays independent from the app.",
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextBody,
@@ -236,13 +240,24 @@ fun WidgetStudioScreen(
     }
 
     val pinSelectedWidget = {
-        val ok = when (uiState.previewSize) {
-            WidgetPreviewSize.STOPS_LIVE -> StopArrivalsWidgetProvider.requestPinWidget(context)
-            WidgetPreviewSize.ALERTS_LIVE -> FavoriteAlertsWidgetProvider.requestPinWidget(context)
-            else -> BusMapWidgetProvider.requestPinWidget(context, square = uiState.previewSize.isSquare)
-        }
-        if (!ok) {
-            showManualGuideDialog = true
+        when (uiState.previewSize) {
+            WidgetPreviewSize.STOPS_LIVE -> {
+                if (!StopArrivalsWidgetProvider.requestPinWidget(context)) {
+                    showManualGuideDialog = true
+                }
+            }
+            WidgetPreviewSize.ALERTS_LIVE -> {
+                if (!FavoriteAlertsWidgetProvider.requestPinWidget(context)) {
+                    showManualGuideDialog = true
+                }
+            }
+            else -> {
+                if (BusMapWidgetProvider.isPinWidgetSupported(context)) {
+                    onRequestPinMapWidget(uiState.previewSize)
+                } else {
+                    showManualGuideDialog = true
+                }
+            }
         }
     }
 
@@ -1375,37 +1390,54 @@ private fun PinWidgetActionButton(
         WidgetPreviewSize.ALERTS_LIVE -> tr("Aggiungi widget Avvisi alla Home", "Add Alerts widget to Home")
     }
     val interaction = remember { MutableInteractionSource() }
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .glassInteractive(interaction, onClick = onPin)
-            .testTag("pin_widget_button"),
-        shape = RoundedCornerShape(999.dp),
-        color = if (isStops || isAlerts) AccentGold else AccentCyan,
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .glassInteractive(interaction, onClick = onPin)
+                .testTag("pin_widget_button"),
+            shape = RoundedCornerShape(999.dp),
+            color = if (isStops || isAlerts) AccentGold else AccentCyan,
         ) {
-            Icon(
-                imageVector = when {
-                    isAlerts -> Icons.Rounded.Notifications
-                    isStops -> Icons.Rounded.Star
-                    isSquare -> ToBusIcons.GridView
-                    else -> ToBusIcons.Widgets
-                },
-                contentDescription = stringResource(R.string.cd_pin_widget),
-                tint = DarkInkOnAccent,
-                modifier = Modifier.size(19.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+            Row(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = when {
+                        isAlerts -> Icons.Rounded.Notifications
+                        isStops -> Icons.Rounded.Star
+                        isSquare -> ToBusIcons.GridView
+                        else -> ToBusIcons.Widgets
+                    },
+                    contentDescription = stringResource(R.string.cd_pin_widget),
+                    tint = DarkInkOnAccent,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = DarkInkOnAccent,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (!isStops && !isAlerts) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = DarkInkOnAccent,
-                maxLines = 1,
+                text = tr(
+                    "Ogni widget mappa resta fisso sulla linea che scegli alla creazione.",
+                    "Each map widget stays fixed on the line you choose when adding it.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
+                textAlign = TextAlign.Center,
             )
         }
     }

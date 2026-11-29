@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -65,29 +66,41 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             try {
                 widgetRefreshMutex.withLock {
                     val prefs = ToBusPreferences.getInstance(appContext)
-                    val lineCode = prefs.currentSettings().selectedLine.trim().uppercase()
-                    val alreadyRendered = lineCode.isNotEmpty() &&
-                        prefs.getLastWidgetRenderedLine().equals(lineCode, ignoreCase = true)
-                    if (!isNetworkReadyForWidget(appContext) && alreadyRendered) {
+                    val lineByWidget = appWidgetIds.associateWith { id ->
+                        resolveLineForWidget(prefs, id)
+                    }
+                    val targetLines = lineByWidget.values.filter { it.isNotEmpty() }.toSet()
+                    val allAlreadyRendered = lineByWidget.isNotEmpty() && lineByWidget.all { (id, line) ->
+                        line.isNotEmpty() && prefs.getMapWidgetRenderedLine(id).equals(line, ignoreCase = true)
+                    }
+                    if (!isNetworkReadyForWidget(appContext) && allAlreadyRendered) {
                         ToBusDiagnosticsLog.record(
                             category = DiagCategory.WIDGET,
-                            message = "Map onUpdate skip standby/offline (L.$lineCode)",
+                            message = "Map onUpdate skip standby/offline (${targetLines.joinToString(",")})",
                             detail = "netReady=false alreadyRendered=true -> JobScheduler retry",
                             severity = DiagSeverity.INFO,
                         )
                         WidgetRefreshJobScheduler.scheduleNetworkRetry(appContext)
                         return@withLock
                     }
-                    val (snapshot, failed, patterns) = fetchWidgetDataFast(appContext, useCachedOnly = false)
+                    val bundle = fetchMultiLineWidgetDataFast(
+                        context = appContext,
+                        targetLines = targetLines,
+                        useCachedOnly = false,
+                    )
                     for (widgetId in appWidgetIds) {
+                        val line = lineByWidget[widgetId].orEmpty()
+                        val alreadyRendered = line.isNotEmpty() &&
+                            prefs.getMapWidgetRenderedLine(widgetId).equals(line, ignoreCase = true)
                         updateSingleWidget(
                             context = appContext,
                             appWidgetManager = appWidgetManager,
                             appWidgetId = widgetId,
                             isSquare = square,
-                            preloadedSnapshot = snapshot,
-                            preloadedPatterns = patterns,
-                            fetchFailed = failed,
+                            configuredLine = line,
+                            preloadedSnapshot = bundle.snapshot,
+                            preloadedPatterns = bundle.patternsByLine[line],
+                            fetchFailed = bundle.fetchFailed,
                             isManualOrInitial = !alreadyRendered,
                             useCachedOnly = false,
                         )
@@ -107,7 +120,8 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         val appContext = context.applicationContext
-        val interval = ToBusPreferences.getInstance(appContext).currentSettings().refreshInterval
+        val prefs = ToBusPreferences.getInstance(appContext)
+        val interval = prefs.currentSettings().refreshInterval
         schedulePeriodicUpdates(appContext, interval)
 
         val pendingResult = goAsync()
@@ -115,16 +129,22 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         widgetScope.launch {
             try {
                 widgetRefreshMutex.withLock {
+                    val line = resolveLineForWidget(prefs, appWidgetId)
                     val useCached = !isNetworkReadyForWidget(appContext)
-                    val bundle = fetchWidgetDataFast(appContext, useCachedOnly = useCached)
+                    val bundle = fetchMultiLineWidgetDataFast(
+                        context = appContext,
+                        targetLines = if (line.isNotEmpty()) setOf(line) else emptySet(),
+                        useCachedOnly = useCached,
+                    )
                     updateSingleWidget(
                         context = appContext,
                         appWidgetManager = appWidgetManager,
                         appWidgetId = appWidgetId,
                         providedOptions = newOptions,
                         isSquare = square,
+                        configuredLine = line,
                         preloadedSnapshot = bundle.snapshot,
-                        preloadedPatterns = bundle.patterns,
+                        preloadedPatterns = bundle.patternsByLine[line],
                         fetchFailed = bundle.fetchFailed,
                         isManualOrInitial = true,
                         useCachedOnly = useCached,
@@ -133,6 +153,14 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             } finally {
                 pendingResult.finish()
             }
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        val prefs = ToBusPreferences.getInstance(context.applicationContext)
+        for (id in appWidgetIds) {
+            prefs.clearMapWidgetPrefs(id)
         }
     }
 
@@ -155,6 +183,34 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                         refreshAllInstalledWidgets(appContext, showLoadingFeedback = false, useCachedOnly = false)
                     } finally {
                         pendingResult.finish()
+                    }
+                }
+            }
+
+            ACTION_WIDGET_PINNED -> {
+                val appWidgetId = intent.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID,
+                )
+                val pinnedLine = intent.getStringExtra(EXTRA_PINNED_LINE)?.trim()?.uppercase().orEmpty()
+                val square = intent.getBooleanExtra(EXTRA_IS_SQUARE, isSquareVariant)
+                val prefs = ToBusPreferences.getInstance(appContext)
+                if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && pinnedLine.isNotEmpty()) {
+                    prefs.setMapWidgetLine(appWidgetId, pinnedLine)
+                    prefs.clearPendingPinWidgetLine()
+                    schedulePeriodicUpdates(appContext, prefs.currentSettings().refreshInterval)
+                    val pendingResult = goAsync()
+                    widgetScope.launch {
+                        try {
+                            updateConfiguredWidgetInternal(
+                                context = appContext,
+                                appWidgetId = appWidgetId,
+                                isSquare = square,
+                                lineCode = pinnedLine,
+                            )
+                        } finally {
+                            pendingResult.finish()
+                        }
                     }
                 }
             }
@@ -210,13 +266,44 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val TAG = "BusMapWidgetProvider"
         const val ACTION_WIDGET_REFRESH = "com.example.tobus.ACTION_WIDGET_REFRESH"
+        const val ACTION_WIDGET_PINNED = "com.example.tobus.ACTION_WIDGET_PINNED"
+        const val ACTION_OPEN_WIDGET_LINE = "com.example.tobus.ACTION_OPEN_WIDGET_LINE"
+        const val EXTRA_OPEN_WIDGET_LINE = "extra_open_widget_line"
+        const val EXTRA_PINNED_LINE = "extra_pinned_line"
+        const val EXTRA_IS_SQUARE = "extra_is_square"
         private const val EXTRA_MANUAL_TAP = "extra_manual_tap"
         private const val PERIODIC_REQUEST_CODE = 4041
+        private const val PIN_CALLBACK_REQUEST_CODE_BASE = 5100
         private const val WIDGET_NETWORK_TIMEOUT_MS = 7_500L
         private const val WIDGET_RENDER_TIMEOUT_MS = 3_000L
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val widgetRefreshMutex = Mutex()
+
+        /**
+         * Resolves the fixed line permanently assigned to [appWidgetId]:
+         * 1. Explicit per-widget binding stored in [ToBusPreferences.getMapWidgetLine]
+         * 2. Fresh in-app pin selection (when user just picked a line inside WidgetStudioScreen)
+         * 3. One-time legacy migration from `settings.selectedLine` for pre-existing widgets,
+         *    immediately persisted so the widget stops shifting when the user changes lines in-app.
+         */
+        internal fun resolveLineForWidget(
+            prefs: ToBusPreferences,
+            appWidgetId: Int,
+            nowMillis: Long = System.currentTimeMillis(),
+        ): String {
+            prefs.getMapWidgetLine(appWidgetId)?.let { return it }
+            val pending = prefs.consumePendingPinWidgetLineIfFresh(nowMillis)
+            if (!pending.isNullOrEmpty()) {
+                prefs.setMapWidgetLine(appWidgetId, pending)
+                return pending
+            }
+            val legacyFallback = prefs.currentSettings().selectedLine.trim().uppercase()
+            if (legacyFallback.isNotEmpty() && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                prefs.setMapWidgetLine(appWidgetId, legacyFallback)
+            }
+            return legacyFallback
+        }
 
         /**
          * Returns `true` only when the OS reports an active, validated internet connection
@@ -241,10 +328,10 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private data class WidgetFetchBundle(
+        private data class MultiLineWidgetFetchBundle(
             val snapshot: LiveFeedSnapshot?,
             val fetchFailed: Boolean,
-            val patterns: List<RoutePattern>,
+            val patternsByLine: Map<String, List<RoutePattern>>,
         )
 
         fun hasAnyInstalledWidgets(context: Context): Boolean {
@@ -287,27 +374,141 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private suspend fun fetchWidgetDataFast(
+        /**
+         * Immediately updates a freshly configured or reconfigured map widget:
+         * first pushes its new line badge synchronously so the Home Screen never looks blank,
+         * then loads live positions and renders the full HiDPI map bitmap in the background.
+         */
+        fun updateConfiguredWidget(
             context: Context,
+            appWidgetId: Int,
+            isSquare: Boolean,
+            lineCode: String,
+        ) {
+            val appContext = context.applicationContext
+            val cleanLine = lineCode.trim().uppercase()
+            if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID || cleanLine.isEmpty()) return
+            val prefs = ToBusPreferences.getInstance(appContext)
+            prefs.setMapWidgetLine(appWidgetId, cleanLine)
+            schedulePeriodicUpdates(appContext, prefs.currentSettings().refreshInterval)
+
+            // Instant lightweight badge update while live map bitmap renders
+            val manager = AppWidgetManager.getInstance(appContext)
+            val layoutRes = if (isSquare) R.layout.widget_bus_map_square else R.layout.widget_bus_map
+            val initialViews = RemoteViews(appContext.packageName, layoutRes).apply {
+                setTextViewText(R.id.widget_line_badge, cleanLine)
+                setTextViewText(R.id.widget_status_text, if (isSquare) "…" else tr("Aggiorno…", "Updating…"))
+            }
+            runCatching { manager.partiallyUpdateAppWidget(appWidgetId, initialViews) }
+
+            widgetScope.launch {
+                updateConfiguredWidgetInternal(
+                    context = appContext,
+                    appWidgetId = appWidgetId,
+                    isSquare = isSquare,
+                    lineCode = cleanLine,
+                )
+            }
+        }
+
+        private suspend fun updateConfiguredWidgetInternal(
+            context: Context,
+            appWidgetId: Int,
+            isSquare: Boolean,
+            lineCode: String,
+        ) = widgetRefreshMutex.withLock {
+            val manager = AppWidgetManager.getInstance(context)
+            val useCached = !isNetworkReadyForWidget(context)
+            val bundle = fetchMultiLineWidgetDataFast(
+                context = context,
+                targetLines = setOf(lineCode),
+                useCachedOnly = useCached,
+            )
+            updateSingleWidget(
+                context = context,
+                appWidgetManager = manager,
+                appWidgetId = appWidgetId,
+                isSquare = isSquare,
+                configuredLine = lineCode,
+                preloadedSnapshot = bundle.snapshot,
+                preloadedPatterns = bundle.patternsByLine[lineCode],
+                fetchFailed = bundle.fetchFailed,
+                isManualOrInitial = true,
+                useCachedOnly = useCached,
+            )
+        }
+
+        private suspend fun fetchPatternsForLines(
+            repo: GttRealtimeRepository,
+            lines: Set<String>,
+            snapshot: LiveFeedSnapshot?,
+        ): Map<String, List<RoutePattern>> {
+            if (lines.isEmpty()) return emptyMap()
+            val activeTripsByLine = if (snapshot != null) {
+                lines.associateWith { code ->
+                    snapshot.allVehicles
+                        .asSequence()
+                        .filter {
+                            it.lineCode.equals(code, ignoreCase = true) ||
+                                it.rawRouteId.equals(code, ignoreCase = true)
+                        }
+                        .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                        .toSet()
+                }
+            } else {
+                emptyMap()
+            }
+            val loaded = withTimeoutOrNull(3_200L) {
+                runCatching { repo.getFastRoutePatternsBatch(lines, activeTripsByLine) }.getOrDefault(emptyMap())
+            }.orEmpty().toMutableMap()
+
+            val missing = lines.filter { loaded[it].isNullOrEmpty() }
+            if (missing.isNotEmpty()) {
+                withTimeoutOrNull(2_500L) {
+                    coroutineScope {
+                        missing.map { code ->
+                            async {
+                                code to runCatching { repo.fetchRoutePatterns(code) }.getOrDefault(emptyList())
+                            }
+                        }.forEach { deferred ->
+                            val (code, pats) = deferred.await()
+                            if (pats.isNotEmpty()) loaded[code] = pats
+                        }
+                    }
+                }
+            }
+            return loaded
+        }
+
+        private suspend fun fetchMultiLineWidgetDataFast(
+            context: Context,
+            targetLines: Set<String>,
             useCachedOnly: Boolean,
-        ): WidgetFetchBundle {
+        ): MultiLineWidgetFetchBundle {
+            val cleanLines = targetLines.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
+            if (cleanLines.isEmpty()) {
+                return MultiLineWidgetFetchBundle(
+                    snapshot = null,
+                    fetchFailed = false,
+                    patternsByLine = emptyMap(),
+                )
+            }
             val settings = ToBusPreferences.getInstance(context).currentSettings()
             val repo = GttRealtimeRepository.getInstance(context)
-            val lineCode = settings.selectedLine.trim().uppercase()
-            if (lineCode.isEmpty()) {
-                return WidgetFetchBundle(snapshot = null, fetchFailed = false, patterns = emptyList())
-            }
 
             if (useCachedOnly) {
                 val cached = repo.getLastCachedSnapshot()
                 if (cached != null) {
-                    val patterns = withTimeoutOrNull(2_500L) {
-                        runCatching { repo.fetchRoutePatterns(lineCode) }.getOrDefault(emptyList())
-                    }.orEmpty()
-                    return WidgetFetchBundle(snapshot = cached, fetchFailed = false, patterns = patterns)
+                    val patternsByLine = fetchPatternsForLines(repo, cleanLines, cached)
+                    return MultiLineWidgetFetchBundle(
+                        snapshot = cached,
+                        fetchFailed = false,
+                        patternsByLine = patternsByLine,
+                    )
                 }
             }
 
+            val primaryFocusLine = cleanLines.first()
             return coroutineScope {
                 val feedDeferred = async {
                     val t0 = SystemClock.elapsedRealtime()
@@ -315,7 +516,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                         repo.fetchLiveVehicles(
                             includeSecondaryFeeds = false,
                             widgetFastMode = true,
-                            focusLine = lineCode,
+                            focusLine = primaryFocusLine,
                             dataSourceMode = settings.dataSourceMode,
                             includeAlerts = false,
                         )
@@ -332,7 +533,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                                 repo.fetchLiveVehicles(
                                     includeSecondaryFeeds = false,
                                     widgetFastMode = true,
-                                    focusLine = lineCode,
+                                    focusLine = primaryFocusLine,
                                     dataSourceMode = settings.dataSourceMode,
                                     includeAlerts = false,
                                 )
@@ -342,16 +543,42 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                         }
                     }
                 }
+                // In MATO_LIVE-only mode, MaTO GraphQL is line-scoped; fetch additional pinned lines in parallel.
+                val extraMatoDeferred = if (settings.dataSourceMode == DataSourceMode.MATO_LIVE && cleanLines.size > 1) {
+                    cleanLines.drop(1).map { extraLine ->
+                        async {
+                            withTimeoutOrNull(4_000L) {
+                                runCatching { repo.fetchLiveVehiclesForSingleLine(extraLine) }.getOrDefault(emptyList())
+                            }.orEmpty()
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
                 val patternsDeferred = async {
-                    withTimeoutOrNull(3_500L) {
-                        runCatching { repo.fetchRoutePatterns(lineCode) }.getOrDefault(emptyList())
-                    }.orEmpty()
+                    fetchPatternsForLines(repo, cleanLines, repo.getLastCachedSnapshot())
                 }
                 val feedRes = feedDeferred.await()
-                val patterns = patternsDeferred.await()
-                val snapshot = feedRes?.getOrNull() ?: repo.getLastCachedSnapshot()
+                val extraMatoVehicles = extraMatoDeferred.flatMap { it.await() }
+                val patternsByLine = patternsDeferred.await()
+                val baseSnapshot = feedRes?.getOrNull() ?: repo.getLastCachedSnapshot()
+                val mergedSnapshot = if (baseSnapshot != null && extraMatoVehicles.isNotEmpty()) {
+                    val mergedAll = GttRealtimeRepository.mergeMultiSourceVehicles(
+                        matoVehicles = extraMatoVehicles,
+                        gttVehicles = baseSnapshot.allVehicles,
+                        busOneVehicles = emptyList(),
+                        nowMillis = System.currentTimeMillis(),
+                    )
+                    baseSnapshot.copy(allVehicles = mergedAll)
+                } else {
+                    baseSnapshot
+                }
                 val failed = feedRes == null || feedRes.isFailure
-                WidgetFetchBundle(snapshot = snapshot, fetchFailed = failed, patterns = patterns)
+                MultiLineWidgetFetchBundle(
+                    snapshot = mergedSnapshot,
+                    fetchFailed = failed,
+                    patternsByLine = patternsByLine,
+                )
             }
         }
 
@@ -368,19 +595,23 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             if (wideIds.isEmpty() && squareIds.isEmpty() && stopIds.isEmpty() && alertIds.isEmpty()) return@withLock
 
             val prefs = ToBusPreferences.getInstance(context)
-            val lineCode = prefs.currentSettings().selectedLine.trim().uppercase()
-            val alreadyRenderedForLine = lineCode.isNotEmpty() &&
-                prefs.getLastWidgetRenderedLine().equals(lineCode, ignoreCase = true)
+            val wideLines = wideIds.associateWith { resolveLineForWidget(prefs, it) }
+            val squareLines = squareIds.associateWith { resolveLineForWidget(prefs, it) }
+            val allMapLines = wideLines + squareLines
+            val distinctMapLines = allMapLines.values.filter { it.isNotEmpty() }.toSet()
+            val allMapAlreadyRendered = allMapLines.isNotEmpty() && allMapLines.all { (id, line) ->
+                line.isNotEmpty() && prefs.getMapWidgetRenderedLine(id).equals(line, ignoreCase = true)
+            }
 
             // Standby / Doze guard: when an automatic background tick fires while offline or in deep Doze,
             // NEVER overwrite healthy Home Screen widgets with "Offline" or 0 buses — schedule a network-aware
             // one-shot retry job so widgets refresh the instant Wi-Fi/5G reconnects.
             if (!useCachedOnly && !showLoadingFeedback && !isNetworkReadyForWidget(context)) {
                 WidgetRefreshJobScheduler.scheduleNetworkRetry(context)
-                if (alreadyRenderedForLine) {
+                if (allMapAlreadyRendered || allMapLines.isEmpty()) {
                     ToBusDiagnosticsLog.record(
                         category = DiagCategory.WIDGET,
-                        message = "Map refresh skip standby/offline (L.$lineCode)",
+                        message = "Map refresh skip standby/offline (${distinctMapLines.joinToString(",")})",
                         detail = "netReady=false alreadyRendered=true -> JobScheduler retry",
                         severity = DiagSeverity.INFO,
                     )
@@ -412,33 +643,42 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 coroutineScope {
                     val mapJob = if (hasMapWidgets) {
                         async {
-                            val (snapshot, fetchFailed, patterns) = fetchWidgetDataFast(
-                                context,
+                            val bundle = fetchMultiLineWidgetDataFast(
+                                context = context,
+                                targetLines = distinctMapLines,
                                 useCachedOnly = useCachedOnly,
                             )
                             for (id in wideIds) {
+                                val line = wideLines[id].orEmpty()
+                                val alreadyRendered = line.isNotEmpty() &&
+                                    prefs.getMapWidgetRenderedLine(id).equals(line, ignoreCase = true)
                                 updateSingleWidget(
                                     context = context,
                                     appWidgetManager = manager,
                                     appWidgetId = id,
                                     isSquare = false,
-                                    preloadedSnapshot = snapshot,
-                                    preloadedPatterns = patterns,
-                                    fetchFailed = fetchFailed,
-                                    isManualOrInitial = showLoadingFeedback || !alreadyRenderedForLine,
+                                    configuredLine = line,
+                                    preloadedSnapshot = bundle.snapshot,
+                                    preloadedPatterns = bundle.patternsByLine[line],
+                                    fetchFailed = bundle.fetchFailed,
+                                    isManualOrInitial = showLoadingFeedback || !alreadyRendered,
                                     useCachedOnly = useCachedOnly,
                                 )
                             }
                             for (id in squareIds) {
+                                val line = squareLines[id].orEmpty()
+                                val alreadyRendered = line.isNotEmpty() &&
+                                    prefs.getMapWidgetRenderedLine(id).equals(line, ignoreCase = true)
                                 updateSingleWidget(
                                     context = context,
                                     appWidgetManager = manager,
                                     appWidgetId = id,
                                     isSquare = true,
-                                    preloadedSnapshot = snapshot,
-                                    preloadedPatterns = patterns,
-                                    fetchFailed = fetchFailed,
-                                    isManualOrInitial = showLoadingFeedback || !alreadyRenderedForLine,
+                                    configuredLine = line,
+                                    preloadedSnapshot = bundle.snapshot,
+                                    preloadedPatterns = bundle.patternsByLine[line],
+                                    fetchFailed = bundle.fetchFailed,
+                                    isManualOrInitial = showLoadingFeedback || !alreadyRendered,
                                     useCachedOnly = useCachedOnly,
                                 )
                             }
@@ -562,6 +802,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
             providedOptions: Bundle? = null,
             isSquare: Boolean = false,
+            configuredLine: String? = null,
             preloadedSnapshot: LiveFeedSnapshot? = null,
             preloadedPatterns: List<RoutePattern>? = null,
             fetchFailed: Boolean = false,
@@ -627,7 +868,9 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             }
             val renderDensity = effectiveDensity.coerceIn(1.75f, 3.0f)
 
-            val lineCode = settings.selectedLine.trim().uppercase()
+            val lineCode = configuredLine?.trim()?.uppercase()
+                ?: resolveLineForWidget(prefs, appWidgetId)
+            val effectiveSettings = settings.copy(selectedLine = lineCode)
             val snapshot: LiveFeedSnapshot?
             val failed: Boolean
             val patterns: List<RoutePattern>
@@ -643,10 +886,14 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                         .getOrDefault(emptyList())
                 }.orEmpty()
             } else {
-                val bundle = fetchWidgetDataFast(context, useCachedOnly = false)
+                val bundle = fetchMultiLineWidgetDataFast(
+                    context = context,
+                    targetLines = setOf(lineCode),
+                    useCachedOnly = false,
+                )
                 snapshot = bundle.snapshot
                 failed = bundle.fetchFailed
-                patterns = bundle.patterns
+                patterns = bundle.patternsByLine[lineCode].orEmpty()
             }
 
             var vehicles = if (lineCode.isEmpty()) {
@@ -665,7 +912,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             // confirmed 0 active vehicles on the line!
             val onlineSourceCount = snapshot?.sourceStatuses?.count { it.isOnline } ?: 0
             val alreadyRenderedThisLine = lineCode.isNotEmpty() &&
-                prefs.getLastWidgetRenderedLine().equals(lineCode, ignoreCase = true)
+                prefs.getMapWidgetRenderedLine(appWidgetId).equals(lineCode, ignoreCase = true)
             if (vehicles.isEmpty() && (failed || snapshot == null || onlineSourceCount == 0)) {
                 val diskCached = repo.loadFreshWidgetLineVehicles(lineCode)
                 if (diskCached != null) {
@@ -723,12 +970,12 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                         vehicles = vehicles,
                         confirmedEmpty = confirmedEmpty,
                     )
-                    prefs.setLastWidgetRenderedLine(lineCode)
+                    prefs.setMapWidgetRenderedLine(appWidgetId, lineCode)
                     prefs.setLastWidgetSuccessMillis(nowMillis)
                     WidgetRefreshJobScheduler.cancelNetworkRetry(context)
                 }
             } else if (lineCode.isNotEmpty() && useCachedOnly && snapshot != null) {
-                prefs.setLastWidgetRenderedLine(lineCode)
+                prefs.setMapWidgetRenderedLine(appWidgetId, lineCode)
             }
             val uiHiddenDetails = ArrayList<String>()
             val displayedVehiclesCount = if (settings.hideInactiveInWidget) {
@@ -774,7 +1021,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                         widthPx = bitmapW,
                         heightPx = bitmapH,
                         density = renderDensity,
-                        settings = settings,
+                        settings = effectiveSettings,
                         vehicles = vehicles,
                         routePatterns = patterns,
                         favoriteStops = favorites,
@@ -811,7 +1058,12 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_time_pill, timestampText)
 
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
+                action = ACTION_OPEN_WIDGET_LINE
+                data = Uri.parse("tobus://widget/$appWidgetId/${Uri.encode(lineCode)}")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                if (lineCode.isNotEmpty()) {
+                    putExtra(EXTRA_OPEN_WIDGET_LINE, lineCode)
+                }
             }
             val openPending = PendingIntent.getActivity(
                 context,
@@ -841,13 +1093,52 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        fun requestPinWidget(context: Context, square: Boolean = false): Boolean {
+        fun isPinWidgetSupported(context: Context): Boolean {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-            val manager = AppWidgetManager.getInstance(context)
+            val manager = AppWidgetManager.getInstance(context.applicationContext)
+            return manager.isRequestPinAppWidgetSupported
+        }
+
+        fun requestPinWidget(
+            context: Context,
+            square: Boolean = false,
+            lineCode: String? = null,
+        ): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+            val appContext = context.applicationContext
+            val manager = AppWidgetManager.getInstance(appContext)
             if (!manager.isRequestPinAppWidgetSupported) return false
             val targetClass = if (square) BusMapWidgetSquareProvider::class.java else BusMapWidgetProvider::class.java
-            val provider = ComponentName(context, targetClass)
-            return manager.requestPinAppWidget(provider, null, null)
+            val provider = ComponentName(appContext, targetClass)
+            val cleanLine = lineCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+            val prefs = ToBusPreferences.getInstance(appContext)
+            val successCallback = if (cleanLine != null) {
+                prefs.setPendingPinWidgetLine(cleanLine)
+                val callbackIntent = Intent(appContext, targetClass).apply {
+                    action = ACTION_WIDGET_PINNED
+                    putExtra(EXTRA_PINNED_LINE, cleanLine)
+                    putExtra(EXTRA_IS_SQUARE, square)
+                }
+                val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_MUTABLE
+                } else {
+                    0
+                }
+                val reqCode = PIN_CALLBACK_REQUEST_CODE_BASE + (if (square) 100 else 0) + (cleanLine.hashCode() and 0x3F)
+                PendingIntent.getBroadcast(
+                    appContext,
+                    reqCode,
+                    callbackIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag,
+                )
+            } else {
+                null
+            }
+            val requested = manager.requestPinAppWidget(provider, null, successCallback)
+            if (!requested && cleanLine != null) {
+                prefs.clearPendingPinWidgetLine()
+            }
+            return requested
         }
     }
 }

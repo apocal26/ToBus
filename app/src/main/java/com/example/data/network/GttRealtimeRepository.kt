@@ -235,12 +235,6 @@ class GttRealtimeRepository private constructor(context: Context) {
         val stagedRetainedCount: Int = 0,
     )
 
-    data class DebugOccupancyProbeSummary(
-        val gtt: String = "n/d",
-        val busOne: String = "n/d",
-        val mato: String = "0 msg (in attesa)",
-    )
-
     data class DebugRuntimeTelemetry(
         val outageSnapshot: OutageDetectorSnapshot,
         val mqtt: DebugMqttSummary,
@@ -260,7 +254,6 @@ class GttRealtimeRepository private constructor(context: Context) {
         val depotTotalCount: Int = 0,
         val verifiedGraceCount: Int = 0,
         val kinematicTrackedCount: Int = 0,
-        val occupancyProbe: DebugOccupancyProbeSummary = DebugOccupancyProbeSummary(),
     )
 
     fun getCurrentOutageReport(): GttDataOutageReport? = outageDetector.currentActiveOutage()
@@ -298,7 +291,6 @@ class GttRealtimeRepository private constructor(context: Context) {
         busDiagnosticTracker.reset()
         stopArrivalsCache.clear()
         outageDetector.reset()
-        matoMqttClient.resetOccupancyProbe()
         lastSourceReports = emptyMap()
         ToBusDiagnosticsLog.record(
             category = DiagCategory.DEBUG,
@@ -362,11 +354,6 @@ class GttRealtimeRepository private constructor(context: Context) {
             depotTotalCount = depots.size,
             verifiedGraceCount = verifiedDropoutGraceCache.size,
             kinematicTrackedCount = kinematicTracker.size,
-            occupancyProbe = DebugOccupancyProbeSummary(
-                gtt = if (lastGttRawVehicles.isEmpty()) "n/d" else GtfsRtProtobufParser.summarizeGtfsOccupancyProbe(lastGttRawVehicles),
-                busOne = if (lastBusOneRawVehicles.isEmpty()) "n/d" else GtfsRtProtobufParser.summarizeGtfsOccupancyProbe(lastBusOneRawVehicles),
-                mato = matoMqttClient.occupancyProbeSummary(),
-            ),
         )
     }
 
@@ -2225,6 +2212,14 @@ class GttRealtimeRepository private constructor(context: Context) {
         activeTripIds = activeTripIds,
     )
 
+    suspend fun getFastRoutePatternsBatch(
+        lineCodes: Collection<String>,
+        activeTripIdsByLine: Map<String, Set<String>> = emptyMap(),
+    ): Map<String, List<RoutePattern>> = routeGeometryService.getFastRoutePatternsBatch(
+        lineCodes = lineCodes,
+        activeTripIdsByLine = activeTripIdsByLine,
+    )
+
     /**
      * Fetches upcoming arrivals for a tapped stop on the route, combining:
      * 1. GTT Official AVM Palina API (`palina.getTransitiOld`) — authoritative operational board (`PassaggiRT` + active schedule)
@@ -2294,15 +2289,45 @@ class GttRealtimeRepository private constructor(context: Context) {
             lastTripUpdates
         }
 
-        // Match against ALL live Turin vehicles so even other lines at this stop (e.g. 55, 5) link to their exact bus!
-        val allLivePool: List<BusVehicle> = (getLastCachedSnapshot()?.allVehicles ?: emptyList()).ifEmpty { liveVehicles }
+        // Match against ALL live Turin vehicles, merging the latest fleet snapshot with the freshest
+        // active-line vehicles (which may include live MaTO MQTT positions newer than the 25s poll).
+        val allLivePool: List<BusVehicle> = run {
+            val base = getLastCachedSnapshot()?.allVehicles.orEmpty()
+            if (base.isEmpty()) {
+                liveVehicles
+            } else if (liveVehicles.isEmpty()) {
+                base
+            } else {
+                val byCanon = LinkedHashMap<String, BusVehicle>(base.size + liveVehicles.size)
+                for (v in base) {
+                    val key = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
+                    val prev = byCanon[key]
+                    if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) {
+                        byCanon[key] = v
+                    }
+                }
+                for (v in liveVehicles) {
+                    val key = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
+                    val prev = byCanon[key]
+                    if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) {
+                        byCanon[key] = v
+                    }
+                }
+                byCanon.values.toList()
+            }
+        }
         val vehicleByTrip = allLivePool.mapNotNull { v ->
             GtfsRtProtobufParser.normalizeTripId(v.tripId)?.let { it to v }
         }.toMap()
         val vehicleByCanonId = allLivePool.associateBy {
             GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId }
         }
-        val stopKeys = setOf(stop.stopId.trim(), stop.stopCode.trim()).filter { it.isNotEmpty() }.toSet()
+        val stopKeys = setOf(
+            stop.stopId.trim(),
+            stop.stopId.trim().substringAfterLast(":"),
+            stop.stopCode.trim(),
+            stop.stopCode.trim().substringAfterLast(":"),
+        ).filter { it.isNotEmpty() }.toSet()
 
         // Enrich MATO arrivals with exact vehicleId when tripId matches a live bus
         val enrichedMato = matoArrivals.map { arr ->
@@ -2333,7 +2358,10 @@ class GttRealtimeRepository private constructor(context: Context) {
         // Only accept GTT RT TripUpdates as `isRealtime = true` when linked to an ACTUAL live non-depot vehicle!
         // GTT's trip_update.aspx frequently emits future scheduled trips (30-60 min out) without any active bus.
         for (tu in tripUpdates) {
-            val pred = tu.stopPredictions.firstOrNull { it.stopId.trim() in stopKeys } ?: continue
+            val pred = tu.stopPredictions.firstOrNull { p ->
+                val rawStopId = p.stopId.trim()
+                rawStopId in stopKeys || rawStopId.substringAfterLast(":") in stopKeys
+            } ?: continue
             val arrSec = pred.arrivalEpochSeconds ?: pred.departureEpochSeconds ?: continue
             if (arrSec < nowSec - 60L || arrSec > nowSec + STOP_ARRIVAL_HORIZON_SEC) continue
             val cleanTrip = GtfsRtProtobufParser.normalizeTripId(tu.tripId)
@@ -2392,66 +2420,95 @@ class GttRealtimeRepository private constructor(context: Context) {
             .map { it.key }
             .take(10)
 
-        val liveCountByLine = allLivePool.groupingBy { it.lineCode.trim().uppercase() }.eachCount()
-        val linesNeedingMatoLive = buildList {
-            for (code in otherLineCodes) {
-                val lineArrs = dedupedPre.filter { it.lineCode.equals(code, ignoreCase = true) }
-                val rtArrs = lineArrs.filter { it.isRealtime }
-                if (rtArrs.isEmpty()) continue
-                val hasUnlinkedRt = rtArrs.any { arr ->
-                    val vid = GtfsRtProtobufParser.canonicalFleetId(arr.vehicleId).ifBlank { null }
-                    vid == null || vid !in vehicleByCanonId
-                }
-                val poolCount = liveCountByLine[code] ?: 0
-                if (hasUnlinkedRt || poolCount < rtArrs.size) {
-                    add(code)
-                }
+        val linesNeedingPatterns = buildList {
+            if (activePatterns.isEmpty() && normPref.isNotEmpty()) {
+                add(normPref)
             }
-            if (normPref.isNotEmpty()) {
-                val prefRt = dedupedPre.filter {
-                    it.lineCode.equals(normPref, ignoreCase = true) && it.isRealtime
-                }
-                val prefUnlinked = prefRt.any { arr ->
-                    val vid = GtfsRtProtobufParser.canonicalFleetId(arr.vehicleId).ifBlank { null }
-                    vid == null || vid !in vehicleByCanonId
-                }
-                val prefPoolCount = liveCountByLine[normPref] ?: 0
-                if (prefRt.isNotEmpty() && (prefUnlinked || prefPoolCount < prefRt.size)) {
-                    add(normPref)
-                }
-            }
-        }.distinct().take(6)
+            addAll(otherLineCodes)
+        }.distinct()
 
-        val partialPatterns = ConcurrentHashMap<String, List<RoutePattern>>()
-        val partialExtraVehicles = java.util.Collections.synchronizedList(mutableListOf<BusVehicle>())
-        withTimeoutOrNull(2_400L) {
-            coroutineScope {
-                otherLineCodes.forEach { code ->
-                    async {
-                        val lineTrips = allLivePool
-                            .asSequence()
-                            .filter { it.lineCode.equals(code, ignoreCase = true) }
-                            .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
-                            .toSet()
-                        val patterns = getFastRoutePatternsForLine(code, lineTrips)
-                        if (patterns.isNotEmpty()) {
-                            partialPatterns[code] = patterns
-                        }
-                    }
+        val activeTripIdsByLine: Map<String, Set<String>> = linesNeedingPatterns.associateWith { code ->
+            allLivePool
+                .asSequence()
+                .filter { v ->
+                    v.lineCode.equals(code, ignoreCase = true) ||
+                        GtfsRtProtobufParser.normalizeGttLineCode(v.rawRouteId).equals(code, ignoreCase = true)
                 }
-                linesNeedingMatoLive.forEach { code ->
-                    async {
-                        val extra = fetchLiveVehiclesForSingleLine(code)
-                        if (extra.isNotEmpty()) {
-                            partialExtraVehicles.addAll(extra)
-                        }
-                    }
+                .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                .toSet()
+        }
+
+        // Only query on-demand MaTO GraphQL when our live pool genuinely lacks enough buses for
+        // a line's realtime passages (Palina never carries vehicleId, so unlinked != missing from pool).
+        val liveCountByLine = HashMap<String, Int>()
+        for (v in allLivePool) {
+            val code = v.lineCode.trim().uppercase()
+            if (code.isNotEmpty()) {
+                liveCountByLine[code] = (liveCountByLine[code] ?: 0) + 1
+            }
+            val rawNorm = GtfsRtProtobufParser.normalizeGttLineCode(v.rawRouteId).trim().uppercase()
+            if (rawNorm.isNotEmpty() && rawNorm != code) {
+                liveCountByLine[rawNorm] = (liveCountByLine[rawNorm] ?: 0) + 1
+            }
+        }
+        val linesNeedingMatoLive = buildList {
+            val candidates = buildList {
+                if (normPref.isNotEmpty()) add(normPref)
+                addAll(otherLineCodes)
+            }.distinct()
+            for (code in candidates) {
+                val rtCount = dedupedPre.count { it.lineCode.equals(code, ignoreCase = true) && it.isRealtime }
+                if (rtCount == 0) continue
+                val poolCount = liveCountByLine[code] ?: 0
+                if (poolCount < rtCount) {
+                    add(code to poolCount)
                 }
             }
         }
-        val otherLinePatterns: Map<String, List<RoutePattern>> = HashMap(partialPatterns)
-        val extraSingleLineVehicles: List<BusVehicle> = synchronized(partialExtraVehicles) {
-            partialExtraVehicles.toList()
+            .sortedBy { it.second } // Prioritize lines with 0 buses in the fleet pool first
+            .map { it.first }
+            .take(4)
+
+        // Decouple single-pass GTFS route geometry loading from MaTO GraphQL live queries so slow/dead
+        // MaTO GraphQL endpoints can never cancel or delay crossing-line route pattern resolution.
+        val (loadedPatterns, extraSingleLineVehicles) = coroutineScope {
+            val patternsDeferred = async {
+                if (linesNeedingPatterns.isEmpty()) {
+                    emptyMap()
+                } else {
+                    withTimeoutOrNull(3_200L) {
+                        routeGeometryService.getFastRoutePatternsBatch(
+                            lineCodes = linesNeedingPatterns,
+                            activeTripIdsByLine = activeTripIdsByLine,
+                        )
+                    }.orEmpty()
+                }
+            }
+            val extraVehiclesDeferred = async {
+                if (linesNeedingMatoLive.isEmpty()) {
+                    emptyList()
+                } else {
+                    val partialExtraVehicles = java.util.Collections.synchronizedList(mutableListOf<BusVehicle>())
+                    withTimeoutOrNull(1_600L) {
+                        coroutineScope {
+                            linesNeedingMatoLive.forEach { code ->
+                                async {
+                                    val extra = fetchLiveVehiclesForSingleLine(code)
+                                    if (extra.isNotEmpty()) {
+                                        partialExtraVehicles.addAll(extra)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    synchronized(partialExtraVehicles) { partialExtraVehicles.toList() }
+                }
+            }
+            patternsDeferred.await() to extraVehiclesDeferred.await()
+        }
+        val resolvedActivePatterns = activePatterns.ifEmpty { loadedPatterns[normPref].orEmpty() }
+        val otherLinePatterns: Map<String, List<RoutePattern>> = loadedPatterns.filterKeys {
+            !it.equals(normPref, ignoreCase = true)
         }
 
         val enrichedAllLivePool = if (extraSingleLineVehicles.isNotEmpty()) {
@@ -2521,7 +2578,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             preferredLine = normPref,
             liveVehicles = enrichedPrefVehicles,
             allLivePool = enrichedAllLivePool,
-            routePatterns = activePatterns,
+            routePatterns = resolvedActivePatterns,
             rawArrivals = finalPreArrivals,
             nowMillis = nowMillis,
             otherLinePatterns = otherLinePatterns,
@@ -2541,7 +2598,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         ToBusDiagnosticsLog.record(
             category = DiagCategory.STOP,
             message = "Fermata #${stop.displayCode} (${stop.name.take(24)})",
-            detail = "out=${finalArrivals.size} (RT=$rtCount GPS=$linkedGps) · Palina=${palinaArrivals.size} MaTO=${matoArrivals.size} extraBus=${extraSingleLineVehicles.size}",
+            detail = "out=${finalArrivals.size} (RT=$rtCount GPS=$linkedGps) · Palina=${palinaArrivals.size} MaTO=${matoArrivals.size} extraBus=${extraSingleLineVehicles.size} pat=${otherLinePatterns.size}/${otherLineCodes.size}",
             severity = if (finalArrivals.isNotEmpty()) DiagSeverity.OK else DiagSeverity.INFO,
         )
         if (finalArrivals.isNotEmpty()) {
@@ -2703,7 +2760,12 @@ class GttRealtimeRepository private constructor(context: Context) {
         internal fun resolveStopDirectionOnLinePatterns(
             stop: TransitStop,
             linePatterns: List<RoutePattern>,
-        ): Int? = GttStopArrivalsReconciler.resolveStopDirectionOnLinePatterns(stop, linePatterns)
+            arrivalHeadsigns: List<String> = emptyList(),
+        ): Int? = GttStopArrivalsReconciler.resolveStopDirectionOnLinePatterns(
+            stop = stop,
+            linePatterns = linePatterns,
+            arrivalHeadsigns = arrivalHeadsigns,
+        )
 
         internal fun findExactBusForArrival(
             arrival: StopArrival,

@@ -111,6 +111,9 @@ import com.example.ui.viewmodel.ToBusViewModel
 
 import com.example.data.model.tr
 import com.example.notifications.FavoriteAlertNotifier
+import com.example.ui.components.WidgetLinePickerSheet
+import com.example.ui.viewmodel.WidgetPreviewSize
+import com.example.widget.BusMapWidgetProvider
 import com.example.widget.StopArrivalsWidgetProvider
 
 private enum class AppDestination(
@@ -132,6 +135,8 @@ class MainActivity : ComponentActivity() {
     private val pendingOpenStopId = mutableStateOf<String?>(null)
     private val pendingOpenAlertsLine = mutableStateOf<String?>(null)
     private val pendingOpenAlertsSeq = mutableLongStateOf(0L)
+    private val pendingOpenWidgetLine = mutableStateOf<String?>(null)
+    private val pendingOpenWidgetLineSeq = mutableLongStateOf(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -148,6 +153,9 @@ class MainActivity : ComponentActivity() {
                     pendingOpenAlertsLine = pendingOpenAlertsLine.value,
                     pendingOpenAlertsSeq = pendingOpenAlertsSeq.longValue,
                     onConsumedOpenAlerts = { pendingOpenAlertsLine.value = null },
+                    pendingOpenWidgetLine = pendingOpenWidgetLine.value,
+                    pendingOpenWidgetLineSeq = pendingOpenWidgetLineSeq.longValue,
+                    onConsumedOpenWidgetLine = { pendingOpenWidgetLine.value = null },
                 )
             }
         }
@@ -172,6 +180,12 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_DIALOG)
             intent.removeExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_LINE)
         }
+        val widgetLine = intent?.getStringExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE)?.trim()?.uppercase()
+        if (!widgetLine.isNullOrEmpty()) {
+            pendingOpenWidgetLine.value = widgetLine
+            pendingOpenWidgetLineSeq.longValue += 1L
+            intent.removeExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE)
+        }
     }
 }
 
@@ -183,6 +197,9 @@ fun ToBusApp(
     pendingOpenAlertsLine: String? = null,
     pendingOpenAlertsSeq: Long = 0L,
     onConsumedOpenAlerts: () -> Unit = {},
+    pendingOpenWidgetLine: String? = null,
+    pendingOpenWidgetLineSeq: Long = 0L,
+    onConsumedOpenWidgetLine: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -192,7 +209,10 @@ fun ToBusApp(
     val currentConfig = androidx.compose.ui.platform.LocalConfiguration.current
     var isForegroundActive by remember { mutableStateOf(true) }
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.MAP) }
-    var showLinePicker by rememberSaveable { mutableStateOf(!uiState.settings.hasSelectedLine) }
+    var showLinePicker by rememberSaveable {
+        mutableStateOf(!uiState.settings.hasSelectedLine && pendingOpenWidgetLine.isNullOrBlank())
+    }
+    var pendingPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
     var openAlertsRequestSeq by rememberSaveable { mutableLongStateOf(0L) }
     val snackbarHostState = remember { SnackbarHostState() }
     val rootView = LocalView.current
@@ -252,6 +272,18 @@ fun ToBusApp(
         }
         openAlertsRequestSeq += 1L
         onConsumedOpenAlerts()
+    }
+
+    LaunchedEffect(pendingOpenWidgetLineSeq) {
+        if (pendingOpenWidgetLineSeq <= 0L) return@LaunchedEffect
+        val targetLine = pendingOpenWidgetLine?.trim()?.uppercase().orEmpty()
+        if (targetLine.isNotEmpty()) {
+            currentTab = AppDestination.MAP
+            showLinePicker = false
+            pendingPinMapPreviewSize = null
+            viewModel.selectLine(targetLine)
+        }
+        onConsumedOpenWidgetLine()
     }
 
     // Energy efficiency: stop polling, clocks & animations automatically when app goes to background
@@ -541,6 +573,10 @@ fun ToBusApp(
                             onSaveGithubRepo = viewModel::saveGithubRepoSlug,
                             onClearAppCaches = viewModel::clearAppCaches,
                             onDebugStateChanged = viewModel::syncOutageStateFromRepository,
+                            onRequestPinMapWidget = { previewSize ->
+                                viewModel.ensureLineCatalogLoaded(force = false)
+                                pendingPinMapPreviewSize = previewSize
+                            },
                         )
                     }
                 }
@@ -608,6 +644,32 @@ fun ToBusApp(
                 onSelectStop = selectSearchedStop,
                 onDismiss = closeLinePicker,
             )
+        }
+
+        AnimatedVisibility(
+            visible = pendingPinMapPreviewSize != null,
+            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                slideInVertically(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) { it / 4 },
+            exit = fadeOut(animationSpec = tween(durationMillis = 140)) +
+                slideOutVertically(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) { it / 4 },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            val pinSize = pendingPinMapPreviewSize
+            if (pinSize != null) {
+                WidgetLinePickerHost(
+                    viewModel = viewModel,
+                    previewSize = pinSize,
+                    onSelectLine = { chosenLine ->
+                        pendingPinMapPreviewSize = null
+                        BusMapWidgetProvider.requestPinWidget(
+                            context = appContext,
+                            square = pinSize.isSquare,
+                            lineCode = chosenLine,
+                        )
+                    },
+                    onDismiss = { pendingPinMapPreviewSize = null },
+                )
+            }
         }
 
         val pendingUpdate = uiState.availableUpdate
@@ -709,6 +771,32 @@ private fun LinePickerHost(
         onRetryLoadLines = { viewModel.ensureLineCatalogLoaded(force = true) },
         onDismiss = onDismiss,
         isInitialSetup = isInitialSetup,
+    )
+}
+
+@Composable
+private fun WidgetLinePickerHost(
+    viewModel: ToBusViewModel,
+    previewSize: WidgetPreviewSize,
+    onSelectLine: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val pickerState by viewModel.linePickerState.collectAsStateWithLifecycle()
+    val badge = when (previewSize) {
+        WidgetPreviewSize.SQUARE_2X2 -> tr("Widget Mappa 2×2", "2×2 Map Widget")
+        WidgetPreviewSize.TABLET_5X3 -> tr("Widget Mappa 5×3", "5×3 Map Widget")
+        else -> tr("Widget Mappa 4×2", "4×2 Map Widget")
+    }
+    WidgetLinePickerSheet(
+        widgetSizeBadge = badge,
+        appSelectedLine = pickerState.selectedLine,
+        activeLines = pickerState.activeLines,
+        favoriteLines = pickerState.favoriteLines,
+        isLoadingLines = pickerState.isLoadingLines,
+        lineCatalogError = pickerState.lineCatalogError,
+        onSelectLine = onSelectLine,
+        onRetryLoadLines = { viewModel.ensureLineCatalogLoaded(force = true) },
+        onDismiss = onDismiss,
     )
 }
 

@@ -179,11 +179,6 @@ internal fun DebugStatusAndSourcesTab(
                     text = "${m.sourceName}: ${m.statusLabel} · nonDep=${m.observedNonDepot} · moto=${m.movingCount} · fermi=${m.stuckCount}",
                 )
             }
-            runtime?.occupancyProbe?.let { occ ->
-                DebugDetailNote(text = "Sonda Capienza GTT: ${occ.gtt}")
-                DebugDetailNote(text = "Sonda Capienza BusOne: ${occ.busOne}")
-                DebugDetailNote(text = "Sonda Capienza MaTO: ${occ.mato}")
-            }
         }
 
         // 2b. Per-Vehicle Forensic Telemetry (Active Line)
@@ -610,9 +605,6 @@ internal fun copyFullDiagnosticReportToClipboard(
             if (runtime.sourceMotion.isNotEmpty()) {
                 add("Motion: " + runtime.sourceMotion.joinToString(" | ") { "${it.sourceName}:${it.statusLabel} nonDep=${it.observedNonDepot} mov=${it.movingCount} stuck=${it.stuckCount}" })
             }
-            add("Occupancy Probe GTT: ${runtime.occupancyProbe.gtt}")
-            add("Occupancy Probe BusOne: ${runtime.occupancyProbe.busOne}")
-            add("Occupancy Probe MaTO: ${runtime.occupancyProbe.mato}")
             add("Percorso: ${runtime.lastRouteLoadSummary} · Fermata: ${runtime.lastStopArrivalsSummary}")
             add("Cache: RAM=${runtime.routeCacheRamCount} Disco=${runtime.routeCacheDiskCount} Track=${runtime.movementTrackedCount} Kin=${runtime.kinematicTrackedCount} Grace=${runtime.verifiedGraceCount} TU=${runtime.tripUpdatesCount} DepotsOSM=${runtime.depotPolygonsLoaded}/${runtime.depotTotalCount} · ${runtime.staticStoreSummary}")
 
