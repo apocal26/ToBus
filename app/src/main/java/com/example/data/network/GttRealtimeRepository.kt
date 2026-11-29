@@ -2439,7 +2439,12 @@ class GttRealtimeRepository private constructor(context: Context) {
                 }
 
             if (matchedVeh == null) continue
-            val vehHealth = com.example.data.model.GttFleetAnalyzer.assess(matchedVeh, emptyList(), nowMillis)
+            val patternsForVeh = if (normPref.isNotEmpty() && matchedVeh.lineCode.equals(normPref, ignoreCase = true)) {
+                activePatterns
+            } else {
+                emptyList()
+            }
+            val vehHealth = com.example.data.model.GttFleetAnalyzer.assess(matchedVeh, patternsForVeh, nowMillis)
             if (vehHealth.isInDepot || vehHealth.isStaleGps) continue
 
             val line = when {

@@ -132,7 +132,10 @@ object GttFleetAnalyzer {
     private const val TERMINUS_BAY_METERS = 65.0
     private const val TERMINUS_STATIONARY_SECONDS = 20L
 
-    private const val DEPOT_POLYGON_EDGE_MARGIN_METERS = 16.0
+    private const val DEPOT_POLYGON_EDGE_MARGIN_METERS = 0.0
+    private const val DEPOT_BORDER_STREET_BUFFER_METERS = 28.0
+    private const val DEPOT_BORDER_ROUTE_CORRIDOR_METERS = 45.0
+    private const val DEPOT_BORDER_MAX_STATIONARY_SECONDS = 180L
 
     /**
      * Verified fallback seed coordinates for Turin's active GTT bus & tram depots.
@@ -199,13 +202,18 @@ object GttFleetAnalyzer {
     fun assessSpatial(
         bus: BusVehicle,
         routePatterns: List<RoutePattern>,
+        nowMillis: Long = maxOf(bus.fetchedAtMillis, bus.timestampSeconds * 1000L),
     ): VehicleSpatialStatus {
-        val depot = findDepot(bus.latitude, bus.longitude)
         val minRouteDist = if (routePatterns.isNotEmpty()) {
             minDistanceToRouteMeters(bus.latitude, bus.longitude, routePatterns)
         } else {
             null
         }
+        val depot = resolveVehicleDepot(
+            bus = bus,
+            minRouteDistMeters = minRouteDist,
+            nowMillis = nowMillis,
+        )
         val isOffRoute = depot == null && minRouteDist != null && minRouteDist > OFF_ROUTE_METERS
         var bestTerminusDist = Double.POSITIVE_INFINITY
         var bestTerminusName: String? = null
@@ -309,7 +317,7 @@ object GttFleetAnalyzer {
         routePatterns: List<RoutePattern>,
         nowMillis: Long,
     ): VehicleHealthAssessment {
-        return assessWithSpatial(bus, assessSpatial(bus, routePatterns), nowMillis)
+        return assessWithSpatial(bus, assessSpatial(bus, routePatterns, nowMillis), nowMillis)
     }
 
     /**
@@ -423,7 +431,7 @@ object GttFleetAnalyzer {
         healthyOfficialGtfsOnline: Boolean = false,
     ): Boolean {
         val hasPatterns = routePatterns.isNotEmpty()
-        val spatial = assessSpatial(bus, routePatterns)
+        val spatial = assessSpatial(bus, routePatterns, nowMillis)
         return isConfirmedMatoPhantomWithSpatial(
             bus = bus,
             spatial = spatial,
@@ -562,7 +570,7 @@ object GttFleetAnalyzer {
         healthyOfficialGtfsOnline: Boolean = false,
     ): Boolean {
         val hasPatterns = routePatterns.isNotEmpty()
-        val spatial = assessSpatial(bus, routePatterns)
+        val spatial = assessSpatial(bus, routePatterns, nowMillis)
         return isConfirmedDeadGhostWithSpatial(
             bus = bus,
             spatial = spatial,
@@ -588,7 +596,7 @@ object GttFleetAnalyzer {
         val kept = ArrayList<BusVehicle>(vehicles.size)
         val dropped = ArrayList<Pair<BusVehicle, String>>()
         for (bus in vehicles) {
-            val spatial = assessSpatial(bus, routePatterns)
+            val spatial = assessSpatial(bus, routePatterns, nowMillis)
             val dropReason = explainFilterVerdictWithSpatial(
                 bus = bus,
                 spatial = spatial,
@@ -617,6 +625,63 @@ object GttFleetAnalyzer {
             nowMillis = nowMillis,
             healthyOfficialGtfsOnline = healthyOfficialGtfsOnline,
         ).kept
+    }
+
+    /**
+     * Determines whether [bus] is genuinely parked/out-of-service inside a GTT depot, while
+     * never false-flagging an active line vehicle that is travelling along a street bordering
+     * a depot wall (e.g. Line 15/64 on Via Monginevro or Line 2/15/22/68 on Corso Trapani beside
+     * Deposito San Paolo, Corso Tortona beside Deposito Tortona, Corso Bramante beside Deposito Nizza).
+     *
+     * A vehicle matching a depot footprint is exempted as active street service when ANY of:
+     * 1. It has confirmed recent physical displacement (`hasRecentPhysicalMovement(nowMillis, 120L)`), OR
+     * 2. It is on its active route polyline (`minRouteDistMeters <= 45m`) and has not been parked
+     *    motionless for >= 3 minutes (`stationarySeconds == null || stationarySeconds < 180s`), OR
+     * 3. Its GPS coordinate lies within the outer perimeter zone of the depot (<= 28m from the
+     *    OSM polygon wall, or outer 45% of a fallback seed circle) while reporting active cruising
+     *    speed (`speedKmh >= 5 km/h`) and not stationary (`stationarySeconds == null || stationarySeconds < 120s`).
+     */
+    fun resolveVehicleDepot(
+        bus: BusVehicle,
+        minRouteDistMeters: Double? = null,
+        nowMillis: Long = maxOf(bus.fetchedAtMillis, bus.timestampSeconds * 1000L),
+    ): GttDepot? {
+        val depot = findDepot(bus.latitude, bus.longitude) ?: return null
+        val statSec = bus.stationarySinceMillis?.let { ((nowMillis - it) / 1000L).coerceAtLeast(0L) }
+
+        // 1. Confirmed physical movement across observations always proves active service
+        if (bus.hasRecentPhysicalMovement(nowMillis, 120L)) {
+            return null
+        }
+        val movedAgoSec = bus.lastMovedAtMillis?.let { ((nowMillis - it) / 1000L).coerceAtLeast(0L) }
+        if (movedAgoSec != null && movedAgoSec <= 90L && (statSec == null || statSec < 75L)) {
+            return null
+        }
+
+        // 2. Vehicle is on its active route corridor bordering the depot and not parked long-term
+        if (minRouteDistMeters != null &&
+            minRouteDistMeters <= DEPOT_BORDER_ROUTE_CORRIDOR_METERS &&
+            (statSec == null || statSec < DEPOT_BORDER_MAX_STATIONARY_SECONDS)
+        ) {
+            return null
+        }
+
+        // 3. Near the outer perimeter wall (urban GPS multipath while driving along the bordering street)
+        val isNearDepotPerimeter = if (depot.hasVerifiedPolygon) {
+            minDistanceToPolygonEdgesMeters(bus.latitude, bus.longitude, depot.polygon) <= DEPOT_BORDER_STREET_BUFFER_METERS
+        } else {
+            haversineMeters(bus.latitude, bus.longitude, depot.lat, depot.lon) >= depot.radiusMeters * 0.55
+        }
+        val speed = bus.speedKmh
+        if (isNearDepotPerimeter &&
+            speed != null &&
+            speed >= 5f &&
+            (statSec == null || statSec < 120L)
+        ) {
+            return null
+        }
+
+        return depot
     }
 
     fun findDepot(lat: Double, lon: Double): GttDepot? {

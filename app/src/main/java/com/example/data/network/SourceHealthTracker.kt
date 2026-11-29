@@ -145,7 +145,7 @@ internal class SourceHealthTracker {
             for (v in vehicles) {
                 val vid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId)
                 if (vid.isEmpty()) continue
-                val inDepot = GttFleetAnalyzer.findDepot(v.latitude, v.longitude) != null
+                val inDepot = GttFleetAnalyzer.resolveVehicleDepot(v, nowMillis = nowMillis) != null
                 val prev = mem.vehicles[vid]
 
                 val updated = if (prev == null) {

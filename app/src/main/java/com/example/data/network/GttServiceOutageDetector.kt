@@ -426,7 +426,7 @@ internal class GttServiceOutageDetector(
 
             // Filter out parked depot vehicles so nighttime/depot buses never skew citywide ratios
             val nonDepot = vehicles.filter { bus ->
-                GttFleetAnalyzer.findDepot(bus.latitude, bus.longitude) == null
+                GttFleetAnalyzer.resolveVehicleDepot(bus, nowMillis = nowMillis) == null
             }
             val nonDepotCount = nonDepot.size
             val distinctLines = nonDepot.mapTo(HashSet()) { it.lineCode.trim().uppercase(Locale.ROOT) }.size

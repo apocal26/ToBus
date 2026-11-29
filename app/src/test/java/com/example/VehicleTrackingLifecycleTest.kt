@@ -910,12 +910,105 @@ class VehicleTrackingLifecycleTest {
 
             // 1. Inside depot compound -> matched
             assertEquals("Deposito San Paolo", GttFleetAnalyzer.findDepot(45.0642, 7.6328)?.name)
-            // 2. 10m outside northern fence (GPS jitter) -> matched via 16m fence margin
-            assertEquals("Deposito San Paolo", GttFleetAnalyzer.findDepot(45.06479, 7.6328)?.name)
+            // 2. 10m outside northern fence (Via Monginevro / Line 15 corridor) -> MUST NOT bleed outside polygon into street
+            assertEquals(null, GttFleetAnalyzer.findDepot(45.06479, 7.6328))
             // 3. 45m outside on residential street -> MUST NOT match depot
             assertEquals(null, GttFleetAnalyzer.findDepot(45.06515, 7.6328))
             // 4. Borgo San Paolo / Via Tolmino residential neighborhood -> MUST NOT match
             assertEquals(null, GttFleetAnalyzer.findDepot(45.0598, 7.6463))
+        } finally {
+            GttFleetAnalyzer.resetDepotsForTest()
+        }
+    }
+
+    @Test
+    fun scenario17_activeBusPassingAlongDepotBorderIsNeverFlaggedAsInDepot() {
+        try {
+            val sanPaoloPoly = listOf(
+                GeoPoint(45.0637, 7.6321),
+                GeoPoint(45.0637, 7.6335),
+                GeoPoint(45.0647, 7.6335),
+                GeoPoint(45.0647, 7.6321),
+                GeoPoint(45.0637, 7.6321),
+            )
+            GttFleetAnalyzer.updateResolvedDepots(
+                listOf(
+                    GttDepot(
+                        name = "Deposito San Paolo",
+                        lat = 45.0642,
+                        lon = 7.6328,
+                        radiusMeters = 82.0,
+                        polygon = sanPaoloPoly,
+                    ),
+                ),
+            )
+
+            // Line 15 route running along Via Monginevro right on the northern edge of Deposito San Paolo (lat 45.06475)
+            val line15Pattern = RoutePattern(
+                id = "15_1",
+                name = "Coriolano Cap",
+                directionId = 1,
+                segments = listOf(
+                    listOf(
+                        GeoPoint(45.06475, 7.6305),
+                        GeoPoint(45.06475, 7.6328),
+                        GeoPoint(45.06475, 7.6350),
+                    ),
+                ),
+            )
+
+            // 1. Bus #9470 moving along Via Monginevro with GPS multipath 6m inside the depot wall (lat 45.06465)
+            val movingBorderBus = bus(
+                id = "9470",
+                lat = 45.06465,
+                lon = 7.6334,
+                tsSec = nowSec - 2L,
+                source = "GTT Ufficiale",
+            ).copy(
+                lineCode = "15",
+                rawRouteId = "15",
+                speedKmh = 18f,
+                lastMovedAtMillis = nowMillis - 3_000L,
+                stationarySinceMillis = null,
+            )
+            val healthMoving = GttFleetAnalyzer.assess(movingBorderBus, listOf(line15Pattern), nowMillis)
+            assertEquals("Actively moving bus on route beside depot must not be marked in depot", null, healthMoving.depotName)
+            assertTrue(healthMoving.isReliableLive)
+
+            // 2. Same bus briefly paused at the Trapani stop/traffic light right beside the depot (no speed reported on cold poll)
+            val stopPausedBorderBus = bus(
+                id = "9470",
+                lat = 45.06465,
+                lon = 7.6334,
+                tsSec = nowSec - 3L,
+                source = "GTT Ufficiale",
+            ).copy(
+                lineCode = "15",
+                rawRouteId = "15",
+                speedKmh = null,
+                lastMovedAtMillis = null,
+                stationarySinceMillis = nowMillis - 20_000L,
+            )
+            val healthPausedOnRoute = GttFleetAnalyzer.assess(stopPausedBorderBus, listOf(line15Pattern), nowMillis)
+            assertEquals("Bus serving a stop on the route corridor bordering the depot must not be marked in depot", null, healthPausedOnRoute.depotName)
+
+            // 3. Genuinely parked vehicle deep inside the depot yard (lat 45.0641, ~72m from route) IS marked in depot
+            val parkedInYard = bus(
+                id = "2401",
+                lat = 45.0641,
+                lon = 7.6328,
+                tsSec = nowSec - 5L,
+                source = "GTT Ufficiale",
+            ).copy(
+                lineCode = "15",
+                rawRouteId = "15",
+                speedKmh = 0f,
+                lastMovedAtMillis = null,
+                stationarySinceMillis = nowMillis - 600_000L,
+            )
+            val healthParked = GttFleetAnalyzer.assess(parkedInYard, listOf(line15Pattern), nowMillis)
+            assertEquals("Deposito San Paolo", healthParked.depotName)
+            assertTrue(healthParked.isInDepot)
         } finally {
             GttFleetAnalyzer.resetDepotsForTest()
         }
@@ -928,3 +1021,4 @@ class VehicleTrackingLifecycleTest {
         assertNotEquals(FavoriteAlertsScheduler.JOB_ID, WidgetRefreshJobScheduler.JOB_ID)
     }
 }
+

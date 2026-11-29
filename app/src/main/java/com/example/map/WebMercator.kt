@@ -79,7 +79,7 @@ object WebMercator {
             pattern.points.ifEmpty { pattern.stops.map { GeoPoint(it.lat, it.lon) } }
         }.filter { it.isValidCoord() }
         val nonDepotVehicles = vehicles.filter {
-            com.example.data.model.GttFleetAnalyzer.findDepot(it.latitude, it.longitude) == null
+            com.example.data.model.GttFleetAnalyzer.resolveVehicleDepot(it) == null
         }
         val activeVehiclePoints = (nonDepotVehicles.ifEmpty { vehicles })
             .map { GeoPoint(it.latitude, it.longitude) }

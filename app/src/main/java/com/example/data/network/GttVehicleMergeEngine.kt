@@ -1235,7 +1235,7 @@ internal object GttVehicleMergeEngine {
 
             val gpsAgeSec = bus.gpsAgeSeconds(nowMillis)
             val statSec = bus.stationarySinceMillis?.let { ((nowMillis - it) / 1000L).coerceAtLeast(0L) }
-            val inDepot = GttFleetAnalyzer.findDepot(bus.latitude, bus.longitude) != null
+            val inDepot = GttFleetAnalyzer.resolveVehicleDepot(bus, nowMillis = nowMillis) != null
             val isEligibleLive = !bus.isMqttRetained &&
                 !bus.isHoldover &&
                 !inDepot &&
