@@ -574,12 +574,13 @@ internal fun DebugLogViewerTab(
     }
 }
 
-internal fun copyFullDiagnosticReportToClipboard(
+internal fun buildFullDiagnosticReportText(
     context: Context,
     uiState: ToBusUiState,
     snapshot: DebugDiagnosticSnapshot,
-    filter: DebugLogFilter,
-): Int {
+    filter: DebugLogFilter = DebugLogFilter.ALL,
+    maxEntries: Int = 220,
+): String {
     val runtime = snapshot.runtime
     val outage = runtime?.outageSnapshot
     val mqtt = runtime?.mqtt
@@ -636,9 +637,24 @@ internal fun copyFullDiagnosticReportToClipboard(
             }
         }
     }
-    val reportText = ToBusDiagnosticsLog.formatReport(
+    return ToBusDiagnosticsLog.formatReport(
         headerLines = header,
         categories = filter.categories,
+        maxEntries = maxEntries,
+    )
+}
+
+internal fun copyFullDiagnosticReportToClipboard(
+    context: Context,
+    uiState: ToBusUiState,
+    snapshot: DebugDiagnosticSnapshot,
+    filter: DebugLogFilter,
+): Int {
+    val reportText = buildFullDiagnosticReportText(
+        context = context,
+        uiState = uiState,
+        snapshot = snapshot,
+        filter = filter,
         maxEntries = 220,
     )
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager

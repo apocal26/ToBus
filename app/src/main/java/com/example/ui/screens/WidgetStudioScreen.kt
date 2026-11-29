@@ -82,6 +82,7 @@ import com.example.data.model.StopArrival
 import com.example.data.model.WidgetCameraMode
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
+import com.example.ui.components.BugReportDialog
 import com.example.ui.components.ConfigureGithubRepoDialog
 import com.example.ui.components.HiddenDebugMenuDialog
 import com.example.ui.glass.AccentIconBadge
@@ -168,6 +169,7 @@ fun WidgetStudioScreen(
     var showManualGuideDialog by remember { mutableStateOf(false) }
     var showGithubRepoDialog by remember { mutableStateOf(false) }
     var showHiddenDebugDialog by remember { mutableStateOf(false) }
+    var showBugReportDialog by remember { mutableStateOf(false) }
 
     if (showGithubRepoDialog) {
         ConfigureGithubRepoDialog(
@@ -185,6 +187,13 @@ fun WidgetStudioScreen(
             uiState = uiState,
             onDebugStateChanged = onDebugStateChanged,
             onDismiss = { showHiddenDebugDialog = false },
+        )
+    }
+
+    if (showBugReportDialog) {
+        BugReportDialog(
+            uiState = uiState,
+            onDismiss = { showBugReportDialog = false },
         )
     }
 
@@ -346,6 +355,7 @@ fun WidgetStudioScreen(
                         onClearAppCaches = onClearAppCaches,
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                         onOpenArrivalAlerts = onOpenArrivalAlerts,
+                        onReportBug = { showBugReportDialog = true },
                     )
                     Spacer(modifier = Modifier.height(20.dp))
                 }
@@ -417,6 +427,7 @@ fun WidgetStudioScreen(
                         onClearAppCaches = onClearAppCaches,
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                         onOpenArrivalAlerts = onOpenArrivalAlerts,
+                        onReportBug = { showBugReportDialog = true },
                     )
                     Spacer(modifier = Modifier.height(bottomNavClearance + 16.dp))
                 }

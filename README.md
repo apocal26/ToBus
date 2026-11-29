@@ -9,6 +9,9 @@ App Android per seguire in tempo reale autobus e tram **GTT a Torino**, con mapp
 [![Ultima Release](https://img.shields.io/github/v/release/apocal26/ToBus?label=Release&color=FBBF24&style=flat-square)](https://github.com/apocal26/ToBus/releases/latest)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--37)-10B981?style=flat-square)](https://github.com/apocal26/ToBus/releases)
 [![Lingue](https://img.shields.io/badge/Lingue-IT%20%7C%20EN-38BDF8?style=flat-square)](#dettagli-tecnici)
+[![Licenza](https://img.shields.io/badge/Licenza-MIT-94A3B8?style=flat-square)](LICENSE)
+
+[**Scarica l'ultimo APK**](https://github.com/apocal26/ToBus/releases/latest) · [**Segnala un bug o proponi un'idea**](https://github.com/apocal26/ToBus/issues/new/choose)
 
 </div>
 
@@ -212,3 +215,10 @@ gradle :app:assembleRelease -PtobusVersionName=1.1.5 -PtobusVersionCode=10105000
 ```
 
 Il workflow GitHub Actions compila automaticamente l'APK release firmato e verifica allineamento e firma ad ogni tag `v*`.
+
+---
+
+## Feedback e Licenza
+
+- Hai trovato un bug, una fermata con dati imprecisi o un dettaglio migliorabile? [**Apri una Issue su GitHub**](https://github.com/apocal26/ToBus/issues/new/choose).
+- Rilasciato sotto licenza [**MIT**](LICENSE).

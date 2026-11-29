@@ -124,6 +124,7 @@ internal fun WidgetControlsColumn(
     onClearAppCaches: () -> Unit,
     onOpenHiddenDebugMenu: () -> Unit = {},
     onOpenArrivalAlerts: () -> Unit = {},
+    onReportBug: () -> Unit = {},
 ) {
     val settings = uiState.settings
 
@@ -985,6 +986,51 @@ internal fun WidgetControlsColumn(
                 ) {
                     Text(
                         text = tr("Svuota", "Clear"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AccentIconBadge(
+                    icon = ToBusIcons.WarningAmber,
+                    accent = AccentCyan,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Hai riscontrato un problema?", "Found a problem?"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = tr("Invia a tobus.support@gmail.com o GitHub", "Send to tobus.support@gmail.com or GitHub"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                    )
+                }
+                val reportInt = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .glassInteractive(reportInt, enableHoverScale = false, onClick = onReportBug)
+                        .background(GlassPillFill, RoundedCornerShape(999.dp))
+                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("report_bug_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("Segnala", "Report"),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextPrimary,
                     )

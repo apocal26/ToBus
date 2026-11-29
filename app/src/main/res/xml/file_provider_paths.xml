@@ -3,4 +3,7 @@
     <cache-path
         name="apk_updates"
         path="apk_updates/" />
+    <cache-path
+        name="bug_reports"
+        path="bug_reports/" />
 </paths>
