@@ -8,6 +8,7 @@ App Android per seguire in tempo reale autobus e tram **GTT a Torino**, con mapp
 
 [![Ultima Release](https://img.shields.io/github/v/release/apocal26/ToBus?label=Release&color=FBBF24&style=flat-square)](https://github.com/apocal26/ToBus/releases/latest)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--37)-10B981?style=flat-square)](https://github.com/apocal26/ToBus/releases)
+[![Lingue](https://img.shields.io/badge/Lingue-IT%20%7C%20EN-38BDF8?style=flat-square)](#dettagli-tecnici)
 
 </div>
 
@@ -154,7 +155,7 @@ Dalla sezione **Aspetto e Tema** puoi personalizzare lo stile della mappa e sceg
 
 ### Widget per la schermata Home
 
-ToBus include tre widget Android nativi (`Mappa 2×2`, `Mappa 4×2` e `Fermate Live`) personalizzabili nel **Widget Studio**, sincronizzati con il tema scelto e aggiornabili con un tocco:
+ToBus include **quattro widget Android nativi** (`Mappa 2×2`, `Mappa 4×2`, `Fermate Live` e `Avvisi Preferite`) personalizzabili nel **Widget Studio**, sincronizzati con il tema scelto e aggiornabili con un tocco:
 
 <div align="center">
 <table>
@@ -173,6 +174,8 @@ ToBus include tre widget Android nativi (`Mappa 2×2`, `Mappa 4×2` e `Fermate L
 </table>
 </div>
 
+- **Widget Avvisi Preferite**: riepiloga direttamente nella schermata Home gli avvisi di servizio GTT e le deviazioni attive per le tue linee preferite.
+
 ---
 
 ## Aggiornamenti e Installazione
@@ -186,6 +189,7 @@ ToBus include tre widget Android nativi (`Mappa 2×2`, `Mappa 4×2` e `Fermate L
 ## Dettagli tecnici
 
 - **Linguaggio e UI:** Kotlin, Jetpack Compose (Material 3)
+- **Lingue supportate:** Italiano e Inglese (adattamento automatico alla lingua del dispositivo)
 - **Mappa:** MapLibre GL Native (`android-sdk-opengl`)
 - **Rete e dati:** OkHttp, client MQTT WebSocket per lo stream live MaTO, parser Protobuf GTFS-RT integrato, indicizzazione locale GTFS con gestione del calendario nel fuso `Europe/Rome`
 - **Notifiche e background:** `Notification.ProgressStyle` promosso per Live Updates (Android 16+), `AlarmManager` a risveglio mirato nelle sole fasce configurate, servizio foreground temporaneo `dataSync` durante il tracciamento attivo e deduplica tramite impronte SHA-256 per gli avvisi GTT
