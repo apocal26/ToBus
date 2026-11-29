@@ -68,7 +68,9 @@ import com.example.data.model.StopArrivalAlertRule
 import com.example.data.model.formatTurinLabel
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
+import com.example.notifications.StopArrivalAlertScheduler
 import com.example.notifications.StopArrivalLiveNotifier
+import com.example.notifications.StopArrivalLiveTrackingService
 import com.example.ui.glass.AccentIconBadge
 import com.example.ui.glass.AmbientGlowBackground
 import com.example.ui.glass.GlassBand
@@ -120,12 +122,23 @@ fun StopArrivalAlertsScreen(
     var canPostPromoted by remember {
         mutableStateOf(StopArrivalLiveNotifier.canPostPromotedLiveUpdates(context))
     }
+    var canScheduleExactAlarms by remember {
+        mutableStateOf(StopArrivalLiveNotifier.canScheduleExactAlarms(context))
+    }
 
-    // Re-check Android 16+ Live Updates promotion toggle whenever user returns from System Settings
+    // Re-check Android 16+ Live Updates & Exact Alarm toggles whenever user returns from System Settings
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 canPostPromoted = StopArrivalLiveNotifier.canPostPromotedLiveUpdates(context)
+                val nowExact = StopArrivalLiveNotifier.canScheduleExactAlarms(context)
+                if (nowExact != canScheduleExactAlarms) {
+                    canScheduleExactAlarms = nowExact
+                    if (nowExact) {
+                        StopArrivalLiveTrackingService.resetBackgroundStartThrottle()
+                        StopArrivalAlertScheduler.syncSchedule(context)
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -243,6 +256,21 @@ fun StopArrivalAlertsScreen(
                                 runCatching {
                                     context.startActivity(
                                         StopArrivalLiveNotifier.buildManagePromotedNotificationsIntent(context),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+
+                // Conditional Exact Alarms banner (unlocks punctual wakeups & 3-5s MQTT Live Updates in background)
+                if (StopArrivalLiveNotifier.needsExactAlarmPermission() && !canScheduleExactAlarms) {
+                    item(key = "exact_alarm_permission_banner") {
+                        ExactAlarmPermissionBanner(
+                            onOpenSystemSettings = {
+                                runCatching {
+                                    context.startActivity(
+                                        StopArrivalLiveNotifier.buildExactAlarmSettingsIntent(context),
                                     )
                                 }
                             },
@@ -373,6 +401,62 @@ private fun LiveUpdatesPromotionBanner(
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = tr("Apri impostazioni Live Updates", "Open Live Updates settings"),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExactAlarmPermissionBanner(
+    onOpenSystemSettings: () -> Unit,
+) {
+    GlassBand(contentPadding = 14.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AccentIconBadge(
+                icon = ToBusIcons.Sensors,
+                accent = AccentCyan,
+                size = 38.dp,
+                iconSize = 20.dp,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tr("Consenti sveglie e promemoria esatti", "Allow exact alarms & reminders"),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = tr(
+                        "Permette di avviare gli aggiornamenti GPS ogni 3-5 secondi anche a app chiusa o schermo bloccato.",
+                        "Enables smooth 3-5s GPS Live Updates even when the app is closed or the screen is locked.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        val btnInt = remember { MutableInteractionSource() }
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .glassInteractive(btnInt, onClick = onOpenSystemSettings)
+                .testTag("enable_exact_alarms_button"),
+            shape = RoundedCornerShape(999.dp),
+            color = AccentCyan.copy(alpha = 0.20f),
+            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.58f)),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = tr("Attiva sveglie esatte", "Enable exact alarms"),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = TextPrimary,
                 )

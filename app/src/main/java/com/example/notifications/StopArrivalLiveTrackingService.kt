@@ -242,13 +242,15 @@ class StopArrivalLiveTrackingService : Service() {
 
         val client = liveMatoClient ?: return
         val freshMato = client.snapshotFreshVehicles(now)
-        if (freshMato.isEmpty()) return
+        val retainedMato = client.snapshotRetainedCandidates(now)
+        if (freshMato.isEmpty() && retainedMato.isEmpty()) return
 
         serviceScope.launch {
             try {
                 StopArrivalAlertEngine.processLiveMatoPush(
                     context = applicationContext,
                     matoVehicles = freshMato,
+                    matoRetainedCandidates = retainedMato,
                     triggerTag = "SVC-MQTT",
                     nowMillis = System.currentTimeMillis(),
                 )
@@ -302,10 +304,13 @@ class StopArrivalLiveTrackingService : Service() {
                 }
 
                 try {
-                    val extraMato = liveMatoClient?.snapshotFreshVehicles(System.currentTimeMillis()).orEmpty()
+                    val snapNow = System.currentTimeMillis()
+                    val extraMato = liveMatoClient?.snapshotFreshVehicles(snapNow).orEmpty()
+                    val extraRetained = liveMatoClient?.snapshotRetainedCandidates(snapNow).orEmpty()
                     StopArrivalAlertEngine.evaluateTick(
                         context = applicationContext,
                         extraMatoVehicles = extraMato,
+                        extraMatoRetained = extraRetained,
                         triggerTag = "SVC-POLL",
                     )
                 } catch (e: Exception) {
@@ -360,8 +365,18 @@ class StopArrivalLiveTrackingService : Service() {
         @Volatile
         private var activeMqttClientRef: MatoMqttLiveClient? = null
 
+        @Volatile
+        private var bgStartBlockedUntilChange: Boolean = false
+
+        fun resetBackgroundStartThrottle() {
+            bgStartBlockedUntilChange = false
+        }
+
         fun currentServiceMatoVehicles(nowMillis: Long = System.currentTimeMillis()): List<com.example.data.model.BusVehicle> =
             activeMqttClientRef?.snapshotFreshVehicles(nowMillis).orEmpty()
+
+        fun currentServiceMatoRetained(nowMillis: Long = System.currentTimeMillis()): List<com.example.data.model.BusVehicle> =
+            activeMqttClientRef?.snapshotRetainedCandidates(nowMillis).orEmpty()
 
         fun diagnosticStatusSummary(): String {
             val mqtt = activeMqttClientRef
@@ -373,11 +388,18 @@ class StopArrivalLiveTrackingService : Service() {
             return "svc=${if (isServiceRunning) "ON" else "OFF"} wake=${if (isWakeLockHeld) "ON" else "OFF"} $mqttPart"
         }
 
-        fun ensureRunning(context: Context): Boolean {
+        fun ensureRunning(context: Context, forceRetry: Boolean = false): Boolean {
             val appContext = context.applicationContext
             if (!StopArrivalLiveNotifier.hasNotificationPermission(appContext)) return false
             if (ToBusPreferences.getInstance(appContext).getActiveLiveTrackStates().isEmpty()) {
+                bgStartBlockedUntilChange = false
                 stopIfRunning(appContext)
+                return false
+            }
+            if (isServiceRunning) return true
+            if (forceRetry) {
+                bgStartBlockedUntilChange = false
+            } else if (bgStartBlockedUntilChange && !StopArrivalLiveNotifier.canScheduleExactAlarms(appContext)) {
                 return false
             }
             return runCatching {
@@ -385,13 +407,19 @@ class StopArrivalLiveTrackingService : Service() {
                     action = ACTION_SYNC_TRACKING
                 }
                 ContextCompat.startForegroundService(appContext, intent)
+                bgStartBlockedUntilChange = false
                 true
             }.onFailure { err ->
+                bgStartBlockedUntilChange = true
                 Log.w(TAG, "Background FGS start restricted (${err.javaClass.simpleName}); using fallback loop")
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.ALERTS,
                     message = "LIVE SVC: avvio FGS bloccato da Android (${err.javaClass.simpleName})",
-                    detail = "uso fallback loop + AlarmManager",
+                    detail = if (StopArrivalLiveNotifier.canScheduleExactAlarms(appContext)) {
+                        "uso fallback loop + AlarmManager"
+                    } else {
+                        "attiva 'Sveglie esatte' negli Avvisi per Live Update a schermo spento"
+                    },
                     severity = DiagSeverity.WARN,
                 )
             }.getOrDefault(false)

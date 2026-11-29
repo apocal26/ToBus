@@ -26,6 +26,11 @@ class StopArrivalAlertReceiver : BroadcastReceiver() {
                 StopArrivalAlertScheduler.syncSchedule(appContext)
             }
 
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" -> {
+                StopArrivalLiveTrackingService.resetBackgroundStartThrottle()
+                StopArrivalAlertScheduler.syncSchedule(appContext)
+            }
+
             ACTION_STOP_LIVE_ALERT,
             ACTION_DISMISS_LIVE_ALERT,
             -> {

@@ -299,4 +299,66 @@ class StopArrivalAlertEngineTest {
         )
         assertEquals(20L, etaAtStop)
     }
+
+    @Test
+    fun antiRegressionGuardRejectsStaleAndBackwardCrossFeedJumps() {
+        val now = epochAt(2026, 11, 27, 16, 9)
+        val nowSec = now / 1000L
+        val existing = com.example.data.model.ActiveLiveTrackState(
+            ruleId = "r1",
+            windowInstanceKey = "r1|2026-11-27|0765",
+            lockedVehicleId = "9065",
+            vehicleLabel = "9065",
+            initialRemainingMeters = 1819.0,
+            maxProgressPermille = 790,
+            hasAlertedOnce = true,
+            lastSeenAtMillis = now - 8_000L,
+            lastRemainingMeters = 377.0,
+            lastEtaSeconds = 65L,
+            lastIntermediateStops = 0,
+            isManualTest = false,
+            windowEndEpochMillis = now + 600_000L,
+            lastBusTimestampSeconds = nowSec - 14L,
+        )
+
+        // 1. Fresh forward sample (280m, ts = nowSec - 6s) -> accepted
+        assertTrue(
+            ArrivalScheduleCalculator.shouldAcceptLockedSample(
+                existing = existing,
+                newBusTimestampSeconds = nowSec - 6L,
+                newRemainingMeters = 280.0,
+                nowMillis = now,
+            ),
+        )
+
+        // 2. Stale BusOne sample (gpsAge=53s, ts = nowSec - 53s < prevTs - 14s) -> rejected
+        assertFalse(
+            ArrivalScheduleCalculator.shouldAcceptLockedSample(
+                existing = existing,
+                newBusTimestampSeconds = nowSec - 53L,
+                newRemainingMeters = 516.0,
+                nowMillis = now,
+            ),
+        )
+
+        // 3. Lagged cross-feed sample with newer header ts (nowSec - 13s) yet 46m backward (423m vs 377m) -> rejected
+        assertFalse(
+            ArrivalScheduleCalculator.shouldAcceptLockedSample(
+                existing = existing,
+                newBusTimestampSeconds = nowSec - 13L,
+                newRemainingMeters = 423.0,
+                nowMillis = now,
+            ),
+        )
+
+        // 4. After >= 45s without fresh GPS, allow resync even if distance increased slightly
+        assertTrue(
+            ArrivalScheduleCalculator.shouldAcceptLockedSample(
+                existing = existing,
+                newBusTimestampSeconds = nowSec - 5L,
+                newRemainingMeters = 423.0,
+                nowMillis = now + 46_000L,
+            ),
+        )
+    }
 }

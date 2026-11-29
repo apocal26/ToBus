@@ -603,7 +603,8 @@ internal fun copyFullDiagnosticReportToClipboard(
         val liveAlertActiveCount = uiState.activeLiveAlertRuleIds.size
         val liveAlertSvcSummary = com.example.notifications.StopArrivalLiveTrackingService.diagnosticStatusSummary()
         val promotedOk = com.example.notifications.StopArrivalLiveNotifier.canPostPromotedLiveUpdates(context)
-        add("Live Alerts: regole=$liveAlertRulesCount (attive=$liveAlertEnabledCount, tracking=$liveAlertActiveCount) promoted=$promotedOk · $liveAlertSvcSummary")
+        val exactOk = com.example.notifications.StopArrivalLiveNotifier.canScheduleExactAlarms(context)
+        add("Live Alerts: regole=$liveAlertRulesCount (attive=$liveAlertEnabledCount, tracking=$liveAlertActiveCount) promoted=$promotedOk exactAlarm=$exactOk · $liveAlertSvcSummary")
         if (uiState.sourceStatuses.isNotEmpty()) {
             add("Fonti: " + uiState.sourceStatuses.joinToString(" | ") { "${it.name}=${if (it.isOnline) "ON" else "OFF"}(${it.detail})" })
         }

@@ -2,6 +2,7 @@ package com.example.notifications
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -116,6 +117,34 @@ object StopArrivalLiveNotifier {
             }
             if (promotedIntent.resolveActivity(context.packageManager) != null) {
                 promotedIntent
+            } else {
+                fallback
+            }
+        } else {
+            fallback
+        }
+    }
+
+    fun needsExactAlarmPermission(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        return runCatching { am.canScheduleExactAlarms() }.getOrDefault(false)
+    }
+
+    fun buildExactAlarmSettingsIntent(context: Context): Intent {
+        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val exactIntent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (exactIntent.resolveActivity(context.packageManager) != null) {
+                exactIntent
             } else {
                 fallback
             }

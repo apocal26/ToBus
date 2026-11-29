@@ -469,14 +469,16 @@ class GttRealtimeRepository private constructor(context: Context) {
         matoVehicles: List<BusVehicle>,
         baselineVehicles: List<BusVehicle>,
         nowMillis: Long = System.currentTimeMillis(),
+        matoRetainedCandidates: List<BusVehicle> = emptyList(),
     ): List<BusVehicle> {
-        if (matoVehicles.isEmpty()) return baselineVehicles
+        if (matoVehicles.isEmpty() && matoRetainedCandidates.isEmpty()) return baselineVehicles
         if (baselineVehicles.isEmpty()) return matoVehicles
         return mergeMultiSourceVehicles(
             matoVehicles = matoVehicles,
             gttVehicles = baselineVehicles,
             busOneVehicles = emptyList(),
             nowMillis = nowMillis,
+            matoRetainedCandidates = matoRetainedCandidates,
         )
     }
 

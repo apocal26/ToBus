@@ -723,6 +723,7 @@ class ToBusPreferences private constructor(context: Context) {
                     lastIntermediateStops = obj.optInt("lastStops", 0),
                     isManualTest = obj.optBoolean("manual", false),
                     windowEndEpochMillis = obj.optLong("winEnd", 0L),
+                    lastBusTimestampSeconds = obj.optLong("lastBusTs", 0L),
                 )
             }
             map
@@ -746,7 +747,8 @@ class ToBusPreferences private constructor(context: Context) {
                     .put("lastEta", st.lastEtaSeconds)
                     .put("lastStops", st.lastIntermediateStops)
                     .put("manual", st.isManualTest)
-                    .put("winEnd", st.windowEndEpochMillis),
+                    .put("winEnd", st.windowEndEpochMillis)
+                    .put("lastBusTs", st.lastBusTimestampSeconds),
             )
         }
         prefs.edit().putString(KEY_ACTIVE_LIVE_TRACKS, arr.toString()).commit()

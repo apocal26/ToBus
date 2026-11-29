@@ -172,6 +172,7 @@ data class ActiveLiveTrackState(
     val lastIntermediateStops: Int,
     val isManualTest: Boolean,
     val windowEndEpochMillis: Long,
+    val lastBusTimestampSeconds: Long = 0L,
 )
 
 data class ActiveWindowInstance(
@@ -355,6 +356,32 @@ object ArrivalScheduleCalculator {
             }
         }
         return best
+    }
+
+    /**
+     * Rejects stale/lagged cross-feed coordinates (e.g. a 53s-old BusOne edge sample arriving
+     * right after a 14s-old GTT sample) so remaining distance and ETA never bounce backward.
+     */
+    fun shouldAcceptLockedSample(
+        existing: ActiveLiveTrackState,
+        newBusTimestampSeconds: Long,
+        newRemainingMeters: Double,
+        nowMillis: Long,
+    ): Boolean {
+        val elapsedSinceLastSeenMs = (nowMillis - existing.lastSeenAtMillis).coerceAtLeast(0L)
+        if (elapsedSinceLastSeenMs >= 45_000L) {
+            return true
+        }
+        if (existing.lastBusTimestampSeconds > 0L &&
+            newBusTimestampSeconds > 0L &&
+            newBusTimestampSeconds < existing.lastBusTimestampSeconds - 4L
+        ) {
+            return false
+        }
+        if (newRemainingMeters > existing.lastRemainingMeters + 25.0) {
+            return false
+        }
+        return true
     }
 
     /**
