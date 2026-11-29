@@ -91,7 +91,7 @@ class MapTileManager private constructor(context: Context) {
             }
 
             if (style == MapStyle.SATELLITE) {
-                val key = tileKey("gsat", z, wrappedX, y)
+                val key = tileKey("esrisat", z, wrappedX, y)
                 val satBmp = loadWithDeduplication(key) {
                     buildSatelliteUrls(z, wrappedX, y)
                 }
@@ -189,11 +189,9 @@ class MapTileManager private constructor(context: Context) {
     }
 
     private fun buildSatelliteUrls(z: Int, x: Int, y: Int): List<String> {
-        val sub = (x + y) and 3
         return listOf(
-            "https://mt$sub.google.com/vt/lyrs=y&hl=it&x=$x&y=$y&z=$z",
-            "https://mt$sub.google.com/vt/lyrs=s&hl=it&x=$x&y=$y&z=$z",
             "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x",
+            "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x",
         )
     }
 

@@ -39,8 +39,13 @@ class TurinVectorStyleAndOverlayTest {
         assertFalse(MapStyle.VOYAGER.isDark)
         assertEquals(MapStyle.SATELLITE, MapStyle.fromId("satellite"))
         assertEquals(MapStyle.DARK, MapStyle.fromId("dark"))
-        assertEquals(4, TurinVectorStyleBuilder.SATELLITE_TILE_URLS.size)
-        assertTrue(TurinVectorStyleBuilder.SATELLITE_TILE_URLS.all { it.contains("google.com/vt/lyrs=s") })
+        assertEquals(2, TurinVectorStyleBuilder.SATELLITE_TILE_URLS.size)
+        assertTrue(
+            TurinVectorStyleBuilder.SATELLITE_TILE_URLS.all {
+                it.contains("arcgisonline.com/ArcGIS/rest/services/World_Imagery")
+            },
+        )
+        assertTrue(TurinVectorStyleBuilder.SATELLITE_TILE_URLS.none { it.contains("google.com") })
         assertEquals("tobus-minor-landmarks", MapLibreTransitIds.MINOR_LANDMARKS_LAYER)
 
         val curated = com.example.ui.components.buildCuratedTurinLandmarksFeatureCollection().features().orEmpty()

@@ -20,14 +20,12 @@ import org.json.JSONObject
 internal object TurinVectorStyleBuilder {
 
     const val VECTOR_SOURCE_ID = "openmaptiles"
-    const val SATELLITE_SOURCE_ID = "google_satellite"
+    const val SATELLITE_SOURCE_ID = "esri_world_imagery"
     const val TILEJSON_URL = "https://tiles.openfreemap.org/planet"
     const val GLYPHS_URL = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
     val SATELLITE_TILE_URLS = listOf(
-        "https://mt0.google.com/vt/lyrs=s&hl=it&x={x}&y={y}&z={z}",
-        "https://mt1.google.com/vt/lyrs=s&hl=it&x={x}&y={y}&z={z}",
-        "https://mt2.google.com/vt/lyrs=s&hl=it&x={x}&y={y}&z={z}",
-        "https://mt3.google.com/vt/lyrs=s&hl=it&x={x}&y={y}&z={z}",
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     )
 
     private data class Palette(
@@ -819,7 +817,11 @@ internal object TurinVectorStyleBuilder {
                     .put("type", "raster")
                     .put("tiles", tilesArr)
                     .put("tileSize", 256)
-                    .put("maxzoom", 20),
+                    .put("maxzoom", 19)
+                    .put(
+                        "attribution",
+                        "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+                    ),
             )
         }
 
