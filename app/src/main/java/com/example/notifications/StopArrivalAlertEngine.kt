@@ -11,31 +11,40 @@ import com.example.data.model.ArrivalScheduleCalculator
 import com.example.data.model.BusVehicle
 import com.example.data.model.LiveBusMatchResult
 import com.example.data.model.RoutePattern
+import com.example.data.model.StopArrival
 import com.example.data.model.StopArrivalAlertRule
+import com.example.data.model.TransitStop
 import com.example.data.model.tr
 import com.example.data.network.DiagCategory
 import com.example.data.network.DiagSeverity
 import com.example.data.network.GttRealtimeRepository
 import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Dormant-first AlarmManager scheduler for scheduled bus arrival alerts.
  * - Zero background wakeups outside configured time windows.
- * - ~28s cadence while an active Live Update bus is approaching a stop.
- * - ~65s cadence while waiting inside an active window for a live GPS bus to enter lead time.
+ * - Acts as the dormant wakeup trigger to open each scheduled window AND as a process-death
+ *   safety net while [StopArrivalLiveTrackingService] drives high-frequency 8-12s live tracking.
  */
 object StopArrivalAlertScheduler {
 
     private const val TAG = "ArrivalAlertSched"
     private const val ALARM_REQUEST_CODE = 54_901
-    private const val ACTIVE_LIVE_TICK_MS = 28_000L
-    private const val ACTIVE_WINDOW_WAIT_TICK_MS = 65_000L
+    private const val ACTIVE_LIVE_TICK_MS = 20_000L
+    private const val ACTIVE_WINDOW_WAIT_TICK_MS = 45_000L
     private const val MIN_SCHEDULE_LEAD_MS = 2_000L
 
     fun syncSchedule(context: Context, nowMillis: Long = System.currentTimeMillis()) {
@@ -95,15 +104,35 @@ object StopArrivalAlertScheduler {
 
 /**
  * Core evaluation engine for scheduled bus arrival Live Updates.
- * Strictly tracks LIVE GPS-verified vehicles along the real GTFS route polyline.
+ * - Strictly tracks LIVE GPS-verified vehicles along the real GTFS route polyline.
+ * - Reconciles ETA with live GTT Palina / MaTO stop arrivals so the notification stays aligned
+ *   with the Stop Popup.
+ * - Drives rapid 8-12s active updates via [StopArrivalLiveTrackingService] (plus in-process
+ *   fallback coroutine loop) and instant ~4s updates from foreground MaTO MQTT pushes.
  */
 object StopArrivalAlertEngine {
 
     private const val TAG = "ArrivalAlertEngine"
-    private const val MISSING_GPS_GRACE_MS = 95_000L
+    private const val MISSING_GPS_GRACE_MS = 75_000L
+    private const val NEAR_STOP_MISSING_GPS_GRACE_MS = 35_000L
+    private const val NEAR_STOP_MISSING_THRESHOLD_METERS = 380.0
     private const val NETWORK_TIMEOUT_MS = 10_000L
+    private const val STOP_ARRIVALS_TTL_MS = 18_000L
+    private const val STOP_ARRIVALS_TIMEOUT_MS = 3_500L
     private const val TRACK_POST_WINDOW_GRACE_MS = 20L * 60L * 1000L
+    private const val FALLBACK_POLL_MS = 12_000L
+    private const val FALLBACK_FINAL_APPROACH_MS = 8_000L
+
     private val evalMutex = Mutex()
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var fallbackLoopJob: Job? = null
+
+    private data class CachedStopArrivals(
+        val fetchedAtMillis: Long,
+        val arrivals: List<StopArrival>,
+    )
+
+    private val stopArrivalsCache = ConcurrentHashMap<String, CachedStopArrivals>()
 
     data class ManualTestResult(
         val started: Boolean,
@@ -125,6 +154,7 @@ object StopArrivalAlertEngine {
                 val rule = rulesById[ruleId]
                 if (rule == null || (!track.isManualTest && !rule.enabled)) {
                     prefs.removeActiveLiveTrackState(ruleId)
+                    stopArrivalsCache.remove(ruleId)
                     StopArrivalLiveNotifier.cancelNotification(appContext, ruleId)
                 } else {
                     candidateRuleIds.add(ruleId)
@@ -139,11 +169,13 @@ object StopArrivalAlertEngine {
             }
 
             if (candidateRuleIds.isEmpty()) {
+                syncActiveTrackingRunners(appContext, hasActiveTracks = false)
                 StopArrivalAlertScheduler.syncSchedule(appContext, nowMillis)
                 return@withLock
             }
 
             if (!StopArrivalLiveNotifier.hasNotificationPermission(appContext)) {
+                syncActiveTrackingRunners(appContext, hasActiveTracks = false)
                 StopArrivalAlertScheduler.syncSchedule(appContext, nowMillis)
                 return@withLock
             }
@@ -169,24 +201,44 @@ object StopArrivalAlertEngine {
             val patternsByLine = loadRoutePatternsForLines(repo, targetLines, liveVehicles)
 
             for (rule in candidateRules) {
+                val normLine = rule.lineCode.trim().uppercase()
+                val patterns = patternsByLine[normLine].orEmpty()
+                val isCurrentlyTracking = prefs.getActiveLiveTrackState(rule.id) != null
+                val stopArrivals = if (isCurrentlyTracking) {
+                    getOrFetchRuleStopArrivals(
+                        repo = repo,
+                        rule = rule,
+                        liveVehicles = liveVehicles,
+                        routePatterns = patterns,
+                        nowMillis = System.currentTimeMillis(),
+                    )
+                } else {
+                    stopArrivalsCache[rule.id]
+                        ?.takeIf { System.currentTimeMillis() - it.fetchedAtMillis <= STOP_ARRIVALS_TTL_MS * 2 }
+                        ?.arrivals
+                        .orEmpty()
+                }
                 processSingleRule(
                     appContext = appContext,
                     prefs = prefs,
                     rule = rule,
                     liveVehicles = liveVehicles,
-                    routePatterns = patternsByLine[rule.lineCode.trim().uppercase()].orEmpty(),
+                    routePatterns = patterns,
+                    stopArrivals = stopArrivals,
                     completedKeys = completedKeys,
                     nowMillis = System.currentTimeMillis(),
                 )
             }
 
+            val stillHasActive = prefs.getActiveLiveTrackStates().isNotEmpty()
+            syncActiveTrackingRunners(appContext, hasActiveTracks = stillHasActive)
             StopArrivalAlertScheduler.syncSchedule(appContext, System.currentTimeMillis())
         }
     }
 
     /**
-     * Passive foreground refresh: keeps an already-active Live Update in lockstep with
-     * the live map whenever the foreground app polls fresh GPS positions.
+     * Passive foreground refresh: keeps an already-active Live Update in tight real-time lockstep
+     * with both the 25s poll AND live MaTO MQTT pushes (every ~4s) while the app is open.
      */
     suspend fun refreshActiveFromForegroundSnapshot(
         context: Context,
@@ -211,17 +263,59 @@ object StopArrivalAlertEngine {
             val patternsByLine = loadRoutePatternsForLines(repo, lines, liveVehicles)
 
             for (rule in activeRules) {
+                val patterns = patternsByLine[rule.lineCode.trim().uppercase()].orEmpty()
+                val stopArrivals = getOrFetchRuleStopArrivals(
+                    repo = repo,
+                    rule = rule,
+                    liveVehicles = liveVehicles,
+                    routePatterns = patterns,
+                    nowMillis = nowMillis,
+                )
                 processSingleRule(
                     appContext = appContext,
                     prefs = prefs,
                     rule = rule,
                     liveVehicles = liveVehicles,
-                    routePatterns = patternsByLine[rule.lineCode.trim().uppercase()].orEmpty(),
+                    routePatterns = patterns,
+                    stopArrivals = stopArrivals,
                     completedKeys = completedKeys,
                     nowMillis = nowMillis,
                 )
             }
+            val stillHasActive = prefs.getActiveLiveTrackStates().isNotEmpty()
+            syncActiveTrackingRunners(appContext, hasActiveTracks = stillHasActive)
             StopArrivalAlertScheduler.syncSchedule(appContext, System.currentTimeMillis())
+        }
+    }
+
+    /**
+     * Feeds freshly reconciled Stop Popup arrivals straight into any active Live Update tracking
+     * that exact stop so the notification and the Stop Popup stay 100% synchronized.
+     */
+    suspend fun ingestForegroundStopArrivals(
+        context: Context,
+        stop: TransitStop,
+        arrivals: List<StopArrival>,
+        liveVehicles: List<BusVehicle>,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val prefs = ToBusPreferences.getInstance(appContext)
+        val activeTracks = prefs.getActiveLiveTrackStates()
+        if (activeTracks.isEmpty()) return@withContext
+
+        val rulesById = prefs.currentStopArrivalAlertRules().associateBy { it.id }
+        val matchingRules = activeTracks.keys.mapNotNull { rulesById[it] }.filter { rule ->
+            rule.stopId.equals(stop.stopId, ignoreCase = true) ||
+                (rule.stopCode.isNotBlank() && rule.stopCode.equals(stop.stopCode, ignoreCase = true))
+        }
+        if (matchingRules.isEmpty()) return@withContext
+
+        for (rule in matchingRules) {
+            stopArrivalsCache[rule.id] = CachedStopArrivals(fetchedAtMillis = nowMillis, arrivals = arrivals)
+        }
+        if (liveVehicles.isNotEmpty()) {
+            refreshActiveFromForegroundSnapshot(appContext, liveVehicles, nowMillis)
         }
     }
 
@@ -276,9 +370,25 @@ object StopArrivalAlertEngine {
             when (match) {
                 is LiveBusMatchResult.Approaching -> {
                     val approach = match.approach
+                    val stopArrivals = getOrFetchRuleStopArrivals(
+                        repo = repo,
+                        rule = rule,
+                        liveVehicles = liveVehicles,
+                        routePatterns = patterns,
+                        nowMillis = nowMillis,
+                        forceRefresh = true,
+                    )
+                    val reconciledEta = ArrivalScheduleCalculator.reconcileLiveEtaSeconds(
+                        approach = approach,
+                        stopArrivals = stopArrivals,
+                        lineCode = rule.lineCode,
+                        nowMillis = nowMillis,
+                    )
+                    val isArriving = match.isArrivingNow ||
+                        reconciledEta.etaSeconds <= ArrivalScheduleCalculator.ARRIVAL_THRESHOLD_SECONDS
                     val initMeters = approach.remainingMeters
                         .coerceAtLeast(ArrivalScheduleCalculator.MIN_REFERENCE_DISTANCE_METERS)
-                    val initialProgress = if (match.isArrivingNow) {
+                    val initialProgress = if (isArriving) {
                         ArrivalScheduleCalculator.PROGRESS_MAX
                     } else {
                         ArrivalScheduleCalculator.computeMonotonicProgressPermille(
@@ -298,7 +408,7 @@ object StopArrivalAlertEngine {
                         hasAlertedOnce = true,
                         lastSeenAtMillis = nowMillis,
                         lastRemainingMeters = approach.remainingMeters.coerceAtLeast(0.0),
-                        lastEtaSeconds = approach.estimatedEtaSeconds,
+                        lastEtaSeconds = reconciledEta.etaSeconds,
                         lastIntermediateStops = approach.intermediateStops,
                         isManualTest = true,
                         windowEndEpochMillis = nowMillis + ArrivalScheduleCalculator.MANUAL_TEST_HORIZON_SECONDS * 1000L,
@@ -308,19 +418,27 @@ object StopArrivalAlertEngine {
                         context = appContext,
                         rule = rule,
                         trackState = state,
-                        isArrivingNow = match.isArrivingNow,
+                        isArrivingNow = isArriving,
                         isTrafficPaused = approach.isTrafficPaused,
                         alertSoundNow = true,
                         nowMillis = nowMillis,
                     )
+                    syncActiveTrackingRunners(appContext, hasActiveTracks = true)
                     StopArrivalAlertScheduler.syncSchedule(appContext, nowMillis)
-                    val etaMin = ((approach.estimatedEtaSeconds + 29L) / 60L).toInt().coerceAtLeast(1)
+                    val etaMin = ((reconciledEta.etaSeconds + 25L) / 60L).toInt().coerceAtLeast(1)
                     ManualTestResult(
                         started = true,
-                        message = tr(
-                            "Live Update avviata · Mezzo #${approach.bus.label} tra $etaMin min",
-                            "Live Update started · Bus #${approach.bus.label} in $etaMin min",
-                        ),
+                        message = if (isArriving) {
+                            tr(
+                                "Live Update avviata · Mezzo #${approach.bus.label} in arrivo ora",
+                                "Live Update started · Bus #${approach.bus.label} arriving now",
+                            )
+                        } else {
+                            tr(
+                                "Live Update avviata · Mezzo #${approach.bus.label} tra $etaMin min",
+                                "Live Update started · Bus #${approach.bus.label} in $etaMin min",
+                            )
+                        },
                     )
                 }
                 else -> ManualTestResult(
@@ -347,8 +465,84 @@ object StopArrivalAlertEngine {
             prefs.markArrivalWindowCompleted(existing.windowInstanceKey, nowMillis)
         }
         prefs.removeActiveLiveTrackState(ruleId)
+        stopArrivalsCache.remove(ruleId)
         StopArrivalLiveNotifier.cancelNotification(appContext, ruleId)
+        val stillHasActive = prefs.getActiveLiveTrackStates().isNotEmpty()
+        syncActiveTrackingRunners(appContext, hasActiveTracks = stillHasActive)
         StopArrivalAlertScheduler.syncSchedule(appContext, nowMillis)
+    }
+
+    private fun syncActiveTrackingRunners(appContext: Context, hasActiveTracks: Boolean) {
+        if (!hasActiveTracks) {
+            fallbackLoopJob?.cancel()
+            fallbackLoopJob = null
+            StopArrivalLiveTrackingService.stopIfRunning(appContext)
+            return
+        }
+        val fgsStarted = StopArrivalLiveTrackingService.ensureRunning(appContext)
+        if (fgsStarted) {
+            fallbackLoopJob?.cancel()
+            fallbackLoopJob = null
+        } else {
+            ensureActiveFallbackLoop(appContext)
+        }
+    }
+
+    private fun ensureActiveFallbackLoop(appContext: Context) {
+        if (fallbackLoopJob?.isActive == true) return
+        fallbackLoopJob = engineScope.launch {
+            while (isActive) {
+                if (StopArrivalLiveTrackingService.isServiceRunning) return@launch
+                val prefs = ToBusPreferences.getInstance(appContext)
+                val tracks = prefs.getActiveLiveTrackStates()
+                if (tracks.isEmpty()) return@launch
+                val minMeters = tracks.values.minOfOrNull { it.lastRemainingMeters } ?: 999.0
+                val delayMs = if (minMeters <= 450.0) FALLBACK_FINAL_APPROACH_MS else FALLBACK_POLL_MS
+                delay(delayMs)
+                if (!isActive || StopArrivalLiveTrackingService.isServiceRunning) return@launch
+                if (prefs.getActiveLiveTrackStates().isEmpty()) return@launch
+                try {
+                    evaluateTick(appContext)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Fallback live tracking tick failed: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private suspend fun getOrFetchRuleStopArrivals(
+        repo: GttRealtimeRepository,
+        rule: StopArrivalAlertRule,
+        liveVehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern>,
+        nowMillis: Long,
+        forceRefresh: Boolean = false,
+    ): List<StopArrival> {
+        val cached = stopArrivalsCache[rule.id]
+        if (!forceRefresh && cached != null && (nowMillis - cached.fetchedAtMillis) < STOP_ARRIVALS_TTL_MS) {
+            return cached.arrivals
+        }
+        val normLine = rule.lineCode.trim().uppercase()
+        val lineVehicles = liveVehicles.filter {
+            it.lineCode.equals(normLine, ignoreCase = true) ||
+                it.rawRouteId.equals(normLine, ignoreCase = true)
+        }
+        val fetched = withTimeoutOrNull(STOP_ARRIVALS_TIMEOUT_MS) {
+            runCatching {
+                repo.fetchStopArrivals(
+                    stop = rule.toTransitStop(),
+                    preferredLine = normLine,
+                    liveVehicles = lineVehicles,
+                    routePatterns = routePatterns,
+                    forceRefresh = true,
+                )
+            }.getOrNull()
+        }
+        if (fetched != null) {
+            stopArrivalsCache[rule.id] = CachedStopArrivals(fetchedAtMillis = nowMillis, arrivals = fetched)
+            return fetched
+        }
+        return cached?.arrivals.orEmpty()
     }
 
     private fun processSingleRule(
@@ -357,6 +551,7 @@ object StopArrivalAlertEngine {
         rule: StopArrivalAlertRule,
         liveVehicles: List<BusVehicle>,
         routePatterns: List<RoutePattern>,
+        stopArrivals: List<StopArrival>,
         completedKeys: Set<String>,
         nowMillis: Long,
     ) {
@@ -381,7 +576,16 @@ object StopArrivalAlertEngine {
                 }
                 is LiveBusMatchResult.Approaching -> {
                     val approach = match.approach
-                    if (match.isArrivingNow) {
+                    val reconciledEta = ArrivalScheduleCalculator.reconcileLiveEtaSeconds(
+                        approach = approach,
+                        stopArrivals = stopArrivals,
+                        lineCode = rule.lineCode,
+                        nowMillis = nowMillis,
+                    )
+                    val isArrivingNow = match.isArrivingNow ||
+                        (approach.remainingMeters <= 170.0 &&
+                            reconciledEta.etaSeconds <= ArrivalScheduleCalculator.ARRIVAL_THRESHOLD_SECONDS)
+                    if (isArrivingNow) {
                         completeArrivalAndCloseWindow(
                             appContext = appContext,
                             prefs = prefs,
@@ -401,7 +605,7 @@ object StopArrivalAlertEngine {
                             maxProgressPermille = nextProgress,
                             lastSeenAtMillis = nowMillis,
                             lastRemainingMeters = approach.remainingMeters.coerceAtLeast(0.0),
-                            lastEtaSeconds = approach.estimatedEtaSeconds,
+                            lastEtaSeconds = reconciledEta.etaSeconds,
                             lastIntermediateStops = approach.intermediateStops,
                         )
                         prefs.upsertActiveLiveTrackState(updated)
@@ -417,10 +621,15 @@ object StopArrivalAlertEngine {
                     }
                 }
                 LiveBusMatchResult.NoLiveBusFound -> {
-                    // Grace period against brief single-tick GPS dropouts before closing cleanly
+                    // Shorter grace when the bus was already right near the stop so passed buses close fast
+                    val graceMs = if (existingTrack.lastRemainingMeters <= NEAR_STOP_MISSING_THRESHOLD_METERS) {
+                        NEAR_STOP_MISSING_GPS_GRACE_MS
+                    } else {
+                        MISSING_GPS_GRACE_MS
+                    }
                     val missingForMs = nowMillis - existingTrack.lastSeenAtMillis
-                    if (missingForMs >= MISSING_GPS_GRACE_MS) {
-                        if (existingTrack.lastRemainingMeters <= 220.0) {
+                    if (missingForMs >= graceMs) {
+                        if (existingTrack.lastRemainingMeters <= NEAR_STOP_MISSING_THRESHOLD_METERS) {
                             completeArrivalAndCloseWindow(
                                 appContext = appContext,
                                 prefs = prefs,
@@ -452,6 +661,12 @@ object StopArrivalAlertEngine {
 
         if (match is LiveBusMatchResult.Approaching) {
             val approach = match.approach
+            val reconciledEta = ArrivalScheduleCalculator.reconcileLiveEtaSeconds(
+                approach = approach,
+                stopArrivals = stopArrivals,
+                lineCode = rule.lineCode,
+                nowMillis = nowMillis,
+            )
             if (match.isArrivingNow) {
                 prefs.markArrivalWindowCompleted(activeWindow.windowKey, nowMillis)
                 StopArrivalLiveNotifier.postArrivedNotification(appContext, rule, approach.bus.label)
@@ -481,7 +696,7 @@ object StopArrivalAlertEngine {
                 hasAlertedOnce = true,
                 lastSeenAtMillis = nowMillis,
                 lastRemainingMeters = approach.remainingMeters.coerceAtLeast(0.0),
-                lastEtaSeconds = approach.estimatedEtaSeconds,
+                lastEtaSeconds = reconciledEta.etaSeconds,
                 lastIntermediateStops = approach.intermediateStops,
                 isManualTest = false,
                 windowEndEpochMillis = activeWindow.endEpochMillis,
@@ -499,7 +714,7 @@ object StopArrivalAlertEngine {
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.POLL,
                 message = "Live Update avviata L.${rule.lineCode} @ ${rule.stopName} (#${approach.bus.label})",
-                detail = "eta=${approach.estimatedEtaSeconds}s dist=${approach.remainingMeters.toInt()}m stops=${approach.intermediateStops}",
+                detail = "eta=${reconciledEta.etaSeconds}s dist=${approach.remainingMeters.toInt()}m stops=${approach.intermediateStops}",
                 severity = DiagSeverity.OK,
             )
         }
@@ -517,6 +732,7 @@ object StopArrivalAlertEngine {
             prefs.markArrivalWindowCompleted(track.windowInstanceKey, nowMillis)
         }
         prefs.removeActiveLiveTrackState(rule.id)
+        stopArrivalsCache.remove(rule.id)
         StopArrivalLiveNotifier.postArrivedNotification(appContext, rule, vehicleLabel)
         ToBusDiagnosticsLog.record(
             category = DiagCategory.POLL,
@@ -536,6 +752,7 @@ object StopArrivalAlertEngine {
             prefs.markArrivalWindowCompleted(track.windowInstanceKey, nowMillis)
         }
         prefs.removeActiveLiveTrackState(track.ruleId)
+        stopArrivalsCache.remove(track.ruleId)
         StopArrivalLiveNotifier.cancelNotification(appContext, track.ruleId)
     }
 

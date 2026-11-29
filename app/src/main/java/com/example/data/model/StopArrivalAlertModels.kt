@@ -1,9 +1,11 @@
 package com.example.data.model
 
 import androidx.compose.runtime.Immutable
+import com.example.data.network.GtfsRtProtobufParser
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -205,6 +207,11 @@ sealed interface LiveBusMatchResult {
     data object NoLiveBusFound : LiveBusMatchResult
 }
 
+data class ReconciledLiveEta(
+    val etaSeconds: Long,
+    val matchedArrivalEpochSeconds: Long? = null,
+)
+
 /**
  * Pure, deterministic schedule & GPS approach calculator for scheduled arrival alerts.
  */
@@ -212,10 +219,95 @@ object ArrivalScheduleCalculator {
 
     const val PROGRESS_MAX = 1000
     const val MIN_REFERENCE_DISTANCE_METERS = 500.0
-    const val ARRIVAL_THRESHOLD_METERS = 90.0
+    const val ARRIVAL_THRESHOLD_METERS = 115.0
     const val ARRIVAL_THRESHOLD_SECONDS = 45L
     const val LEAD_TIME_GRACE_SECONDS = 30L
     const val MANUAL_TEST_HORIZON_SECONDS = 25L * 60L
+
+    /**
+     * Calibrated Turin urban ETA from real along-route GPS distance + intermediate stops.
+     * Avoids over-estimating ETA on fast corridors (e.g. 2 stops / ~600m is ~2 min, not 4 min).
+     */
+    fun computeLiveGpsEtaSeconds(
+        remainingMeters: Double,
+        intermediateStops: Int,
+        speedKmh: Float?,
+    ): Long {
+        if (remainingMeters <= ARRIVAL_THRESHOLD_METERS) return 20L
+        val movingSpeedMs = speedKmh
+            ?.takeIf { it in 12f..48f }
+            ?.let { ((it / 3.6) * 0.84).coerceIn(4.5, 8.8) }
+            ?: 5.8
+        val rawSec = (remainingMeters / movingSpeedMs) + (intermediateStops.coerceAtLeast(0) * 11.0)
+        return rawSec.toLong().coerceIn(25L, 48L * 60L)
+    }
+
+    /**
+     * Fuses the real-time GPS approach with reconciled Palina/MaTO [stopArrivals] (the exact same
+     * source displayed in the Stop Popup) so the Live Update notification stays closely correlated
+     * with the popup while remaining physically anchored to GPS distance.
+     */
+    fun reconcileLiveEtaSeconds(
+        approach: GttFleetAnalyzer.BusStopApproach,
+        stopArrivals: List<StopArrival>,
+        lineCode: String,
+        nowMillis: Long,
+    ): ReconciledLiveEta {
+        val gpsEtaSec = computeLiveGpsEtaSeconds(
+            remainingMeters = approach.remainingMeters,
+            intermediateStops = approach.intermediateStops,
+            speedKmh = approach.bus.speedKmh,
+        )
+        if (approach.remainingMeters <= ARRIVAL_THRESHOLD_METERS) {
+            return ReconciledLiveEta(etaSeconds = 20L, matchedArrivalEpochSeconds = (nowMillis / 1000L) + 20L)
+        }
+
+        val nowSec = nowMillis / 1000L
+        val normLine = lineCode.trim().uppercase()
+        val canonVehId = GtfsRtProtobufParser.canonicalFleetId(approach.bus.vehicleId)
+            .ifBlank { GtfsRtProtobufParser.canonicalFleetId(approach.bus.label) }
+        val normTripId = GtfsRtProtobufParser.normalizeTripId(approach.bus.tripId)
+
+        val matchedArrival = stopArrivals
+            .asSequence()
+            .filter { arr ->
+                arr.isRealtime &&
+                    arr.lineCode.trim().uppercase() == normLine &&
+                    arr.arrivalEpochSeconds >= nowSec - 30L
+            }
+            .firstOrNull { arr ->
+                val arrVeh = GtfsRtProtobufParser.canonicalFleetId(arr.vehicleId)
+                val arrTrip = GtfsRtProtobufParser.normalizeTripId(arr.tripId)
+                (canonVehId.isNotBlank() && arrVeh.equals(canonVehId, ignoreCase = true)) ||
+                    (normTripId != null && arrTrip != null && arrTrip.equals(normTripId, ignoreCase = true))
+            }
+
+        if (matchedArrival == null) {
+            return ReconciledLiveEta(etaSeconds = gpsEtaSec, matchedArrivalEpochSeconds = null)
+        }
+
+        val feedEtaSec = (matchedArrival.arrivalEpochSeconds - nowSec).coerceAtLeast(15L)
+        val delta = abs(feedEtaSec - gpsEtaSec)
+        val minPhysicalSec = if (approach.remainingMeters > 350.0) {
+            (approach.remainingMeters / 14.5).toLong().coerceAtLeast(25L)
+        } else {
+            15L
+        }
+        val maxPhysicalSec = (gpsEtaSec + 180L).coerceAtLeast(240L)
+
+        val finalEtaSec = when {
+            delta <= 95L -> feedEtaSec.coerceIn(minPhysicalSec, maxPhysicalSec)
+            delta <= 220L -> ((feedEtaSec * 0.65) + (gpsEtaSec * 0.35))
+                .roundToInt()
+                .toLong()
+                .coerceIn(minPhysicalSec, maxPhysicalSec)
+            else -> gpsEtaSec
+        }
+        return ReconciledLiveEta(
+            etaSeconds = finalEtaSec,
+            matchedArrivalEpochSeconds = nowSec + finalEtaSec,
+        )
+    }
 
     fun calendarToIsoDay(calendarDayOfWeek: Int): Int = when (calendarDayOfWeek) {
         Calendar.MONDAY -> 1
@@ -388,10 +480,15 @@ object ArrivalScheduleCalculator {
             if (approach.alreadyPassed || approach.remainingMeters <= -45.0) {
                 return LiveBusMatchResult.ArrivedOrPassed(vehicleLabel = lockedBus.label)
             }
+            val liveGpsEtaSec = computeLiveGpsEtaSeconds(
+                remainingMeters = approach.remainingMeters,
+                intermediateStops = approach.intermediateStops,
+                speedKmh = approach.bus.speedKmh,
+            )
             val arrivingNow = approach.remainingMeters <= ARRIVAL_THRESHOLD_METERS ||
-                approach.estimatedEtaSeconds <= ARRIVAL_THRESHOLD_SECONDS
+                liveGpsEtaSec <= ARRIVAL_THRESHOLD_SECONDS
             return LiveBusMatchResult.Approaching(
-                approach = approach,
+                approach = approach.copy(estimatedEtaSeconds = liveGpsEtaSec),
                 isArrivingNow = arrivingNow,
             )
         }
@@ -409,9 +506,15 @@ object ArrivalScheduleCalculator {
             ) ?: continue
             if (approach.alreadyPassed) continue
             if (approach.remainingMeters < -35.0) continue
-            if (approach.estimatedEtaSeconds > maxLeadSec) continue
-            if (bestApproach == null || approach.estimatedEtaSeconds < bestApproach.estimatedEtaSeconds) {
-                bestApproach = approach
+            val calibratedEtaSec = computeLiveGpsEtaSeconds(
+                remainingMeters = approach.remainingMeters,
+                intermediateStops = approach.intermediateStops,
+                speedKmh = approach.bus.speedKmh,
+            )
+            if (calibratedEtaSec > maxLeadSec) continue
+            val calibrated = approach.copy(estimatedEtaSeconds = calibratedEtaSec)
+            if (bestApproach == null || calibrated.estimatedEtaSeconds < bestApproach.estimatedEtaSeconds) {
+                bestApproach = calibrated
             }
         }
 

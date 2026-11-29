@@ -266,4 +266,66 @@ class StopArrivalAlertEngineTest {
         assertTrue(passedRes is LiveBusMatchResult.ArrivedOrPassed)
         assertEquals("9002", (passedRes as LiveBusMatchResult.ArrivedOrPassed).vehicleLabel)
     }
+
+    @Test
+    fun calibratedGpsEtaDoesNotOverestimateShortApproaches() {
+        // ~420 m with 1 intermediate stop at ~22 km/h should be ~1-1.5 min, never 4 min
+        val etaShort = ArrivalScheduleCalculator.computeLiveGpsEtaSeconds(
+            remainingMeters = 420.0,
+            intermediateStops = 1,
+            speedKmh = 22f,
+        )
+        assertTrue("Expected realistic ~60-110s ETA, got ${etaShort}s", etaShort in 60L..110L)
+
+        // Within 115 m arrival threshold -> immediate 20s arriving now
+        val etaAtStop = ArrivalScheduleCalculator.computeLiveGpsEtaSeconds(
+            remainingMeters = 105.0,
+            intermediateStops = 0,
+            speedKmh = 18f,
+        )
+        assertEquals(20L, etaAtStop)
+    }
+
+    @Test
+    fun reconcilesLiveEtaWithMatchingPalinaStopArrivalForPopupParity() {
+        val now = epochAt(2026, 11, 27, 15, 8)
+        val nowSec = now / 1000L
+        val bus = liveBus(id = "9042", lon = 7.6520, nowMillis = now, speedKmh = 22f)
+        val approach = com.example.data.model.GttFleetAnalyzer.BusStopApproach(
+            bus = bus,
+            remainingMeters = 750.0,
+            intermediateStops = 2,
+            estimatedEtaSeconds = 175L,
+            alreadyPassed = false,
+            isTrafficPaused = false,
+        )
+
+        // 1. Palina realtime arrival for exact vehicle #9042 says 95s (~1.5 min) -> close to GPS (~165s) -> exact parity
+        val palinaClose = com.example.data.model.StopArrival(
+            lineCode = "12",
+            headsign = "Allason Cap",
+            arrivalEpochSeconds = nowSec + 95L,
+            isRealtime = true,
+            vehicleId = "9042",
+            sourceLabel = "Palina",
+        )
+        val recClose = ArrivalScheduleCalculator.reconcileLiveEtaSeconds(
+            approach = approach,
+            stopArrivals = listOf(palinaClose),
+            lineCode = "12",
+            nowMillis = now,
+        )
+        assertEquals(95L, recClose.etaSeconds)
+
+        // 2. Wildly broken Palina feed (+600s when bus is 750m away) -> falls back to calibrated GPS ETA
+        val palinaBroken = palinaClose.copy(arrivalEpochSeconds = nowSec + 600L)
+        val recBroken = ArrivalScheduleCalculator.reconcileLiveEtaSeconds(
+            approach = approach,
+            stopArrivals = listOf(palinaBroken),
+            lineCode = "12",
+            nowMillis = now,
+        )
+        val expectedGps = ArrivalScheduleCalculator.computeLiveGpsEtaSeconds(750.0, 2, 22f)
+        assertEquals(expectedGps, recBroken.etaSeconds)
+    }
 }

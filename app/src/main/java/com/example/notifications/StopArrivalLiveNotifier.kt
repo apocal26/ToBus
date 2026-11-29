@@ -23,8 +23,11 @@ import com.example.R
 import com.example.data.model.ActiveLiveTrackState
 import com.example.data.model.ArrivalScheduleCalculator
 import com.example.data.model.StopArrivalAlertRule
-import com.example.data.model.formatTurinLabel
+import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -121,8 +124,7 @@ object StopArrivalLiveNotifier {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    fun postTrackingLiveUpdate(
+    fun buildTrackingLiveNotification(
         context: Context,
         rule: StopArrivalAlertRule,
         trackState: ActiveLiveTrackState,
@@ -130,13 +132,12 @@ object StopArrivalLiveNotifier {
         isTrafficPaused: Boolean,
         alertSoundNow: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
-    ) {
-        if (!hasNotificationPermission(context)) return
+    ): Notification {
         ensureChannel(context)
 
-        val stopLabel = formatTurinLabel(rule.stopName)
+        val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
         val etaSeconds = trackState.lastEtaSeconds.coerceAtLeast(0L)
-        val etaMinutes = ((etaSeconds + 29L) / 60L).toInt().coerceAtLeast(1)
+        val etaMinutes = ((etaSeconds + 25L) / 60L).toInt().coerceAtLeast(1)
         val progress = if (isArrivingNow) {
             ArrivalScheduleCalculator.PROGRESS_MAX
         } else {
@@ -144,14 +145,14 @@ object StopArrivalLiveNotifier {
         }
 
         val shortChipText = when {
-            isArrivingNow -> tr("In arr.", "Now")
-            etaSeconds < 60L -> "<1 min"
+            isArrivingNow -> tr("Ora", "Now")
+            etaSeconds < 60L -> "<1m"
             else -> "$etaMinutes min"
         }
-        val title = if (isArrivingNow) {
-            tr("In arrivo ora · $stopLabel", "Arriving now · $stopLabel")
-        } else {
-            tr("Tra $etaMinutes min · $stopLabel", "In $etaMinutes min · $stopLabel")
+        val title = when {
+            isArrivingNow -> tr("In arrivo ora · $stopLabel", "Arriving now · $stopLabel")
+            etaSeconds < 60L -> tr("< 1 min · $stopLabel", "< 1 min · $stopLabel")
+            else -> tr("Tra $etaMinutes min · $stopLabel", "In $etaMinutes min · $stopLabel")
         }
         val subText = tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
         val distanceText = formatDistanceCompact(trackState.lastRemainingMeters)
@@ -161,19 +162,24 @@ object StopArrivalLiveNotifier {
             trackState.lastIntermediateStops == 1 -> tr("1 fermata", "1 stop")
             else -> tr("${trackState.lastIntermediateStops} fermate", "${trackState.lastIntermediateStops} stops")
         }
+        val etaClockText = if (!isArrivingNow) {
+            val etaMillis = nowMillis + etaSeconds * 1000L
+            SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(etaMillis)) + " · "
+        } else {
+            ""
+        }
         val trafficSuffix = if (isTrafficPaused && !isArrivingNow) {
             tr(" · Traffico", " · Traffic")
         } else {
             ""
         }
-        val contentText = "$distanceText · $stopsText · #${trackState.vehicleLabel}$trafficSuffix"
+        val contentText = "$etaClockText$distanceText · $stopsText · #${trackState.vehicleLabel}$trafficSuffix"
 
         val contentIntent = buildOpenStopPendingIntent(context, rule, trackState.lockedVehicleId)
         val stopActionIntent = buildStopActionPendingIntent(context, rule.id)
         val deleteIntent = buildDismissPendingIntent(context, rule.id)
-        val etaTargetMillis = nowMillis + (etaSeconds * 1000L)
 
-        val notification = if (Build.VERSION.SDK_INT >= 36) {
+        return if (Build.VERSION.SDK_INT >= 36) {
             buildApi36PromotedLiveNotification(
                 context = context,
                 title = title,
@@ -182,7 +188,6 @@ object StopArrivalLiveNotifier {
                 shortChipText = shortChipText,
                 progress = progress,
                 isArrivingNow = isArrivingNow,
-                etaTargetMillis = etaTargetMillis,
                 alertSoundNow = alertSoundNow,
                 contentIntent = contentIntent,
                 stopActionIntent = stopActionIntent,
@@ -201,7 +206,28 @@ object StopArrivalLiveNotifier {
                 deleteIntent = deleteIntent,
             )
         }
+    }
 
+    @SuppressLint("MissingPermission")
+    fun postTrackingLiveUpdate(
+        context: Context,
+        rule: StopArrivalAlertRule,
+        trackState: ActiveLiveTrackState,
+        isArrivingNow: Boolean,
+        isTrafficPaused: Boolean,
+        alertSoundNow: Boolean,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
+        if (!hasNotificationPermission(context)) return
+        val notification = buildTrackingLiveNotification(
+            context = context,
+            rule = rule,
+            trackState = trackState,
+            isArrivingNow = isArrivingNow,
+            isTrafficPaused = isTrafficPaused,
+            alertSoundNow = alertSoundNow,
+            nowMillis = nowMillis,
+        )
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         nm.notify(notificationIdForRule(rule.id), notification)
     }
@@ -219,7 +245,7 @@ object StopArrivalLiveNotifier {
         if (!hasNotificationPermission(context)) return
         ensureChannel(context)
 
-        val stopLabel = formatTurinLabel(rule.stopName)
+        val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
         val title = tr("Linea ${rule.lineCode} in arrivo · $stopLabel", "Line ${rule.lineCode} arriving · $stopLabel")
         val contentText = tr(
             "Mezzo #$vehicleLabel alla fermata · Fascia di oggi completata",
@@ -271,7 +297,6 @@ object StopArrivalLiveNotifier {
         shortChipText: String,
         progress: Int,
         isArrivingNow: Boolean,
-        etaTargetMillis: Long,
         alertSoundNow: Boolean,
         contentIntent: PendingIntent,
         stopActionIntent: PendingIntent,
@@ -317,8 +342,7 @@ object StopArrivalLiveNotifier {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(!alertSoundNow)
-            .setWhen(etaTargetMillis)
-            .setShowWhen(true)
+            .setShowWhen(false)
             .setRequestPromotedOngoing(true)
             .setShortCriticalText(shortChipText)
             .setStyle(progressStyle)

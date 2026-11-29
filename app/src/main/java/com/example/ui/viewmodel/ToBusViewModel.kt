@@ -254,6 +254,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     private var depotLoadJob: Job? = null
     private var lastDepotAttemptMillis: Long = 0L
     private var lastWidgetSyncMillis: Long = 0L
+    private var lastMatoLiveAlertSyncMillis: Long = 0L
     private var cameraFlySeq: Long = 0L
     private var dismissedOutageStableKey: String? = null
 
@@ -813,6 +814,19 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                     totalCityVehicles = snapshot.allVehicles.size,
                     errorMessage = if (snapshot.allVehicles.isNotEmpty()) null else state.errorMessage,
                 )
+            }
+            if (_uiState.value.activeLiveAlertRuleIds.isNotEmpty() &&
+                snapshot.allVehicles.isNotEmpty() &&
+                (evalNowMillis - lastMatoLiveAlertSyncMillis) >= 4_000L
+            ) {
+                lastMatoLiveAlertSyncMillis = evalNowMillis
+                viewModelScope.launch(Dispatchers.IO) {
+                    StopArrivalAlertEngine.refreshActiveFromForegroundSnapshot(
+                        context = appContext,
+                        liveVehicles = snapshot.allVehicles,
+                        nowMillis = evalNowMillis,
+                    )
+                }
             }
             syncLinePickerState()
             resolveMissingVehicleStopNames(filtered)
@@ -1444,12 +1458,25 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 forceRefresh = !silent,
             )
             if (_uiState.value.selectedStop?.stopId == stop.stopId) {
+                val refreshedNow = System.currentTimeMillis()
                 _uiState.update {
                     it.copy(
                         stopArrivals = arrivals,
                         isLoadingStopArrivals = false,
-                        nowMillis = System.currentTimeMillis(),
+                        nowMillis = refreshedNow,
                     )
+                }
+                if (_uiState.value.activeLiveAlertRuleIds.isNotEmpty()) {
+                    val pool = repository.getLastCachedSnapshot()?.allVehicles.orEmpty().ifEmpty { liveVehicles }
+                    viewModelScope.launch(Dispatchers.IO) {
+                        StopArrivalAlertEngine.ingestForegroundStopArrivals(
+                            context = appContext,
+                            stop = stop,
+                            arrivals = arrivals,
+                            liveVehicles = pool,
+                            nowMillis = refreshedNow,
+                        )
+                    }
                 }
             }
         }
