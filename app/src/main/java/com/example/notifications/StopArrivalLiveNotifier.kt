@@ -277,8 +277,8 @@ object StopArrivalLiveNotifier {
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
         val title = tr("Linea ${rule.lineCode} in arrivo · $stopLabel", "Line ${rule.lineCode} arriving · $stopLabel")
         val contentText = tr(
-            "Mezzo #$vehicleLabel alla fermata · Fascia di oggi completata",
-            "Bus #$vehicleLabel at the stop · Today's alert completed",
+            "Mezzo #$vehicleLabel in arrivo · Nessun altro avviso oggi",
+            "Bus #$vehicleLabel arriving · No more alerts today",
         )
         val subText = tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
         val contentIntent = buildOpenStopPendingIntent(context, rule, vehicleLabel)
