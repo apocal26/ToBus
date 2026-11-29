@@ -75,15 +75,13 @@ import com.example.ui.glass.AmbientGlowBackground
 import com.example.ui.glass.GlassBand
 import com.example.ui.glass.GlassCard
 import com.example.ui.glass.GlassCircleIconButton
+import com.example.ui.glass.GlassModalDialog
 import com.example.ui.glass.LiquidGlassSwitch
 import com.example.ui.glass.glassInteractive
 import com.example.ui.icons.ToBusIcons
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
-import com.example.ui.theme.AccentGold
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AccentRed
-import com.example.ui.theme.DarkInkOnAccent
 import com.example.ui.theme.GlassBandBorder
 import com.example.ui.theme.GlassPillBorder
 import com.example.ui.theme.GlassPillFill
@@ -92,6 +90,7 @@ import com.example.ui.theme.GlassRowFill
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.ToBusThemeTokens
 
 /**
  * Dedicated screen for managing scheduled Live Bus Arrival Alerts (accessed exclusively
@@ -102,6 +101,7 @@ fun StopArrivalAlertsScreen(
     rules: List<StopArrivalAlertRule>,
     activeLiveRuleIds: Set<String>,
     allLines: List<LineSummary>,
+    favoriteLines: List<String> = emptyList(),
     favoriteStops: List<FavoriteStop>,
     isLoadingLines: Boolean,
     onEnsureLinesLoaded: () -> Unit,
@@ -114,9 +114,12 @@ fun StopArrivalAlertsScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
     var editingRule by remember { mutableStateOf<StopArrivalAlertRule?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
+    var pendingDeleteRule by remember { mutableStateOf<StopArrivalAlertRule?>(null) }
     var canPostPromoted by remember {
         mutableStateOf(StopArrivalLiveNotifier.canPostPromotedLiveUpdates(context))
     }
@@ -145,11 +148,13 @@ fun StopArrivalAlertsScreen(
 
     val isEditorVisible = isCreatingNew || editingRule != null
     BackHandler {
-        if (isEditorVisible) {
-            isCreatingNew = false
-            editingRule = null
-        } else {
-            onDismiss()
+        when {
+            pendingDeleteRule != null -> pendingDeleteRule = null
+            isEditorVisible -> {
+                isCreatingNew = false
+                editingRule = null
+            }
+            else -> onDismiss()
         }
     }
 
@@ -159,7 +164,7 @@ fun StopArrivalAlertsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AmbientGlowBackground(accentColor = if (activeLiveRuleIds.isNotEmpty()) AccentEmerald else AccentGold)
+        AmbientGlowBackground(accentColor = if (activeLiveRuleIds.isNotEmpty()) AccentEmerald else primaryAccent)
 
         Column(
             modifier = Modifier
@@ -219,7 +224,7 @@ fun StopArrivalAlertsScreen(
                         }
                         .testTag("arrival_alerts_add_button"),
                     shape = RoundedCornerShape(999.dp),
-                    color = AccentGold,
+                    color = primaryAccent,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -228,14 +233,14 @@ fun StopArrivalAlertsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = null,
-                            tint = DarkInkOnAccent,
+                            tint = onPrimaryAccent,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = tr("Nuovo", "New"),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = DarkInkOnAccent,
+                            color = onPrimaryAccent,
                         )
                     }
                 }
@@ -299,15 +304,15 @@ fun StopArrivalAlertsScreen(
                                 editingRule = rule
                             },
                             onStopLive = { onStopLiveTracking(rule.id) },
-                            onDelete = { onDeleteRule(rule.id) },
+                            onDelete = { pendingDeleteRule = rule },
                         )
                     }
 
                     item(key = "footer_hint") {
                         Text(
                             text = tr(
-                                "Fuori dalle fasce impostate l'app non esegue alcun controllo. Quando un bus GPS entra nella soglia, la notifica Live mostra l'avanzamento reale fino alla fermata e si chiude all'arrivo.",
-                                "Outside configured windows, no checks run. When a live GPS bus enters your lead time, the Live Update tracks real distance until arrival and closes the daily window.",
+                                "Fuori dalle fasce impostate l'app non esegue alcun controllo. Quando un bus GPS entra nella soglia, la notifica Live mostra l'avanzamento reale fino alla fermata.",
+                                "Outside configured windows, no checks run. When a live GPS bus enters your lead time, the Live Update tracks real distance until arrival.",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextTertiary,
@@ -328,6 +333,7 @@ fun StopArrivalAlertsScreen(
             StopArrivalAlertEditorSheet(
                 initialRule = editingRule,
                 allLines = allLines,
+                favoriteLines = favoriteLines,
                 favoriteStops = favoriteStops,
                 isLoadingLines = isLoadingLines,
                 onLoadRoutePatternsForLine = onLoadRoutePatternsForLine,
@@ -341,6 +347,117 @@ fun StopArrivalAlertsScreen(
                     editingRule = null
                 },
             )
+        }
+
+        // Confirmation dialog before deleting a scheduled arrival rule
+        pendingDeleteRule?.let { ruleToDelete ->
+            DeleteArrivalRuleConfirmDialog(
+                rule = ruleToDelete,
+                onConfirmDelete = {
+                    val id = ruleToDelete.id
+                    pendingDeleteRule = null
+                    onDeleteRule(id)
+                },
+                onDismiss = { pendingDeleteRule = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeleteArrivalRuleConfirmDialog(
+    rule: StopArrivalAlertRule,
+    onConfirmDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    GlassModalDialog(
+        onDismissRequest = onDismiss,
+        accentTint = AccentRed,
+        maxWidth = 380.dp,
+        modifier = Modifier.testTag("confirm_delete_arrival_rule_dialog"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AccentIconBadge(
+                icon = Icons.Rounded.Delete,
+                accent = AccentRed,
+                size = 40.dp,
+                iconSize = 20.dp,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tr("Eliminare questo avviso?", "Delete this alert?"),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                )
+                Text(
+                    text = "L.${rule.lineCode} · ${formatTurinLabel(rule.stopName)} (#${rule.stopCode})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSubtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = tr(
+                "Sei sicuro di voler cancellare questa programmazione? L'avviso verrà rimosso definitivamente.",
+                "Are you sure you want to delete this scheduled alert? It will be permanently removed.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSubtitle,
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val cancelInt = remember { MutableInteractionSource() }
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .glassInteractive(cancelInt, onClick = onDismiss)
+                    .testTag("confirm_delete_rule_cancel"),
+                shape = RoundedCornerShape(999.dp),
+                color = GlassPillFill,
+                border = BorderStroke(1.dp, GlassPillBorder),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = tr("Annulla", "Cancel"),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                    )
+                }
+            }
+
+            val confirmInt = remember { MutableInteractionSource() }
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .glassInteractive(confirmInt, onClick = onConfirmDelete)
+                    .testTag("confirm_delete_rule_confirm"),
+                shape = RoundedCornerShape(999.dp),
+                color = AccentRed,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = tr("Elimina", "Delete"),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
+                }
+            }
         }
     }
 }
@@ -405,6 +522,7 @@ private fun LiveUpdatesPromotionBanner(
 private fun ExactAlarmPermissionBanner(
     onOpenSystemSettings: () -> Unit,
 ) {
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
     GlassBand(contentPadding = 14.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -412,7 +530,7 @@ private fun ExactAlarmPermissionBanner(
         ) {
             AccentIconBadge(
                 icon = ToBusIcons.Sensors,
-                accent = AccentCyan,
+                accent = secondaryAccent,
                 size = 38.dp,
                 iconSize = 20.dp,
             )
@@ -443,8 +561,8 @@ private fun ExactAlarmPermissionBanner(
                 .glassInteractive(btnInt, onClick = onOpenSystemSettings)
                 .testTag("enable_exact_alarms_button"),
             shape = RoundedCornerShape(999.dp),
-            color = AccentCyan.copy(alpha = 0.20f),
-            border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.58f)),
+            color = secondaryAccent.copy(alpha = 0.20f),
+            border = BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.58f)),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
@@ -461,6 +579,10 @@ private fun ExactAlarmPermissionBanner(
 private fun ArrivalAlertsEmptyState(
     onCreateFirst: () -> Unit,
 ) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+
     GlassBand(contentPadding = 20.dp) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -482,18 +604,18 @@ private fun ArrivalAlertsEmptyState(
                         Text(
                             text = tr("Linea 12 · Live GPS", "Line 12 · Live GPS"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = AccentCyan,
+                            color = secondaryAccent,
                             modifier = Modifier.weight(1f),
                         )
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = AccentGold.copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, AccentGold.copy(alpha = 0.55f)),
+                            color = primaryAccent.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.55f)),
                         ) {
                             Text(
                                 text = "7 min",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = AccentGold,
+                                color = primaryAccent,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
@@ -507,20 +629,20 @@ private fun ArrivalAlertsEmptyState(
                                 .weight(0.62f)
                                 .height(6.dp)
                                 .background(
-                                    Brush.horizontalGradient(listOf(AccentGold.copy(alpha = 0.5f), AccentGold)),
+                                    Brush.horizontalGradient(listOf(primaryAccent.copy(alpha = 0.5f), primaryAccent)),
                                     RoundedCornerShape(99.dp),
                                 ),
                         )
                         Box(
                             modifier = Modifier
                                 .size(26.dp)
-                                .background(AccentGold, CircleShape),
+                                .background(primaryAccent, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = ToBusIcons.DirectionsBus,
                                 contentDescription = null,
-                                tint = DarkInkOnAccent,
+                                tint = onPrimaryAccent,
                                 modifier = Modifier.size(15.dp),
                             )
                         }
@@ -533,8 +655,8 @@ private fun ArrivalAlertsEmptyState(
                         Box(
                             modifier = Modifier
                                 .size(22.dp)
-                                .background(AccentCyan.copy(alpha = 0.25f), CircleShape)
-                                .border(1.5.dp, AccentCyan, CircleShape),
+                                .background(secondaryAccent.copy(alpha = 0.25f), CircleShape)
+                                .border(1.5.dp, secondaryAccent, CircleShape),
                         )
                     }
                 }
@@ -564,13 +686,13 @@ private fun ArrivalAlertsEmptyState(
                     .glassInteractive(ctaInt, onClick = onCreateFirst)
                     .testTag("create_first_arrival_alert_button"),
                 shape = RoundedCornerShape(999.dp),
-                color = AccentGold,
+                color = primaryAccent,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = tr("Crea primo avviso", "Create first alert"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = DarkInkOnAccent,
+                        color = onPrimaryAccent,
                     )
                 }
             }
@@ -587,6 +709,8 @@ private fun StopArrivalRuleCard(
     onStopLive: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val cardInt = remember { MutableInteractionSource() }
     val borderColor = when {
         isLiveActive -> AccentEmerald.copy(alpha = 0.65f)
@@ -617,12 +741,12 @@ private fun StopArrivalRuleCard(
                     modifier = Modifier
                         .size(44.dp)
                         .background(
-                            if (rule.enabled) AccentGold.copy(alpha = 0.20f) else GlassRowFill,
+                            if (rule.enabled) primaryAccent.copy(alpha = 0.20f) else GlassRowFill,
                             RoundedCornerShape(14.dp),
                         )
                         .border(
                             1.dp,
-                            if (rule.enabled) AccentGold.copy(alpha = 0.55f) else GlassRowBorder,
+                            if (rule.enabled) primaryAccent.copy(alpha = 0.55f) else GlassRowBorder,
                             RoundedCornerShape(14.dp),
                         ),
                     contentAlignment = Alignment.Center,
@@ -630,7 +754,7 @@ private fun StopArrivalRuleCard(
                     Text(
                         text = rule.lineCode,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = if (rule.enabled) AccentGold else TextSubtitle,
+                        color = if (rule.enabled) primaryAccent else TextSubtitle,
                         maxLines = 1,
                     )
                 }
@@ -681,7 +805,7 @@ private fun StopArrivalRuleCard(
                 LiquidGlassSwitch(
                     checked = rule.enabled,
                     onCheckedChange = onToggle,
-                    accentColor = if (isLiveActive) AccentEmerald else AccentCyan,
+                    accentColor = if (isLiveActive) AccentEmerald else secondaryAccent,
                     modifier = Modifier.testTag("arrival_rule_switch_${rule.id}"),
                 )
             }
@@ -703,16 +827,36 @@ private fun StopArrivalRuleCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = AccentCyan.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, AccentCyan.copy(alpha = 0.40f)),
+                    color = if (rule.notifyAllBusesInWindow) primaryAccent.copy(alpha = 0.18f) else GlassPillFill,
+                    border = BorderStroke(
+                        1.dp,
+                        if (rule.notifyAllBusesInWindow) primaryAccent.copy(alpha = 0.50f) else GlassPillBorder,
+                    ),
+                ) {
+                    Text(
+                        text = if (rule.notifyAllBusesInWindow) {
+                            tr("Tutti i bus", "All buses")
+                        } else {
+                            tr("Solo 1° bus", "1st bus")
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (rule.notifyAllBusesInWindow) primaryAccent else TextSubtitle,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = secondaryAccent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.40f)),
                 ) {
                     Text(
                         text = "≤ ${rule.leadMinutes} min",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = AccentCyan,
+                        color = secondaryAccent,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }

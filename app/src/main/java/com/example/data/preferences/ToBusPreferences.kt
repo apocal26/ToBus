@@ -139,6 +139,76 @@ class ToBusPreferences private constructor(context: Context) {
         }
     }
 
+    fun getCompletedVehiclesForWindow(
+        windowKey: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Set<String> {
+        val cleanWin = windowKey.trim()
+        if (cleanWin.isEmpty()) return emptySet()
+        val prefix = "$cleanWin|V:"
+        synchronized(arrivalAlertsLock) {
+            val map = readCompletedWindowTokens(nowMillis)
+            val result = LinkedHashSet<String>()
+            for (k in map.keys) {
+                if (k.startsWith(prefix)) {
+                    val token = k.removePrefix(prefix).trim()
+                    if (token.isNotEmpty()) result.add(token)
+                }
+            }
+            return result
+        }
+    }
+
+    fun getCompletedScheduledEpochsForWindow(
+        windowKey: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Set<Long> {
+        val cleanWin = windowKey.trim()
+        if (cleanWin.isEmpty()) return emptySet()
+        val prefix = "$cleanWin|E:"
+        synchronized(arrivalAlertsLock) {
+            val map = readCompletedWindowTokens(nowMillis)
+            val result = LinkedHashSet<Long>()
+            for (k in map.keys) {
+                if (k.startsWith(prefix)) {
+                    val epoch = k.removePrefix(prefix).trim().toLongOrNull()
+                    if (epoch != null && epoch > 0L) result.add(epoch)
+                }
+            }
+            return result
+        }
+    }
+
+    fun markWindowVehicleCompleted(
+        windowKey: String,
+        vararg vehicleTokens: String,
+        scheduledEpochSec: Long = 0L,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
+        val cleanWin = windowKey.trim()
+        if (cleanWin.isEmpty()) return
+        synchronized(arrivalAlertsLock) {
+            val map = readCompletedWindowTokens(nowMillis)
+            for (token in vehicleTokens) {
+                val clean = token.trim().uppercase()
+                if (clean.isNotEmpty() &&
+                    !clean.startsWith(com.example.data.model.ArrivalScheduleCalculator.PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX) &&
+                    clean != com.example.data.model.ArrivalScheduleCalculator.PRE_DEPARTURE_DISPLAY_LABEL
+                ) {
+                    map["$cleanWin|V:$clean"] = nowMillis
+                }
+            }
+            if (scheduledEpochSec > 0L) {
+                map["$cleanWin|E:$scheduledEpochSec"] = nowMillis
+            }
+            val obj = JSONObject()
+            for ((k, v) in map) {
+                obj.put(k, v)
+            }
+            prefs.edit().putString(KEY_COMPLETED_WINDOW_VEHICLES, obj.toString()).commit()
+        }
+    }
+
     fun toggleFavoriteLine(lineCode: String): Pair<List<String>, Boolean> {
         val raw = lineCode.trim().uppercase()
         if (raw.isEmpty()) return _favoriteLines.value to false
@@ -660,6 +730,7 @@ class ToBusPreferences private constructor(context: Context) {
                         usePerDayWindows = obj.optBoolean("usePerDay", false),
                         perDayWindows = perDay,
                         leadMinutes = obj.optInt("leadMin", StopArrivalAlertRule.DEFAULT_LEAD_MINUTES).coerceIn(3, 30),
+                        notifyAllBusesInWindow = obj.optBoolean("allBuses", false),
                     ),
                 )
             }
@@ -696,7 +767,8 @@ class ToBusPreferences private constructor(context: Context) {
                     .put("endMin", r.defaultWindow.endMinuteOfDay)
                     .put("usePerDay", r.usePerDayWindows)
                     .put("perDay", perDayObj)
-                    .put("leadMin", r.leadMinutes),
+                    .put("leadMin", r.leadMinutes)
+                    .put("allBuses", r.notifyAllBusesInWindow),
             )
         }
         prefs.edit().putString(KEY_STOP_ARRIVAL_RULES, arr.toString()).commit()
@@ -779,6 +851,24 @@ class ToBusPreferences private constructor(context: Context) {
         }.getOrDefault(LinkedHashMap())
     }
 
+    private fun readCompletedWindowTokens(nowMillis: Long): MutableMap<String, Long> {
+        val raw = prefs.getString(KEY_COMPLETED_WINDOW_VEHICLES, null) ?: return LinkedHashMap()
+        val cutoff = nowMillis - COMPLETED_WINDOW_RETENTION_MS
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, Long>(obj.length())
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val ts = obj.optLong(key, 0L)
+                if (key.isNotBlank() && ts >= cutoff) {
+                    result[key] = ts
+                }
+            }
+            result
+        }.getOrDefault(LinkedHashMap())
+    }
+
     companion object {
         private const val PREFS_NAME = "tobus_torino_prefs"
         private const val KEY_LINE = "selected_line"
@@ -823,6 +913,7 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_STOP_ARRIVAL_RULES = "stop_arrival_alert_rules_v1"
         private const val KEY_ACTIVE_LIVE_TRACKS = "active_live_arrival_tracks_v1"
         private const val KEY_COMPLETED_ARRIVAL_WINDOWS = "completed_arrival_windows_v1"
+        private const val KEY_COMPLETED_WINDOW_VEHICLES = "completed_window_vehicles_v1"
         private const val MAX_FAVORITES = 6
         private const val MAX_FAVORITE_LINES = 12
         private const val MAX_ARRIVAL_ALERT_RULES = 24

@@ -65,6 +65,7 @@ data class StopArrivalAlertRule(
     val usePerDayWindows: Boolean = false,
     val perDayWindows: Map<Int, TimeWindow> = emptyMap(),
     val leadMinutes: Int = DEFAULT_LEAD_MINUTES,
+    val notifyAllBusesInWindow: Boolean = false,
 ) {
     fun windowForIsoDay(isoDay: Int): TimeWindow? {
         if (isoDay !in daysOfWeek) return null
@@ -426,6 +427,7 @@ object ArrivalScheduleCalculator {
         lockedVehicleId: String?,
         nowMillis: Long,
         maxLeadSecondsOverride: Long? = null,
+        excludedVehicleIds: Set<String> = emptySet(),
     ): LiveBusMatchResult {
         val stop = rule.toTransitStop()
         val lineVehicles = liveVehicles.filter { v ->
@@ -466,9 +468,20 @@ object ArrivalScheduleCalculator {
         }
 
         // 2. Otherwise search for the nearest live GPS bus on this line & direction within lead time
+        val excludedUpper = if (excludedVehicleIds.isEmpty()) {
+            emptySet()
+        } else {
+            excludedVehicleIds.mapTo(HashSet()) { it.trim().uppercase() }
+        }
         val maxLeadSec = maxLeadSecondsOverride ?: (rule.leadMinutes.coerceIn(1, 45) * 60L + LEAD_TIME_GRACE_SECONDS)
         var bestApproach: GttFleetAnalyzer.BusStopApproach? = null
         for (bus in lineVehicles) {
+            if (excludedUpper.isNotEmpty() &&
+                (bus.vehicleId.trim().uppercase() in excludedUpper ||
+                    bus.label.trim().uppercase() in excludedUpper)
+            ) {
+                continue
+            }
             val approach = GttFleetAnalyzer.estimateBusApproachToStop(
                 bus = bus,
                 stop = stop,
@@ -598,6 +611,8 @@ object ArrivalScheduleCalculator {
         nowMillis: Long,
         maxLeadSecondsOverride: Long? = null,
         anchorEpochSeconds: Long? = null,
+        excludedVehicleIds: Set<String> = emptySet(),
+        excludedScheduledEpochs: Set<Long> = emptySet(),
     ): StopArrival? {
         if (arrivals.isEmpty()) return null
         val stop = rule.toTransitStop()
@@ -623,11 +638,22 @@ object ArrivalScheduleCalculator {
         }
         val lineActiveInService = lineVehicles.isNotEmpty()
         val fleetOnline = liveVehicles.isNotEmpty()
+        val excludedUpper = if (excludedVehicleIds.isEmpty()) {
+            emptySet()
+        } else {
+            excludedVehicleIds.mapTo(HashSet()) { it.trim().uppercase() }
+        }
 
         val candidates = arrivals.filter { arr ->
             if (!arr.lineCode.equals(rule.lineCode, ignoreCase = true)) return@filter false
             val etaSec = arr.arrivalEpochSeconds - nowSec
             if (etaSec !in 45L..maxLeadSec) return@filter false
+
+            if (excludedScheduledEpochs.isNotEmpty() &&
+                excludedScheduledEpochs.any { kotlin.math.abs(arr.arrivalEpochSeconds - it) <= 120L }
+            ) {
+                return@filter false
+            }
 
             if (anchorEpochSeconds != null && anchorEpochSeconds > 0L) {
                 if (kotlin.math.abs(arr.arrivalEpochSeconds - anchorEpochSeconds) > 8L * 60L) {
@@ -646,6 +672,9 @@ object ArrivalScheduleCalculator {
 
             val linkedVid = arr.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
             if (linkedVid != null) {
+                if (excludedUpper.isNotEmpty() && linkedVid.uppercase() in excludedUpper) {
+                    return@filter false
+                }
                 val linkedBus = lineVehicles.firstOrNull {
                     it.vehicleId.equals(linkedVid, ignoreCase = true) ||
                         it.label.equals(linkedVid, ignoreCase = true)

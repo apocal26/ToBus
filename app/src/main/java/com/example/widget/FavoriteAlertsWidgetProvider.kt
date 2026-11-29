@@ -377,6 +377,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             density: FavoriteAlertsWidgetCache.DensityMode,
             isOfflineError: Boolean,
         ): RemoteViews {
+            val palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
             val views = RemoteViews(context.packageName, R.layout.widget_favorite_alerts)
             val isNarrow = minWidthDp < 215
             views.setViewVisibility(R.id.alerts_widget_scroll_hint, View.GONE)
@@ -390,8 +391,8 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             when {
                 favorites.isEmpty() -> {
                     views.setTextViewText(R.id.alerts_widget_icon, "★")
-                    views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_alert_count_pill)
-                    views.setTextColor(R.id.alerts_widget_icon, 0xFFFBBF24.toInt())
+                    views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
+                    views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
                     views.setTextViewText(R.id.alerts_widget_subtitle, tr("Nessuna linea preferita", "No favorite lines"))
                     views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
@@ -401,7 +402,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                         R.id.alerts_widget_empty_title,
                         tr("★ Aggiungi le tue linee", "★ Add your lines"),
                     )
-                    views.setTextColor(R.id.alerts_widget_empty_title, 0xFFFBBF24.toInt())
+                    views.setTextColor(R.id.alerts_widget_empty_title, palette.primaryArgb)
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
                         tr(
@@ -436,11 +437,13 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
 
                 hasAlerts -> {
                     views.setTextViewText(R.id.alerts_widget_icon, "!")
-                    views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_alert_count_pill)
-                    views.setTextColor(R.id.alerts_widget_icon, 0xFFFBBF24.toInt())
+                    views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
+                    views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
                     views.setTextViewText(R.id.alerts_widget_subtitle, "$favPreview · $timeStr")
                     if (!isNarrow) {
                         views.setViewVisibility(R.id.alerts_widget_count_pill, View.VISIBLE)
+                        views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", palette.widgetAlertCountPillRes)
+                        views.setTextColor(R.id.alerts_widget_count_pill, palette.primaryArgb)
                         views.setTextViewText(
                             R.id.alerts_widget_count_pill,
                             if (rows.size == 1) tr("1 attivo", "1 active") else "${rows.size} ${tr("attivi", "active")}",

@@ -110,6 +110,7 @@ import com.example.ui.theme.OverlayShimmerHighlight
 import com.example.ui.theme.TextBody
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
 
 /**
  * Exact spring physics spec: stiffness = 380f, dampingRatio = 0.86f.
@@ -457,19 +458,32 @@ fun <T> SlidingGlassSegmentedControl(
             label = "segment_indicator_x",
         )
 
-        // Sliding translucent glass indicator with vertical specular reflection
+        val primaryAccent = ToBusThemeTokens.primaryAccent
+        // Sliding translucent glass indicator with vertical specular reflection + theme accent tint
         Box(
             modifier = Modifier
                 .offset(x = indicatorOffset)
                 .width(slotWidth)
                 .fillMaxHeight()
                 .background(
-                    brush = SliderGlassBrush,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            primaryAccent.copy(alpha = 0.24f),
+                            GlassSliderMid,
+                            GlassSliderBottom,
+                        ),
+                    ),
                     shape = PillShape,
                 )
                 .border(
                     width = 1.dp,
-                    brush = SliderGlassRimBrush,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            primaryAccent.copy(alpha = 0.62f),
+                            Color.White.copy(alpha = 0.18f),
+                            primaryAccent.copy(alpha = 0.34f),
+                        ),
+                    ),
                     shape = PillShape,
                 ),
         )
@@ -814,7 +828,7 @@ fun LiquidGlassSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    accentColor: Color = AccentCyan,
+    accentColor: Color = ToBusThemeTokens.secondaryAccent,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -919,7 +933,7 @@ fun LiquidGlassCheckbox(
     checked: Boolean,
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
-    accentColor: Color = AccentCyan,
+    accentColor: Color = ToBusThemeTokens.secondaryAccent,
     indeterminate: Boolean = false,
 ) {
     val isActive = checked || indeterminate

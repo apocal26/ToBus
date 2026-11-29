@@ -209,9 +209,11 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             }
 
             if (showLoading) {
+                val palette = settings.routeColorPalette
                 for (id in targetIds) {
                     val (idx, fav) = stopByWidgetId[id] ?: continue
                     val loading = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
+                    loading.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
                     loading.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
                     loading.setTextViewText(
                         R.id.stop_widget_subtitle,
@@ -326,6 +328,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 StopWidgetRowCache.saveRows(context, id, fav.stopId, groupedRows)
 
                 val views = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
+                views.setTextColor(R.id.stop_widget_star, settings.routeColorPalette.primaryArgb)
                 views.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
 
                 val lineCountPart = when (groupedRows.size) {
@@ -481,7 +484,9 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         }
 
         private fun buildEmptyFavoritesViews(context: Context, appWidgetId: Int): RemoteViews {
+            val palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
             val views = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
+            views.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
             views.setTextViewText(R.id.stop_widget_title, tr("Fermate Live", "Live Stops"))
             views.setTextViewText(R.id.stop_widget_subtitle, tr("Nessuna fermata preferita", "No favorite stops"))
             views.setViewVisibility(R.id.stop_widget_switch_btn, View.GONE)

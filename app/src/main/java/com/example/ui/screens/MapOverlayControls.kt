@@ -68,11 +68,9 @@ import com.example.ui.glass.glassInteractive
 import com.example.ui.glass.liquidGlassRimBrush
 import com.example.ui.glass.rememberGlassShimmerBrush
 import com.example.ui.icons.ToBusIcons
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentGold
 import com.example.ui.theme.AccentRed
-import com.example.ui.theme.DarkInkOnAccent
 import com.example.ui.theme.OverlayBusPillLightBottom
 import com.example.ui.theme.OverlayBusPillLightTop
 import com.example.ui.theme.OverlayPillBorder
@@ -81,6 +79,7 @@ import com.example.ui.theme.OverlayPillLightMapFill
 import com.example.ui.theme.TextHero
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.theme.visualStyle
 import kotlinx.coroutines.flow.StateFlow
 
@@ -129,6 +128,8 @@ internal fun StartupGlassLoadingOverlay(
         else -> tr("Mappa pronta", "Map ready")
     }
 
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -144,7 +145,7 @@ internal fun StartupGlassLoadingOverlay(
     ) {
         LiquidGlassOverlaySurface(
             isLightBasemap = false,
-            accentTint = AccentGold,
+            accentTint = primaryAccent,
             shape = cardShape,
             modifier = Modifier
                 .widthIn(max = 328.dp)
@@ -170,14 +171,14 @@ internal fun StartupGlassLoadingOverlay(
                         if (selectedLine.isNotBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .background(AccentGold, RoundedCornerShape(999.dp))
+                                    .background(primaryAccent, RoundedCornerShape(999.dp))
                                     .padding(horizontal = 12.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = selectedLine,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkInkOnAccent,
+                                    color = onPrimaryAccent,
                                 )
                             }
                         }
@@ -270,7 +271,7 @@ private fun StartupStepChip(
     done: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val accent = if (done) AccentEmerald else AccentGold
+    val accent = if (done) AccentEmerald else ToBusThemeTokens.primaryAccent
     Row(
         modifier = modifier
             .background(
@@ -327,7 +328,7 @@ internal fun ActiveBusDirectionGlassPill(
         health.isInDepot -> Color(0xFFF59E0B)
         health.isOffRoute -> Color(0xFFF59E0B)
         health.showBlockedWarningOnMap -> AccentRed
-        health.isAtTerminus -> directionAccent ?: AccentCyan
+        health.isAtTerminus -> directionAccent ?: ToBusThemeTokens.secondaryAccent
         freshness == VehicleFreshness.LIVE -> AccentEmerald
         else -> AccentGold
     }
@@ -553,20 +554,26 @@ internal fun UserLocationGlassButton(
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val borderColor by animateColorAsState(
-        targetValue = if (isEnabled) AccentCyan.copy(alpha = 0.85f) else OverlayPillBorder,
+        targetValue = if (isEnabled) secondaryAccent.copy(alpha = 0.85f) else OverlayPillBorder,
         animationSpec = tween(durationMillis = 240),
         label = "gps_border_color",
     )
     val iconTint by animateColorAsState(
-        targetValue = if (isEnabled) AccentCyan else TextPrimary.copy(alpha = 0.88f),
+        targetValue = if (isEnabled) secondaryAccent else TextPrimary.copy(alpha = 0.88f),
         animationSpec = tween(durationMillis = 240),
         label = "gps_icon_tint",
     )
-    val fillBrush = remember(isEnabled, isLightBasemap) {
+    val fillBrush = remember(isEnabled, isLightBasemap, secondaryAccent) {
         val neutralFill = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
         if (isEnabled) {
-            Brush.verticalGradient(listOf(Color(0xEE103044), Color(0xEB091C2A)))
+            Brush.verticalGradient(
+                listOf(
+                    secondaryAccent.copy(alpha = 0.28f),
+                    secondaryAccent.copy(alpha = 0.14f),
+                ),
+            )
         } else {
             Brush.verticalGradient(listOf(neutralFill, neutralFill))
         }
@@ -680,6 +687,7 @@ internal fun RefreshProgressGlassButton(
                 ),
             )
         }
+        val secondaryAccent = ToBusThemeTokens.secondaryAccent
         Box(
             modifier = Modifier
                 .size(44.dp)
@@ -705,9 +713,9 @@ internal fun RefreshProgressGlassButton(
                     style = Stroke(width = 1.dp.toPx()),
                 )
                 if (isRefreshing) {
-                    // Fluid rotating cyan/specular arc while live feeds are fetching
+                    // Fluid rotating accent/specular arc while live feeds are fetching
                     drawArc(
-                        color = AccentCyan.copy(alpha = 0.28f),
+                        color = secondaryAccent.copy(alpha = 0.28f),
                         startAngle = 0f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -716,7 +724,7 @@ internal fun RefreshProgressGlassButton(
                         style = Stroke(width = strokePx),
                     )
                     drawArc(
-                        color = AccentCyan,
+                        color = secondaryAccent,
                         startAngle = -90f + rotation,
                         sweepAngle = 135f,
                         useCenter = false,
@@ -752,7 +760,7 @@ internal fun RefreshProgressGlassButton(
             Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = stringResource(R.string.cd_refresh_map),
-                tint = if (isRefreshing) AccentCyan else TextPrimary,
+                tint = if (isRefreshing) secondaryAccent else TextPrimary,
                 modifier = Modifier
                     .size(20.dp)
                     .graphicsLayer { rotationZ = rotation },

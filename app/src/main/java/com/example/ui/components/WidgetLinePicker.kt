@@ -63,10 +63,7 @@ import com.example.data.model.tr
 import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.glassInteractive
 import com.example.ui.icons.ToBusIcons
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
-import com.example.ui.theme.AccentGold
-import com.example.ui.theme.DarkInkOnAccent
 import com.example.ui.theme.GlassPillBorder
 import com.example.ui.theme.GlassPillFill
 import com.example.ui.theme.GlassRowBorder
@@ -76,16 +73,14 @@ import com.example.ui.theme.TextHero
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.ToBusThemeTokens
 
 private val WidgetPickerSurfaceColor = Color(0xFF0E111A)
 private val WidgetPickerTileShape = RoundedCornerShape(14.dp)
 private val WidgetPickerSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-private val FavoriteFill = Color(0xFF231D14)
-private val FavoriteSelectedFill = Color(0xFF332814)
 private val RegularFill = Color(0xFF171C28)
 private val RegularSelectedFill = Color(0xFF1A2938)
 private val InactiveFill = Color(0xFF121620)
-private val FavoriteBorder = Color(0x88FBBF24)
 private val RegularBorder = Color(0x24FFFFFF)
 private val InactiveBorder = Color(0x16FFFFFF)
 
@@ -215,6 +210,10 @@ fun WidgetLinePickerContent(
     }
     val isReconfiguring = cleanCurrentWidget.isNotEmpty()
 
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
+
     Column(
         modifier = modifier
             .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
@@ -222,7 +221,7 @@ fun WidgetLinePickerContent(
             .imePadding()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0x1438BDF8), Color.Transparent),
+                    colors = listOf(secondaryAccent.copy(alpha = 0.08f), Color.Transparent),
                     startY = 0f,
                     endY = 260f,
                 ),
@@ -237,8 +236,8 @@ fun WidgetLinePickerContent(
         ) {
             Row(
                 modifier = Modifier
-                    .background(AccentCyan.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                    .border(1.dp, AccentCyan.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                    .background(secondaryAccent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                    .border(1.dp, secondaryAccent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
                     .padding(horizontal = 11.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -246,13 +245,13 @@ fun WidgetLinePickerContent(
                 Icon(
                     imageVector = ToBusIcons.Widgets,
                     contentDescription = null,
-                    tint = AccentCyan,
+                    tint = secondaryAccent,
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
                     text = widgetSizeBadge,
                     style = MaterialTheme.typography.labelMedium,
-                    color = AccentCyan,
+                    color = secondaryAccent,
                 )
             }
             GlassCircleIconButton(
@@ -337,11 +336,11 @@ fun WidgetLinePickerContent(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = Color(0xFF141926),
                 unfocusedContainerColor = Color(0xFF141926),
-                focusedBorderColor = AccentCyan.copy(alpha = 0.65f),
+                focusedBorderColor = secondaryAccent.copy(alpha = 0.65f),
                 unfocusedBorderColor = Color(0x28FFFFFF),
                 focusedTextColor = TextPrimary,
                 unfocusedTextColor = TextPrimary,
-                cursorColor = AccentCyan,
+                cursorColor = secondaryAccent,
             ),
         )
 
@@ -360,7 +359,7 @@ fun WidgetLinePickerContent(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CircularProgressIndicator(
-                            color = AccentCyan,
+                            color = secondaryAccent,
                             strokeWidth = 2.5.dp,
                             modifier = Modifier.size(30.dp),
                         )
@@ -415,7 +414,7 @@ fun WidgetLinePickerContent(
                                 .clickable(onClick = onRetryLoadLines)
                                 .testTag("widget_picker_retry_button"),
                             shape = RoundedCornerShape(999.dp),
-                            color = AccentCyan,
+                            color = secondaryAccent,
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
@@ -425,13 +424,13 @@ fun WidgetLinePickerContent(
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = null,
-                                    tint = DarkInkOnAccent,
+                                    tint = onSecondaryAccent,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
                                     text = tr("Riprova", "Retry"),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkInkOnAccent,
+                                    color = onSecondaryAccent,
                                 )
                             }
                         }
@@ -456,7 +455,7 @@ fun WidgetLinePickerContent(
                         item(key = "hdr_fav") {
                             SectionCaptionRow(
                                 label = tr("PREFERITE", "FAVORITES"),
-                                accent = AccentGold,
+                                accent = primaryAccent,
                                 showStar = true,
                             )
                         }
@@ -589,6 +588,8 @@ private fun WidgetLineTileRow(
     appSelectedLine: String,
     onSelectLine: (String) -> Unit,
 ) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -601,14 +602,14 @@ private fun WidgetLineTileRow(
             val isActive = item.activeVehicleCount > 0
 
             val fill = when {
-                isCurrentWidget -> if (isFav) FavoriteSelectedFill else RegularSelectedFill
-                isFav -> FavoriteFill
+                isCurrentWidget -> if (isFav) primaryAccent.copy(alpha = 0.22f) else RegularSelectedFill
+                isFav -> primaryAccent.copy(alpha = 0.12f)
                 isActive -> RegularFill
                 else -> InactiveFill
             }
             val borderColor = when {
-                isCurrentWidget -> AccentCyan
-                isFav -> FavoriteBorder
+                isCurrentWidget -> secondaryAccent
+                isFav -> primaryAccent.copy(alpha = 0.55f)
                 isActive -> RegularBorder
                 else -> InactiveBorder
             }
@@ -638,8 +639,8 @@ private fun WidgetLineTileRow(
                         text = codeUpper,
                         style = MaterialTheme.typography.titleMedium,
                         color = when {
-                            isCurrentWidget -> AccentCyan
-                            isFav -> AccentGold
+                            isCurrentWidget -> secondaryAccent
+                            isFav -> primaryAccent
                             isActive -> TextPrimary
                             else -> TextSubtitle
                         },
@@ -651,7 +652,7 @@ private fun WidgetLineTileRow(
                             Text(
                                 text = tr("Attuale", "Current"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AccentCyan,
+                                color = secondaryAccent,
                                 maxLines = 1,
                             )
                         }
@@ -659,7 +660,7 @@ private fun WidgetLineTileRow(
                             Text(
                                 text = tr("In app", "In app"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = AccentCyan.copy(alpha = 0.85f),
+                                color = secondaryAccent.copy(alpha = 0.85f),
                                 maxLines = 1,
                             )
                         }

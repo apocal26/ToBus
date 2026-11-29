@@ -96,11 +96,9 @@ import com.example.ui.glass.LiquidGlassSwitch
 import com.example.ui.glass.SlidingGlassSegmentedControl
 import com.example.ui.glass.glassInteractive
 import com.example.ui.glass.rememberGlassShimmerBrush
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
-import com.example.ui.theme.AccentGold
 import com.example.ui.theme.AccentRed
-import com.example.ui.theme.DarkInkOnAccent
+import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.theme.visualStyle
 import com.example.ui.theme.GlassBandBorder
 import com.example.ui.theme.GlassPillBorder
@@ -192,9 +190,10 @@ fun WidgetStudioScreen(
     }
 
     if (showManualGuideDialog) {
+        val secondaryAccent = ToBusThemeTokens.secondaryAccent
         GlassModalDialog(
             onDismissRequest = { showManualGuideDialog = false },
-            accentTint = AccentCyan,
+            accentTint = secondaryAccent,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -203,7 +202,7 @@ fun WidgetStudioScreen(
             ) {
                 AccentIconBadge(
                     icon = ToBusIcons.AddToHomeScreen,
-                    accent = AccentCyan,
+                    accent = secondaryAccent,
                 )
                 Text(
                     text = tr("Aggiungi sulla Home", "Add to Home Screen"),
@@ -595,14 +594,14 @@ private fun LiveWidgetShowcaseBand(
                     ) {
                         Box(
                             modifier = Modifier
-                                .background(AccentGold, RoundedCornerShape(999.dp))
+                                .background(ToBusThemeTokens.primaryAccent, RoundedCornerShape(999.dp))
                                 .padding(horizontal = if (isSquare) 6.dp else 8.dp, vertical = 2.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = uiState.settings.selectedLine.ifBlank { "—" },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = DarkInkOnAccent,
+                                color = ToBusThemeTokens.onPrimaryAccent,
                             )
                         }
                         Spacer(modifier = Modifier.width(if (isSquare) 6.dp else 8.dp))
@@ -729,7 +728,7 @@ private fun StopsLiveWidgetPreviewCard(
             Icon(
                 imageVector = Icons.Rounded.Star,
                 contentDescription = null,
-                tint = AccentGold,
+                tint = ToBusThemeTokens.primaryAccent,
                 modifier = Modifier.size(17.dp),
             )
             Spacer(modifier = Modifier.width(7.dp))
@@ -1004,13 +1003,14 @@ private fun PreviewStopCardRow(
     clockFormat: SimpleDateFormat,
 ) {
     val hasAnyLive = arrivals.any { it.isRealtime }
+    val primaryAccent = ToBusThemeTokens.primaryAccent
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isPrimaryLine) Color(0x22FFFFFF) else GlassRowFill, RoundedCornerShape(14.dp))
+            .background(if (isPrimaryLine) primaryAccent.copy(alpha = 0.14f) else GlassRowFill, RoundedCornerShape(14.dp))
             .border(
                 width = 1.dp,
-                color = if (isPrimaryLine) AccentGold.copy(alpha = 0.45f) else GlassRowBorder,
+                color = if (isPrimaryLine) primaryAccent.copy(alpha = 0.45f) else GlassRowBorder,
                 shape = RoundedCornerShape(14.dp),
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1029,7 +1029,7 @@ private fun PreviewStopCardRow(
                 Text(
                     text = lineCode,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isPrimaryLine) DarkInkOnAccent else TextPrimary,
+                    color = if (isPrimaryLine) ToBusThemeTokens.onPrimaryAccent else TextPrimary,
                 )
             }
             Text(
@@ -1119,6 +1119,7 @@ private fun FavoriteAlertsWidgetPreviewCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Header mirroring widget_favorite_alerts.xml
+        val primaryAccent = ToBusThemeTokens.primaryAccent
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1127,12 +1128,12 @@ private fun FavoriteAlertsWidgetPreviewCard(
                 modifier = Modifier
                     .size(24.dp)
                     .background(
-                        if (allClear) Color(0x2434D399) else Color(0x29FBBF24),
+                        if (allClear) Color(0x2434D399) else primaryAccent.copy(alpha = 0.16f),
                         CircleShape,
                     )
                     .border(
                         1.dp,
-                        if (allClear) Color(0x5934D399) else Color(0x66FBBF24),
+                        if (allClear) Color(0x5934D399) else primaryAccent.copy(alpha = 0.40f),
                         CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
@@ -1144,7 +1145,7 @@ private fun FavoriteAlertsWidgetPreviewCard(
                         else -> "!"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (allClear) AccentEmerald else AccentGold,
+                    color = if (allClear) AccentEmerald else primaryAccent,
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
@@ -1172,14 +1173,14 @@ private fun FavoriteAlertsWidgetPreviewCard(
                 Spacer(modifier = Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .background(Color(0x29FBBF24), RoundedCornerShape(999.dp))
-                        .border(1.dp, Color(0x66FBBF24), RoundedCornerShape(999.dp))
+                        .background(primaryAccent.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                        .border(1.dp, primaryAccent.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = if (rows.size == 1) tr("1 attivo", "1 active") else "${rows.size} ${tr("attivi", "active")}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = AccentGold,
+                        color = primaryAccent,
                     )
                 }
             }
@@ -1215,7 +1216,7 @@ private fun FavoriteAlertsWidgetPreviewCard(
                     Text(
                         text = tr("★ Aggiungi le tue linee", "★ Add your lines"),
                         style = MaterialTheme.typography.labelLarge,
-                        color = AccentGold,
+                        color = primaryAccent,
                     )
                     Text(
                         text = tr(
@@ -1383,6 +1384,8 @@ private fun PinWidgetActionButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val buttonBg = if (isStops || isAlerts) ToBusThemeTokens.primaryAccent else ToBusThemeTokens.secondaryAccent
+        val buttonInk = if (isStops || isAlerts) ToBusThemeTokens.onPrimaryAccent else ToBusThemeTokens.onSecondaryAccent
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1390,7 +1393,7 @@ private fun PinWidgetActionButton(
                 .glassInteractive(interaction, onClick = onPin)
                 .testTag("pin_widget_button"),
             shape = RoundedCornerShape(999.dp),
-            color = if (isStops || isAlerts) AccentGold else AccentCyan,
+            color = buttonBg,
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 20.dp),
@@ -1405,14 +1408,14 @@ private fun PinWidgetActionButton(
                         else -> ToBusIcons.Widgets
                     },
                     contentDescription = stringResource(R.string.cd_pin_widget),
-                    tint = DarkInkOnAccent,
+                    tint = buttonInk,
                     modifier = Modifier.size(19.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
-                    color = DarkInkOnAccent,
+                    color = buttonInk,
                     maxLines = 1,
                 )
             }

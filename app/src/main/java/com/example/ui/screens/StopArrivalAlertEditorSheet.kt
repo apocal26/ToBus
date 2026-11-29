@@ -69,6 +69,7 @@ import com.example.data.model.TransitStop
 import com.example.data.model.formatTurinLabel
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
+import com.example.data.network.GtfsRtProtobufParser
 import com.example.ui.glass.AmbientGlowBackground
 import com.example.ui.glass.GlassBand
 import com.example.ui.glass.GlassCircleIconButton
@@ -76,10 +77,8 @@ import com.example.ui.glass.LiquidGlassSwitch
 import com.example.ui.glass.glassInteractive
 import com.example.ui.glass.glassSpring
 import com.example.ui.icons.ToBusIcons
-import com.example.ui.theme.AccentCyan
-import com.example.ui.theme.AccentGold
+import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AccentRed
-import com.example.ui.theme.DarkInkOnAccent
 import com.example.ui.theme.GlassBandBorder
 import com.example.ui.theme.GlassPillBorder
 import com.example.ui.theme.GlassPillFill
@@ -90,6 +89,7 @@ import com.example.ui.theme.GlassRowFill
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.ToBusThemeTokens
 import java.util.UUID
 
 private data class ActiveTimePickerRequest(
@@ -99,27 +99,49 @@ private data class ActiveTimePickerRequest(
 )
 
 /**
+ * Returns true when the user's line search query refers to the Turin underground Metro
+ * (`METRO`, `METROPOLITANA`, `M1`, `M1U`), which is not GPS-tracked in real time by GTT.
+ */
+internal fun isMetroLineSearchQuery(rawQuery: String): Boolean {
+    val q = rawQuery.trim().uppercase()
+    if (q.isEmpty()) return false
+    if (GtfsRtProtobufParser.isNonLiveTrackedLine(q)) return true
+    if (q == "M1" || q == "M1U" || q == "M1F" || q == "M1UF") return true
+    if (q.contains("METRO")) return true
+    if (q.length >= 3 && "METROPOLITANA".startsWith(q)) return true
+    return false
+}
+
+/**
  * Clean 3-block guided editor for creating or editing a [StopArrivalAlertRule]:
- * 1. Line + Direction + Stop (with 1-tap Favorite Stops shortcut)
+ * 1. Line + Direction + Stop (search bar + favorite lines directly underneath; Metro excluded with explanation)
  * 2. Weekdays + Time Window (Quick single window + optional "Orari diversi per giorno")
- * 3. Lead Time (5 / 8 / 10 / 15 min, strictly Live GPS)
+ * 3. Lead Time (5 / 8 / 10 / 15 min) + Window Mode (First bus only vs. All buses in window)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StopArrivalAlertEditorSheet(
     initialRule: StopArrivalAlertRule?,
     allLines: List<LineSummary>,
+    favoriteLines: List<String> = emptyList(),
     favoriteStops: List<FavoriteStop>,
     isLoadingLines: Boolean,
     onLoadRoutePatternsForLine: suspend (String) -> List<RoutePattern>,
     onSave: (StopArrivalAlertRule) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedLine by remember(initialRule) { mutableStateOf(initialRule?.lineCode.orEmpty()) }
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+
+    var selectedLine by remember(initialRule) {
+        val initCode = initialRule?.lineCode.orEmpty()
+        mutableStateOf(if (GtfsRtProtobufParser.isNonLiveTrackedLine(initCode)) "" else initCode)
+    }
     var selectedDirectionId by remember(initialRule) { mutableIntStateOf(initialRule?.directionId ?: 0) }
     var selectedStop by remember(initialRule) {
         mutableStateOf(
-            initialRule?.let {
+            initialRule?.takeUnless { GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) }?.let {
                 TransitStop(
                     stopId = it.stopId,
                     stopCode = it.stopCode,
@@ -159,12 +181,15 @@ internal fun StopArrivalAlertEditorSheet(
     var leadMinutes by remember(initialRule) {
         mutableIntStateOf(initialRule?.leadMinutes ?: StopArrivalAlertRule.DEFAULT_LEAD_MINUTES)
     }
+    var notifyAllBusesInWindow by remember(initialRule) {
+        mutableStateOf(initialRule?.notifyAllBusesInWindow ?: false)
+    }
 
     var activePicker by remember { mutableStateOf<ActiveTimePickerRequest?>(null) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(selectedLine) {
-        if (selectedLine.isBlank()) {
+        if (selectedLine.isBlank() || GtfsRtProtobufParser.isNonLiveTrackedLine(selectedLine)) {
             loadedPatterns = emptyList()
             isLoadingPatterns = false
             return@LaunchedEffect
@@ -214,18 +239,46 @@ internal fun StopArrivalAlertEditorSheet(
         }
     }
 
-    val filteredLines = remember(allLines, lineSearchQuery) {
-        val q = lineSearchQuery.trim()
-        val nonMetro = allLines.filterNot { it.lineCode.equals("M1", ignoreCase = true) }
-        if (q.isEmpty()) {
-            nonMetro.take(36)
+    val nonMetroFavoriteLines = remember(favoriteLines) {
+        favoriteLines
+            .map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() && !GtfsRtProtobufParser.isNonLiveTrackedLine(it) }
+            .distinct()
+    }
+
+    val nonMetroFavoriteStops = remember(favoriteStops) {
+        favoriteStops.filterNot { GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) }
+    }
+
+    val trimmedLineQuery = lineSearchQuery.trim()
+    val isMetroQuery = remember(trimmedLineQuery) { isMetroLineSearchQuery(trimmedLineQuery) }
+
+    val searchedLines = remember(allLines, nonMetroFavoriteLines, trimmedLineQuery, isMetroQuery) {
+        if (trimmedLineQuery.isEmpty() || isMetroQuery) {
+            emptyList()
         } else {
-            nonMetro.filter { it.lineCode.contains(q, ignoreCase = true) }.take(36)
+            val catalogMatches = allLines
+                .asSequence()
+                .map { it.lineCode.trim().uppercase() }
+                .filter { it.isNotEmpty() && !GtfsRtProtobufParser.isNonLiveTrackedLine(it) }
+                .filter { it.contains(trimmedLineQuery, ignoreCase = true) }
+                .toList()
+            val favMatches = nonMetroFavoriteLines.filter {
+                it.contains(trimmedLineQuery, ignoreCase = true)
+            }
+            (favMatches + catalogMatches)
+                .distinctBy { it.uppercase() }
+                .sortedWith(
+                    compareBy<String> { !it.equals(trimmedLineQuery, ignoreCase = true) }
+                        .thenBy { !it.startsWith(trimmedLineQuery, ignoreCase = true) }
+                        .thenComparator(GtfsRtProtobufParser::compareLineCodes),
+                )
+                .take(24)
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AmbientGlowBackground(accentColor = AccentCyan)
+        AmbientGlowBackground(accentColor = secondaryAccent)
 
         Column(
             modifier = Modifier
@@ -263,7 +316,7 @@ internal fun StopArrivalAlertEditorSheet(
                     Text(
                         text = tr("Solo mezzi tracciati Live GPS", "Live GPS buses only"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = AccentCyan,
+                        color = secondaryAccent,
                     )
                 }
             }
@@ -282,16 +335,16 @@ internal fun StopArrivalAlertEditorSheet(
                     SectionStepHeader(
                         stepNumber = "1",
                         title = tr("Linea e fermata", "Line & stop"),
-                        accent = AccentGold,
+                        accent = primaryAccent,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // 1-tap shortcut from Favorite Stops (★)
-                    if (favoriteStops.isNotEmpty()) {
+                    // 1-tap shortcut from Favorite Stops (★) (Metro stops excluded)
+                    if (nonMetroFavoriteStops.isNotEmpty()) {
                         Text(
                             text = tr("Scorciatoia Fermate Preferite ★", "Favorite Stops shortcut ★"),
                             style = MaterialTheme.typography.labelMedium,
-                            color = AccentGold,
+                            color = primaryAccent,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
@@ -300,7 +353,7 @@ internal fun StopArrivalAlertEditorSheet(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            favoriteStops.forEach { fav ->
+                            nonMetroFavoriteStops.forEach { fav ->
                                 val isChosen = selectedStop?.stopId.equals(fav.stopId, ignoreCase = true) &&
                                     selectedLine.equals(fav.lineCode, ignoreCase = true)
                                 val favInt = remember { MutableInteractionSource() }
@@ -317,10 +370,10 @@ internal fun StopArrivalAlertEditorSheet(
                                         }
                                         .testTag("editor_fav_stop_${fav.stopId}"),
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (isChosen) AccentGold.copy(alpha = 0.24f) else GlassRowFill,
+                                    color = if (isChosen) primaryAccent.copy(alpha = 0.24f) else GlassRowFill,
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isChosen) AccentGold.copy(alpha = 0.70f) else GlassRowBorder,
+                                        if (isChosen) primaryAccent.copy(alpha = 0.70f) else GlassRowBorder,
                                     ),
                                 ) {
                                     Row(
@@ -330,7 +383,7 @@ internal fun StopArrivalAlertEditorSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Star,
                                             contentDescription = null,
-                                            tint = AccentGold,
+                                            tint = primaryAccent,
                                             modifier = Modifier.size(14.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -356,7 +409,7 @@ internal fun StopArrivalAlertEditorSheet(
                             .background(GlassRowFill, RoundedCornerShape(14.dp))
                             .border(
                                 1.dp,
-                                if (selectedLine.isNotEmpty()) AccentGold.copy(alpha = 0.45f) else GlassRowBorder,
+                                if (selectedLine.isNotEmpty()) primaryAccent.copy(alpha = 0.45f) else GlassRowBorder,
                                 RoundedCornerShape(14.dp),
                             )
                             .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -366,7 +419,7 @@ internal fun StopArrivalAlertEditorSheet(
                         Icon(
                             imageVector = ToBusIcons.DirectionsBus,
                             contentDescription = null,
-                            tint = AccentGold,
+                            tint = primaryAccent,
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -380,7 +433,7 @@ internal fun StopArrivalAlertEditorSheet(
                                 text = if (selectedLine.isNotEmpty()) {
                                     tr("Linea $selectedLine", "Line $selectedLine")
                                 } else {
-                                    tr("Tocca per scegliere una linea", "Tap to choose a line")
+                                    tr("Tocca per cercare o scegliere una linea", "Tap to search or choose a line")
                                 },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = TextPrimary,
@@ -389,7 +442,7 @@ internal fun StopArrivalAlertEditorSheet(
                         Text(
                             text = if (isLineListExpanded) tr("Chiudi", "Close") else tr("Cambia", "Change"),
                             style = MaterialTheme.typography.labelMedium,
-                            color = AccentCyan,
+                            color = secondaryAccent,
                         )
                     }
 
@@ -399,63 +452,162 @@ internal fun StopArrivalAlertEditorSheet(
                                 value = lineSearchQuery,
                                 onValueChange = { lineSearchQuery = it },
                                 placeholder = tr("Cerca linea (es. 12, 55, 4…)", "Search line (e.g. 12, 55, 4…)"),
+                                cursorColor = secondaryAccent,
                                 testTag = "editor_line_search",
                             )
                             Spacer(modifier = Modifier.height(10.dp))
-                            if (isLoadingLines && filteredLines.isEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(
-                                        color = AccentGold,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(24.dp),
+
+                            when {
+                                isMetroQuery -> {
+                                    // Explicit warning card when user searches for Metro / M1
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(AccentOrange.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                                            .border(1.dp, AccentOrange.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                                            .padding(12.dp)
+                                            .testTag("editor_metro_not_tracked_warning"),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Icon(
+                                            imageVector = ToBusIcons.WarningAmber,
+                                            contentDescription = null,
+                                            tint = AccentOrange,
+                                            modifier = Modifier
+                                                .padding(top = 2.dp)
+                                                .size(20.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = tr(
+                                                    "Linea Metro non supportata",
+                                                    "Metro line not supported",
+                                                ),
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = AccentOrange,
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = tr(
+                                                    "La linea Metro non è tracciata in tempo reale da GTT con GPS, quindi questa funzione non può funzionare.",
+                                                    "The Metro line is not tracked in real time via GPS by GTT, so this feature cannot work.",
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TextPrimary,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                trimmedLineQuery.isEmpty() -> {
+                                    // Show ONLY favorite lines underneath the search box (no full grid of all lines)
+                                    if (nonMetroFavoriteLines.isNotEmpty()) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(bottom = 8.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Star,
+                                                contentDescription = null,
+                                                tint = primaryAccent,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = tr("Linee preferite", "Favorite lines"),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = primaryAccent,
+                                            )
+                                        }
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            nonMetroFavoriteLines.forEach { lineCode ->
+                                                LineSelectChip(
+                                                    lineCode = lineCode,
+                                                    isChosen = selectedLine.equals(lineCode, ignoreCase = true),
+                                                    isFavorite = true,
+                                                    primaryAccent = primaryAccent,
+                                                    onPrimaryAccent = onPrimaryAccent,
+                                                    onClick = {
+                                                        if (!selectedLine.equals(lineCode, ignoreCase = true)) {
+                                                            selectedLine = lineCode
+                                                            selectedStop = null
+                                                            selectedTerminus = null
+                                                            stopSearchQuery = ""
+                                                        }
+                                                        isLineListExpanded = false
+                                                        validationError = null
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Text(
+                                            text = tr(
+                                                "Digita il numero della linea nel campo di ricerca qui sopra (oppure aggiungi le tue linee abituali ai preferiti ★).",
+                                                "Type the line number in the search box above (or add your usual lines to favorites ★).",
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSubtitle,
+                                            modifier = Modifier.padding(vertical = 4.dp),
+                                        )
+                                    }
+                                }
+
+                                isLoadingLines && searchedLines.isEmpty() -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = primaryAccent,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                }
+
+                                searchedLines.isEmpty() -> {
+                                    Text(
+                                        text = tr(
+                                            "Nessuna linea trovata per \"$trimmedLineQuery\".",
+                                            "No line found for \"$trimmedLineQuery\".",
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSubtitle,
+                                        modifier = Modifier.padding(vertical = 4.dp),
                                     )
                                 }
-                            } else {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    filteredLines.forEach { summary ->
-                                        val isChosen = selectedLine.equals(summary.lineCode, ignoreCase = true)
-                                        val chipInt = remember { MutableInteractionSource() }
-                                        Surface(
-                                            modifier = Modifier
-                                                .height(40.dp)
-                                                .glassInteractive(chipInt) {
-                                                    if (!selectedLine.equals(summary.lineCode, ignoreCase = true)) {
-                                                        selectedLine = summary.lineCode
+
+                                else -> {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        searchedLines.forEach { lineCode ->
+                                            val isFav = nonMetroFavoriteLines.any { it.equals(lineCode, ignoreCase = true) }
+                                            LineSelectChip(
+                                                lineCode = lineCode,
+                                                isChosen = selectedLine.equals(lineCode, ignoreCase = true),
+                                                isFavorite = isFav,
+                                                primaryAccent = primaryAccent,
+                                                onPrimaryAccent = onPrimaryAccent,
+                                                onClick = {
+                                                    if (!selectedLine.equals(lineCode, ignoreCase = true)) {
+                                                        selectedLine = lineCode
                                                         selectedStop = null
                                                         selectedTerminus = null
                                                         stopSearchQuery = ""
                                                     }
                                                     isLineListExpanded = false
                                                     validationError = null
-                                                }
-                                                .testTag("editor_line_chip_${summary.lineCode}"),
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = if (isChosen) AccentGold else GlassRowFill,
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (isChosen) AccentGold else GlassRowBorder,
-                                            ),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier.padding(horizontal = 14.dp),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    text = summary.lineCode,
-                                                    style = MaterialTheme.typography.labelLarge.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                    ),
-                                                    color = if (isChosen) DarkInkOnAccent else TextPrimary,
-                                                )
-                                            }
+                                                },
+                                            )
                                         }
                                     }
                                 }
@@ -472,7 +624,7 @@ internal fun StopArrivalAlertEditorSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     CircularProgressIndicator(
-                                        color = AccentCyan,
+                                        color = secondaryAccent,
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -514,10 +666,10 @@ internal fun StopArrivalAlertEditorSheet(
                                                 }
                                                 .testTag("editor_direction_$dirId"),
                                             shape = RoundedCornerShape(14.dp),
-                                            color = if (isChosen) AccentCyan.copy(alpha = 0.22f) else GlassRowFill,
+                                            color = if (isChosen) secondaryAccent.copy(alpha = 0.22f) else GlassRowFill,
                                             border = BorderStroke(
                                                 1.dp,
-                                                if (isChosen) AccentCyan.copy(alpha = 0.65f) else GlassRowBorder,
+                                                if (isChosen) secondaryAccent.copy(alpha = 0.65f) else GlassRowBorder,
                                             ),
                                         ) {
                                             Box(
@@ -550,15 +702,15 @@ internal fun StopArrivalAlertEditorSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(AccentGold.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                                            .border(1.dp, AccentGold.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
+                                            .background(primaryAccent.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                                            .border(1.dp, primaryAccent.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Place,
                                             contentDescription = null,
-                                            tint = AccentGold,
+                                            tint = primaryAccent,
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -573,13 +725,13 @@ internal fun StopArrivalAlertEditorSheet(
                                             Text(
                                                 text = "#${chosen.displayCode}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = AccentGold,
+                                                color = primaryAccent,
                                             )
                                         }
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = AccentGold,
+                                            tint = primaryAccent,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -590,6 +742,7 @@ internal fun StopArrivalAlertEditorSheet(
                                     value = stopSearchQuery,
                                     onValueChange = { stopSearchQuery = it },
                                     placeholder = tr("Filtra fermate (nome o codice…)", "Filter stops (name or code…)"),
+                                    cursorColor = secondaryAccent,
                                     testTag = "editor_stop_search",
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -640,7 +793,7 @@ internal fun StopArrivalAlertEditorSheet(
                                             Text(
                                                 text = "#${st.displayCode}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (isChosen) AccentGold else TextSubtitle,
+                                                color = if (isChosen) primaryAccent else TextSubtitle,
                                             )
                                         }
                                     }
@@ -657,7 +810,7 @@ internal fun StopArrivalAlertEditorSheet(
                     SectionStepHeader(
                         stepNumber = "2",
                         title = tr("Giorni e fascia oraria", "Days & time window"),
-                        accent = AccentCyan,
+                        accent = secondaryAccent,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -674,12 +827,12 @@ internal fun StopArrivalAlertEditorSheet(
                                 label = "day_chip_scale",
                             )
                             val fill by animateColorAsState(
-                                targetValue = if (isActive) AccentCyan.copy(alpha = 0.28f) else GlassRowFill,
+                                targetValue = if (isActive) secondaryAccent.copy(alpha = 0.28f) else GlassRowFill,
                                 animationSpec = tween(180),
                                 label = "day_chip_fill",
                             )
                             val border by animateColorAsState(
-                                targetValue = if (isActive) AccentCyan else GlassRowBorder,
+                                targetValue = if (isActive) secondaryAccent else GlassRowBorder,
                                 animationSpec = tween(180),
                                 label = "day_chip_border",
                             )
@@ -725,12 +878,14 @@ internal fun StopArrivalAlertEditorSheet(
                         QuickPillChip(
                             label = tr("Lun – Ven", "Mon – Fri"),
                             selected = selectedDays == setOf(1, 2, 3, 4, 5),
+                            accentColor = secondaryAccent,
                             onClick = { selectedDays = setOf(1, 2, 3, 4, 5) },
                             testTag = "editor_days_weekdays",
                         )
                         QuickPillChip(
                             label = tr("Tutti i giorni", "Every day"),
                             selected = selectedDays.size == 7,
+                            accentColor = secondaryAccent,
                             onClick = { selectedDays = setOf(1, 2, 3, 4, 5, 6, 7) },
                             testTag = "editor_days_all",
                         )
@@ -742,6 +897,7 @@ internal fun StopArrivalAlertEditorSheet(
                     if (!usePerDayWindows) {
                         TimeWindowRangeRow(
                             window = defaultWindow,
+                            accentColor = primaryAccent,
                             onPickStart = {
                                 activePicker = ActiveTimePickerRequest(
                                     title = tr("Inizio fascia", "Window start"),
@@ -767,8 +923,9 @@ internal fun StopArrivalAlertEditorSheet(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(15, 20, 30).forEach { durMin ->
                                 QuickPillChip(
-                                    label = "${durMin} min",
+                                    label = "$durMin min",
                                     selected = defaultWindow.durationMinutes() == durMin,
+                                    accentColor = secondaryAccent,
                                     onClick = {
                                         val end = (defaultWindow.startMinuteOfDay + durMin).coerceAtMost(1439)
                                         defaultWindow = defaultWindow.copy(endMinuteOfDay = end)
@@ -816,7 +973,7 @@ internal fun StopArrivalAlertEditorSheet(
                                     }
                                 }
                             },
-                            accentColor = AccentCyan,
+                            accentColor = secondaryAccent,
                             modifier = Modifier.testTag("editor_per_day_switch"),
                         )
                     }
@@ -839,10 +996,11 @@ internal fun StopArrivalAlertEditorSheet(
                                     Text(
                                         text = StopArrivalAlertRule.isoDayFullLabel(isoDay),
                                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        color = AccentCyan,
+                                        color = secondaryAccent,
                                     )
                                     TimeWindowRangeRow(
                                         window = dayWin,
+                                        accentColor = primaryAccent,
                                         onPickStart = {
                                             activePicker = ActiveTimePickerRequest(
                                                 title = "${StopArrivalAlertRule.isoDayFullLabel(isoDay)} · ${tr("Dalle", "From")}",
@@ -870,13 +1028,13 @@ internal fun StopArrivalAlertEditorSheet(
                 }
 
                 // ═════════════════════════════════════════════════════════════════
-                // BLOCCO 3: SOGLIA DI ANTICIPO
+                // BLOCCO 3: SOGLIA DI ANTICIPO E MODALITÀ NELLA FASCIA
                 // ═════════════════════════════════════════════════════════════════
                 GlassBand(contentPadding = 16.dp) {
                     SectionStepHeader(
                         stepNumber = "3",
-                        title = tr("Anticipo avviso", "Alert lead time"),
-                        accent = AccentGold,
+                        title = tr("Anticipo e modalità avvisi", "Lead time & alert mode"),
+                        accent = primaryAccent,
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -902,10 +1060,10 @@ internal fun StopArrivalAlertEditorSheet(
                                     .glassInteractive(chipInt) { leadMinutes = mins }
                                     .testTag("editor_lead_$mins"),
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) AccentGold else GlassRowFill,
+                                color = if (isSelected) primaryAccent else GlassRowFill,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isSelected) AccentGold else GlassRowBorder,
+                                    if (isSelected) primaryAccent else GlassRowBorder,
                                 ),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -914,20 +1072,53 @@ internal fun StopArrivalAlertEditorSheet(
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         ),
-                                        color = if (isSelected) DarkInkOnAccent else TextPrimary,
+                                        color = if (isSelected) onPrimaryAccent else TextPrimary,
                                     )
                                 }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
                     Text(
                         text = tr(
-                            "Avviso solo per autobus realmente tracciati via GPS. Al passaggio del bus la fascia di oggi si chiude automaticamente.",
-                            "Only live GPS-tracked buses trigger alerts. Today's window closes automatically upon arrival.",
+                            "Quanti pullman vuoi monitorare nella fascia oraria?",
+                            "How many buses should be tracked in the time window?",
                         ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextTertiary,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Option A: First bus only (default)
+                    WindowNotifyModeOptionCard(
+                        title = tr("Solo il primo pullman (chiudi fascia all'arrivo)", "First bus only (close window on arrival)"),
+                        description = tr(
+                            "Trova il primo pullman nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
+                            "Finds the first bus in the window matching your lead time, sends its Live Update, and once it arrives at the stop, closes alerts for the rest of the window.",
+                        ),
+                        selected = !notifyAllBusesInWindow,
+                        accentColor = primaryAccent,
+                        onAccentColor = onPrimaryAccent,
+                        onClick = { notifyAllBusesInWindow = false },
+                        testTag = "editor_mode_first_bus",
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Option B: All buses passing during the window
+                    WindowNotifyModeOptionCard(
+                        title = tr("Tutti i pullman nella fascia oraria", "All buses in the time window"),
+                        description = tr(
+                            "Traccia tutti i pullman che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 pullman in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
+                            "Tracks every bus matching your criteria during the chosen window: e.g. if 4 buses pass in that window, you receive a Live Update for all 4 until the window ends.",
+                        ),
+                        selected = notifyAllBusesInWindow,
+                        accentColor = primaryAccent,
+                        onAccentColor = onPrimaryAccent,
+                        onClick = { notifyAllBusesInWindow = true },
+                        testTag = "editor_mode_all_buses",
                     )
                 }
 
@@ -955,6 +1146,13 @@ internal fun StopArrivalAlertEditorSheet(
                         .fillMaxWidth()
                         .height(52.dp)
                         .glassInteractive(saveInt) {
+                            if (GtfsRtProtobufParser.isNonLiveTrackedLine(selectedLine)) {
+                                validationError = tr(
+                                    "La linea Metro non è tracciata in tempo reale da GTT e non può essere usata per gli avvisi Live.",
+                                    "The Metro line is not tracked in real time by GTT and cannot be used for Live alerts.",
+                                )
+                                return@glassInteractive
+                            }
                             val chosenStop = selectedStop
                             if (selectedLine.isBlank() || chosenStop == null) {
                                 validationError = tr(
@@ -1009,18 +1207,19 @@ internal fun StopArrivalAlertEditorSheet(
                                     emptyMap()
                                 },
                                 leadMinutes = leadMinutes,
+                                notifyAllBusesInWindow = notifyAllBusesInWindow,
                             )
                             onSave(rule)
                         }
                         .testTag("editor_save_rule_button"),
                     shape = RoundedCornerShape(999.dp),
-                    color = AccentGold,
+                    color = primaryAccent,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = tr("Salva avviso", "Save alert"),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = DarkInkOnAccent,
+                            color = onPrimaryAccent,
                         )
                     }
                 }
@@ -1037,6 +1236,131 @@ internal fun StopArrivalAlertEditorSheet(
                     validationError = null
                 },
                 onDismiss = { activePicker = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LineSelectChip(
+    lineCode: String,
+    isChosen: Boolean,
+    isFavorite: Boolean,
+    primaryAccent: Color,
+    onPrimaryAccent: Color,
+    onClick: () -> Unit,
+) {
+    val chipInt = remember { MutableInteractionSource() }
+    Surface(
+        modifier = Modifier
+            .height(40.dp)
+            .glassInteractive(chipInt, onClick = onClick)
+            .testTag("editor_line_chip_$lineCode"),
+        shape = RoundedCornerShape(12.dp),
+        color = when {
+            isChosen -> primaryAccent
+            isFavorite -> primaryAccent.copy(alpha = 0.14f)
+            else -> GlassRowFill
+        },
+        border = BorderStroke(
+            1.dp,
+            when {
+                isChosen -> primaryAccent
+                isFavorite -> primaryAccent.copy(alpha = 0.48f)
+                else -> GlassRowBorder
+            },
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isFavorite) {
+                Icon(
+                    imageVector = Icons.Rounded.Star,
+                    contentDescription = null,
+                    tint = if (isChosen) onPrimaryAccent else primaryAccent,
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+            }
+            Text(
+                text = lineCode,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = if (isChosen) onPrimaryAccent else TextPrimary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WindowNotifyModeOptionCard(
+    title: String,
+    description: String,
+    selected: Boolean,
+    accentColor: Color,
+    onAccentColor: Color,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val cardInt = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassInteractive(cardInt, onClick = onClick)
+            .background(
+                if (selected) accentColor.copy(alpha = 0.14f) else GlassRowFill,
+                RoundedCornerShape(14.dp),
+            )
+            .border(
+                1.2.dp,
+                if (selected) accentColor.copy(alpha = 0.68f) else GlassRowBorder,
+                RoundedCornerShape(14.dp),
+            )
+            .padding(12.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(22.dp)
+                .background(
+                    if (selected) accentColor else GlassPillFill,
+                    CircleShape,
+                )
+                .border(
+                    1.dp,
+                    if (selected) accentColor else GlassPillBorder,
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = onAccentColor,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                ),
+                color = if (selected) TextPrimary else TextSubtitle,
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
             )
         }
     }
@@ -1074,6 +1398,7 @@ private fun SectionStepHeader(
 @Composable
 private fun TimeWindowRangeRow(
     window: TimeWindow,
+    accentColor: Color,
     onPickStart: () -> Unit,
     onPickEnd: () -> Unit,
     tagPrefix: String,
@@ -1109,7 +1434,7 @@ private fun TimeWindowRangeRow(
                 Text(
                     text = window.formatStart(),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = AccentGold,
+                    color = accentColor,
                 )
             }
         }
@@ -1136,7 +1461,7 @@ private fun TimeWindowRangeRow(
                 Text(
                     text = window.formatEnd(),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (isValid) AccentGold else AccentRed,
+                    color = if (isValid) accentColor else AccentRed,
                 )
             }
         }
@@ -1147,6 +1472,7 @@ private fun TimeWindowRangeRow(
 private fun QuickPillChip(
     label: String,
     selected: Boolean,
+    accentColor: Color,
     onClick: () -> Unit,
     testTag: String,
 ) {
@@ -1157,8 +1483,8 @@ private fun QuickPillChip(
             .glassInteractive(chipInt, onClick = onClick)
             .testTag(testTag),
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) AccentCyan.copy(alpha = 0.22f) else GlassRowFill,
-        border = BorderStroke(1.dp, if (selected) AccentCyan.copy(alpha = 0.60f) else GlassRowBorder),
+        color = if (selected) accentColor.copy(alpha = 0.22f) else GlassRowFill,
+        border = BorderStroke(1.dp, if (selected) accentColor.copy(alpha = 0.60f) else GlassRowBorder),
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -1180,6 +1506,7 @@ private fun GlassSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
+    cursorColor: Color,
     testTag: String,
 ) {
     Row(
@@ -1213,11 +1540,27 @@ private fun GlassSearchField(
                 onValueChange = onValueChange,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                cursorBrush = SolidColor(AccentCyan),
+                cursorBrush = SolidColor(cursorColor),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(testTag),
             )
+        }
+        if (value.isNotEmpty()) {
+            val clearInt = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .glassInteractive(clearInt) { onValueChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = tr("Pulisci", "Clear"),
+                    tint = TextSubtitle,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

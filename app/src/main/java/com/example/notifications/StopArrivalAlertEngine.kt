@@ -422,8 +422,18 @@ object StopArrivalAlertEngine {
         val nowMillis = System.currentTimeMillis()
         val prefs = ToBusPreferences.getInstance(appContext)
         val existing = prefs.getActiveLiveTrackState(ruleId)
-        if (markWindowCompleted && existing != null && !existing.isManualTest && existing.windowInstanceKey.isNotBlank()) {
-            prefs.markArrivalWindowCompleted(existing.windowInstanceKey, nowMillis)
+        val rule = prefs.currentStopArrivalAlertRules().firstOrNull { it.id == ruleId }
+        if (existing != null && !existing.isManualTest && existing.windowInstanceKey.isNotBlank()) {
+            prefs.markWindowVehicleCompleted(
+                existing.windowInstanceKey,
+                existing.lockedVehicleId,
+                existing.vehicleLabel,
+                scheduledEpochSec = existing.scheduledArrivalEpochSeconds,
+                nowMillis = nowMillis,
+            )
+            if (markWindowCompleted && rule?.notifyAllBusesInWindow != true) {
+                prefs.markArrivalWindowCompleted(existing.windowInstanceKey, nowMillis)
+            }
         }
         prefs.removeActiveLiveTrackState(ruleId)
         lastArrivalBoardByRuleId.remove(ruleId)
@@ -682,6 +692,8 @@ object StopArrivalAlertEngine {
         // Case B: Waiting inside an active, uncompleted scheduled window for a live GPS bus
         val activeWindow = ArrivalScheduleCalculator.findActiveWindow(rule, nowMillis) ?: return
         if (activeWindow.windowKey in completedKeys) return
+        val excludedVehicles = prefs.getCompletedVehiclesForWindow(activeWindow.windowKey, nowMillis)
+        val excludedEpochs = prefs.getCompletedScheduledEpochsForWindow(activeWindow.windowKey, nowMillis)
 
         val match = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
             rule = rule,
@@ -689,17 +701,26 @@ object StopArrivalAlertEngine {
             routePatterns = routePatterns,
             lockedVehicleId = null,
             nowMillis = nowMillis,
+            excludedVehicleIds = excludedVehicles,
         )
 
         if (match is LiveBusMatchResult.Approaching) {
             val approach = match.approach
             if (match.isArrivingNow) {
-                prefs.markArrivalWindowCompleted(activeWindow.windowKey, nowMillis)
+                prefs.markWindowVehicleCompleted(
+                    activeWindow.windowKey,
+                    approach.bus.vehicleId,
+                    approach.bus.label,
+                    nowMillis = nowMillis,
+                )
+                if (!rule.notifyAllBusesInWindow) {
+                    prefs.markArrivalWindowCompleted(activeWindow.windowKey, nowMillis)
+                }
                 StopArrivalLiveNotifier.postArrivedNotification(appContext, rule, approach.bus.label)
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.ALERTS,
                     message = "LIVE ARRIVED(immediate) L.${rule.lineCode} #${approach.bus.label} @ $stopShort",
-                    detail = "trig=$triggerTag dist=${approach.remainingMeters.toInt()}m finestra chiusa",
+                    detail = "trig=$triggerTag dist=${approach.remainingMeters.toInt()}m allBuses=${rule.notifyAllBusesInWindow}",
                     severity = DiagSeverity.OK,
                 )
                 return
@@ -742,7 +763,7 @@ object StopArrivalAlertEngine {
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.ALERTS,
                 message = "LIVE START(sched) L.${rule.lineCode} #${approach.bus.label} @ $stopShort · ${approach.remainingMeters.toInt()}m · ${approach.intermediateStops} ferm · ${approach.estimatedEtaSeconds}s",
-                detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s win=${activeWindow.windowKey}",
+                detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s win=${activeWindow.windowKey} allBuses=${rule.notifyAllBusesInWindow}",
                 severity = DiagSeverity.OK,
             )
             return
@@ -781,6 +802,8 @@ object StopArrivalAlertEngine {
             liveVehicles = liveVehicles,
             routePatterns = routePatterns,
             nowMillis = nowMillis,
+            excludedVehicleIds = excludedVehicles,
+            excludedScheduledEpochs = excludedEpochs,
         ) ?: return
 
         val nowSec = nowMillis / 1000L
@@ -843,6 +866,8 @@ object StopArrivalAlertEngine {
         allowArrivalBoardHttp: Boolean,
         nowMillis: Long,
     ) {
+        val excludedVehicles = prefs.getCompletedVehiclesForWindow(existingTrack.windowInstanceKey, nowMillis)
+        val excludedEpochs = prefs.getCompletedScheduledEpochsForWindow(existingTrack.windowInstanceKey, nowMillis)
         val maxPromoteLeadSec = maxOf(
             rule.leadMinutes.coerceIn(1, 45) * 60L + 180L,
             existingTrack.lastEtaSeconds + 240L,
@@ -854,6 +879,7 @@ object StopArrivalAlertEngine {
             lockedVehicleId = null,
             nowMillis = nowMillis,
             maxLeadSecondsOverride = maxPromoteLeadSec,
+            excludedVehicleIds = excludedVehicles,
         )
         if (departMatch is LiveBusMatchResult.Approaching) {
             val approach = departMatch.approach
@@ -936,6 +962,8 @@ object StopArrivalAlertEngine {
                     nowMillis = nowMillis,
                     maxLeadSecondsOverride = maxPromoteLeadSec,
                     anchorEpochSeconds = targetEpoch.takeIf { it > 0L },
+                    excludedVehicleIds = excludedVehicles,
+                    excludedScheduledEpochs = excludedEpochs,
                 )
                 if (refreshed != null) {
                     targetEpoch = refreshed.arrivalEpochSeconds
@@ -949,6 +977,15 @@ object StopArrivalAlertEngine {
 
         if (boardGonePastSchedule || (targetEpoch > 0L && nowSec > targetEpoch + PRE_DEPARTURE_OVERDUE_GRACE_SEC)) {
             val canRetryInWindow = !existingTrack.isManualTest && nowMillis < existingTrack.windowEndEpochMillis
+            if (canRetryInWindow && existingTrack.windowInstanceKey.isNotBlank()) {
+                prefs.markWindowVehicleCompleted(
+                    existingTrack.windowInstanceKey,
+                    existingTrack.vehicleLabel,
+                    linkedLabel,
+                    scheduledEpochSec = targetEpoch,
+                    nowMillis = nowMillis,
+                )
+            }
             finishTrackingSilently(
                 appContext = appContext,
                 prefs = prefs,
@@ -1037,7 +1074,17 @@ object StopArrivalAlertEngine {
         nowMillis: Long,
     ) {
         if (!track.isManualTest && track.windowInstanceKey.isNotBlank()) {
-            prefs.markArrivalWindowCompleted(track.windowInstanceKey, nowMillis)
+            prefs.markWindowVehicleCompleted(
+                track.windowInstanceKey,
+                track.lockedVehicleId,
+                track.vehicleLabel,
+                vehicleLabel,
+                scheduledEpochSec = track.scheduledArrivalEpochSeconds,
+                nowMillis = nowMillis,
+            )
+            if (!rule.notifyAllBusesInWindow || nowMillis >= track.windowEndEpochMillis) {
+                prefs.markArrivalWindowCompleted(track.windowInstanceKey, nowMillis)
+            }
         }
         prefs.removeActiveLiveTrackState(rule.id)
         lastArrivalBoardByRuleId.remove(rule.id)
@@ -1046,7 +1093,7 @@ object StopArrivalAlertEngine {
         ToBusDiagnosticsLog.record(
             category = DiagCategory.ALERTS,
             message = "LIVE ARRIVED L.${rule.lineCode} #$vehicleLabel @ $stopShort",
-            detail = "reason=$reason trig=$triggerTag win=${track.windowInstanceKey}",
+            detail = "reason=$reason trig=$triggerTag win=${track.windowInstanceKey} allBuses=${rule.notifyAllBusesInWindow}",
             severity = DiagSeverity.OK,
         )
     }

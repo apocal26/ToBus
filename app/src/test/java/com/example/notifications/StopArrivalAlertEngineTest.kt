@@ -697,4 +697,105 @@ class StopArrivalAlertEngineTest {
         assertNotNull("16m stale capolinea bus should be filtered cleanly", verdict16)
         assertTrue(verdict16!!.startsWith("terminus_stale_gps_15m"))
     }
+
+    @Test
+    fun allBusesModeExcludesAlreadyNotifiedVehiclesAndSelectsNextBusInWindow() {
+        val now = epochAt(2026, 11, 27, 12, 50)
+        val rule = sampleRule(leadMinutes = 12).copy(notifyAllBusesInWindow = true)
+        val patterns = corridorPatterns()
+
+        // First bus (#9001) closer to stop (~628m) and second bus (#9002) following behind (~1256m)
+        val firstBus = liveBus("9001", lon = 7.6540, nowMillis = now, directionId = 0, bearing = 90f)
+        val secondBus = liveBus("9002", lon = 7.6460, nowMillis = now, directionId = 0, bearing = 90f)
+
+        // Initially, without exclusions, #9001 is selected
+        val initialMatch = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(firstBus, secondBus),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+            excludedVehicleIds = emptySet(),
+        )
+        assertTrue(initialMatch is LiveBusMatchResult.Approaching)
+        assertEquals("9001", (initialMatch as LiveBusMatchResult.Approaching).approach.bus.vehicleId)
+
+        // Once #9001 completes arrival in notifyAllBusesInWindow mode, it is added to excludedVehicleIds
+        // and the engine immediately picks up #9002 in the same time window
+        val nextMatch = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(firstBus, secondBus),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+            excludedVehicleIds = setOf("9001"),
+        )
+        assertTrue(nextMatch is LiveBusMatchResult.Approaching)
+        assertEquals("9002", (nextMatch as LiveBusMatchResult.Approaching).approach.bus.vehicleId)
+
+        // Once both #9001 and #9002 have been notified, no duplicate trigger happens for them
+        val afterBothMatch = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(firstBus, secondBus),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+            excludedVehicleIds = setOf("9001", "9002"),
+        )
+        assertTrue(afterBothMatch is LiveBusMatchResult.NoLiveBusFound)
+    }
+
+    @Test
+    fun preDepartureSelectorSkipsExcludedEpochsInAllBusesWindowMode() {
+        val now = epochAt(2026, 11, 29, 20, 45)
+        val nowSec = now / 1000L
+        val patterns = corridorPatterns()
+        val nearCapolineaRule = sampleRule(leadMinutes = 15).copy(
+            stopId = "s1",
+            stopCode = "1001",
+            stopName = "Fermata 1",
+            lat = 45.0620,
+            lon = 7.6450,
+            notifyAllBusesInWindow = true,
+        )
+        val parkedAtCapolinea = liveBus(
+            id = "9070",
+            lon = 7.6402,
+            nowMillis = now,
+            directionId = 0,
+            bearing = 90f,
+            speedKmh = 0f,
+            stationarySinceMillis = now - 300_000L,
+        )
+        val firstEpoch = nowSec + 6L * 60L
+        val secondEpoch = nowSec + 14L * 60L
+        val run1 = StopArrival("12", "Allamano", firstEpoch, isRealtime = false, vehicleId = "9070", sourceLabel = "GTT Palina")
+        val run2 = StopArrival("12", "Allamano", secondEpoch, isRealtime = false, vehicleId = "9071", sourceLabel = "GTT Palina")
+
+        val nextRun = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = nearCapolineaRule,
+            arrivals = listOf(run1, run2),
+            liveVehicles = listOf(parkedAtCapolinea),
+            routePatterns = patterns,
+            nowMillis = now,
+            excludedVehicleIds = setOf("9070"),
+            excludedScheduledEpochs = setOf(firstEpoch),
+        )
+        assertNotNull(nextRun)
+        assertEquals(secondEpoch, nextRun!!.arrivalEpochSeconds)
+    }
+
+    @Test
+    fun metroSearchQueryDetectionIdentifiesMetroQueriesAccurately() {
+        assertTrue(com.example.ui.screens.isMetroLineSearchQuery("metro"))
+        assertTrue(com.example.ui.screens.isMetroLineSearchQuery("METRO"))
+        assertTrue(com.example.ui.screens.isMetroLineSearchQuery("metropolitana"))
+        assertTrue(com.example.ui.screens.isMetroLineSearchQuery("M1"))
+        assertTrue(com.example.ui.screens.isMetroLineSearchQuery("m1u"))
+        assertFalse(com.example.ui.screens.isMetroLineSearchQuery("12"))
+        assertFalse(com.example.ui.screens.isMetroLineSearchQuery("55"))
+        assertFalse(com.example.ui.screens.isMetroLineSearchQuery("M2"))
+        assertFalse(com.example.ui.screens.isMetroLineSearchQuery(""))
+    }
 }
+

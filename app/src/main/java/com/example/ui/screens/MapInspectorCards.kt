@@ -83,12 +83,12 @@ import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentGold
 import com.example.ui.theme.AccentRed
-import com.example.ui.theme.DarkInkOnAccent
 import com.example.ui.theme.GlassRowBorder
 import com.example.ui.theme.GlassRowFill
 import com.example.ui.theme.TextBody
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -473,7 +473,7 @@ internal fun SelectedBusInspectorCard(
                 Box(
                     modifier = Modifier
                         .size(5.dp)
-                        .background(AccentCyan.copy(alpha = 0.72f), CircleShape),
+                        .background(ToBusThemeTokens.secondaryAccent.copy(alpha = 0.72f), CircleShape),
                 )
                 Text(
                     text = tr("Fonti: ", "Feeds: ") + bus.contributingSources.joinToString(" · "),
@@ -532,6 +532,11 @@ internal fun SelectedStopArrivalsCard(
         Color(routeColorPalette.secondaryArgb)
     } else {
         Color(routeColorPalette.primaryArgb)
+    }
+    val onBadgeAccent = if (isAltDir) {
+        Color(routeColorPalette.onSecondaryArgb)
+    } else {
+        Color(routeColorPalette.onPrimaryArgb)
     }
     val clockFormat = remember { SimpleDateFormat("HH:mm", Locale.ITALY) }
     val displayStopName = remember(stop.name) { shortTurinPlaceName(stop.name) }
@@ -607,7 +612,7 @@ internal fun SelectedStopArrivalsCard(
                         icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
                         contentDescription = stringResource(R.string.cd_favorite_stop),
                         onClick = onToggleFavorite,
-                        tint = if (isFavorite) AccentGold else TextSubtitle,
+                        tint = if (isFavorite) Color(routeColorPalette.primaryArgb) else TextSubtitle,
                         modifier = Modifier.testTag("favorite_stop_button"),
                     )
                     GlassCircleIconButton(
@@ -822,7 +827,7 @@ internal fun SelectedStopArrivalsCard(
                                             Text(
                                                 text = lineCode,
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = if (isTrackedLine) DarkInkOnAccent else TextPrimary,
+                                                color = if (isTrackedLine) onBadgeAccent else TextPrimary,
                                             )
                                         }
                                         if (!headsign.isNullOrBlank()) {

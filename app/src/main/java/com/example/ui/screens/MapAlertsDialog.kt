@@ -64,8 +64,6 @@ import com.example.ui.glass.GlassShimmerBox
 import com.example.ui.glass.glassInteractive
 import com.example.ui.glass.rememberGlassShimmerBrush
 import com.example.ui.icons.ToBusIcons
-import com.example.ui.theme.AccentCyan
-import com.example.ui.theme.AccentGold
 import com.example.ui.theme.GlassRowActiveBorder
 import com.example.ui.theme.GlassRowActiveFill
 import com.example.ui.theme.GlassRowBorder
@@ -73,6 +71,7 @@ import com.example.ui.theme.GlassRowFill
 import com.example.ui.theme.TextBody
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.theme.visualStyle
 import java.util.Locale
 
@@ -201,7 +200,9 @@ internal fun GttAlertsDialog(
             ?: organized.networkWideAlerts.highestAlertCategory()?.takeIf { it == ServiceAlertCategory.CRITICAL })
             ?.visualStyle()
     }
-    val headerAccent = highestHeaderStyle?.accent ?: AccentCyan
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val headerAccent = highestHeaderStyle?.accent ?: secondaryAccent
     val headerSubtitleColor = highestHeaderStyle?.softText ?: TextSubtitle
 
     GlassModalDialog(
@@ -324,7 +325,7 @@ internal fun GttAlertsDialog(
                     AlertFilterPill(
                         label = "${tr("Tutti", "All")} (${deduplicatedAll.size})",
                         selected = effectiveScope == AlertsScopeFilter.ALL,
-                        accent = AccentCyan,
+                        accent = secondaryAccent,
                         onClick = { scopeFilter = AlertsScopeFilter.ALL },
                         testTag = "alerts_scope_all",
                     )
@@ -334,7 +335,7 @@ internal fun GttAlertsDialog(
                         AlertFilterPill(
                             label = "${tr("Linea", "Line")} $normalizedSelected (${organized.selectedLineAlerts.size})",
                             selected = effectiveScope == AlertsScopeFilter.ACTIVE_LINE,
-                            accent = highestHeaderStyle?.accent ?: AccentGold,
+                            accent = highestHeaderStyle?.accent ?: primaryAccent,
                             onClick = { scopeFilter = AlertsScopeFilter.ACTIVE_LINE },
                             testTag = "alerts_scope_active_line",
                         )
@@ -345,7 +346,7 @@ internal fun GttAlertsDialog(
                         AlertFilterPill(
                             label = "${tr("★ Preferite", "★ Favorites")} ($allFavoritesCount)",
                             selected = effectiveScope == AlertsScopeFilter.FAVORITES,
-                            accent = AccentGold,
+                            accent = primaryAccent,
                             onClick = { scopeFilter = AlertsScopeFilter.FAVORITES },
                             testTag = "alerts_scope_favorites",
                         )
@@ -356,7 +357,7 @@ internal fun GttAlertsDialog(
                         AlertFilterPill(
                             label = "${tr("Rete GTT", "Network")} (${organized.networkWideAlerts.size})",
                             selected = effectiveScope == AlertsScopeFilter.NETWORK_WIDE,
-                            accent = AccentCyan,
+                            accent = secondaryAccent,
                             onClick = { scopeFilter = AlertsScopeFilter.NETWORK_WIDE },
                             testTag = "alerts_scope_network",
                         )
@@ -375,7 +376,7 @@ internal fun GttAlertsDialog(
                         AlertFilterPill(
                             label = tr("Tutte le tipologie", "All types"),
                             selected = effectiveCategory == null,
-                            accent = AccentCyan,
+                            accent = secondaryAccent,
                             compact = true,
                             onClick = { selectedCategory = null },
                             testTag = "alerts_cat_all",
@@ -475,7 +476,7 @@ internal fun GttAlertsDialog(
                                 sectionKey = "sec_active",
                                 title = "${tr("LINEA", "LINE")} $normalizedSelected",
                                 badge = tr("Linea attiva", "Active line"),
-                                accent = highestHeaderStyle?.accent ?: AccentCyan,
+                                accent = highestHeaderStyle?.accent ?: secondaryAccent,
                                 alerts = filteredSelected,
                                 selectedLine = normalizedSelected,
                                 favoriteSet = favoriteSet,
@@ -488,7 +489,7 @@ internal fun GttAlertsDialog(
                                 sectionKey = "sec_favorites",
                                 title = tr("LINEE PREFERITE ★", "FAVORITE LINES ★"),
                                 badge = "${filteredFavorites.size}",
-                                accent = AccentGold,
+                                accent = primaryAccent,
                                 alerts = filteredFavorites,
                                 selectedLine = normalizedSelected,
                                 favoriteSet = favoriteSet,
@@ -501,7 +502,7 @@ internal fun GttAlertsDialog(
                                 sectionKey = "sec_network",
                                 title = tr("RETE GTT · TUTTE LE LINEE", "GTT NETWORK · ALL LINES"),
                                 badge = "${filteredNetwork.size}",
-                                accent = AccentCyan,
+                                accent = secondaryAccent,
                                 alerts = filteredNetwork,
                                 selectedLine = normalizedSelected,
                                 favoriteSet = favoriteSet,
@@ -686,7 +687,7 @@ private fun AlertsSearchBar(
                 onValueChange = onQueryChange,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
-                cursorBrush = SolidColor(AccentCyan),
+                cursorBrush = SolidColor(ToBusThemeTokens.secondaryAccent),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("alerts_search_input"),
@@ -820,6 +821,8 @@ private fun AlertItemCard(
         }
 
         // Row 2: Affected line chips or "Tutta la rete" badge
+        val primaryAccent = ToBusThemeTokens.primaryAccent
+        val secondaryAccent = ToBusThemeTokens.secondaryAccent
         if (visibleLines.isNotEmpty()) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -833,7 +836,7 @@ private fun AlertItemCard(
                             .background(
                                 color = when {
                                     isSelectedLineChip -> style.accent
-                                    isFavLine -> AccentGold.copy(alpha = 0.18f)
+                                    isFavLine -> primaryAccent.copy(alpha = 0.18f)
                                     else -> Color(0x18FFFFFF)
                                 },
                                 shape = RoundedCornerShape(999.dp),
@@ -842,7 +845,7 @@ private fun AlertItemCard(
                                 width = 1.dp,
                                 color = when {
                                     isSelectedLineChip -> style.accent
-                                    isFavLine -> AccentGold.copy(alpha = 0.48f)
+                                    isFavLine -> primaryAccent.copy(alpha = 0.48f)
                                     else -> Color(0x30FFFFFF)
                                 },
                                 shape = RoundedCornerShape(999.dp),
@@ -854,7 +857,7 @@ private fun AlertItemCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = when {
                                 isSelectedLineChip -> style.onAccentInk
-                                isFavLine -> AccentGold
+                                isFavLine -> primaryAccent
                                 else -> TextSubtitle
                             },
                         )
@@ -880,14 +883,14 @@ private fun AlertItemCard(
         } else if (isNetworkWide) {
             Box(
                 modifier = Modifier
-                    .background(AccentCyan.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                    .border(1.dp, AccentCyan.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
+                    .background(secondaryAccent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                    .border(1.dp, secondaryAccent.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(
                     text = tr("Tutta la rete GTT", "Entire GTT network"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = AccentCyan,
+                    color = secondaryAccent,
                 )
             }
         }

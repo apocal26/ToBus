@@ -44,15 +44,13 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.tr
 import com.example.ui.glass.GlassModalDialog
 import com.example.ui.glass.glassInteractive
-import com.example.ui.theme.AccentCyan
-import com.example.ui.theme.AccentGold
-import com.example.ui.theme.DarkInkOnAccent
 import com.example.ui.theme.GlassPillBorder
 import com.example.ui.theme.GlassPillFill
 import com.example.ui.theme.GlassRowBorder
 import com.example.ui.theme.GlassRowFill
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -68,6 +66,10 @@ internal fun GlassTimePickerDialog(
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+
     val clampedInit = initialMinuteOfDay.coerceIn(0, 1439)
     var selectedHour by remember(clampedInit) { mutableIntStateOf(clampedInit / 60) }
     var selectedMinute by remember(clampedInit) { mutableIntStateOf(clampedInit % 60) }
@@ -96,7 +98,7 @@ internal fun GlassTimePickerDialog(
 
     GlassModalDialog(
         onDismissRequest = onDismiss,
-        accentTint = AccentCyan,
+        accentTint = secondaryAccent,
         maxWidth = 340.dp,
     ) {
         Text(
@@ -111,7 +113,7 @@ internal fun GlassTimePickerDialog(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
             ),
-            color = AccentGold,
+            color = primaryAccent,
         )
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -130,14 +132,14 @@ internal fun GlassTimePickerDialog(
                     .background(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
-                                AccentCyan.copy(alpha = 0.10f),
-                                AccentCyan.copy(alpha = 0.22f),
-                                AccentGold.copy(alpha = 0.16f),
+                                secondaryAccent.copy(alpha = 0.10f),
+                                secondaryAccent.copy(alpha = 0.22f),
+                                primaryAccent.copy(alpha = 0.16f),
                             ),
                         ),
                         shape = RoundedCornerShape(14.dp),
                     )
-                    .border(1.dp, AccentCyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                    .border(1.dp, secondaryAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
             )
 
             Row(
@@ -160,7 +162,7 @@ internal fun GlassTimePickerDialog(
                 Text(
                     text = ":",
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = AccentGold,
+                    color = primaryAccent,
                     modifier = Modifier.padding(horizontal = 6.dp),
                 )
                 WheelNumberColumn(
@@ -198,10 +200,10 @@ internal fun GlassTimePickerDialog(
                         }
                         .testTag("time_preset_min_$minPreset"),
                     shape = RoundedCornerShape(999.dp),
-                    color = if (isSelected) AccentCyan.copy(alpha = 0.24f) else GlassRowFill,
+                    color = if (isSelected) secondaryAccent.copy(alpha = 0.24f) else GlassRowFill,
                     border = BorderStroke(
                         1.dp,
-                        if (isSelected) AccentCyan.copy(alpha = 0.65f) else GlassRowBorder,
+                        if (isSelected) secondaryAccent.copy(alpha = 0.65f) else GlassRowBorder,
                     ),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -251,13 +253,13 @@ internal fun GlassTimePickerDialog(
                     }
                     .testTag("time_picker_confirm"),
                 shape = RoundedCornerShape(999.dp),
-                color = AccentGold,
+                color = primaryAccent,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = tr("Conferma", "Confirm"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = DarkInkOnAccent,
+                        color = onPrimaryAccent,
                     )
                 }
             }

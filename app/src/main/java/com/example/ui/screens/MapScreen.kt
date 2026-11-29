@@ -101,12 +101,10 @@ import com.example.ui.glass.glassSpring
 import com.example.ui.glass.liquidGlassRimBrush
 import com.example.ui.glass.performLightHaptic
 import com.example.ui.icons.ToBusIcons
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentGold
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AccentRed
-import com.example.ui.theme.DarkInkOnAccent
 import com.example.ui.theme.LightMapScrimBottom
 import com.example.ui.theme.LightMapScrimTop
 import com.example.ui.theme.OverlayPillFill
@@ -117,6 +115,7 @@ import com.example.ui.theme.TextBody
 import com.example.ui.theme.TextHero
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -483,16 +482,18 @@ fun MapScreen(
                         modifier = Modifier.padding(start = 6.dp, top = 5.dp, end = 12.dp, bottom = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val primaryAccent = ToBusThemeTokens.primaryAccent
+                        val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
                         Box(
                             modifier = Modifier
-                                .background(AccentGold, RoundedCornerShape(999.dp))
+                                .background(primaryAccent, RoundedCornerShape(999.dp))
                                 .padding(horizontal = 12.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = uiState.settings.selectedLine.ifBlank { "—" },
                                 style = MaterialTheme.typography.labelLarge,
-                                color = DarkInkOnAccent,
+                                color = onPrimaryAccent,
                             )
                         }
                         Spacer(modifier = Modifier.width(10.dp))
@@ -504,7 +505,7 @@ fun MapScreen(
                                         .background(
                                             color = when {
                                                 uiState.errorMessage != null -> AccentRed
-                                                !uiState.settings.hasSelectedLine -> AccentGold
+                                                !uiState.settings.hasSelectedLine -> primaryAccent
                                                 activeReliableCount == 0 -> AccentGold
                                                 else -> AccentEmerald
                                             },
@@ -548,7 +549,7 @@ fun MapScreen(
                                     else -> tr("Linee e fermate GTT", "GTT lines & stops")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (uiState.settings.dataSourceMode.isFixed) AccentGold else TextSubtitle,
+                                color = if (uiState.settings.dataSourceMode.isFixed) primaryAccent else TextSubtitle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -729,22 +730,23 @@ fun MapScreen(
                     }
 
                     items(uiState.favoriteStops, key = { it.stopId }) { fav ->
+                        val favPrimary = ToBusThemeTokens.primaryAccent
                         val isSelectedFav = uiState.selectedStop?.stopId.equals(fav.stopId, ignoreCase = true)
                         val favInteraction = remember { MutableInteractionSource() }
                         val favLabel = remember(fav.name) { shortTurinPlaceName(fav.name) }
-                        val favBorderBrush = remember(isSelectedFav) {
+                        val favBorderBrush = remember(isSelectedFav, favPrimary) {
                             if (isSelectedFav) {
                                 Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.60f), AccentGold.copy(alpha = 0.85f)),
+                                    listOf(Color.White.copy(alpha = 0.60f), favPrimary.copy(alpha = 0.85f)),
                                 )
                             } else {
                                 neutralPillRim
                             }
                         }
-                        val favFillBrush = remember(isSelectedFav) {
+                        val favFillBrush = remember(isSelectedFav, favPrimary) {
                             if (isSelectedFav) {
                                 Brush.verticalGradient(
-                                    listOf(AccentGold.copy(alpha = 0.24f), AccentGold.copy(alpha = 0.06f)),
+                                    listOf(favPrimary.copy(alpha = 0.24f), favPrimary.copy(alpha = 0.06f)),
                                 )
                             } else {
                                 neutralPillFillBrush
@@ -770,7 +772,7 @@ fun MapScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Star,
                                         contentDescription = null,
-                                        tint = AccentGold,
+                                        tint = favPrimary,
                                         modifier = Modifier.size(13.dp),
                                     )
                                     Text(
@@ -783,13 +785,13 @@ fun MapScreen(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .background(AccentGold.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
+                                            .background(favPrimary.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
                                             .padding(horizontal = 5.dp, vertical = 1.dp),
                                     ) {
                                         Text(
                                             text = fav.lineCode,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AccentGold,
+                                            color = favPrimary,
                                         )
                                     }
                                 }
@@ -903,7 +905,7 @@ fun MapScreen(
                                     .heightIn(min = 48.dp)
                                     .testTag("retry_gtt_outage_button"),
                             ) {
-                                Text(tr("Riprova", "Retry"), color = AccentCyan)
+                                Text(tr("Riprova", "Retry"), color = ToBusThemeTokens.secondaryAccent)
                             }
                         }
                     }
@@ -948,7 +950,7 @@ fun MapScreen(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onRefresh) {
-                            Text(tr("Riprova", "Retry"), color = AccentCyan)
+                            Text(tr("Riprova", "Retry"), color = ToBusThemeTokens.secondaryAccent)
                         }
                     }
                 }
@@ -1143,7 +1145,7 @@ fun MapScreen(
                         Icon(
                             imageVector = ToBusIcons.DirectionsBus,
                             contentDescription = null,
-                            tint = if (isNonLiveLine) AccentCyan else AccentGold,
+                            tint = if (isNonLiveLine) ToBusThemeTokens.secondaryAccent else ToBusThemeTokens.primaryAccent,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1204,7 +1206,7 @@ fun MapScreen(
                                 Text(
                                     text = tr("Usa Auto", "Use Auto"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = AccentCyan,
+                                    color = ToBusThemeTokens.secondaryAccent,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }

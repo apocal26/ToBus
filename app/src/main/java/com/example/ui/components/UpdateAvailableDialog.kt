@@ -58,7 +58,6 @@ import com.example.data.network.AppUpdateInfo
 import com.example.data.network.UpdateInstallState
 import com.example.ui.glass.AccentIconBadge
 import com.example.ui.glass.GlassModalDialog
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.AccentGold
 import com.example.ui.theme.AccentRed
@@ -72,6 +71,7 @@ import com.example.ui.theme.TextBody
 import com.example.ui.theme.TextHero
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
 
 @Composable
 fun UpdateAvailableDialog(
@@ -86,11 +86,13 @@ fun UpdateAvailableDialog(
     onIgnoreVersion: () -> Unit,
 ) {
     val isDownloading = installState is UpdateInstallState.Downloading
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
     val badgeAccent = when (installState) {
         is UpdateInstallState.ReadyToInstall -> AccentEmerald
         is UpdateInstallState.NeedsInstallPermission -> AccentGold
         is UpdateInstallState.Error -> AccentRed
-        else -> AccentCyan
+        else -> secondaryAccent
     }
     GlassModalDialog(
         onDismissRequest = {
@@ -182,7 +184,7 @@ fun UpdateAvailableDialog(
                                         cornerRadius = radius,
                                     )
                                     drawRoundRect(
-                                        color = AccentCyan.copy(alpha = 0.68f),
+                                        color = secondaryAccent.copy(alpha = 0.68f),
                                         topLeft = Offset(barX, thumbY),
                                         size = Size(barWidth, thumbHeight),
                                         cornerRadius = radius,
@@ -233,7 +235,7 @@ fun UpdateAvailableDialog(
                         ) {
                             MarkdownChangelogContent(
                                 markdown = update.releaseNotes,
-                                accentColor = AccentCyan,
+                                accentColor = secondaryAccent,
                                 modifier = Modifier.testTag("update_release_notes_markdown"),
                             )
                         }
@@ -264,7 +266,7 @@ fun UpdateAvailableDialog(
                                 .clickable(onClick = onDownloadClick)
                                 .testTag("update_download_button"),
                             shape = RoundedCornerShape(999.dp),
-                            color = AccentCyan,
+                            color = secondaryAccent,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
@@ -274,7 +276,7 @@ fun UpdateAvailableDialog(
                                         tr("Apri release su GitHub", "Open release on GitHub")
                                     },
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkInkOnAccent,
+                                    color = onSecondaryAccent,
                                 )
                             }
                         }
@@ -348,7 +350,7 @@ fun UpdateAvailableDialog(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(999.dp)),
-                                    color = AccentCyan,
+                                    color = secondaryAccent,
                                     trackColor = GlassPillFill,
                                     strokeCap = StrokeCap.Round,
                                 )
@@ -358,7 +360,7 @@ fun UpdateAvailableDialog(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(999.dp)),
-                                    color = AccentCyan,
+                                    color = secondaryAccent,
                                     trackColor = GlassPillFill,
                                     strokeCap = StrokeCap.Round,
                                 )
@@ -505,13 +507,13 @@ fun UpdateAvailableDialog(
                                 .clickable(onClick = onDownloadClick)
                                 .testTag("update_retry_download_button"),
                             shape = RoundedCornerShape(999.dp),
-                            color = AccentCyan,
+                            color = secondaryAccent,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = tr("Riprova download", "Retry download"),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkInkOnAccent,
+                                    color = onSecondaryAccent,
                                 )
                             }
                         }
@@ -570,9 +572,11 @@ fun ConfigureGithubRepoDialog(
     val normalized = remember(repoText) { AppUpdateChecker.normalizeRepoSlug(repoText) }
     val canSave = repoText.isBlank() || normalized != null
 
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     GlassModalDialog(
         onDismissRequest = onDismiss,
-        accentTint = AccentGold,
+        accentTint = primaryAccent,
         maxWidth = 460.dp,
         modifier = Modifier.testTag("github_repo_dialog"),
     ) {
@@ -602,9 +606,9 @@ fun ConfigureGithubRepoDialog(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
-                    focusedBorderColor = AccentGold,
+                    focusedBorderColor = primaryAccent,
                     unfocusedBorderColor = GlassPillBorder,
-                    cursorColor = AccentGold,
+                    cursorColor = primaryAccent,
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -635,7 +639,7 @@ fun ConfigureGithubRepoDialog(
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (canSave) AccentGold else GlassPillFill, RoundedCornerShape(999.dp))
+                        .background(if (canSave) primaryAccent else GlassPillFill, RoundedCornerShape(999.dp))
                         .clickable(enabled = canSave) {
                             onSave(normalized.orEmpty())
                         }
@@ -646,7 +650,7 @@ fun ConfigureGithubRepoDialog(
                     Text(
                         text = tr("Salva", "Save"),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (canSave) DarkInkOnAccent else TextSubtitle,
+                        color = if (canSave) onPrimaryAccent else TextSubtitle,
                     )
                 }
             }

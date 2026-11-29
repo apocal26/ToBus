@@ -91,10 +91,7 @@ import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.glassInteractive
 import com.example.ui.glass.glassSpring
 import com.example.ui.glass.liquidGlassRimBrush
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
-import com.example.ui.theme.AccentGold
-import com.example.ui.theme.DarkInkOnAccent
 import com.example.ui.theme.GlassPillBorder
 import com.example.ui.theme.GlassPillFill
 import com.example.ui.theme.GlassRowActiveBorder
@@ -109,6 +106,7 @@ import com.example.ui.theme.TextHero
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.viewmodel.UserLocationState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -127,12 +125,9 @@ private val PillShape = RoundedCornerShape(999.dp)
 private val LineTileShape = RoundedCornerShape(14.dp)
 private val StopRowShape = RoundedCornerShape(16.dp)
 private val LineBadgeShape = RoundedCornerShape(8.dp)
-private val FavoriteTileFill = Color(0xFF231D14)
-private val FavoriteTileSelectedFill = Color(0xFF332814)
 private val RegularTileFill = Color(0xFF171C28)
 private val RegularTileSelectedFill = Color(0xFF23293A)
 private val InactiveTileFill = Color(0xFF121620)
-private val FavoriteTileBorder = Color(0x88FBBF24)
 private val RegularTileBorder = Color(0x22FFFFFF)
 private val InactiveTileBorder = Color(0x16FFFFFF)
 private val PickerSliderBrush = Brush.verticalGradient(
@@ -509,6 +504,9 @@ fun LinePickerSheet(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                val primaryAccent = ToBusThemeTokens.primaryAccent
+                val secondaryAccent = ToBusThemeTokens.secondaryAccent
+                val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
                 if (activeTab == PickerTab.LINES) {
                     OutlinedTextField(
                         value = lineQuery,
@@ -554,11 +552,11 @@ fun LinePickerSheet(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = RegularTileFill,
                             unfocusedContainerColor = RegularTileFill,
-                            focusedBorderColor = Color(0x88FFFFFF),
+                            focusedBorderColor = primaryAccent.copy(alpha = 0.72f),
                             unfocusedBorderColor = GlassPillBorder,
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextBody,
-                            cursorColor = AccentGold,
+                            cursorColor = primaryAccent,
                         ),
                     )
 
@@ -575,7 +573,7 @@ fun LinePickerSheet(
                                 }
                                 .testTag("select_custom_line_button"),
                             shape = PillShape,
-                            color = AccentGold,
+                            color = primaryAccent,
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -585,14 +583,14 @@ fun LinePickerSheet(
                                 Icon(
                                     imageVector = ToBusIcons.DirectionsBus,
                                     contentDescription = null,
-                                    tint = DarkInkOnAccent,
+                                    tint = onPrimaryAccent,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = tr("Monitora linea $cleanedLineQuery", "Track line $cleanedLineQuery"),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkInkOnAccent,
+                                    color = onPrimaryAccent,
                                 )
                             }
                         }
@@ -614,7 +612,7 @@ fun LinePickerSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Place,
                                 contentDescription = null,
-                                tint = AccentCyan,
+                                tint = secondaryAccent,
                             )
                         },
                         trailingIcon = if (stopQuery.isNotEmpty()) {
@@ -642,11 +640,11 @@ fun LinePickerSheet(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = RegularTileFill,
                             unfocusedContainerColor = RegularTileFill,
-                            focusedBorderColor = AccentCyan.copy(alpha = 0.72f),
+                            focusedBorderColor = secondaryAccent.copy(alpha = 0.72f),
                             unfocusedBorderColor = GlassPillBorder,
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextBody,
-                            cursorColor = AccentCyan,
+                            cursorColor = secondaryAccent,
                         ),
                     )
                 }
@@ -677,7 +675,7 @@ fun LinePickerSheet(
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(16.dp),
                                             strokeWidth = 2.dp,
-                                            color = AccentGold,
+                                            color = ToBusThemeTokens.primaryAccent,
                                         )
                                         Text(
                                             text = tr("Caricamento linee GTT…", "Loading GTT lines…"),
@@ -696,6 +694,7 @@ fun LinePickerSheet(
                                     )
                                 }
                             } else {
+                                val primaryAccent = ToBusThemeTokens.primaryAccent
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -724,7 +723,7 @@ fun LinePickerSheet(
                                                 latestOnRetryLoadLines()
                                             }
                                             .background(RegularTileSelectedFill, PillShape)
-                                            .border(1.dp, AccentGold.copy(alpha = 0.65f), PillShape)
+                                            .border(1.dp, primaryAccent.copy(alpha = 0.65f), PillShape)
                                             .padding(horizontal = 20.dp, vertical = 12.dp)
                                             .testTag("retry_load_lines_button"),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -733,13 +732,13 @@ fun LinePickerSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Refresh,
                                             contentDescription = null,
-                                            tint = AccentGold,
+                                            tint = primaryAccent,
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
                                             text = tr("Riprova", "Retry"),
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = AccentGold,
+                                            color = primaryAccent,
                                         )
                                     }
                                 }
@@ -913,7 +912,7 @@ fun LinePickerSheet(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = AccentCyan,
+                                color = ToBusThemeTokens.secondaryAccent,
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
@@ -1080,7 +1079,7 @@ private fun PickerSegmentedToggle(
                             },
                             contentDescription = null,
                             tint = if (isSelected) {
-                                if (tab == PickerTab.LINES) AccentGold else AccentCyan
+                                if (tab == PickerTab.LINES) ToBusThemeTokens.primaryAccent else ToBusThemeTokens.secondaryAccent
                             } else {
                                 TextSubtitle
                             },
@@ -1107,8 +1106,11 @@ private fun GlassStopSearchRow(
 ) {
     val entry = row.entry
     val hasSelectedLine = row.hasSelectedLine
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     val fillColor = if (hasSelectedLine) RegularTileSelectedFill else RegularTileFill
-    val borderColor = if (hasSelectedLine) AccentGold.copy(alpha = 0.45f) else RegularTileBorder
+    val borderColor = if (hasSelectedLine) primaryAccent.copy(alpha = 0.45f) else RegularTileBorder
 
     Column(
         modifier = Modifier
@@ -1158,7 +1160,7 @@ private fun GlassStopSearchRow(
                 Text(
                     text = row.distLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = AccentCyan,
+                    color = secondaryAccent,
                 )
             }
         }
@@ -1180,12 +1182,12 @@ private fun GlassStopSearchRow(
             ) {
                 for (lineCode in row.visibleLines) {
                     val isActiveLine = lineCode.equals(selectedLine, ignoreCase = true)
-                    val badgeFill = if (isActiveLine) AccentGold else Color(0x1EFFFFFF)
-                    val badgeBorder = if (isActiveLine) AccentGold else RegularTileBorder
+                    val badgeFill = if (isActiveLine) primaryAccent else Color(0x1EFFFFFF)
+                    val badgeBorder = if (isActiveLine) primaryAccent else RegularTileBorder
                     Text(
                         text = lineCode,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isActiveLine) DarkInkOnAccent else TextPrimary,
+                        color = if (isActiveLine) onPrimaryAccent else TextPrimary,
                         modifier = Modifier
                             .drawBehind {
                                 val r = 8.dp.toPx()
@@ -1215,6 +1217,7 @@ private fun LineSectionHeader(
     isFavoriteHeader: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1226,21 +1229,21 @@ private fun LineSectionHeader(
             Icon(
                 imageVector = Icons.Rounded.Star,
                 contentDescription = null,
-                tint = AccentGold,
+                tint = primaryAccent,
                 modifier = Modifier.size(15.dp),
             )
         }
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            color = if (isFavoriteHeader) AccentGold else TextSubtitle,
+            color = if (isFavoriteHeader) primaryAccent else TextSubtitle,
         )
         Box(
             modifier = Modifier
-                .background(if (isFavoriteHeader) Color(0x22FBBF24) else Color(0x18FFFFFF), PillShape)
+                .background(if (isFavoriteHeader) primaryAccent.copy(alpha = 0.14f) else Color(0x18FFFFFF), PillShape)
                 .border(
                     width = 0.8.dp,
-                    color = if (isFavoriteHeader) FavoriteTileBorder else RegularTileBorder,
+                    color = if (isFavoriteHeader) primaryAccent.copy(alpha = 0.55f) else RegularTileBorder,
                     shape = PillShape,
                 )
                 .padding(horizontal = 7.dp, vertical = 1.dp),
@@ -1248,7 +1251,7 @@ private fun LineSectionHeader(
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isFavoriteHeader) AccentGold else TextSubtitle,
+                color = if (isFavoriteHeader) primaryAccent else TextSubtitle,
             )
         }
     }
@@ -1386,28 +1389,30 @@ private fun GlassLineTile(
         summary.activeVehicleCount == 1 -> tr("1 mezzo", "1 bus")
         else -> "${summary.activeVehicleCount} ${tr("mezzi", "buses")}"
     }
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val fillColor = when {
-        highlightedFavorite && isSelected -> FavoriteTileSelectedFill
-        highlightedFavorite -> FavoriteTileFill
+        highlightedFavorite && isSelected -> primaryAccent.copy(alpha = 0.22f)
+        highlightedFavorite -> primaryAccent.copy(alpha = 0.12f)
         isSelected -> RegularTileSelectedFill
         isInactive -> InactiveTileFill
         else -> RegularTileFill
     }
     val borderColor = when {
-        isSelected -> GlassRowActiveBorder
-        highlightedFavorite -> FavoriteTileBorder
+        isSelected -> primaryAccent.copy(alpha = 0.72f)
+        highlightedFavorite -> primaryAccent.copy(alpha = 0.55f)
         isInactive -> InactiveTileBorder
         else -> RegularTileBorder
     }
     val borderWidthDp = if (isSelected || highlightedFavorite) 1.2.dp else 1.dp
     val dotColor = when {
         summary.activeVehicleCount > 0 -> AccentEmerald
-        isNonLiveLine -> AccentCyan
+        isNonLiveLine -> secondaryAccent
         else -> TextTertiary
     }
     val titleText = if (isSelected) "${summary.lineCode} ✓" else summary.lineCode
     val titleColor = when {
-        isSelected || highlightedFavorite -> AccentGold
+        isSelected || highlightedFavorite -> primaryAccent
         isInactive -> TextBody
         else -> TextPrimary
     }
@@ -1479,7 +1484,7 @@ private fun GlassLineTile(
                 .drawBehind {
                     translate(left = size.width - 32.dp.toPx(), top = 0f) {
                         if (isFavorite) {
-                            drawPath(path = starPath, color = AccentGold)
+                            drawPath(path = starPath, color = primaryAccent)
                         } else {
                             drawPath(path = starPath, color = TextTertiary, style = starOutlineStroke)
                         }

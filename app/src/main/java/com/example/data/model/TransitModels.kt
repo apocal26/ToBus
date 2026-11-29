@@ -1253,6 +1253,8 @@ enum class RouteColorPalette(
     val secondaryGlowRgba: String,
     val primaryArgb: Int,
     val secondaryArgb: Int,
+    val onPrimaryArgb: Int = 0xFF0B0D12.toInt(),
+    val onSecondaryArgb: Int = 0xFF0B0D12.toInt(),
 ) {
     TURIN_GOLD(
         id = "turin_gold",
@@ -1264,6 +1266,8 @@ enum class RouteColorPalette(
         secondaryGlowRgba = "rgba(56, 189, 248, 0.24)",
         primaryArgb = 0xFFFFB300.toInt(),
         secondaryArgb = 0xFF38BDF8.toInt(),
+        onPrimaryArgb = 0xFF0B0D12.toInt(),
+        onSecondaryArgb = 0xFF0B0D12.toInt(),
     ),
     EMERALD_VIOLET(
         id = "emerald_violet",
@@ -1275,6 +1279,8 @@ enum class RouteColorPalette(
         secondaryGlowRgba = "rgba(167, 139, 250, 0.24)",
         primaryArgb = 0xFF10B981.toInt(),
         secondaryArgb = 0xFFA78BFA.toInt(),
+        onPrimaryArgb = 0xFF0B0D12.toInt(),
+        onSecondaryArgb = 0xFF0B0D12.toInt(),
     ),
     CORAL_TEAL(
         id = "coral_teal",
@@ -1286,6 +1292,8 @@ enum class RouteColorPalette(
         secondaryGlowRgba = "rgba(45, 212, 191, 0.24)",
         primaryArgb = 0xFFFB7185.toInt(),
         secondaryArgb = 0xFF2DD4BF.toInt(),
+        onPrimaryArgb = 0xFF0B0D12.toInt(),
+        onSecondaryArgb = 0xFF0B0D12.toInt(),
     ),
     COBALT_MAGENTA(
         id = "cobalt_magenta",
@@ -1297,6 +1305,8 @@ enum class RouteColorPalette(
         secondaryGlowRgba = "rgba(236, 72, 153, 0.24)",
         primaryArgb = 0xFF3B82F6.toInt(),
         secondaryArgb = 0xFFEC4899.toInt(),
+        onPrimaryArgb = 0xFFFFFFFF.toInt(),
+        onSecondaryArgb = 0xFFFFFFFF.toInt(),
     );
 
     val labelIt: String

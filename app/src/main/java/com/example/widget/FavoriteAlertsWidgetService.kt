@@ -7,7 +7,9 @@ import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.example.R
+import com.example.data.model.RouteColorPalette
 import com.example.data.model.ServiceAlertCategory
+import com.example.data.preferences.ToBusPreferences
 import com.example.notifications.FavoriteAlertNotifier
 import com.example.ui.theme.visualStyle
 import org.json.JSONArray
@@ -156,14 +158,19 @@ private class FavoriteAlertsRemoteViewsFactory(
     @Volatile
     private var density: FavoriteAlertsWidgetCache.DensityMode = FavoriteAlertsWidgetCache.DensityMode.STANDARD
 
+    @Volatile
+    private var palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD
+
     override fun onCreate() {
         rows = FavoriteAlertsWidgetCache.loadRows(context)
         density = FavoriteAlertsWidgetCache.loadDensity(context, appWidgetId)
+        palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
     }
 
     override fun onDataSetChanged() {
         rows = FavoriteAlertsWidgetCache.loadRows(context)
         density = FavoriteAlertsWidgetCache.loadDensity(context, appWidgetId)
+        palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
     }
 
     override fun onDestroy() {
@@ -176,6 +183,7 @@ private class FavoriteAlertsRemoteViewsFactory(
         val row = rows.getOrNull(position)
             ?: return RemoteViews(context.packageName, R.layout.widget_favorite_alert_item)
         val views = RemoteViews(context.packageName, R.layout.widget_favorite_alert_item)
+        val activePalette = palette
 
         val rowBgRes = when (row.category) {
             ServiceAlertCategory.CRITICAL -> R.drawable.widget_alert_row_critical
@@ -200,6 +208,8 @@ private class FavoriteAlertsRemoteViewsFactory(
             } else {
                 views.setViewVisibility(pillIds[i], View.VISIBLE)
                 views.setTextViewText(pillIds[i], line)
+                views.setInt(pillIds[i], "setBackgroundResource", activePalette.widgetPrimaryBadgeRes)
+                views.setTextColor(pillIds[i], activePalette.onPrimaryArgb)
             }
         }
         val extraCount = (row.matchedLines.size - maxPills).coerceAtLeast(0)

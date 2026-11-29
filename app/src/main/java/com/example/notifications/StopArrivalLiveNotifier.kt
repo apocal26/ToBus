@@ -26,6 +26,7 @@ import com.example.data.model.ArrivalScheduleCalculator
 import com.example.data.model.StopArrivalAlertRule
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
+import com.example.data.preferences.ToBusPreferences
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -279,6 +280,7 @@ object StopArrivalLiveNotifier {
         val contentIntent = buildOpenStopPendingIntent(context, rule, intentVehicleId)
         val stopActionIntent = buildStopActionPendingIntent(context, rule.id)
         val deleteIntent = buildDismissPendingIntent(context, rule.id)
+        val palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
 
         return if (Build.VERSION.SDK_INT >= 36) {
             buildApi36PromotedLiveNotification(
@@ -290,6 +292,8 @@ object StopArrivalLiveNotifier {
                 progress = progress,
                 isArrivingNow = isArrivingNow,
                 alertSoundNow = alertSoundNow,
+                primaryColorArgb = palette.primaryArgb,
+                secondaryColorArgb = palette.secondaryArgb,
                 contentIntent = contentIntent,
                 stopActionIntent = stopActionIntent,
                 deleteIntent = deleteIntent,
@@ -302,6 +306,7 @@ object StopArrivalLiveNotifier {
                 subText = subText,
                 progress = progress,
                 alertSoundNow = alertSoundNow,
+                primaryColorArgb = palette.primaryArgb,
                 contentIntent = contentIntent,
                 stopActionIntent = stopActionIntent,
                 deleteIntent = deleteIntent,
@@ -359,10 +364,17 @@ object StopArrivalLiveNotifier {
 
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
         val title = tr("Linea ${rule.lineCode} in arrivo · $stopLabel", "Line ${rule.lineCode} arriving · $stopLabel")
-        val contentText = tr(
-            "Mezzo #$vehicleLabel in arrivo · Nessun altro avviso oggi",
-            "Bus #$vehicleLabel arriving · No more alerts today",
-        )
+        val contentText = if (rule.notifyAllBusesInWindow) {
+            tr(
+                "Mezzo #$vehicleLabel in arrivo · Prossimi bus nella fascia monitorati",
+                "Bus #$vehicleLabel arriving · Next buses in window monitored",
+            )
+        } else {
+            tr(
+                "Mezzo #$vehicleLabel in arrivo · Nessun altro avviso oggi",
+                "Bus #$vehicleLabel arriving · No more alerts today",
+            )
+        }
         val subText = tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
         val contentIntent = buildOpenStopPendingIntent(context, rule, vehicleLabel)
 
@@ -411,13 +423,15 @@ object StopArrivalLiveNotifier {
         progress: Int,
         isArrivingNow: Boolean,
         alertSoundNow: Boolean,
+        primaryColorArgb: Int,
+        secondaryColorArgb: Int,
         contentIntent: PendingIntent,
         stopActionIntent: PendingIntent,
         deleteIntent: PendingIntent,
     ): Notification {
         val clampedProgress = progress.coerceIn(1, ArrivalScheduleCalculator.PROGRESS_MAX)
         val remainingSegment = (ArrivalScheduleCalculator.PROGRESS_MAX - clampedProgress).coerceAtLeast(0)
-        val traveledColor = if (isArrivingNow) COLOR_ARRIVED_EMERALD else COLOR_TRAVELED_GOLD
+        val traveledColor = if (isArrivingNow) COLOR_ARRIVED_EMERALD else primaryColorArgb
 
         val segments = buildList {
             add(Notification.ProgressStyle.Segment(clampedProgress).setColor(traveledColor))
@@ -435,7 +449,7 @@ object StopArrivalLiveNotifier {
             .setProgressPoints(
                 listOf(
                     Notification.ProgressStyle.Point(ArrivalScheduleCalculator.PROGRESS_MAX)
-                        .setColor(COLOR_STOP_PIN_CYAN),
+                        .setColor(secondaryColorArgb),
                 ),
             )
 
@@ -509,6 +523,7 @@ object StopArrivalLiveNotifier {
         subText: String,
         progress: Int,
         alertSoundNow: Boolean,
+        primaryColorArgb: Int,
         contentIntent: PendingIntent,
         stopActionIntent: PendingIntent,
         deleteIntent: PendingIntent,
@@ -518,7 +533,7 @@ object StopArrivalLiveNotifier {
             .setContentTitle(title)
             .setContentText(contentText)
             .setSubText(subText)
-            .setColor(COLOR_TRAVELED_GOLD)
+            .setColor(primaryColorArgb)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

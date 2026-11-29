@@ -1680,7 +1680,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         val updated = preferences.updateSettings { it.copy(routeColorPalette = palette) }
         _uiState.update { it.copy(settings = updated) }
         regenerateWidgetPreview()
-        requestWidgetUpdatesAsync(includeMap = true)
+        requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true)
     }
 
     fun setShowRouteInWidget(show: Boolean) {

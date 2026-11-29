@@ -397,10 +397,13 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             schedulePeriodicUpdates(appContext, prefs.currentSettings().refreshInterval)
 
             // Instant lightweight badge update while live map bitmap renders
+            val palette = prefs.currentSettings().routeColorPalette
             val manager = AppWidgetManager.getInstance(appContext)
             val layoutRes = if (isSquare) R.layout.widget_bus_map_square else R.layout.widget_bus_map
             val initialViews = RemoteViews(appContext.packageName, layoutRes).apply {
                 setTextViewText(R.id.widget_line_badge, cleanLine)
+                setInt(R.id.widget_line_badge, "setBackgroundResource", palette.widgetPrimaryBadgeRes)
+                setTextColor(R.id.widget_line_badge, palette.onPrimaryArgb)
                 setTextViewText(R.id.widget_status_text, if (isSquare) "…" else tr("Aggiorno…", "Updating…"))
             }
             runCatching { manager.partiallyUpdateAppWidget(appWidgetId, initialViews) }
@@ -1055,7 +1058,10 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 views.setImageViewBitmap(R.id.widget_map_image, mapBitmap)
             }
 
+            val palette = settings.routeColorPalette
             views.setTextViewText(R.id.widget_line_badge, lineCode.ifEmpty { "—" })
+            views.setInt(R.id.widget_line_badge, "setBackgroundResource", palette.widgetPrimaryBadgeRes)
+            views.setTextColor(R.id.widget_line_badge, palette.onPrimaryArgb)
 
             val statusLabel = when {
                 lineCode.isEmpty() -> if (compactVisual) "—" else tr("Scegli linea", "Choose line")

@@ -107,6 +107,7 @@ import com.example.ui.theme.SmokedGlassFill
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
 import com.example.ui.theme.ToBusTheme
+import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.viewmodel.ToBusViewModel
 
 import com.example.data.model.tr
@@ -160,21 +161,19 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         setContent {
-            ToBusTheme {
-                ToBusApp(
-                    pendingOpenStopId = pendingOpenStopId.value,
-                    onConsumedOpenStopId = { pendingOpenStopId.value = null },
-                    pendingOpenAlertsLine = pendingOpenAlertsLine.value,
-                    pendingOpenAlertsSeq = pendingOpenAlertsSeq.longValue,
-                    onConsumedOpenAlerts = { pendingOpenAlertsLine.value = null },
-                    pendingOpenWidgetLine = pendingOpenWidgetLine.value,
-                    pendingOpenWidgetLineSeq = pendingOpenWidgetLineSeq.longValue,
-                    onConsumedOpenWidgetLine = { pendingOpenWidgetLine.value = null },
-                    pendingArrivalAlertTarget = pendingArrivalAlertTarget.value,
-                    pendingArrivalAlertSeq = pendingArrivalAlertSeq.longValue,
-                    onConsumedArrivalAlertTarget = { pendingArrivalAlertTarget.value = null },
-                )
-            }
+            ToBusApp(
+                pendingOpenStopId = pendingOpenStopId.value,
+                onConsumedOpenStopId = { pendingOpenStopId.value = null },
+                pendingOpenAlertsLine = pendingOpenAlertsLine.value,
+                pendingOpenAlertsSeq = pendingOpenAlertsSeq.longValue,
+                onConsumedOpenAlerts = { pendingOpenAlertsLine.value = null },
+                pendingOpenWidgetLine = pendingOpenWidgetLine.value,
+                pendingOpenWidgetLineSeq = pendingOpenWidgetLineSeq.longValue,
+                onConsumedOpenWidgetLine = { pendingOpenWidgetLine.value = null },
+                pendingArrivalAlertTarget = pendingArrivalAlertTarget.value,
+                pendingArrivalAlertSeq = pendingArrivalAlertSeq.longValue,
+                onConsumedArrivalAlertTarget = { pendingArrivalAlertTarget.value = null },
+            )
         }
     }
 
@@ -416,12 +415,7 @@ private fun ToBusApp(
             }
         }
         currentTab == AppDestination.MAP -> Color(uiState.settings.routeColorPalette.primaryArgb)
-        else -> when (uiState.settings.mapStyle) {
-            MapStyle.DARK -> AccentCyan
-            MapStyle.POSITRON -> Color(0xFF60A5FA)
-            MapStyle.VOYAGER -> AccentGold
-            MapStyle.SATELLITE -> AccentEmerald
-        }
+        else -> Color(uiState.settings.routeColorPalette.primaryArgb)
     }
 
     val isLightMapVisible = currentTab == AppDestination.MAP && !uiState.settings.mapStyle.isDark && !showLinePicker
@@ -525,6 +519,7 @@ private fun ToBusApp(
         }
     }
 
+    ToBusTheme(palette = uiState.settings.routeColorPalette) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -761,6 +756,7 @@ private fun ToBusApp(
                 rules = uiState.stopArrivalAlertRules,
                 activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
                 allLines = uiState.allActiveLines,
+                favoriteLines = uiState.favoriteLines,
                 favoriteStops = uiState.favoriteStops,
                 isLoadingLines = uiState.isLoadingLines,
                 onEnsureLinesLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
@@ -858,6 +854,7 @@ private fun ToBusApp(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -934,6 +931,7 @@ private fun FloatingGlassBottomBar(
 ) {
     val entries = AppDestination.entries
     val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
+    val primaryAccent = ToBusThemeTokens.primaryAccent
 
     Surface(
         modifier = modifier
@@ -955,14 +953,23 @@ private fun FloatingGlassBottomBar(
                 label = "bottom_nav_slider_x",
             )
 
-            // Sliding Glass Pill with vertical reflection & bright luminous border
+            // Sliding Glass Pill with vertical reflection & active theme accent border
             Box(
                 modifier = Modifier
                     .offset(x = indicatorX)
                     .width(slotW)
                     .fillMaxHeight()
-                    .background(NavSliderBrush, NavSliderShape)
-                    .border(1.5.dp, GlassSliderBorder, NavSliderShape),
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                primaryAccent.copy(alpha = 0.22f),
+                                GlassSliderMid,
+                                GlassSliderBottom,
+                            ),
+                        ),
+                        NavSliderShape,
+                    )
+                    .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape),
             )
 
             Row(modifier = Modifier.fillMaxSize()) {
@@ -985,7 +992,7 @@ private fun FloatingGlassBottomBar(
                         Icon(
                             imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
                             contentDescription = label,
-                            tint = if (isSelected) TextPrimary else TextSubtitle,
+                            tint = if (isSelected) primaryAccent else TextSubtitle,
                             modifier = Modifier.size(19.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1012,6 +1019,7 @@ private fun GlassNavigationRail(
     val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
     val itemHeight = 62.dp
     val itemSpacing = 8.dp
+    val primaryAccent = ToBusThemeTokens.primaryAccent
     val indicatorY by animateDpAsState(
         targetValue = (itemHeight + itemSpacing) * selectedIdx,
         animationSpec = glassSpring(),
@@ -1037,8 +1045,17 @@ private fun GlassNavigationRail(
                         .offset(y = indicatorY)
                         .fillMaxWidth()
                         .height(itemHeight)
-                        .background(NavSliderBrush, NavRailSliderShape)
-                        .border(1.5.dp, GlassSliderBorder, NavRailSliderShape),
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    primaryAccent.copy(alpha = 0.22f),
+                                    GlassSliderMid,
+                                    GlassSliderBottom,
+                                ),
+                            ),
+                            NavRailSliderShape,
+                        )
+                        .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavRailSliderShape),
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
@@ -1061,7 +1078,7 @@ private fun GlassNavigationRail(
                             Icon(
                                 imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
                                 contentDescription = label,
-                                tint = if (isSelected) TextPrimary else TextSubtitle,
+                                tint = if (isSelected) primaryAccent else TextSubtitle,
                                 modifier = Modifier.size(22.dp),
                             )
                             Spacer(modifier = Modifier.height(4.dp))

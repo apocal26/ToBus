@@ -73,9 +73,7 @@ import com.example.ui.glass.LiquidGlassSwitch
 import com.example.ui.glass.SlidingGlassSegmentedControl
 import com.example.ui.glass.glassInteractive
 import com.example.ui.icons.ToBusIcons
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
-import com.example.ui.theme.AccentGold
 import com.example.ui.theme.AccentOrange
 import com.example.ui.theme.AccentRed
 import com.example.ui.theme.GlassBandBorder
@@ -89,6 +87,7 @@ import com.example.ui.theme.TextBody
 import com.example.ui.theme.TextHero
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.theme.visualStyle
 import com.example.ui.viewmodel.ToBusUiState
 
@@ -126,6 +125,8 @@ internal fun WidgetControlsColumn(
     onReportBug: () -> Unit = {},
 ) {
     val settings = uiState.settings
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -137,7 +138,7 @@ internal fun WidgetControlsColumn(
         SettingsSection(
             title = tr("LINEA E PREFERITI", "LINE & FAVORITES"),
             icon = ToBusIcons.DirectionsBus,
-            accent = AccentGold,
+            accent = primaryAccent,
             trailingBadge = if (uiState.favoriteStops.isNotEmpty()) "${uiState.favoriteStops.size}/6 ${tr("fermate", "stops")}" else null,
         ) {
             // Active line picker card
@@ -156,7 +157,7 @@ internal fun WidgetControlsColumn(
                 ) {
                     AccentIconBadge(
                         icon = ToBusIcons.DirectionsBus,
-                        accent = AccentGold,
+                        accent = primaryAccent,
                         size = 44.dp,
                         iconSize = 22.dp,
                     )
@@ -234,7 +235,7 @@ internal fun WidgetControlsColumn(
                     Text(
                         text = "${uiState.favoriteStops.size}/6",
                         style = MaterialTheme.typography.labelMedium,
-                        color = AccentGold,
+                        color = primaryAccent,
                     )
                 }
             }
@@ -265,7 +266,7 @@ internal fun WidgetControlsColumn(
                         ) {
                             AccentIconBadge(
                                 icon = Icons.Rounded.Place,
-                                accent = AccentGold,
+                                accent = primaryAccent,
                                 size = 34.dp,
                                 iconSize = 17.dp,
                             )
@@ -323,13 +324,13 @@ internal fun WidgetControlsColumn(
         SettingsSection(
             title = tr("MAPPA", "MAP"),
             icon = ToBusIcons.MapRounded,
-            accent = AccentCyan,
+            accent = secondaryAccent,
         ) {
             GlassToggleRow(
                 title = tr("Percorso linea", "Route line"),
                 subtitle = tr("Mostra il tracciato GTT sotto ai mezzi", "Show the GTT route line under buses"),
                 icon = ToBusIcons.MapRounded,
-                iconAccent = AccentCyan,
+                iconAccent = secondaryAccent,
                 checked = settings.showRouteLine,
                 onCheckedChange = onToggleRouteLine,
                 testTag = "toggle_route_line",
@@ -339,7 +340,7 @@ internal fun WidgetControlsColumn(
                 title = tr("Pallini delle fermate", "Stop markers"),
                 subtitle = tr("Mostra le fermate lungo il percorso", "Show stops along the route"),
                 icon = Icons.Rounded.Place,
-                iconAccent = AccentCyan,
+                iconAccent = secondaryAccent,
                 checked = settings.showStopsOnMap,
                 onCheckedChange = onToggleStopsOnMap,
                 testTag = "toggle_stops_on_map",
@@ -349,7 +350,7 @@ internal fun WidgetControlsColumn(
                 title = tr("Depositi GTT sulla mappa", "GTT depots on map"),
                 subtitle = tr("Evidenzia i piazzali e depositi GTT di Torino", "Highlight Turin GTT yards and depots"),
                 icon = ToBusIcons.DirectionsBus,
-                iconAccent = AccentGold,
+                iconAccent = primaryAccent,
                 checked = settings.showDepotsOnMap,
                 onCheckedChange = onToggleDepotsOnMap,
                 testTag = "toggle_depots_on_map",
@@ -359,7 +360,7 @@ internal fun WidgetControlsColumn(
                 title = tr("Numero vettura sui pullman", "Fleet numbers on buses"),
                 subtitle = tr("Mostra la matricola GTT sulla mappa interattiva", "Show GTT fleet ID on the interactive map"),
                 icon = ToBusIcons.DirectionsBus,
-                iconAccent = AccentCyan,
+                iconAccent = secondaryAccent,
                 checked = settings.showVehicleLabels,
                 onCheckedChange = onToggleVehicleLabels,
                 testTag = "toggle_vehicle_labels",
@@ -369,7 +370,7 @@ internal fun WidgetControlsColumn(
                 title = tr("Nascondi mezzi fermi", "Hide inactive buses"),
                 subtitle = tr("Esclude dalla mappa bus in deposito o con GPS vecchio", "Hide buses in depot or with stale GPS from the map"),
                 icon = ToBusIcons.MyLocation,
-                iconAccent = AccentCyan,
+                iconAccent = secondaryAccent,
                 checked = settings.hideInactiveOnMap,
                 onCheckedChange = onToggleHideInactiveOnMap,
                 testTag = "toggle_hide_inactive_map",
@@ -379,7 +380,7 @@ internal fun WidgetControlsColumn(
                 title = tr("Schermo sempre acceso", "Keep screen on"),
                 subtitle = tr("Evita lo spegnimento mentre aspetti il pullman", "Prevent screen timeout while waiting for the bus"),
                 icon = ToBusIcons.AutoAwesome,
-                iconAccent = AccentCyan,
+                iconAccent = secondaryAccent,
                 checked = settings.keepScreenOn,
                 onCheckedChange = onToggleKeepScreenOn,
                 testTag = "toggle_keep_screen_on",
@@ -392,7 +393,7 @@ internal fun WidgetControlsColumn(
         SettingsSection(
             title = tr("ASPETTO E TEMA", "APPEARANCE & THEME"),
             icon = ToBusIcons.AutoAwesome,
-            accent = AccentGold,
+            accent = primaryAccent,
         ) {
             Text(
                 text = tr("Stile mappa", "Map style"),
@@ -472,7 +473,7 @@ internal fun WidgetControlsColumn(
                 title = tr("Notifiche linee preferite", "Favorite line notifications"),
                 subtitle = favLinesPreview,
                 icon = ToBusIcons.NotificationsActive,
-                iconAccent = AccentGold,
+                iconAccent = primaryAccent,
                 checked = settings.notifyFavoriteLineAlerts,
                 onCheckedChange = onToggleNotifyFavoriteLineAlerts,
                 testTag = "toggle_notify_favorite_alerts",
@@ -533,7 +534,7 @@ internal fun WidgetControlsColumn(
             ) {
                 AccentIconBadge(
                     icon = ToBusIcons.DirectionsBus,
-                    accent = if (hasLiveTracking) AccentEmerald else AccentCyan,
+                    accent = if (hasLiveTracking) AccentEmerald else secondaryAccent,
                     size = 38.dp,
                     iconSize = 19.dp,
                 )
@@ -570,7 +571,7 @@ internal fun WidgetControlsColumn(
         SettingsSection(
             title = tr("WIDGET HOME", "HOME WIDGETS"),
             icon = ToBusIcons.Widgets,
-            accent = AccentCyan,
+            accent = secondaryAccent,
         ) {
             Text(
                 text = tr("Inquadratura mappa", "Map framing"),
@@ -588,7 +589,11 @@ internal fun WidgetControlsColumn(
                             .fillMaxWidth()
                             .glassInteractive(interaction) { onSelectCameraMode(mode) }
                             .background(if (isSelected) GlassRowActiveFill else GlassRowFill, shape)
-                            .border(1.dp, if (isSelected) GlassRowActiveBorder else GlassRowBorder, shape)
+                            .border(
+                                1.dp,
+                                if (isSelected) secondaryAccent.copy(alpha = 0.50f) else GlassRowBorder,
+                                shape,
+                            )
                             .padding(12.dp)
                             .testTag("camera_mode_${mode.id}"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -599,7 +604,7 @@ internal fun WidgetControlsColumn(
                             } else {
                                 ToBusIcons.MyLocation
                             },
-                            accent = if (isSelected) AccentCyan else TextSubtitle,
+                            accent = if (isSelected) secondaryAccent else TextSubtitle,
                             size = 36.dp,
                             iconSize = 18.dp,
                         )
@@ -638,7 +643,7 @@ internal fun WidgetControlsColumn(
                             Icon(
                                 imageVector = ToBusIcons.CropFree,
                                 contentDescription = null,
-                                tint = AccentGold,
+                                tint = primaryAccent,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -660,7 +665,7 @@ internal fun WidgetControlsColumn(
                 title = tr("Percorso nel widget", "Route line in widget"),
                 subtitle = tr("Disegna il tracciato della linea nella mappa del widget", "Draw the route path inside the widget map"),
                 icon = ToBusIcons.MapRounded,
-                iconAccent = AccentCyan,
+                iconAccent = secondaryAccent,
                 checked = settings.showRouteInWidget,
                 onCheckedChange = onToggleRouteInWidget,
                 testTag = "toggle_route_in_widget",
@@ -670,7 +675,7 @@ internal fun WidgetControlsColumn(
                 title = tr("Fermate preferite nel widget", "Favorite stops in widget"),
                 subtitle = tr("Mostra i segnaposto delle tue fermate ★ nel widget", "Show markers for your ★ favorite stops in the widget"),
                 icon = Icons.Rounded.Place,
-                iconAccent = AccentGold,
+                iconAccent = primaryAccent,
                 checked = settings.showFavoriteStopsInWidget,
                 onCheckedChange = onToggleFavoriteStopsInWidget,
                 testTag = "toggle_fav_stops_widget",
@@ -680,7 +685,7 @@ internal fun WidgetControlsColumn(
                 title = tr("Nascondi mezzi fermi nel widget", "Hide inactive buses in widget"),
                 subtitle = tr("Esclude dal widget bus in deposito o con GPS vecchio", "Hide buses in depot or with stale GPS from the widget"),
                 icon = ToBusIcons.Widgets,
-                iconAccent = AccentCyan,
+                iconAccent = secondaryAccent,
                 checked = settings.hideInactiveInWidget,
                 onCheckedChange = onToggleHideInactiveInWidget,
                 testTag = "toggle_hide_inactive_widget",
@@ -862,7 +867,7 @@ internal fun WidgetControlsColumn(
             ) {
                 AccentIconBadge(
                     icon = ToBusIcons.SystemUpdate,
-                    accent = AccentCyan,
+                    accent = secondaryAccent,
                     size = 38.dp,
                     iconSize = 19.dp,
                 )
@@ -929,7 +934,7 @@ internal fun WidgetControlsColumn(
             ) {
                 AccentIconBadge(
                     icon = Icons.Rounded.Delete,
-                    accent = AccentGold,
+                    accent = primaryAccent,
                     size = 38.dp,
                     iconSize = 19.dp,
                 )
@@ -974,7 +979,7 @@ internal fun WidgetControlsColumn(
             ) {
                 AccentIconBadge(
                     icon = ToBusIcons.WarningAmber,
-                    accent = AccentCyan,
+                    accent = secondaryAccent,
                     size = 38.dp,
                     iconSize = 19.dp,
                 )
@@ -1173,13 +1178,13 @@ private fun RoutePalettePickerRow(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = tr("Colori linee e mezzi", "Route & bus colors"),
+            text = tr("Colori interfaccia, linee e widget", "App, route & widget colors"),
             style = MaterialTheme.typography.titleSmall,
             color = TextPrimary,
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
-            text = tr("Tonalità di percorsi, fermate e pullman su mappa e widget.", "Color palette for routes, stops and buses on map and widgets."),
+            text = tr("Tonalità di interfaccia, percorsi, fermate e widget.", "Color theme for interface, routes, stops and widgets."),
             style = MaterialTheme.typography.bodySmall,
             color = TextSubtitle,
         )
@@ -1344,6 +1349,7 @@ private fun NotifyAlertCategoriesChecklist(
     ) {
         // Master "Tutte le categorie" glass checkbox row
         val allInt = remember { MutableInteractionSource() }
+        val primaryAccent = ToBusThemeTokens.primaryAccent
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1357,7 +1363,7 @@ private fun NotifyAlertCategoriesChecklist(
                 checked = allSelected,
                 indeterminate = partiallySelected,
                 onCheckedChange = null,
-                accentColor = AccentGold,
+                accentColor = primaryAccent,
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
@@ -1372,7 +1378,7 @@ private fun NotifyAlertCategoriesChecklist(
                         color = if (selectedCategories.isEmpty()) {
                             AccentOrange.copy(alpha = 0.14f)
                         } else {
-                            AccentGold.copy(alpha = 0.14f)
+                            primaryAccent.copy(alpha = 0.14f)
                         },
                         shape = RoundedCornerShape(999.dp),
                     )
@@ -1381,7 +1387,7 @@ private fun NotifyAlertCategoriesChecklist(
                         color = if (selectedCategories.isEmpty()) {
                             AccentOrange.copy(alpha = 0.35f)
                         } else {
-                            AccentGold.copy(alpha = 0.35f)
+                            primaryAccent.copy(alpha = 0.35f)
                         },
                         shape = RoundedCornerShape(999.dp),
                     )
@@ -1390,7 +1396,7 @@ private fun NotifyAlertCategoriesChecklist(
                 Text(
                     text = "${selectedCategories.size}/${allCategories.size}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (selectedCategories.isEmpty()) AccentOrange else AccentGold,
+                    color = if (selectedCategories.isEmpty()) AccentOrange else primaryAccent,
                 )
             }
         }

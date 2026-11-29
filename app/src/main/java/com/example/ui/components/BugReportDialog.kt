@@ -57,9 +57,7 @@ import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.GlassModalDialog
 import com.example.ui.glass.LiquidGlassSwitch
 import com.example.ui.icons.ToBusIcons
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentEmerald
-import com.example.ui.theme.DarkInkOnAccent
 import com.example.ui.theme.GlassPillBorder
 import com.example.ui.theme.GlassPillFill
 import com.example.ui.theme.GlassRowBorder
@@ -68,6 +66,7 @@ import com.example.ui.theme.TextBody
 import com.example.ui.theme.TextHero
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -121,9 +120,11 @@ fun BugReportDialog(
         AppUpdateChecker.normalizeRepoSlug(uiState.githubRepoSlug) ?: DEFAULT_GITHUB_REPO_SLUG
     }
 
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
     GlassModalDialog(
         onDismissRequest = onDismiss,
-        accentTint = AccentCyan,
+        accentTint = secondaryAccent,
         maxWidth = 480.dp,
         modifier = Modifier.testTag("bug_report_dialog"),
     ) {
@@ -140,7 +141,7 @@ fun BugReportDialog(
             ) {
                 AccentIconBadge(
                     icon = ToBusIcons.WarningAmber,
-                    accent = AccentCyan,
+                    accent = secondaryAccent,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -186,9 +187,9 @@ fun BugReportDialog(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
-                    focusedBorderColor = AccentCyan,
+                    focusedBorderColor = secondaryAccent,
                     unfocusedBorderColor = GlassPillBorder,
-                    cursorColor = AccentCyan,
+                    cursorColor = secondaryAccent,
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -222,9 +223,9 @@ fun BugReportDialog(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
-                    focusedBorderColor = AccentCyan,
+                    focusedBorderColor = secondaryAccent,
                     unfocusedBorderColor = GlassPillBorder,
-                    cursorColor = AccentCyan,
+                    cursorColor = secondaryAccent,
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -331,7 +332,7 @@ fun BugReportDialog(
                         .weight(1.1f)
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (canSubmit) AccentCyan else GlassPillFill, RoundedCornerShape(999.dp))
+                        .background(if (canSubmit) secondaryAccent else GlassPillFill, RoundedCornerShape(999.dp))
                         .clickable(enabled = canSubmit) {
                             val issueTitle = resolveBugIssueTitle(shortTitle, description)
                             val logsToAttach = if (includeLogs) diagnosticReportText else null
@@ -369,7 +370,7 @@ fun BugReportDialog(
                     Text(
                         text = tr("Invia email", "Send email"),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (canSubmit) DarkInkOnAccent else TextSubtitle,
+                        color = if (canSubmit) onSecondaryAccent else TextSubtitle,
                     )
                 }
             }

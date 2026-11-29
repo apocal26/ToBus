@@ -7,7 +7,9 @@ import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.example.R
+import com.example.data.model.RouteColorPalette
 import com.example.data.model.tr
+import com.example.data.preferences.ToBusPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -139,14 +141,18 @@ private class StopArrivalsRemoteViewsFactory(
 
     @Volatile
     private var rows: List<WidgetStopLineRow> = emptyList()
+    @Volatile
+    private var palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD
     private val clockFormat = SimpleDateFormat("HH:mm", Locale.ITALY)
 
     override fun onCreate() {
         rows = StopWidgetRowCache.loadRows(context, appWidgetId)
+        palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
     }
 
     override fun onDataSetChanged() {
         rows = StopWidgetRowCache.loadRows(context, appWidgetId)
+        palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
     }
 
     override fun onDestroy() {
@@ -159,20 +165,25 @@ private class StopArrivalsRemoteViewsFactory(
         val row = rows.getOrNull(position)
             ?: return RemoteViews(context.packageName, R.layout.widget_stop_line_item)
         val views = RemoteViews(context.packageName, R.layout.widget_stop_line_item)
+        val activePalette = palette
 
         views.setInt(
             R.id.widget_line_card,
             "setBackgroundResource",
-            if (row.isPrimaryLine) R.drawable.widget_stop_row_highlight_bg else R.drawable.widget_stop_row_bg,
+            if (row.isPrimaryLine) activePalette.widgetStopHighlightBgRes else R.drawable.widget_stop_row_bg,
         )
 
         views.setTextViewText(R.id.widget_line_badge, row.lineCode)
         val badgeBg = when {
-            row.isPrimaryLine && row.useCyanBadge -> R.drawable.widget_badge_cyan
-            row.isPrimaryLine -> R.drawable.widget_badge_amber
+            row.isPrimaryLine && row.useCyanBadge -> activePalette.widgetSecondaryBadgeRes
+            row.isPrimaryLine -> activePalette.widgetPrimaryBadgeRes
             else -> R.drawable.widget_badge_neutral
         }
-        val badgeTextColor = if (row.isPrimaryLine) 0xFF0D0D12.toInt() else 0xFFFFFFFF.toInt()
+        val badgeTextColor = when {
+            row.isPrimaryLine && row.useCyanBadge -> activePalette.onSecondaryArgb
+            row.isPrimaryLine -> activePalette.onPrimaryArgb
+            else -> 0xFFFFFFFF.toInt()
+        }
         views.setInt(R.id.widget_line_badge, "setBackgroundResource", badgeBg)
         views.setTextColor(R.id.widget_line_badge, badgeTextColor)
 

@@ -3,14 +3,49 @@ package com.example.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import com.example.data.model.RouteColorPalette
 
-private val DarkTranslucentGlassScheme = darkColorScheme(
-    primary = AccentCyan,
-    onPrimary = DarkInkOnAccent,
+val LocalRoutePalette = staticCompositionLocalOf { RouteColorPalette.TURIN_GOLD }
+
+object ToBusThemeTokens {
+    val palette: RouteColorPalette
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalRoutePalette.current
+
+    val primaryAccent: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = Color(LocalRoutePalette.current.primaryArgb)
+
+    val secondaryAccent: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = Color(LocalRoutePalette.current.secondaryArgb)
+
+    val onPrimaryAccent: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = Color(LocalRoutePalette.current.onPrimaryArgb)
+
+    val onSecondaryAccent: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = Color(LocalRoutePalette.current.onSecondaryArgb)
+}
+
+private fun buildDarkTranslucentGlassScheme(palette: RouteColorPalette) = darkColorScheme(
+    primary = Color(palette.primaryArgb),
+    onPrimary = Color(palette.onPrimaryArgb),
     primaryContainer = GlassPillActiveFill,
     onPrimaryContainer = TextPrimary,
-    secondary = AccentGold,
-    onSecondary = DarkInkOnAccent,
+    secondary = Color(palette.secondaryArgb),
+    onSecondary = Color(palette.onSecondaryArgb),
     secondaryContainer = GlassCardFill,
     onSecondaryContainer = TextHero,
     tertiary = AccentEmerald,
@@ -29,11 +64,15 @@ private val DarkTranslucentGlassScheme = darkColorScheme(
 
 @Composable
 fun ToBusTheme(
+    palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = DarkTranslucentGlassScheme,
-        typography = AppTypography,
-        content = content,
-    )
+    val scheme = remember(palette) { buildDarkTranslucentGlassScheme(palette) }
+    CompositionLocalProvider(LocalRoutePalette provides palette) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = AppTypography,
+            content = content,
+        )
+    }
 }

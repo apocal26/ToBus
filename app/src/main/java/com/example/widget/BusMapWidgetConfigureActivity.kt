@@ -20,14 +20,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.example.data.model.LineSummary
 import com.example.data.model.tr
 import com.example.data.network.GttRealtimeRepository
 import com.example.data.preferences.ToBusPreferences
 import com.example.ui.components.WidgetLinePickerContent
 import com.example.ui.glass.AmbientGlowBackground
-import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.ToBusTheme
+import com.example.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -82,12 +83,14 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
 
-        val appSelectedLine = prefs.currentSettings().selectedLine
+        val currentSettings = prefs.currentSettings()
+        val appSelectedLine = currentSettings.selectedLine
+        val activePalette = currentSettings.routeColorPalette
         val favoriteLines = prefs.currentFavoriteLines()
         val repo = GttRealtimeRepository.getInstance(applicationContext)
 
         setContent {
-            ToBusTheme {
+            ToBusTheme(palette = activePalette) {
                 var lines by remember {
                     val snapshotLines = repo.getLastCachedSnapshot()?.availableLines.orEmpty()
                     val initial = if (snapshotLines.isNotEmpty()) {
@@ -129,7 +132,7 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    AmbientGlowBackground(accentColor = AccentCyan)
+                    AmbientGlowBackground(accentColor = ToBusThemeTokens.secondaryAccent)
                     WidgetLinePickerContent(
                         widgetSizeBadge = if (isSquareWidget) {
                             tr("Widget Mappa 2×2", "2×2 Map Widget")
