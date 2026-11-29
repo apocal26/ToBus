@@ -780,9 +780,6 @@ private fun ToBusApp(
                     }
                 },
                 onDeleteRule = viewModel::deleteStopArrivalAlertRule,
-                onTriggerLiveTest = { rule ->
-                    ensureNotificationPermissionThen { viewModel.triggerManualLiveAlertTest(rule) }
-                },
                 onStopLiveTracking = viewModel::stopLiveAlertTracking,
                 onDismiss = { showArrivalAlertsScreen = false },
             )

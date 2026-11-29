@@ -2053,21 +2053,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun triggerManualLiveAlertTest(rule: StopArrivalAlertRule) {
-        _uiState.update {
-            it.copy(
-                statusToast = tr(
-                    "Cerco un bus GPS Live linea ${rule.lineCode}…",
-                    "Looking for a live GPS bus on line ${rule.lineCode}…",
-                ),
-            )
-        }
-        viewModelScope.launch {
-            val result = StopArrivalAlertEngine.startManualLiveTest(appContext, rule)
-            _uiState.update { it.copy(statusToast = result.message) }
-        }
-    }
-
     fun stopLiveAlertTracking(ruleId: String) {
         viewModelScope.launch(Dispatchers.IO) {
             StopArrivalAlertEngine.stopRuleTracking(

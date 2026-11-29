@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -110,7 +109,6 @@ fun StopArrivalAlertsScreen(
     onSaveRule: (StopArrivalAlertRule) -> Unit,
     onToggleRule: (String, Boolean) -> Unit,
     onDeleteRule: (String) -> Unit,
-    onTriggerLiveTest: (StopArrivalAlertRule) -> Unit,
     onStopLiveTracking: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -300,13 +298,7 @@ fun StopArrivalAlertsScreen(
                                 isCreatingNew = false
                                 editingRule = rule
                             },
-                            onTestOrStop = {
-                                if (isLiveActive) {
-                                    onStopLiveTracking(rule.id)
-                                } else {
-                                    onTriggerLiveTest(rule)
-                                }
-                            },
+                            onStopLive = { onStopLiveTracking(rule.id) },
                             onDelete = { onDeleteRule(rule.id) },
                         )
                     }
@@ -592,7 +584,7 @@ private fun StopArrivalRuleCard(
     isLiveActive: Boolean,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
-    onTestOrStop: () -> Unit,
+    onStopLive: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val cardInt = remember { MutableInteractionSource() }
@@ -726,50 +718,50 @@ private fun StopArrivalRuleCard(
                 }
             }
 
-            // Compact action row: Edit, Prova Live / Ferma, Delete
+            // Compact action row: Ferma Live (only when active), Edit, Delete
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val testInt = remember { MutableInteractionSource() }
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .glassInteractive(testInt, onClick = onTestOrStop)
-                        .testTag("arrival_rule_live_action_${rule.id}"),
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (isLiveActive) AccentRed.copy(alpha = 0.18f) else AccentCyan.copy(alpha = 0.14f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isLiveActive) AccentRed.copy(alpha = 0.55f) else AccentCyan.copy(alpha = 0.42f),
-                    ),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 10.dp),
+                if (isLiveActive) {
+                    val stopInt = remember { MutableInteractionSource() }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .glassInteractive(stopInt, onClick = onStopLive)
+                            .testTag("arrival_rule_live_action_${rule.id}"),
+                        shape = RoundedCornerShape(999.dp),
+                        color = AccentRed.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, AccentRed.copy(alpha = 0.55f)),
                     ) {
-                        Icon(
-                            imageVector = if (isLiveActive) Icons.Rounded.Close else Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = if (isLiveActive) AccentRed else AccentCyan,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isLiveActive) tr("Ferma Live", "Stop Live") else tr("Prova Live ora", "Test Live now"),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = TextPrimary,
-                            maxLines = 1,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = AccentRed,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = tr("Ferma Live", "Stop Live"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
 
                 val editInt = remember { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier
+                        .let { if (!isLiveActive) it.weight(1f) else it }
                         .height(40.dp)
                         .glassInteractive(editInt, onClick = onEdit)
                         .testTag("arrival_rule_edit_${rule.id}"),
@@ -779,14 +771,24 @@ private fun StopArrivalRuleCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
                         modifier = Modifier.padding(horizontal = 12.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
-                            contentDescription = tr("Modifica", "Edit"),
+                            contentDescription = if (isLiveActive) tr("Modifica", "Edit") else null,
                             tint = TextPrimary,
                             modifier = Modifier.size(16.dp),
                         )
+                        if (!isLiveActive) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = tr("Modifica", "Edit"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
 

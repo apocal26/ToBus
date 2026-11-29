@@ -4,10 +4,10 @@
 
 # ToBus
 
-App Android per seguire in tempo reale autobus e tram **GTT a Torino**, con mappa live e widget per la schermata Home.
+App Android per seguire in tempo reale autobus e tram **GTT a Torino**, con mappa live, widget per la schermata Home e avvisi di arrivo in diretta.
 
 [![Ultima Release](https://img.shields.io/github/v/release/apocal26/ToBus?label=Release&color=FBBF24&style=flat-square)](https://github.com/apocal26/ToBus/releases/latest)
-[![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--36)-10B981?style=flat-square)](https://github.com/apocal26/ToBus/releases)
+[![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--37)-10B981?style=flat-square)](https://github.com/apocal26/ToBus/releases)
 
 </div>
 
@@ -39,7 +39,7 @@ Toccando un mezzo o una fermata direttamente sulla mappa si aprono i relativi pa
 </table>
 </div>
 
-- **Multi-fonte e anti-duplicati**: incrocia **MaTO MQTT Live**, **GTT GTFS-RT** (`VehiclePositions` / `TripUpdates`), **BusOne Proxy** e **OTP GraphQL**, unificando lo stesso veicolo tra fonti diverse ed escludendo mezzi fuori percorso o dati obsoleti.
+- **Multi-fonte e anti-duplicati**: incrocia **MaTO MQTT Live**, **GTT GTFS-RT** (`VehiclePositions` / `TripUpdates`), **BusOne Proxy** e **OTP GraphQL**, unificando lo stesso veicolo tra fonti diverse ed escludendo mezzi fuori percorso o dati obsoleti (con indicazione opzionale dei mezzi fermi in deposito).
 - **Linee e fermate preferite**: accessibili rapidamente sia dalla barra superiore nella mappa sia dal selettore linee/fermate.
 - **Avvisi di servizio GTT**: pulsante dedicato agli avvisi attivi o imminenti filtrati sulla linea selezionata.
 
@@ -68,41 +68,78 @@ Dal pannello inferiore puoi cambiare linea al volo o cercare qualsiasi fermata d
 
 ---
 
-### Avvisi di servizio GTT
+### Avvisi di servizio GTT e notifiche intelligenti
 
-La campanella in alto apre il pannello degli avvisi ufficiali GTT, mettendo in evidenza le variazioni della linea che stai seguendo rispetto al resto della rete:
+La campanella in alto apre il pannello degli avvisi ufficiali GTT, mentre dalle impostazioni puoi scegliere per quali categorie ricevere notifiche push sulle tue linee preferite:
 
 <div align="center">
-
-<img src="docs/images/service_alerts.png" alt="Pannello Avvisi di servizio GTT" width="340" />
-
-<sub><b>Avvisi filtrati e rete</b>: segnala fermate sospese, deviazioni e validità temporale per la linea selezionata, oltre agli aggiornamenti attuali su metro e ascensori.</sub>
-
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/service_alerts.jpg" alt="Pannello Avvisi GTT con filtri e ricerca" width="320" />
+      <br />
+      <sub><b>Avvisi GTT</b>: filtri rapidi per linea attiva, preferite, rete GTT e tipologia (deviazioni, avvisi, info), con ricerca testuale e validità temporale sempre visibile.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/notifications_settings.png" alt="Impostazioni Notifiche e Avvisi" width="320" />
+      <br />
+      <sub><b>Notifiche e Avvisi</b>: ricevi solo i nuovi avvisi delle tue linee preferite scegliendo le categorie che ti interessano, senza duplicati né segnalazioni superflue.</sub>
+    </td>
+  </tr>
+</table>
 </div>
 
 ---
 
-### 4 stili di mappa
+### Avvisi di arrivo bus con Live Updates
 
-Puoi scegliere liberamente lo stile grafico della mappa dalle impostazioni; i tracciati delle due direzioni restano sempre ben distinti (ambra e ciano):
+Da **Impostazioni → Notifiche e Avvisi → Avvisi di arrivo bus** puoi creare regole opzionali per farti avvisare quando sta arrivando il tuo pullman, solo nei giorni e nelle fasce orarie che ti servono:
+
+<div align="center">
+
+<img src="docs/images/arrival_live_update.png" alt="Notifica Live Update su schermata di blocco con barra di avanzamento GPS" width="360" />
+
+<sub><b>Live Update su schermata di blocco (Android 16/17)</b>: mostra distanza residua, fermate mancanti, orario stimato di arrivo e il bus che avanza in tempo reale verso la fermata.</sub>
+
+</div>
+
+- **Zero spam**: fuori dalle fasce orarie impostate (uguali per tutta la settimana o personalizzate giorno per giorno) l'app resta completamente dormiente senza consumare batteria né usare il GPS del telefono.
+- **Solo mezzi realmente tracciati via GPS**: segue la posizione reale del bus lungo il percorso fino alla fermata, chiudendosi automaticamente all'arrivo (o con un tocco su **Ferma**).
+- **Aggiornamenti rapidi a schermo spento**: attivando il permesso opzionale **Sveglie esatte** nella pagina degli avvisi, il conteggio si aggiorna ogni pochi secondi anche con app chiusa.
+
+---
+
+### Stili di mappa e temi colore
+
+Dalla sezione **Aspetto e Tema** puoi personalizzare lo stile della mappa e scegliere tra **4 palette di colori** per linee, fermate e bus (applicati sia nell'app sia nei widget):
+
+<div align="center">
+
+<img src="docs/images/appearance_themes.jpg" alt="Impostazioni Aspetto e Tema con stili mappa e palette colori" width="360" />
+
+<sub><b>Aspetto e Tema</b>: palette <i>Classico</i>, <i>Smeraldo</i>, <i>Corallo</i> e <i>Cobalto</i> con distinzione opzionale dei colori per direzione di marcia.</sub>
+
+</div>
+
+<br />
 
 <div align="center">
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/images/map_dark.png" alt="Mappa Dark" width="210" />
+      <img src="docs/images/map_dark.png" alt="Mappa Scuro" width="210" />
       <br />
-      <sub><b>Dark</b></sub>
+      <sub><b>Scuro</b></sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/images/map_positron.png" alt="Mappa Positron Chiara" width="210" />
+      <img src="docs/images/map_positron.png" alt="Mappa Chiaro" width="210" />
       <br />
-      <sub><b>Positron (Chiaro)</b></sub>
+      <sub><b>Chiaro</b></sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/images/map_voyager.png" alt="Mappa Voyager OSM" width="210" />
+      <img src="docs/images/map_voyager.png" alt="Mappa Classico" width="210" />
       <br />
-      <sub><b>Voyager</b></sub>
+      <sub><b>Classico</b></sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/images/map_satellite.png" alt="Mappa Satellite" width="210" />
@@ -117,7 +154,7 @@ Puoi scegliere liberamente lo stile grafico della mappa dalle impostazioni; i tr
 
 ### Widget per la schermata Home
 
-ToBus include tre widget Android nativi (`Mappa 2×2`, `Mappa 4×2` e `Fermate Live`) personalizzabili e aggiornabili manualmente con un tocco:
+ToBus include tre widget Android nativi (`Mappa 2×2`, `Mappa 4×2` e `Fermate Live`) personalizzabili nel **Widget Studio**, sincronizzati con il tema scelto e aggiornabili con un tocco:
 
 <div align="center">
 <table>
@@ -141,7 +178,7 @@ ToBus include tre widget Android nativi (`Mappa 2×2`, `Mappa 4×2` e `Fermate L
 ## Aggiornamenti e Installazione
 
 1. Scarica l'APK più recente dalla pagina [**GitHub Releases**](https://github.com/apocal26/ToBus/releases/latest).
-2. Installa il file su Android (`Android 7.0+`, API 24–36).
+2. Installa il file su Android (`Android 7.0+`, API 24–37; Live Updates nativi su Android 16+).
 3. Le versioni successive possono essere verificate e scaricate direttamente dall'app: il pacchetto viene scaricato in background, avviato tramite il normale prompt di conferma di Android e rimosso automaticamente al termine.
 
 ---
@@ -151,7 +188,8 @@ ToBus include tre widget Android nativi (`Mappa 2×2`, `Mappa 4×2` e `Fermate L
 - **Linguaggio e UI:** Kotlin, Jetpack Compose (Material 3)
 - **Mappa:** MapLibre GL Native (`android-sdk-opengl`)
 - **Rete e dati:** OkHttp, client MQTT WebSocket per lo stream live MaTO, parser Protobuf GTFS-RT integrato, indicizzazione locale GTFS con gestione del calendario nel fuso `Europe/Rome`
-- **Backup:** configurato per salvare solo preferenze, linee e fermate preferite, escludendo cache pesanti di percorsi e mappe
+- **Notifiche e background:** `Notification.ProgressStyle` promosso per Live Updates (Android 16+), `AlarmManager` a risveglio mirato nelle sole fasce configurate, servizio foreground temporaneo `dataSync` durante il tracciamento attivo e deduplica tramite impronte SHA-256 per gli avvisi GTT
+- **Backup:** configurato per salvare solo preferenze, linee, fermate preferite e regole avvisi, escludendo cache pesanti di percorsi e mappe
 
 ### Comandi di sviluppo
 
@@ -166,7 +204,7 @@ gradle :app:assembleDebug
 KEYSTORE_PATH=/percorso/keystore.jks \
 STORE_PASSWORD=*** \
 KEY_PASSWORD=*** \
-gradle :app:assembleRelease -PtobusVersionName=1.1.0 -PtobusVersionCode=10100000
+gradle :app:assembleRelease -PtobusVersionName=1.1.5 -PtobusVersionCode=10105000
 ```
 
 Il workflow GitHub Actions compila automaticamente l'APK release firmato e verifica allineamento e firma ad ogni tag `v*`.
