@@ -1,0 +1,462 @@
+package com.example.notifications
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.Icon
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.annotation.RequiresApi
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+import com.example.data.model.ActiveLiveTrackState
+import com.example.data.model.ArrivalScheduleCalculator
+import com.example.data.model.StopArrivalAlertRule
+import com.example.data.model.formatTurinLabel
+import com.example.data.model.tr
+import kotlin.math.roundToInt
+
+/**
+ * Builds and posts real-time Bus Arrival Live Updates:
+ * - On Android 16+ (API 36+, including Android 17): native Promoted Live Update using
+ *   [Notification.ProgressStyle] with a moving custom bus tracker icon, bus stop end icon,
+ *   colored traveled/remaining route segments, status bar chip (`setShortCriticalText`),
+ *   and unpin/dismiss handling.
+ * - On Android <= 15: clean ongoing notification with real-time progress bar and identical
+ *   deep-link / stop actions.
+ */
+object StopArrivalLiveNotifier {
+
+    const val CHANNEL_ID = "tobus_arrival_live_updates"
+    const val EXTRA_OPEN_ARRIVAL_LINE = "extra_open_arrival_line"
+    const val EXTRA_OPEN_ARRIVAL_STOP_ID = "extra_open_arrival_stop_id"
+    const val EXTRA_OPEN_ARRIVAL_STOP_CODE = "extra_open_arrival_stop_code"
+    const val EXTRA_OPEN_ARRIVAL_STOP_NAME = "extra_open_arrival_stop_name"
+    const val EXTRA_OPEN_ARRIVAL_STOP_LAT = "extra_open_arrival_stop_lat"
+    const val EXTRA_OPEN_ARRIVAL_STOP_LON = "extra_open_arrival_stop_lon"
+    const val EXTRA_OPEN_ARRIVAL_STOP_DIR = "extra_open_arrival_stop_dir"
+    const val EXTRA_OPEN_ARRIVAL_VEHICLE_ID = "extra_open_arrival_vehicle_id"
+
+    private const val NOTIFICATION_ID_BASE = 54_000
+    private const val COLOR_TRAVELED_GOLD = 0xFFFBBF24.toInt()
+    private const val COLOR_REMAINING_TRACK = 0x6694A3B8
+    private const val COLOR_ARRIVED_EMERALD = 0xFF10B981.toInt()
+    private const val COLOR_STOP_PIN_CYAN = 0xFF38BDF8.toInt()
+    private const val ARRIVED_AUTO_TIMEOUT_MS = 90_000L
+
+    fun notificationIdForRule(ruleId: String): Int =
+        NOTIFICATION_ID_BASE + (ruleId.hashCode() and 0x3FFF)
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            tr("Arrivi bus Live", "Live bus arrivals"),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = tr(
+                "Aggiornamenti in diretta con barra GPS per i bus in avvicinamento alle tue fermate",
+                "Real-time GPS progress updates for buses approaching your scheduled stops",
+            )
+            enableVibration(true)
+            setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        nm.createNotificationChannel(channel)
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    fun supportsNativeLiveUpdates(): Boolean = Build.VERSION.SDK_INT >= 36
+
+    /**
+     * On Android 16+ (API 36+), returns whether the system currently allows promoted Live Updates
+     * (status bar chip + elevated lock-screen / top-of-shade card). Always returns `true` on older APIs.
+     */
+    fun canPostPromotedLiveUpdates(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return true
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+        return runCatching { nm.canPostPromotedNotifications() }.getOrDefault(false)
+    }
+
+    fun buildManagePromotedNotificationsIntent(context: Context): Intent {
+        val fallback = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return if (Build.VERSION.SDK_INT >= 36) {
+            val promotedIntent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (promotedIntent.resolveActivity(context.packageManager) != null) {
+                promotedIntent
+            } else {
+                fallback
+            }
+        } else {
+            fallback
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun postTrackingLiveUpdate(
+        context: Context,
+        rule: StopArrivalAlertRule,
+        trackState: ActiveLiveTrackState,
+        isArrivingNow: Boolean,
+        isTrafficPaused: Boolean,
+        alertSoundNow: Boolean,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannel(context)
+
+        val stopLabel = formatTurinLabel(rule.stopName)
+        val etaSeconds = trackState.lastEtaSeconds.coerceAtLeast(0L)
+        val etaMinutes = ((etaSeconds + 29L) / 60L).toInt().coerceAtLeast(1)
+        val progress = if (isArrivingNow) {
+            ArrivalScheduleCalculator.PROGRESS_MAX
+        } else {
+            trackState.maxProgressPermille.coerceIn(35, ArrivalScheduleCalculator.PROGRESS_MAX - 10)
+        }
+
+        val shortChipText = when {
+            isArrivingNow -> tr("In arr.", "Now")
+            etaSeconds < 60L -> "<1 min"
+            else -> "$etaMinutes min"
+        }
+        val title = if (isArrivingNow) {
+            tr("In arrivo ora · $stopLabel", "Arriving now · $stopLabel")
+        } else {
+            tr("Tra $etaMinutes min · $stopLabel", "In $etaMinutes min · $stopLabel")
+        }
+        val subText = tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
+        val distanceText = formatDistanceCompact(trackState.lastRemainingMeters)
+        val stopsText = when {
+            isArrivingNow -> tr("Alla fermata", "At stop")
+            trackState.lastIntermediateStops <= 0 -> tr("Prossima fermata", "Next stop")
+            trackState.lastIntermediateStops == 1 -> tr("1 fermata", "1 stop")
+            else -> tr("${trackState.lastIntermediateStops} fermate", "${trackState.lastIntermediateStops} stops")
+        }
+        val trafficSuffix = if (isTrafficPaused && !isArrivingNow) {
+            tr(" · Traffico", " · Traffic")
+        } else {
+            ""
+        }
+        val contentText = "$distanceText · $stopsText · #${trackState.vehicleLabel}$trafficSuffix"
+
+        val contentIntent = buildOpenStopPendingIntent(context, rule, trackState.lockedVehicleId)
+        val stopActionIntent = buildStopActionPendingIntent(context, rule.id)
+        val deleteIntent = buildDismissPendingIntent(context, rule.id)
+        val etaTargetMillis = nowMillis + (etaSeconds * 1000L)
+
+        val notification = if (Build.VERSION.SDK_INT >= 36) {
+            buildApi36PromotedLiveNotification(
+                context = context,
+                title = title,
+                contentText = contentText,
+                subText = subText,
+                shortChipText = shortChipText,
+                progress = progress,
+                isArrivingNow = isArrivingNow,
+                etaTargetMillis = etaTargetMillis,
+                alertSoundNow = alertSoundNow,
+                contentIntent = contentIntent,
+                stopActionIntent = stopActionIntent,
+                deleteIntent = deleteIntent,
+            )
+        } else {
+            buildLegacyOngoingNotification(
+                context = context,
+                title = title,
+                contentText = contentText,
+                subText = subText,
+                progress = progress,
+                alertSoundNow = alertSoundNow,
+                contentIntent = contentIntent,
+                stopActionIntent = stopActionIntent,
+                deleteIntent = deleteIntent,
+            )
+        }
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.notify(notificationIdForRule(rule.id), notification)
+    }
+
+    /**
+     * Posts the final non-ongoing "Arriving / Arrived at stop" notification and lets it auto-clear
+     * after 90 seconds so the daily window ends cleanly without lingering.
+     */
+    @SuppressLint("MissingPermission")
+    fun postArrivedNotification(
+        context: Context,
+        rule: StopArrivalAlertRule,
+        vehicleLabel: String,
+    ) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannel(context)
+
+        val stopLabel = formatTurinLabel(rule.stopName)
+        val title = tr("Linea ${rule.lineCode} in arrivo · $stopLabel", "Line ${rule.lineCode} arriving · $stopLabel")
+        val contentText = tr(
+            "Mezzo #$vehicleLabel alla fermata · Fascia di oggi completata",
+            "Bus #$vehicleLabel at the stop · Today's alert completed",
+        )
+        val subText = tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
+        val contentIntent = buildOpenStopPendingIntent(context, rule, vehicleLabel)
+
+        val notification = if (Build.VERSION.SDK_INT >= 36) {
+            buildApi36ArrivedNotification(
+                context = context,
+                title = title,
+                contentText = contentText,
+                subText = subText,
+                contentIntent = contentIntent,
+            )
+        } else {
+            NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_tobus_alert)
+                .setContentTitle(title)
+                .setContentText(contentText)
+                .setSubText(subText)
+                .setColor(COLOR_ARRIVED_EMERALD)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .setOngoing(false)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setTimeoutAfter(ARRIVED_AUTO_TIMEOUT_MS)
+                .setContentIntent(contentIntent)
+                .build()
+        }
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.notify(notificationIdForRule(rule.id), notification)
+    }
+
+    fun cancelNotification(context: Context, ruleId: String) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.cancel(notificationIdForRule(ruleId))
+    }
+
+    @RequiresApi(36)
+    private fun buildApi36PromotedLiveNotification(
+        context: Context,
+        title: String,
+        contentText: String,
+        subText: String,
+        shortChipText: String,
+        progress: Int,
+        isArrivingNow: Boolean,
+        etaTargetMillis: Long,
+        alertSoundNow: Boolean,
+        contentIntent: PendingIntent,
+        stopActionIntent: PendingIntent,
+        deleteIntent: PendingIntent,
+    ): Notification {
+        val clampedProgress = progress.coerceIn(1, ArrivalScheduleCalculator.PROGRESS_MAX)
+        val remainingSegment = (ArrivalScheduleCalculator.PROGRESS_MAX - clampedProgress).coerceAtLeast(0)
+        val traveledColor = if (isArrivingNow) COLOR_ARRIVED_EMERALD else COLOR_TRAVELED_GOLD
+
+        val segments = buildList {
+            add(Notification.ProgressStyle.Segment(clampedProgress).setColor(traveledColor))
+            if (remainingSegment > 0) {
+                add(Notification.ProgressStyle.Segment(remainingSegment).setColor(COLOR_REMAINING_TRACK))
+            }
+        }
+
+        val progressStyle = Notification.ProgressStyle()
+            .setStyledByProgress(false)
+            .setProgress(clampedProgress)
+            .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_live_bus_tracker))
+            .setProgressEndIcon(Icon.createWithResource(context, R.drawable.ic_live_stop_end))
+            .setProgressSegments(segments)
+            .setProgressPoints(
+                listOf(
+                    Notification.ProgressStyle.Point(ArrivalScheduleCalculator.PROGRESS_MAX)
+                        .setColor(COLOR_STOP_PIN_CYAN),
+                ),
+            )
+
+        val stopAction = Notification.Action.Builder(
+            null,
+            tr("Ferma", "Stop"),
+            stopActionIntent,
+        ).build()
+
+        return Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_tobus_alert)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setSubText(subText)
+            .setColor(traveledColor)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setOnlyAlertOnce(!alertSoundNow)
+            .setWhen(etaTargetMillis)
+            .setShowWhen(true)
+            .setRequestPromotedOngoing(true)
+            .setShortCriticalText(shortChipText)
+            .setStyle(progressStyle)
+            .setContentIntent(contentIntent)
+            .setDeleteIntent(deleteIntent)
+            .addAction(stopAction)
+            .build()
+    }
+
+    @RequiresApi(36)
+    private fun buildApi36ArrivedNotification(
+        context: Context,
+        title: String,
+        contentText: String,
+        subText: String,
+        contentIntent: PendingIntent,
+    ): Notification {
+        val progressStyle = Notification.ProgressStyle()
+            .setStyledByProgress(false)
+            .setProgress(ArrivalScheduleCalculator.PROGRESS_MAX)
+            .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_live_bus_tracker))
+            .setProgressEndIcon(Icon.createWithResource(context, R.drawable.ic_live_stop_end))
+            .setProgressSegments(
+                listOf(
+                    Notification.ProgressStyle.Segment(ArrivalScheduleCalculator.PROGRESS_MAX)
+                        .setColor(COLOR_ARRIVED_EMERALD),
+                ),
+            )
+
+        return Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_tobus_alert)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setSubText(subText)
+            .setColor(COLOR_ARRIVED_EMERALD)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setTimeoutAfter(ARRIVED_AUTO_TIMEOUT_MS)
+            .setStyle(progressStyle)
+            .setContentIntent(contentIntent)
+            .build()
+    }
+
+    private fun buildLegacyOngoingNotification(
+        context: Context,
+        title: String,
+        contentText: String,
+        subText: String,
+        progress: Int,
+        alertSoundNow: Boolean,
+        contentIntent: PendingIntent,
+        stopActionIntent: PendingIntent,
+        deleteIntent: PendingIntent,
+    ): Notification {
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_tobus_alert)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setSubText(subText)
+            .setColor(COLOR_TRAVELED_GOLD)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setOnlyAlertOnce(!alertSoundNow)
+            .setProgress(ArrivalScheduleCalculator.PROGRESS_MAX, progress, false)
+            .setContentIntent(contentIntent)
+            .setDeleteIntent(deleteIntent)
+            .addAction(0, tr("Ferma", "Stop"), stopActionIntent)
+            .build()
+    }
+
+    private fun buildOpenStopPendingIntent(
+        context: Context,
+        rule: StopArrivalAlertRule,
+        vehicleId: String?,
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_ARRIVAL_LINE, rule.lineCode)
+            putExtra(EXTRA_OPEN_ARRIVAL_STOP_ID, rule.stopId)
+            putExtra(EXTRA_OPEN_ARRIVAL_STOP_CODE, rule.stopCode)
+            putExtra(EXTRA_OPEN_ARRIVAL_STOP_NAME, rule.stopName)
+            putExtra(EXTRA_OPEN_ARRIVAL_STOP_LAT, rule.lat)
+            putExtra(EXTRA_OPEN_ARRIVAL_STOP_LON, rule.lon)
+            putExtra(EXTRA_OPEN_ARRIVAL_STOP_DIR, rule.directionId)
+            if (!vehicleId.isNullOrBlank()) {
+                putExtra(EXTRA_OPEN_ARRIVAL_VEHICLE_ID, vehicleId)
+            }
+        }
+        val reqCode = 61_000 + (rule.id.hashCode() and 0x1FFF)
+        return PendingIntent.getActivity(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun buildStopActionPendingIntent(context: Context, ruleId: String): PendingIntent {
+        val intent = Intent(context, StopArrivalAlertReceiver::class.java).apply {
+            action = StopArrivalAlertReceiver.ACTION_STOP_LIVE_ALERT
+            putExtra(StopArrivalAlertReceiver.EXTRA_RULE_ID, ruleId)
+        }
+        val reqCode = 63_000 + (ruleId.hashCode() and 0x1FFF)
+        return PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun buildDismissPendingIntent(context: Context, ruleId: String): PendingIntent {
+        val intent = Intent(context, StopArrivalAlertReceiver::class.java).apply {
+            action = StopArrivalAlertReceiver.ACTION_DISMISS_LIVE_ALERT
+            putExtra(StopArrivalAlertReceiver.EXTRA_RULE_ID, ruleId)
+        }
+        val reqCode = 65_000 + (ruleId.hashCode() and 0x1FFF)
+        return PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun formatDistanceCompact(meters: Double): String {
+        val clamped = meters.coerceAtLeast(0.0)
+        return if (clamped >= 1000.0) {
+            val km = (clamped / 100.0).roundToInt() / 10.0
+            String.format(java.util.Locale.ITALY, "%.1f km", km)
+        } else {
+            val rounded = ((clamped / 25.0).roundToInt() * 25).coerceAtLeast(25)
+            "$rounded m"
+        }
+    }
+}

@@ -10,7 +10,10 @@ import com.example.data.model.LivePollInterval
 import com.example.data.model.MapStyle
 import com.example.data.model.RefreshInterval
 import com.example.data.model.RouteColorPalette
+import com.example.data.model.ActiveLiveTrackState
 import com.example.data.model.ServiceAlertCategory
+import com.example.data.model.StopArrivalAlertRule
+import com.example.data.model.TimeWindow
 import com.example.data.model.UserWidgetSettings
 import com.example.data.model.WidgetCameraMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,11 +36,108 @@ class ToBusPreferences private constructor(context: Context) {
     private val _favoriteLines = MutableStateFlow(readFavoriteLines())
     val favoriteLines: StateFlow<List<String>> = _favoriteLines.asStateFlow()
 
+    private val _stopArrivalAlertRules = MutableStateFlow(readStopArrivalAlertRules())
+    val stopArrivalAlertRules: StateFlow<List<StopArrivalAlertRule>> = _stopArrivalAlertRules.asStateFlow()
+
+    private val _activeLiveAlertRuleIds = MutableStateFlow(readActiveLiveTrackStates().keys.toSet())
+    val activeLiveAlertRuleIds: StateFlow<Set<String>> = _activeLiveAlertRuleIds.asStateFlow()
+
     fun currentSettings(): UserWidgetSettings = _settings.value
 
     fun currentFavoriteStops(): List<FavoriteStop> = _favoriteStops.value
 
     fun currentFavoriteLines(): List<String> = _favoriteLines.value
+
+    fun currentStopArrivalAlertRules(): List<StopArrivalAlertRule> = readStopArrivalAlertRules()
+
+    fun upsertStopArrivalAlertRule(rule: StopArrivalAlertRule): List<StopArrivalAlertRule> {
+        synchronized(arrivalAlertsLock) {
+            val current = readStopArrivalAlertRules().toMutableList()
+            val idx = current.indexOfFirst { it.id == rule.id }
+            if (idx >= 0) {
+                current[idx] = rule
+            } else {
+                current.add(0, rule)
+            }
+            val capped = current.take(MAX_ARRIVAL_ALERT_RULES)
+            saveStopArrivalAlertRules(capped)
+            _stopArrivalAlertRules.value = capped
+            return capped
+        }
+    }
+
+    fun setStopArrivalAlertRuleEnabled(ruleId: String, enabled: Boolean): List<StopArrivalAlertRule> {
+        synchronized(arrivalAlertsLock) {
+            val updated = readStopArrivalAlertRules().map { r ->
+                if (r.id == ruleId) r.copy(enabled = enabled) else r
+            }
+            saveStopArrivalAlertRules(updated)
+            _stopArrivalAlertRules.value = updated
+            return updated
+        }
+    }
+
+    fun deleteStopArrivalAlertRule(ruleId: String): List<StopArrivalAlertRule> {
+        synchronized(arrivalAlertsLock) {
+            val updated = readStopArrivalAlertRules().filterNot { it.id == ruleId }
+            saveStopArrivalAlertRules(updated)
+            _stopArrivalAlertRules.value = updated
+            removeActiveLiveTrackStateLocked(ruleId)
+            return updated
+        }
+    }
+
+    fun getActiveLiveTrackStates(): Map<String, ActiveLiveTrackState> {
+        synchronized(arrivalAlertsLock) {
+            return readActiveLiveTrackStates()
+        }
+    }
+
+    fun getActiveLiveTrackState(ruleId: String): ActiveLiveTrackState? =
+        getActiveLiveTrackStates()[ruleId]
+
+    fun upsertActiveLiveTrackState(state: ActiveLiveTrackState) {
+        synchronized(arrivalAlertsLock) {
+            val current = readActiveLiveTrackStates().toMutableMap()
+            current[state.ruleId] = state
+            saveActiveLiveTrackStates(current)
+            _activeLiveAlertRuleIds.value = current.keys.toSet()
+        }
+    }
+
+    fun removeActiveLiveTrackState(ruleId: String) {
+        synchronized(arrivalAlertsLock) {
+            removeActiveLiveTrackStateLocked(ruleId)
+        }
+    }
+
+    private fun removeActiveLiveTrackStateLocked(ruleId: String) {
+        val current = readActiveLiveTrackStates().toMutableMap()
+        if (current.remove(ruleId) != null) {
+            saveActiveLiveTrackStates(current)
+            _activeLiveAlertRuleIds.value = current.keys.toSet()
+        }
+    }
+
+    fun getCompletedArrivalWindowKeys(nowMillis: Long = System.currentTimeMillis()): Set<String> {
+        synchronized(arrivalAlertsLock) {
+            return readCompletedArrivalWindows(nowMillis).keys
+        }
+    }
+
+    fun markArrivalWindowCompleted(windowKey: String, nowMillis: Long = System.currentTimeMillis()) {
+        val clean = windowKey.trim()
+        if (clean.isEmpty()) return
+        synchronized(arrivalAlertsLock) {
+            val map = readCompletedArrivalWindows(nowMillis)
+            map[clean] = nowMillis
+            val obj = JSONObject()
+            for ((k, v) in map) {
+                obj.put(k, v)
+            }
+            prefs.edit().putString(KEY_COMPLETED_ARRIVAL_WINDOWS, obj.toString()).commit()
+        }
+    }
 
     fun toggleFavoriteLine(lineCode: String): Pair<List<String>, Boolean> {
         val raw = lineCode.trim().uppercase()
@@ -504,6 +604,172 @@ class ToBusPreferences private constructor(context: Context) {
         prefs.edit().putString(KEY_FAVORITE_STOPS, arr.toString()).apply()
     }
 
+    private fun readStopArrivalAlertRules(): List<StopArrivalAlertRule> {
+        val raw = prefs.getString(KEY_STOP_ARRIVAL_RULES, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val result = ArrayList<StopArrivalAlertRule>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").trim()
+                val line = obj.optString("line", "").trim().uppercase()
+                val stopId = obj.optString("stopId", "").trim()
+                if (id.isEmpty() || line.isEmpty() || stopId.isEmpty()) continue
+                val daysArr = obj.optJSONArray("days")
+                val days = LinkedHashSet<Int>()
+                if (daysArr != null) {
+                    for (j in 0 until daysArr.length()) {
+                        val d = daysArr.optInt(j, -1)
+                        if (d in 1..7) days.add(d)
+                    }
+                }
+                val defStart = obj.optInt("startMin", 12 * 60 + 45).coerceIn(0, 1434)
+                val defEnd = obj.optInt("endMin", 13 * 60 + 5).coerceIn(defStart + 5, 1440)
+                val perDayObj = obj.optJSONObject("perDay")
+                val perDay = LinkedHashMap<Int, TimeWindow>()
+                if (perDayObj != null) {
+                    val keys = perDayObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val isoDay = k.toIntOrNull() ?: continue
+                        val wObj = perDayObj.optJSONObject(k) ?: continue
+                        val s = wObj.optInt("s", defStart).coerceIn(0, 1434)
+                        val e = wObj.optInt("e", defEnd).coerceIn(s + 5, 1440)
+                        if (isoDay in 1..7) {
+                            perDay[isoDay] = TimeWindow(s, e)
+                        }
+                    }
+                }
+                result.add(
+                    StopArrivalAlertRule(
+                        id = id,
+                        enabled = obj.optBoolean("enabled", true),
+                        lineCode = line,
+                        stopId = stopId,
+                        stopCode = obj.optString("stopCode", stopId),
+                        stopName = obj.optString("stopName", "Fermata $stopId"),
+                        directionId = obj.optInt("dir", 0),
+                        terminusName = obj.optString("terminus", "").ifBlank { null },
+                        lat = obj.optDouble("lat", CameraState.TURIN_CENTER_LAT),
+                        lon = obj.optDouble("lon", CameraState.TURIN_CENTER_LON),
+                        daysOfWeek = days,
+                        defaultWindow = TimeWindow(defStart, defEnd),
+                        usePerDayWindows = obj.optBoolean("usePerDay", false),
+                        perDayWindows = perDay,
+                        leadMinutes = obj.optInt("leadMin", StopArrivalAlertRule.DEFAULT_LEAD_MINUTES).coerceIn(3, 30),
+                    ),
+                )
+            }
+            result
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveStopArrivalAlertRules(rules: List<StopArrivalAlertRule>) {
+        val arr = JSONArray()
+        for (r in rules) {
+            val daysArr = JSONArray()
+            r.daysOfWeek.sorted().forEach { daysArr.put(it) }
+            val perDayObj = JSONObject()
+            for ((day, win) in r.perDayWindows) {
+                perDayObj.put(
+                    day.toString(),
+                    JSONObject().put("s", win.startMinuteOfDay).put("e", win.endMinuteOfDay),
+                )
+            }
+            arr.put(
+                JSONObject()
+                    .put("id", r.id)
+                    .put("enabled", r.enabled)
+                    .put("line", r.lineCode)
+                    .put("stopId", r.stopId)
+                    .put("stopCode", r.stopCode)
+                    .put("stopName", r.stopName)
+                    .put("dir", r.directionId)
+                    .put("terminus", r.terminusName.orEmpty())
+                    .put("lat", r.lat)
+                    .put("lon", r.lon)
+                    .put("days", daysArr)
+                    .put("startMin", r.defaultWindow.startMinuteOfDay)
+                    .put("endMin", r.defaultWindow.endMinuteOfDay)
+                    .put("usePerDay", r.usePerDayWindows)
+                    .put("perDay", perDayObj)
+                    .put("leadMin", r.leadMinutes),
+            )
+        }
+        prefs.edit().putString(KEY_STOP_ARRIVAL_RULES, arr.toString()).commit()
+    }
+
+    private fun readActiveLiveTrackStates(): Map<String, ActiveLiveTrackState> {
+        val raw = prefs.getString(KEY_ACTIVE_LIVE_TRACKS, null) ?: return emptyMap()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val map = LinkedHashMap<String, ActiveLiveTrackState>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val ruleId = obj.optString("ruleId", "").trim()
+                val vehicleId = obj.optString("vehicleId", "").trim()
+                if (ruleId.isEmpty() || vehicleId.isEmpty()) continue
+                map[ruleId] = ActiveLiveTrackState(
+                    ruleId = ruleId,
+                    windowInstanceKey = obj.optString("windowKey", ""),
+                    lockedVehicleId = vehicleId,
+                    vehicleLabel = obj.optString("vehicleLabel", vehicleId),
+                    initialRemainingMeters = obj.optDouble("initMeters", 1000.0),
+                    maxProgressPermille = obj.optInt("maxProg", 35),
+                    hasAlertedOnce = obj.optBoolean("alerted", false),
+                    lastSeenAtMillis = obj.optLong("lastSeen", 0L),
+                    lastRemainingMeters = obj.optDouble("lastMeters", 1000.0),
+                    lastEtaSeconds = obj.optLong("lastEta", 0L),
+                    lastIntermediateStops = obj.optInt("lastStops", 0),
+                    isManualTest = obj.optBoolean("manual", false),
+                    windowEndEpochMillis = obj.optLong("winEnd", 0L),
+                )
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun saveActiveLiveTrackStates(states: Map<String, ActiveLiveTrackState>) {
+        val arr = JSONArray()
+        for (st in states.values) {
+            arr.put(
+                JSONObject()
+                    .put("ruleId", st.ruleId)
+                    .put("windowKey", st.windowInstanceKey)
+                    .put("vehicleId", st.lockedVehicleId)
+                    .put("vehicleLabel", st.vehicleLabel)
+                    .put("initMeters", st.initialRemainingMeters)
+                    .put("maxProg", st.maxProgressPermille)
+                    .put("alerted", st.hasAlertedOnce)
+                    .put("lastSeen", st.lastSeenAtMillis)
+                    .put("lastMeters", st.lastRemainingMeters)
+                    .put("lastEta", st.lastEtaSeconds)
+                    .put("lastStops", st.lastIntermediateStops)
+                    .put("manual", st.isManualTest)
+                    .put("winEnd", st.windowEndEpochMillis),
+            )
+        }
+        prefs.edit().putString(KEY_ACTIVE_LIVE_TRACKS, arr.toString()).commit()
+    }
+
+    private fun readCompletedArrivalWindows(nowMillis: Long): MutableMap<String, Long> {
+        val raw = prefs.getString(KEY_COMPLETED_ARRIVAL_WINDOWS, null) ?: return LinkedHashMap()
+        val cutoff = nowMillis - COMPLETED_WINDOW_RETENTION_MS
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, Long>(obj.length())
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val ts = obj.optLong(key, 0L)
+                if (key.isNotBlank() && ts >= cutoff) {
+                    result[key] = ts
+                }
+            }
+            result
+        }.getOrDefault(LinkedHashMap())
+    }
+
     companion object {
         private const val PREFS_NAME = "tobus_torino_prefs"
         private const val KEY_LINE = "selected_line"
@@ -545,12 +811,18 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_PENDING_PIN_WIDGET_TS = "pending_pin_widget_ts"
         private const val PENDING_PIN_LINE_TTL_MS = 30_000L
         private const val KEY_DISMISSED_UPDATE_TAG = "github_dismissed_update_tag"
+        private const val KEY_STOP_ARRIVAL_RULES = "stop_arrival_alert_rules_v1"
+        private const val KEY_ACTIVE_LIVE_TRACKS = "active_live_arrival_tracks_v1"
+        private const val KEY_COMPLETED_ARRIVAL_WINDOWS = "completed_arrival_windows_v1"
         private const val MAX_FAVORITES = 6
         private const val MAX_FAVORITE_LINES = 12
+        private const val MAX_ARRIVAL_ALERT_RULES = 24
         private const val MAX_SEEN_ALERT_FINGERPRINTS = 600
         private const val SEEN_ALERT_RETENTION_MS = 90L * 24L * 60L * 60L * 1_000L
+        private const val COMPLETED_WINDOW_RETENTION_MS = 3L * 24L * 60L * 60L * 1_000L
         private val seenAlertsLock = Any()
         private val pendingPinLock = Any()
+        private val arrivalAlertsLock = Any()
 
         @Volatile
         private var instance: ToBusPreferences? = null

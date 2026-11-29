@@ -34,8 +34,11 @@ import com.example.data.network.GttStaticRouteStore
 import com.example.data.network.UpdateInstallState
 import com.example.data.preferences.ToBusPreferences
 import com.example.map.WebMercator
+import com.example.data.model.StopArrivalAlertRule
 import com.example.notifications.FavoriteAlertNotifier
 import com.example.notifications.FavoriteAlertsScheduler
+import com.example.notifications.StopArrivalAlertEngine
+import com.example.notifications.StopArrivalAlertScheduler
 import com.example.widget.BusMapWidgetProvider
 import com.example.widget.FavoriteAlertsWidgetProvider
 import kotlinx.coroutines.Dispatchers
@@ -128,6 +131,8 @@ data class ToBusUiState(
     val favoriteStops: List<FavoriteStop> = emptyList(),
     val favoriteStopIds: Set<String> = emptySet(),
     val favoriteLines: List<String> = emptyList(),
+    val stopArrivalAlertRules: List<StopArrivalAlertRule> = emptyList(),
+    val activeLiveAlertRuleIds: Set<String> = emptySet(),
     val stopWidgetPreviewByStopId: Map<String, List<StopArrival>> = emptyMap(),
     val isLoadingStopWidgetPreview: Boolean = false,
     val isLoadingFeed: Boolean = true,
@@ -322,6 +327,17 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 enabled = initialSettings.notifyFavoriteLineAlerts,
                 hasFavoriteLines = preferences.currentFavoriteLines().isNotEmpty(),
             )
+            StopArrivalAlertScheduler.syncSchedule(appContext)
+        }
+        viewModelScope.launch {
+            preferences.stopArrivalAlertRules.collect { rules ->
+                _uiState.update { it.copy(stopArrivalAlertRules = rules) }
+            }
+        }
+        viewModelScope.launch {
+            preferences.activeLiveAlertRuleIds.collect { activeIds ->
+                _uiState.update { it.copy(activeLiveAlertRuleIds = activeIds) }
+            }
         }
         updateCoordinator.scheduleStartupCheck()
     }
@@ -673,6 +689,15 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                         if (snapshot.alerts.isNotEmpty() || currentSettings.showServiceAlerts) {
                             FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, snapshot.alerts)
                         }
+                        if (_uiState.value.activeLiveAlertRuleIds.isNotEmpty() && snapshot.allVehicles.isNotEmpty()) {
+                            viewModelScope.launch(Dispatchers.IO) {
+                                StopArrivalAlertEngine.refreshActiveFromForegroundSnapshot(
+                                    context = appContext,
+                                    liveVehicles = snapshot.allVehicles,
+                                    nowMillis = evalNowMillis,
+                                )
+                            }
+                        }
                         if (_uiState.value.selectedStop != null) {
                             refreshSelectedStopArrivals(silent = true)
                         }
@@ -1022,7 +1047,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     regenerateWidgetPreview()
-                    requestWidgetUpdatesAsync(includeStops = false)
                 }
             } finally {
                 if (routeLoadSeq == currentSeq &&
@@ -1953,4 +1977,113 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun ignoreCurrentUpdateVersion() = updateCoordinator.ignoreCurrentUpdateVersion()
 
     fun saveGithubRepoSlug(slug: String) = updateCoordinator.saveGithubRepoSlug(slug)
+
+    suspend fun loadRoutePatternsForAlertEditor(lineCode: String): List<RoutePattern> =
+        withContext(Dispatchers.IO) {
+            val clean = lineCode.trim().uppercase()
+            if (clean.isEmpty()) return@withContext emptyList()
+            val fast = runCatching { repository.getFastRoutePatternsBatch(setOf(clean))[clean] }.getOrNull()
+            if (!fast.isNullOrEmpty()) return@withContext fast
+            runCatching { repository.fetchRoutePatterns(clean) }.getOrDefault(emptyList())
+        }
+
+    fun saveStopArrivalAlertRule(rule: StopArrivalAlertRule) {
+        val updated = preferences.upsertStopArrivalAlertRule(rule)
+        _uiState.update {
+            it.copy(
+                stopArrivalAlertRules = updated,
+                statusToast = tr(
+                    "Avviso salvato · Linea ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
+                    "Alert saved · Line ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
+                ),
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            StopArrivalAlertScheduler.syncSchedule(appContext)
+        }
+    }
+
+    fun toggleStopArrivalAlertRule(ruleId: String, enabled: Boolean) {
+        val updated = preferences.setStopArrivalAlertRuleEnabled(ruleId, enabled)
+        _uiState.update { it.copy(stopArrivalAlertRules = updated) }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!enabled) {
+                StopArrivalAlertEngine.stopRuleTracking(
+                    context = appContext,
+                    ruleId = ruleId,
+                    markWindowCompleted = false,
+                )
+            } else {
+                StopArrivalAlertScheduler.syncSchedule(appContext)
+            }
+        }
+    }
+
+    fun deleteStopArrivalAlertRule(ruleId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            StopArrivalAlertEngine.stopRuleTracking(
+                context = appContext,
+                ruleId = ruleId,
+                markWindowCompleted = false,
+            )
+            val updated = preferences.deleteStopArrivalAlertRule(ruleId)
+            StopArrivalAlertScheduler.syncSchedule(appContext)
+            _uiState.update {
+                it.copy(
+                    stopArrivalAlertRules = updated,
+                    statusToast = tr("Avviso eliminato", "Alert deleted"),
+                )
+            }
+        }
+    }
+
+    fun triggerManualLiveAlertTest(rule: StopArrivalAlertRule) {
+        _uiState.update {
+            it.copy(
+                statusToast = tr(
+                    "Cerco un bus GPS Live linea ${rule.lineCode}…",
+                    "Looking for a live GPS bus on line ${rule.lineCode}…",
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val result = StopArrivalAlertEngine.startManualLiveTest(appContext, rule)
+            _uiState.update { it.copy(statusToast = result.message) }
+        }
+    }
+
+    fun stopLiveAlertTracking(ruleId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            StopArrivalAlertEngine.stopRuleTracking(
+                context = appContext,
+                ruleId = ruleId,
+                markWindowCompleted = false,
+            )
+            _uiState.update {
+                it.copy(statusToast = tr("Live Update fermata", "Live Update stopped"))
+            }
+        }
+    }
+
+    fun openStopArrivalAlertTarget(
+        lineCode: String,
+        stopId: String,
+        stopCode: String,
+        stopName: String,
+        lat: Double,
+        lon: Double,
+        directionId: Int,
+    ) {
+        val fav = FavoriteStop(
+            stopId = stopId,
+            stopCode = stopCode.ifBlank { stopId },
+            name = stopName.ifBlank { "Fermata $stopCode" },
+            lat = lat,
+            lon = lon,
+            lineCode = lineCode.trim().uppercase(),
+            directionId = directionId,
+            terminusName = null,
+        )
+        openFavoriteStop(fav)
+    }
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Place
@@ -57,6 +58,7 @@ import com.example.data.model.LivePollInterval
 import com.example.data.model.MapStyle
 import com.example.data.model.RefreshInterval
 import com.example.data.model.RouteColorPalette
+import com.example.data.model.ArrivalScheduleCalculator
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.WidgetCameraMode
 import com.example.data.model.shortTurinPlaceName
@@ -121,6 +123,7 @@ internal fun WidgetControlsColumn(
     onEditGithubRepo: () -> Unit,
     onClearAppCaches: () -> Unit,
     onOpenHiddenDebugMenu: () -> Unit = {},
+    onOpenArrivalAlerts: () -> Unit = {},
 ) {
     val settings = uiState.settings
 
@@ -491,6 +494,74 @@ internal fun WidgetControlsColumn(
                 onCheckedChange = onToggleShowServiceAlerts,
                 testTag = "toggle_service_alerts",
             )
+            SettingsRowDivider()
+            val enabledArrivalRules = uiState.stopArrivalAlertRules.count { it.enabled }
+            val hasLiveTracking = uiState.activeLiveAlertRuleIds.isNotEmpty()
+            val nextArrivalLabel = remember(uiState.stopArrivalAlertRules) {
+                ArrivalScheduleCalculator.formatNextTriggerLabel(
+                    rules = uiState.stopArrivalAlertRules,
+                    nowMillis = System.currentTimeMillis(),
+                )
+            }
+            val arrivalAlertsSubtitle = when {
+                hasLiveTracking -> tr(
+                    "Live Update attiva ora · tocca per gestire",
+                    "Live Update active now · tap to manage",
+                )
+                enabledArrivalRules == 0 -> tr(
+                    "Avvisi programmati Live GPS per le tue fermate",
+                    "Scheduled Live GPS arrival alerts for your stops",
+                )
+                nextArrivalLabel != null -> tr(
+                    "$enabledArrivalRules attivi · prossimo $nextArrivalLabel",
+                    "$enabledArrivalRules active · next $nextArrivalLabel",
+                )
+                else -> tr(
+                    "$enabledArrivalRules avvisi attivi",
+                    "$enabledArrivalRules active alerts",
+                )
+            }
+            val arrivalAlertsInt = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .glassInteractive(arrivalAlertsInt, onClick = onOpenArrivalAlerts)
+                    .padding(vertical = 8.dp)
+                    .testTag("settings_open_arrival_alerts_row"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AccentIconBadge(
+                    icon = ToBusIcons.DirectionsBus,
+                    accent = if (hasLiveTracking) AccentEmerald else AccentCyan,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Avvisi di arrivo bus", "Bus arrival alerts"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = arrivalAlertsSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (hasLiveTracking) AccentEmerald else TextSubtitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = tr("Apri avvisi di arrivo", "Open arrival alerts"),
+                    tint = TextSubtitle,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
 
         // ═══════════════════════════════════════════════════════════════════════

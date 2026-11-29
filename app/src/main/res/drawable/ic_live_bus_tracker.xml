@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Crisp gold circular badge with dark bus silhouette for Android 16/17 Live Update tracker icon -->
+    <path
+        android:fillColor="#FFFBBF24"
+        android:pathData="M12,1C5.92,1 1,5.92 1,12s4.92,11 11,11 11,-4.92 11,-11S18.08,1 12,1z" />
+    <path
+        android:fillColor="#FF0B0D12"
+        android:pathData="M7.2,14.8c0,0.56 0.25,1.06 0.64,1.41v0.84c0,0.52 0.43,0.95 0.96,0.95s0.96,-0.43 0.96,-0.95v-0.35h4.48v0.35c0,0.52 0.43,0.95 0.96,0.95s0.96,-0.43 0.96,-0.95v-0.84c0.39,-0.35 0.64,-0.85 0.64,-1.41V8.4c0,-2.18 -2.14,-2.6 -4.8,-2.6s-4.8,0.42 -4.8,2.6v6.4zM9.4,15.3c-0.5,0 -0.9,-0.4 -0.9,-0.9s0.4,-0.9 0.9,-0.9 0.9,0.4 0.9,0.9 -0.4,0.9 -0.9,0.9zM14.6,15.3c-0.5,0 -0.9,-0.4 -0.9,-0.9s0.4,-0.9 0.9,-0.9 0.9,0.4 0.9,0.9 -0.4,0.9 -0.9,0.9zM15.4,11.6H8.6V8.4h6.8v3.2z" />
+</vector>

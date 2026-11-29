@@ -779,7 +779,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         withContext(Dispatchers.IO) {
             val nowMillis = System.currentTimeMillis()
             val normFocus = focusLine?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
-            if (normFocus != null) {
+            if (!widgetFastMode && normFocus != null) {
                 lastFocusLine = normFocus
             }
 
@@ -800,10 +800,12 @@ class GttRealtimeRepository private constructor(context: Context) {
                 matoMqttClient.ensureHealthyConnection(nowMillis)
             }
 
-            if (lastDataSourceMode != null && lastDataSourceMode != effectiveMode) {
-                verifiedDropoutGraceCache.clear()
+            if (!widgetFastMode) {
+                if (lastDataSourceMode != null && lastDataSourceMode != effectiveMode) {
+                    verifiedDropoutGraceCache.clear()
+                }
+                lastDataSourceMode = effectiveMode
             }
-            lastDataSourceMode = effectiveMode
 
             val gttTimeoutMs = if (widgetFastMode) 5_800L else 8_000L
             val busOneTimeoutMs = if (widgetFastMode) 5_800L else 7_000L
@@ -1100,7 +1102,9 @@ class GttRealtimeRepository private constructor(context: Context) {
                 val primarySnap = gttRes?.snapshot
                 val secondarySnap = busOneRes?.snapshot
 
-                lastSourceReports = sourceReports
+                if (!widgetFastMode || lastSourceReports.isEmpty()) {
+                    lastSourceReports = sourceReports
+                }
 
                 when (effectiveMode) {
                     DataSourceMode.GTT_OFFICIAL -> {
@@ -1184,36 +1188,38 @@ class GttRealtimeRepository private constructor(context: Context) {
 
                 val committed = synchronized(pipelineLock) {
                     val commitNowMillis = System.currentTimeMillis()
-                    if (useGtt) {
-                        if (gttRes?.snapshot != null) {
-                            lastGttRawVehicles = gttVehicles
-                            lastGttFetchedAtMillis = commitNowMillis
+                    if (!widgetFastMode) {
+                        if (useGtt) {
+                            if (gttRes?.snapshot != null) {
+                                lastGttRawVehicles = gttVehicles
+                                lastGttFetchedAtMillis = commitNowMillis
+                            } else {
+                                lastGttRawVehicles = emptyList()
+                                lastGttFetchedAtMillis = 0L
+                            }
                         } else {
                             lastGttRawVehicles = emptyList()
                             lastGttFetchedAtMillis = 0L
                         }
-                    } else {
-                        lastGttRawVehicles = emptyList()
-                        lastGttFetchedAtMillis = 0L
-                    }
-                    if (useBusOne || busOneRes != null) {
-                        if (busOneRes?.snapshot != null) {
-                            lastBusOneRawVehicles = busOneVehicles
-                            lastBusOneFetchedAtMillis = commitNowMillis
-                        } else {
+                        if (useBusOne || busOneRes != null) {
+                            if (busOneRes?.snapshot != null) {
+                                lastBusOneRawVehicles = busOneVehicles
+                                lastBusOneFetchedAtMillis = commitNowMillis
+                            } else {
+                                lastBusOneRawVehicles = emptyList()
+                                lastBusOneFetchedAtMillis = 0L
+                            }
+                        } else if (effectiveMode != DataSourceMode.AUTO) {
                             lastBusOneRawVehicles = emptyList()
                             lastBusOneFetchedAtMillis = 0L
                         }
-                    } else if (effectiveMode != DataSourceMode.AUTO) {
-                        lastBusOneRawVehicles = emptyList()
-                        lastBusOneFetchedAtMillis = 0L
-                    }
-                    if (useMato && matoGqlVehicles.isNotEmpty()) {
-                        lastMatoGqlRawVehicles = matoGqlVehicles
-                        lastMatoGqlFetchedAtMillis = commitNowMillis
-                    } else if (!useMato) {
-                        lastMatoGqlRawVehicles = emptyList()
-                        lastMatoGqlFetchedAtMillis = 0L
+                        if (useMato && matoGqlVehicles.isNotEmpty()) {
+                            lastMatoGqlRawVehicles = matoGqlVehicles
+                            lastMatoGqlFetchedAtMillis = commitNowMillis
+                        } else if (!useMato) {
+                            lastMatoGqlRawVehicles = emptyList()
+                            lastMatoGqlFetchedAtMillis = 0L
+                        }
                     }
 
                     // Re-snapshot MQTT at exact commit time so we never regress behind an overlay tick
@@ -1391,7 +1397,14 @@ class GttRealtimeRepository private constructor(context: Context) {
                         outageReport = outageReport,
                         healthyOfficialGtfsOnline = healthyOfficialGtfsOnline,
                     )
-                    lastSnapshot = finalSnapshot
+                    val prevSnap = lastSnapshot
+                    if (!widgetFastMode || prevSnap == null || (commitNowMillis - prevSnap.fetchedAtMillis) > 120_000L) {
+                        lastSnapshot = if (widgetFastMode && !includeAlerts && prevSnap != null && prevSnap.alerts.isNotEmpty()) {
+                            finalSnapshot.copy(alerts = prevSnap.alerts)
+                        } else {
+                            finalSnapshot
+                        }
+                    }
                     CommittedPollResult(
                         commitNowMillis = commitNowMillis,
                         enriched = enriched,

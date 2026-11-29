@@ -161,6 +161,7 @@ fun WidgetStudioScreen(
     onClearAppCaches: () -> Unit = {},
     onDebugStateChanged: (Boolean) -> Unit = {},
     onRequestPinMapWidget: (WidgetPreviewSize) -> Unit = {},
+    onOpenArrivalAlerts: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -344,6 +345,7 @@ fun WidgetStudioScreen(
                         onEditGithubRepo = { showGithubRepoDialog = true },
                         onClearAppCaches = onClearAppCaches,
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
+                        onOpenArrivalAlerts = onOpenArrivalAlerts,
                     )
                     Spacer(modifier = Modifier.height(20.dp))
                 }
@@ -414,6 +416,7 @@ fun WidgetStudioScreen(
                         onEditGithubRepo = { showGithubRepoDialog = true },
                         onClearAppCaches = onClearAppCaches,
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
+                        onOpenArrivalAlerts = onOpenArrivalAlerts,
                     )
                     Spacer(modifier = Modifier.height(bottomNavClearance + 16.dp))
                 }

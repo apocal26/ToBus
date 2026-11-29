@@ -1,0 +1,269 @@
+package com.example.notifications
+
+import com.example.data.model.ArrivalScheduleCalculator
+import com.example.data.model.BusVehicle
+import com.example.data.model.GeoPoint
+import com.example.data.model.LiveBusMatchResult
+import com.example.data.model.RoutePattern
+import com.example.data.model.StopArrivalAlertRule
+import com.example.data.model.TimeWindow
+import com.example.data.model.TransitStop
+import com.example.data.model.VehicleStopStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+import java.util.TimeZone
+
+class StopArrivalAlertEngineTest {
+
+    private val tz: TimeZone = TimeZone.getTimeZone("Europe/Rome")
+
+    private fun epochAt(year: Int, monthOneBased: Int, day: Int, hour: Int, minute: Int): Long =
+        Calendar.getInstance(tz).apply {
+            set(year, monthOneBased - 1, day, hour, minute, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    private fun sampleRule(
+        id: String = "rule_12_poli",
+        enabled: Boolean = true,
+        daysOfWeek: Set<Int> = setOf(5), // Friday
+        defaultWindow: TimeWindow = TimeWindow(12 * 60 + 45, 13 * 60 + 5),
+        usePerDayWindows: Boolean = false,
+        perDayWindows: Map<Int, TimeWindow> = emptyMap(),
+        leadMinutes: Int = 10,
+    ) = StopArrivalAlertRule(
+        id = id,
+        enabled = enabled,
+        lineCode = "12",
+        stopId = "stop_poli",
+        stopCode = "1284",
+        stopName = "Politecnico",
+        directionId = 0,
+        terminusName = "Allamano",
+        lat = 45.0620,
+        lon = 7.6620,
+        daysOfWeek = daysOfWeek,
+        defaultWindow = defaultWindow,
+        usePerDayWindows = usePerDayWindows,
+        perDayWindows = perDayWindows,
+        leadMinutes = leadMinutes,
+    )
+
+    // Straight west-to-east corridor along lat 45.0620 (~78.5 m per 0.001 lon at Turin latitude)
+    private fun corridorPatterns(): List<RoutePattern> {
+        val points = (0..30).map { i -> GeoPoint(45.0620, 7.6400 + i * 0.0010) }
+        val stops = listOf(
+            TransitStop("s1", "1001", "Fermata 1", 45.0620, 7.6450, 0),
+            TransitStop("s2", "1002", "Fermata 2", 45.0620, 7.6520, 0),
+            TransitStop("s3", "1003", "Fermata 3", 45.0620, 7.6570, 0),
+            TransitStop("stop_poli", "1284", "Politecnico", 45.0620, 7.6620, 0),
+            TransitStop("s5", "1005", "Fermata 5", 45.0620, 7.6680, 0),
+        )
+        return listOf(
+            RoutePattern(
+                id = "12_dir0",
+                name = "Allamano",
+                directionId = 0,
+                segments = listOf(points),
+                stops = stops,
+            ),
+        )
+    }
+
+    private fun liveBus(
+        id: String,
+        lon: Double,
+        nowMillis: Long,
+        directionId: Int = 0,
+        bearing: Float = 90f,
+        speedKmh: Float = 22f,
+        lat: Double = 45.0620,
+        stationarySinceMillis: Long? = null,
+    ) = BusVehicle(
+        entityId = "ent_$id",
+        vehicleId = id,
+        label = id,
+        rawRouteId = "12U",
+        lineCode = "12",
+        tripId = "trip_$id",
+        directionId = directionId,
+        latitude = lat,
+        longitude = lon,
+        bearing = bearing,
+        speedKmh = speedKmh,
+        timestampSeconds = (nowMillis / 1000L) - 8L,
+        stopId = null,
+        status = VehicleStopStatus.IN_TRANSIT_TO,
+        stationarySinceMillis = stationarySinceMillis,
+    )
+
+    @Test
+    fun findActiveWindowMatchesExactWeekdayAndRange() {
+        // 2026-11-27 is a Friday (ISO day 5)
+        val rule = sampleRule(daysOfWeek = setOf(5))
+        val inside = epochAt(2026, 11, 27, 12, 50)
+        val before = epochAt(2026, 11, 27, 12, 44)
+        val atEnd = epochAt(2026, 11, 27, 13, 5)
+        val thursday = epochAt(2026, 11, 26, 12, 50)
+
+        val active = ArrivalScheduleCalculator.findActiveWindow(rule, inside, tz)
+        assertNotNull(active)
+        assertEquals(5, active!!.isoDay)
+        assertEquals("rule_12_poli|2026-11-27|0765", active.windowKey)
+
+        assertNull(ArrivalScheduleCalculator.findActiveWindow(rule, before, tz))
+        assertNull(ArrivalScheduleCalculator.findActiveWindow(rule, atEnd, tz))
+        assertNull(ArrivalScheduleCalculator.findActiveWindow(rule, thursday, tz))
+    }
+
+    @Test
+    fun perDayWindowsScheduleDistinctTimesAndSkipCompletedTodayWindow() {
+        // Monday 08:10-08:30, Wednesday 14:00-14:25
+        val rule = sampleRule(
+            daysOfWeek = setOf(1, 3),
+            defaultWindow = TimeWindow(8 * 60 + 10, 8 * 60 + 30),
+            usePerDayWindows = true,
+            perDayWindows = mapOf(
+                1 to TimeWindow(8 * 60 + 10, 8 * 60 + 30),
+                3 to TimeWindow(14 * 60, 14 * 60 + 25),
+            ),
+        )
+
+        // Monday 2026-11-23 at 08:15 (inside Monday window)
+        val monMorning = epochAt(2026, 11, 23, 8, 15)
+        val activeMon = ArrivalScheduleCalculator.findActiveWindow(rule, monMorning, tz)
+        assertNotNull(activeMon)
+        assertEquals(1, activeMon!!.isoDay)
+
+        // Without completion, next trigger is immediate (now)
+        val nextImmediate = ArrivalScheduleCalculator.findNextWindowStart(
+            rules = listOf(rule),
+            nowMillis = monMorning,
+            completedWindowKeys = emptySet(),
+            timeZone = tz,
+        )
+        assertNotNull(nextImmediate)
+        assertEquals(monMorning, nextImmediate!!.startEpochMillis)
+        assertEquals(1, nextImmediate.isoDay)
+
+        // Once Monday's window is marked completed (bus arrived or user stopped), scheduler jumps to Wednesday 14:00
+        val nextAfterDone = ArrivalScheduleCalculator.findNextWindowStart(
+            rules = listOf(rule),
+            nowMillis = monMorning,
+            completedWindowKeys = setOf(activeMon.windowKey),
+            timeZone = tz,
+        )
+        assertNotNull(nextAfterDone)
+        assertEquals(3, nextAfterDone!!.isoDay)
+        assertEquals(epochAt(2026, 11, 25, 14, 0), nextAfterDone.startEpochMillis)
+        assertEquals(TimeWindow(14 * 60, 14 * 60 + 25), nextAfterDone.window)
+    }
+
+    @Test
+    fun nextWindowWrapsCleanlyToNextWeekWhenTodayAlreadyPassed() {
+        // Friday 2026-11-27 at 13:10 (5 min after 12:45-13:05 window)
+        val rule = sampleRule(daysOfWeek = setOf(5))
+        val afterFridayWindow = epochAt(2026, 11, 27, 13, 10)
+        val next = ArrivalScheduleCalculator.findNextWindowStart(
+            rules = listOf(rule),
+            nowMillis = afterFridayWindow,
+            timeZone = tz,
+        )
+        assertNotNull(next)
+        assertEquals(5, next!!.isoDay)
+        assertEquals(epochAt(2026, 12, 4, 12, 45), next.startEpochMillis)
+    }
+
+    @Test
+    fun monotonicProgressAdvancesSmoothlyAndIgnoresSmallGpsJitter() {
+        val initial = 2000.0
+        val p0 = ArrivalScheduleCalculator.computeMonotonicProgressPermille(initial, 2000.0, 0)
+        assertEquals(35, p0) // Minimum visible floor so tracker icon isn't clipped at 0
+
+        val p1 = ArrivalScheduleCalculator.computeMonotonicProgressPermille(initial, 1000.0, p0)
+        assertEquals(500, p1)
+
+        // Small backward GPS jitter (1000m -> 1080m) must NEVER move progress backward
+        val pJitter = ArrivalScheduleCalculator.computeMonotonicProgressPermille(initial, 1080.0, p1)
+        assertEquals(500, pJitter)
+
+        val pNear = ArrivalScheduleCalculator.computeMonotonicProgressPermille(initial, 100.0, pJitter)
+        assertEquals(950, pNear)
+
+        // Short initial distance (< 500m) uses MIN_REFERENCE_DISTANCE_METERS cleanly
+        val pShort = ArrivalScheduleCalculator.computeMonotonicProgressPermille(250.0, 250.0, 0)
+        assertEquals(500, pShort)
+    }
+
+    @Test
+    fun selectsNearestApproachingLiveBusAndRejectsOppositeOrOutOfRange() {
+        val now = epochAt(2026, 11, 27, 12, 50)
+        val rule = sampleRule(leadMinutes = 10)
+        val patterns = corridorPatterns()
+
+        // ~1.4 km before stop (lon 7.6440 -> ~1410 m -> ~4-5 min ETA)
+        val farApproaching = liveBus("9001", lon = 7.6440, nowMillis = now, directionId = 0, bearing = 90f)
+        // ~785 m before stop (lon 7.6520 -> ~785 m -> ~2-3 min ETA) -> should win!
+        val closerApproaching = liveBus("9002", lon = 7.6520, nowMillis = now, directionId = 0, bearing = 90f)
+        // Opposite direction heading west near stop -> must be rejected
+        val oppositeDir = liveBus("9003", lon = 7.6600, nowMillis = now, directionId = 1, bearing = 270f)
+        // Already passed stop (east of 7.6620) -> must be rejected
+        val alreadyPassed = liveBus("9004", lon = 7.6650, nowMillis = now, directionId = 0, bearing = 90f)
+
+        val result = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(farApproaching, closerApproaching, oppositeDir, alreadyPassed),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+        )
+
+        assertTrue("Expected Approaching match, got $result", result is LiveBusMatchResult.Approaching)
+        val match = result as LiveBusMatchResult.Approaching
+        assertEquals("9002", match.approach.bus.vehicleId)
+        assertFalse(match.isArrivingNow)
+        assertTrue(match.approach.remainingMeters in 600.0..950.0)
+    }
+
+    @Test
+    fun lockedBusDetectsArrivingNowAndPassedTransitions() {
+        val now = epochAt(2026, 11, 27, 12, 52)
+        val rule = sampleRule(leadMinutes = 10)
+        val patterns = corridorPatterns()
+
+        // Bus paused briefly at red light ~55 m before stop (lon 7.6613) -> still tracked & flagged arrivingNow
+        val arrivingBus = liveBus(
+            id = "9002",
+            lon = 7.6613,
+            nowMillis = now,
+            speedKmh = 0f,
+            stationarySinceMillis = now - 20_000L,
+        )
+        val arrivingRes = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(arrivingBus),
+            routePatterns = patterns,
+            lockedVehicleId = "9002",
+            nowMillis = now,
+        )
+        assertTrue(arrivingRes is LiveBusMatchResult.Approaching)
+        assertTrue((arrivingRes as LiveBusMatchResult.Approaching).isArrivingNow)
+
+        // Same locked bus has now passed the stop (lon 7.6635 -> ~118 m past stop) -> ArrivedOrPassed
+        val passedBus = liveBus(id = "9002", lon = 7.6635, nowMillis = now + 45_000L)
+        val passedRes = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = rule,
+            liveVehicles = listOf(passedBus),
+            routePatterns = patterns,
+            lockedVehicleId = "9002",
+            nowMillis = now + 45_000L,
+        )
+        assertTrue(passedRes is LiveBusMatchResult.ArrivedOrPassed)
+        assertEquals("9002", (passedRes as LiveBusMatchResult.ArrivedOrPassed).vehicleLabel)
+    }
+}

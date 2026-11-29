@@ -111,7 +111,9 @@ import com.example.ui.viewmodel.ToBusViewModel
 
 import com.example.data.model.tr
 import com.example.notifications.FavoriteAlertNotifier
+import com.example.notifications.StopArrivalLiveNotifier
 import com.example.ui.components.WidgetLinePickerSheet
+import com.example.ui.screens.StopArrivalAlertsScreen
 import com.example.ui.viewmodel.WidgetPreviewSize
 import com.example.widget.BusMapWidgetProvider
 import com.example.widget.StopArrivalsWidgetProvider
@@ -131,12 +133,24 @@ private enum class AppDestination(
     }
 }
 
+private data class PendingArrivalAlertDeepLink(
+    val lineCode: String,
+    val stopId: String,
+    val stopCode: String,
+    val stopName: String,
+    val lat: Double,
+    val lon: Double,
+    val directionId: Int,
+)
+
 class MainActivity : ComponentActivity() {
     private val pendingOpenStopId = mutableStateOf<String?>(null)
     private val pendingOpenAlertsLine = mutableStateOf<String?>(null)
     private val pendingOpenAlertsSeq = mutableLongStateOf(0L)
     private val pendingOpenWidgetLine = mutableStateOf<String?>(null)
     private val pendingOpenWidgetLineSeq = mutableLongStateOf(0L)
+    private val pendingArrivalAlertTarget = mutableStateOf<PendingArrivalAlertDeepLink?>(null)
+    private val pendingArrivalAlertSeq = mutableLongStateOf(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -156,6 +170,9 @@ class MainActivity : ComponentActivity() {
                     pendingOpenWidgetLine = pendingOpenWidgetLine.value,
                     pendingOpenWidgetLineSeq = pendingOpenWidgetLineSeq.longValue,
                     onConsumedOpenWidgetLine = { pendingOpenWidgetLine.value = null },
+                    pendingArrivalAlertTarget = pendingArrivalAlertTarget.value,
+                    pendingArrivalAlertSeq = pendingArrivalAlertSeq.longValue,
+                    onConsumedArrivalAlertTarget = { pendingArrivalAlertTarget.value = null },
                 )
             }
         }
@@ -186,11 +203,27 @@ class MainActivity : ComponentActivity() {
             pendingOpenWidgetLineSeq.longValue += 1L
             intent.removeExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE)
         }
+        val arrivalLine = intent?.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_LINE)?.trim()?.uppercase()
+        val arrivalStopId = intent?.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_ID)?.trim()
+        if (!arrivalLine.isNullOrEmpty() && !arrivalStopId.isNullOrEmpty()) {
+            pendingArrivalAlertTarget.value = PendingArrivalAlertDeepLink(
+                lineCode = arrivalLine,
+                stopId = arrivalStopId,
+                stopCode = intent.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_CODE)?.trim().orEmpty(),
+                stopName = intent.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_NAME)?.trim().orEmpty(),
+                lat = intent.getDoubleExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_LAT, 45.0703),
+                lon = intent.getDoubleExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_LON, 7.6869),
+                directionId = intent.getIntExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_DIR, 0),
+            )
+            pendingArrivalAlertSeq.longValue += 1L
+            intent.removeExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_LINE)
+            intent.removeExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_ID)
+        }
     }
 }
 
 @Composable
-fun ToBusApp(
+private fun ToBusApp(
     viewModel: ToBusViewModel = viewModel(),
     pendingOpenStopId: String? = null,
     onConsumedOpenStopId: () -> Unit = {},
@@ -200,6 +233,9 @@ fun ToBusApp(
     pendingOpenWidgetLine: String? = null,
     pendingOpenWidgetLineSeq: Long = 0L,
     onConsumedOpenWidgetLine: () -> Unit = {},
+    pendingArrivalAlertTarget: PendingArrivalAlertDeepLink? = null,
+    pendingArrivalAlertSeq: Long = 0L,
+    onConsumedArrivalAlertTarget: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -213,6 +249,8 @@ fun ToBusApp(
         mutableStateOf(!uiState.settings.hasSelectedLine && pendingOpenWidgetLine.isNullOrBlank())
     }
     var pendingPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
+    var showArrivalAlertsScreen by rememberSaveable { mutableStateOf(false) }
+    var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openAlertsRequestSeq by rememberSaveable { mutableLongStateOf(0L) }
     val snackbarHostState = remember { SnackbarHostState() }
     val rootView = LocalView.current
@@ -220,22 +258,35 @@ fun ToBusApp(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        val action = pendingNotificationAction
+        pendingNotificationAction = null
         if (granted) {
-            viewModel.setNotifyFavoriteLineAlerts(true)
+            if (action != null) {
+                action()
+            } else {
+                viewModel.setNotifyFavoriteLineAlerts(true)
+            }
         } else {
             viewModel.onNotificationPermissionDenied()
+        }
+    }
+
+    val ensureNotificationPermissionThen: (() -> Unit) -> Unit = { onGranted ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingNotificationAction = onGranted
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onGranted()
         }
     }
 
     val handleToggleNotifyFavoriteAlerts: (Boolean) -> Unit = { enabled ->
         if (!enabled) {
             viewModel.setNotifyFavoriteLineAlerts(false)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(appContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            viewModel.setNotifyFavoriteLineAlerts(true)
+            ensureNotificationPermissionThen { viewModel.setNotifyFavoriteLineAlerts(true) }
         }
     }
 
@@ -281,9 +332,31 @@ fun ToBusApp(
             currentTab = AppDestination.MAP
             showLinePicker = false
             pendingPinMapPreviewSize = null
+            showArrivalAlertsScreen = false
             viewModel.selectLine(targetLine)
         }
         onConsumedOpenWidgetLine()
+    }
+
+    LaunchedEffect(pendingArrivalAlertSeq) {
+        if (pendingArrivalAlertSeq <= 0L) return@LaunchedEffect
+        val target = pendingArrivalAlertTarget
+        if (target != null) {
+            currentTab = AppDestination.MAP
+            showLinePicker = false
+            pendingPinMapPreviewSize = null
+            showArrivalAlertsScreen = false
+            viewModel.openStopArrivalAlertTarget(
+                lineCode = target.lineCode,
+                stopId = target.stopId,
+                stopCode = target.stopCode,
+                stopName = target.stopName,
+                lat = target.lat,
+                lon = target.lon,
+                directionId = target.directionId,
+            )
+        }
+        onConsumedArrivalAlertTarget()
     }
 
     // Energy efficiency: stop polling, clocks & animations automatically when app goes to background
@@ -577,6 +650,10 @@ fun ToBusApp(
                                 viewModel.ensureLineCatalogLoaded(force = false)
                                 pendingPinMapPreviewSize = previewSize
                             },
+                            onOpenArrivalAlerts = {
+                                viewModel.ensureLineCatalogLoaded(force = false)
+                                showArrivalAlertsScreen = true
+                            },
                         )
                     }
                 }
@@ -670,6 +747,45 @@ fun ToBusApp(
                     onDismiss = { pendingPinMapPreviewSize = null },
                 )
             }
+        }
+
+        AnimatedVisibility(
+            visible = showArrivalAlertsScreen,
+            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                slideInVertically(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) { it / 5 },
+            exit = fadeOut(animationSpec = tween(durationMillis = 140)) +
+                slideOutVertically(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) { it / 5 },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            StopArrivalAlertsScreen(
+                rules = uiState.stopArrivalAlertRules,
+                activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
+                allLines = uiState.allActiveLines,
+                favoriteStops = uiState.favoriteStops,
+                isLoadingLines = uiState.isLoadingLines,
+                onEnsureLinesLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
+                onLoadRoutePatternsForLine = viewModel::loadRoutePatternsForAlertEditor,
+                onSaveRule = { rule ->
+                    if (rule.enabled) {
+                        ensureNotificationPermissionThen { viewModel.saveStopArrivalAlertRule(rule) }
+                    } else {
+                        viewModel.saveStopArrivalAlertRule(rule)
+                    }
+                },
+                onToggleRule = { ruleId, enabled ->
+                    if (enabled) {
+                        ensureNotificationPermissionThen { viewModel.toggleStopArrivalAlertRule(ruleId, true) }
+                    } else {
+                        viewModel.toggleStopArrivalAlertRule(ruleId, false)
+                    }
+                },
+                onDeleteRule = viewModel::deleteStopArrivalAlertRule,
+                onTriggerLiveTest = { rule ->
+                    ensureNotificationPermissionThen { viewModel.triggerManualLiveAlertTest(rule) }
+                },
+                onStopLiveTracking = viewModel::stopLiveAlertTracking,
+                onDismiss = { showArrivalAlertsScreen = false },
+            )
         }
 
         val pendingUpdate = uiState.availableUpdate
