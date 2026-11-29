@@ -300,9 +300,37 @@ fun InteractiveTurinMap(
         }
     }
 
+    val stickyDirectionById = remember {
+        mutableMapOf<String, Triple<String, String?, Int>>()
+    }
     val resolvedDirectionById = remember(vehicles, routePatterns, precomputedDirectionById) {
-        precomputedDirectionById ?: vehicles.associate { bus ->
-            bus.vehicleId to GttFleetAnalyzer.resolveDirectionId(bus, routePatterns)
+        if (precomputedDirectionById != null) {
+            precomputedDirectionById
+        } else {
+            val activeIds = vehicles.mapTo(HashSet(vehicles.size)) { it.vehicleId }
+            stickyDirectionById.keys.retainAll(activeIds)
+            vehicles.associate { bus ->
+                val tripKey = bus.tripId?.trim()?.takeIf { it.isNotEmpty() }
+                val prevEntry = stickyDirectionById[bus.vehicleId]
+                val prevDir = if (
+                    prevEntry != null &&
+                    prevEntry.first.equals(bus.lineCode, ignoreCase = true) &&
+                    (tripKey == null || prevEntry.second == null || prevEntry.second == tripKey)
+                ) {
+                    prevEntry.third
+                } else {
+                    null
+                }
+                val resolved = GttFleetAnalyzer.resolveDirectionId(
+                    bus = bus,
+                    routePatterns = routePatterns,
+                    previousDirectionId = prevDir,
+                )
+                if (resolved != null) {
+                    stickyDirectionById[bus.vehicleId] = Triple(bus.lineCode, tripKey, resolved)
+                }
+                bus.vehicleId to resolved
+            }
         }
     }
 

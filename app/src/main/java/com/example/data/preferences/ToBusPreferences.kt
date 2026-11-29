@@ -244,7 +244,10 @@ class ToBusPreferences private constructor(context: Context) {
     }
 
     fun setGithubRepo(repoSlug: String) {
-        prefs.edit().putString(KEY_GITHUB_REPO, repoSlug.trim()).apply()
+        val cleaned = repoSlug.trim()
+        prefs.edit().apply {
+            if (cleaned.isEmpty()) remove(KEY_GITHUB_REPO) else putString(KEY_GITHUB_REPO, cleaned)
+        }.apply()
     }
 
     fun getLastUpdateCheckMillis(): Long = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)

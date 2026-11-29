@@ -326,6 +326,8 @@ internal fun DebugTestsTab(
     onRunAntiRepeatSelfTest: () -> Unit,
     onForceAlertsCheck: () -> Unit,
     onClearSeenAlerts: () -> Unit,
+    currentGithubRepo: String = BuildConfig.GITHUB_REPO,
+    onEditGithubRepo: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DebugGroupHeader("LINGUA INTERFACCIA (TEST LOCALIZZAZIONE)")
@@ -437,6 +439,17 @@ internal fun DebugTestsTab(
             enabled = !isRunningAction,
             testTag = "debug_reset_seen_alerts",
             onClick = onClearSeenAlerts,
+        )
+
+        DebugGroupHeader("AGGIORNAMENTI & REPOSITORY")
+        DebugActionButton(
+            title = "Cambia repository GitHub",
+            subtitle = "Attuale: ${currentGithubRepo.ifBlank { BuildConfig.GITHUB_REPO }}",
+            icon = ToBusIcons.SystemUpdate,
+            accent = AccentCyan,
+            enabled = !isRunningAction,
+            testTag = "debug_edit_github_repo",
+            onClick = onEditGithubRepo,
         )
     }
 }

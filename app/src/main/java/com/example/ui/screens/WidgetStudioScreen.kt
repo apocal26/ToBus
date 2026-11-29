@@ -83,7 +83,6 @@ import com.example.data.model.WidgetCameraMode
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.ui.components.BugReportDialog
-import com.example.ui.components.ConfigureGithubRepoDialog
 import com.example.ui.components.HiddenDebugMenuDialog
 import com.example.ui.glass.AccentIconBadge
 import com.example.ui.glass.DirectionColorBadge
@@ -167,25 +166,14 @@ fun WidgetStudioScreen(
 ) {
     val context = LocalContext.current
     var showManualGuideDialog by remember { mutableStateOf(false) }
-    var showGithubRepoDialog by remember { mutableStateOf(false) }
     var showHiddenDebugDialog by remember { mutableStateOf(false) }
     var showBugReportDialog by remember { mutableStateOf(false) }
-
-    if (showGithubRepoDialog) {
-        ConfigureGithubRepoDialog(
-            initialRepo = uiState.githubRepoSlug,
-            onSave = { slug ->
-                showGithubRepoDialog = false
-                onSaveGithubRepo(slug)
-            },
-            onDismiss = { showGithubRepoDialog = false },
-        )
-    }
 
     if (showHiddenDebugDialog) {
         HiddenDebugMenuDialog(
             uiState = uiState,
             onDebugStateChanged = onDebugStateChanged,
+            onSaveGithubRepo = onSaveGithubRepo,
             onDismiss = { showHiddenDebugDialog = false },
         )
     }
@@ -344,14 +332,7 @@ fun WidgetStudioScreen(
                         onSelectRefreshInterval = onSelectRefreshInterval,
                         onOpenFavoriteStop = onOpenFavoriteStop,
                         onRemoveFavoriteStop = onRemoveFavoriteStop,
-                        onCheckUpdates = {
-                            if (uiState.githubRepoSlug.isBlank()) {
-                                showGithubRepoDialog = true
-                            } else {
-                                onCheckUpdates()
-                            }
-                        },
-                        onEditGithubRepo = { showGithubRepoDialog = true },
+                        onCheckUpdates = onCheckUpdates,
                         onClearAppCaches = onClearAppCaches,
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                         onOpenArrivalAlerts = onOpenArrivalAlerts,
@@ -416,14 +397,7 @@ fun WidgetStudioScreen(
                         onSelectRefreshInterval = onSelectRefreshInterval,
                         onOpenFavoriteStop = onOpenFavoriteStop,
                         onRemoveFavoriteStop = onRemoveFavoriteStop,
-                        onCheckUpdates = {
-                            if (uiState.githubRepoSlug.isBlank()) {
-                                showGithubRepoDialog = true
-                            } else {
-                                onCheckUpdates()
-                            }
-                        },
-                        onEditGithubRepo = { showGithubRepoDialog = true },
+                        onCheckUpdates = onCheckUpdates,
                         onClearAppCaches = onClearAppCaches,
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                         onOpenArrivalAlerts = onOpenArrivalAlerts,

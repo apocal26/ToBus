@@ -473,5 +473,99 @@ class GttFleetAnalyzerTest {
         )
         assertEquals(listOf("9050", "9052", "9053"), surviving.map { it.vehicleId })
     }
+
+    @Test
+    fun preventsFirstMovementAndTerminusDirectionFlips() {
+        // Dir 0 (Gold): South (45.0350, 7.6450) -> North (45.0650, 7.6450)
+        // Dir 1 (Cyan): North (45.0650, 7.6452) -> South (45.0350, 7.6452)
+        val stopSouthOut = TransitStop(
+            stopId = "S0",
+            stopCode = "S0",
+            name = "CAP. SUD PARTENZA",
+            lat = 45.0350,
+            lon = 7.6450,
+            directionId = 0,
+            sequence = 0,
+        )
+        val stopMidNorthbound = TransitStop(
+            stopId = "M0",
+            stopCode = "M0",
+            name = "CORSO UNIONE NORD",
+            lat = 45.0480,
+            lon = 7.6450,
+            directionId = 0,
+            sequence = 4,
+        )
+        val stopNorthIn = TransitStop(
+            stopId = "N1",
+            stopCode = "N1",
+            name = "CAP. NORD PARTENZA",
+            lat = 45.0650,
+            lon = 7.6452,
+            directionId = 1,
+            sequence = 0,
+        )
+        val stopMidSouthbound = TransitStop(
+            stopId = "M1",
+            stopCode = "M1",
+            name = "CORSO UNIONE SUD",
+            lat = 45.0520,
+            lon = 7.6452,
+            directionId = 1,
+            sequence = 4,
+        )
+        val dir0 = RoutePattern(
+            id = "4_0",
+            name = "FALCHERA",
+            directionId = 0,
+            segments = listOf(listOf(GeoPoint(45.0350, 7.6450), GeoPoint(45.0500, 7.6450), GeoPoint(45.0650, 7.6450))),
+            stops = listOf(stopSouthOut, stopMidNorthbound),
+        )
+        val dir1 = RoutePattern(
+            id = "4_1",
+            name = "STRADA DEL DROSSO",
+            directionId = 1,
+            segments = listOf(listOf(GeoPoint(45.0650, 7.6452), GeoPoint(45.0500, 7.6452), GeoPoint(45.0350, 7.6452))),
+            stops = listOf(stopNorthIn, stopMidSouthbound),
+        )
+        val patterns = listOf(dir0, dir1)
+
+        // 1. Stationary bus at North terminus (Dir 1 origin) with missing directionId & bearing
+        //    Must resolve immediately to Cyan (1) BEFORE first movement instead of defaulting to null/Gold!
+        val waitingAtNorthCap = sampleBus("6012", 45.0648, 7.6451, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = null,
+            speedKmh = 0f,
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(waitingAtNorthCap, patterns))
+
+        // 2. Stationary bus mid-corridor with unique nextStopId on Dir 1 resolves to Cyan (1) without bearing
+        val stationaryWithNextStop = sampleBus("6013", 45.0550, 7.6451, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = null,
+            nextStopId = "M1",
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(stationaryWithNextStop, patterns))
+
+        // 3. Bus previously resolved to Cyan (1) enters a tight ~90° side-street turn (bearing = 90°)
+        //    Hysteresis must hold Cyan (1) rather than flipping to null (Gold)
+        val cornerBus = sampleBus("6014", 45.0500, 7.6451, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 90f,
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(cornerBus, patterns, previousDirectionId = 1))
+
+        //    ...yet when the same bus genuinely reverses North (bearing = 0° along Dir 0), it flips to 0
+        val reversedBus = cornerBus.copy(bearing = 0f)
+        assertEquals(0, GttFleetAnalyzer.resolveDirectionId(reversedBus, patterns, previousDirectionId = 1))
+
+        // 4. Bay-exit turnaround inside terminus (<125m): explicit directionId=1 must NOT be inverted on a 122° pivot
+        val bayExitPivot = sampleBus("6015", 45.0649, 7.6452, 1_700_000_000L).copy(
+            directionId = 1,
+            bearing = 58f, // 122° from southbound 180°, 58° from northbound 0°
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(bayExitPivot, patterns))
+    }
 }
+
 

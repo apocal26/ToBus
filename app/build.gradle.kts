@@ -27,7 +27,8 @@ android {
     ?.trim()
     ?.replace("\"", "")
     ?.replace("\\", "")
-    ?: ""
+    ?.ifBlank { null }
+    ?: "apocal26/ToBus"
 
   defaultConfig {
     applicationId = "com.tobus"

@@ -83,6 +83,7 @@ private enum class DebugMenuTab(val labelIt: String, val tag: String) {
 fun HiddenDebugMenuDialog(
     uiState: ToBusUiState,
     onDebugStateChanged: (Boolean) -> Unit = {},
+    onSaveGithubRepo: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -93,6 +94,7 @@ fun HiddenDebugMenuDialog(
     var snapshot by remember { mutableStateOf(DebugDiagnosticSnapshot()) }
     var logEntries by remember { mutableStateOf<List<DiagnosticLogEntry>>(emptyList()) }
     var isRunningAction by remember { mutableStateOf(false) }
+    var showGithubRepoDialog by remember { mutableStateOf(false) }
     var lastActionOutput by remember {
         mutableStateOf("Pronto. Apri Stato & Fonti, esegui Test o copia il Report dalla scheda Log.")
     }
@@ -139,6 +141,26 @@ fun HiddenDebugMenuDialog(
     }
     val inactiveLinesCount = remember(uiState.allActiveLines) {
         uiState.allActiveLines.count { it.activeVehicleCount == 0 }
+    }
+
+    if (showGithubRepoDialog) {
+        ConfigureGithubRepoDialog(
+            initialRepo = uiState.githubRepoSlug,
+            onSave = { slug ->
+                showGithubRepoDialog = false
+                onSaveGithubRepo(slug)
+                val target = slug.ifBlank { BuildConfig.GITHUB_REPO }
+                ToBusDiagnosticsLog.record(
+                    category = DiagCategory.DEBUG,
+                    message = "Repository GitHub aggiornato",
+                    detail = target,
+                    severity = DiagSeverity.INFO,
+                )
+                recordConsoleOutput("Repository GitHub aggiornato: $target")
+                refreshTick++
+            },
+            onDismiss = { showGithubRepoDialog = false },
+        )
     }
 
     GlassModalDialog(
@@ -417,6 +439,8 @@ fun HiddenDebugMenuDialog(
                                 refreshTick++
                             }
                         },
+                        currentGithubRepo = uiState.githubRepoSlug,
+                        onEditGithubRepo = { showGithubRepoDialog = true },
                     )
 
                     DebugMenuTab.LOGS -> DebugLogViewerTab(

@@ -279,6 +279,10 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val widgetRefreshMutex = Mutex()
+        @Volatile
+        private var hasCompletedAutoRefresh: Boolean = false
+        @Volatile
+        private var lastAutoRefreshCompletedElapsedMs: Long = 0L
 
         /**
          * Resolves the fixed line permanently assigned to [appWidgetId]:
@@ -603,6 +607,15 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 line.isNotEmpty() && prefs.getMapWidgetRenderedLine(id).equals(line, ignoreCase = true)
             }
 
+            // Coalesce back-to-back automatic ticks (e.g. AlarmManager + JobScheduler firing within seconds)
+            // when all map widgets already have a rendered line and no manual tap/explicit refresh occurred.
+            if (!useCachedOnly && !showLoadingFeedback && hasCompletedAutoRefresh) {
+                val sinceLastAutoMs = SystemClock.elapsedRealtime() - lastAutoRefreshCompletedElapsedMs
+                if (sinceLastAutoMs in 0L..7_999L && (allMapAlreadyRendered || allMapLines.isEmpty())) {
+                    return@withLock
+                }
+            }
+
             // Standby / Doze guard: when an automatic background tick fires while offline or in deep Doze,
             // NEVER overwrite healthy Home Screen widgets with "Offline" or 0 buses — schedule a network-aware
             // one-shot retry job so widgets refresh the instant Wi-Fi/5G reconnects.
@@ -716,6 +729,10 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                     stopsJob?.await()
                     alertsJob?.await()
                 }
+            }
+            if (!useCachedOnly) {
+                lastAutoRefreshCompletedElapsedMs = SystemClock.elapsedRealtime()
+                hasCompletedAutoRefresh = true
             }
         }
 
@@ -907,13 +924,17 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             var effectiveTimestampMillis: Long? = snapshot?.fetchedAtMillis
             var usedDiskCacheFallback = false
 
-            // Fall back to fresh (<5 min) disk cache ONLY when all live feeds failed or timed out
-            // (onlineSourceCount == 0). Never resurrect cached buses when a healthy feed explicitly
-            // confirmed 0 active vehicles on the line!
+            // Fall back to fresh (<5 min) disk cache when all live feeds failed/timed out OR when
+            // AUTO mode got 0 vehicles while both official GTFS-RT feeds timed out (e.g. MQTT only
+            // held another line). Never resurrect cached buses when healthy official feeds confirmed 0!
             val onlineSourceCount = snapshot?.sourceStatuses?.count { it.isOnline } ?: 0
             val alreadyRenderedThisLine = lineCode.isNotEmpty() &&
                 prefs.getMapWidgetRenderedLine(appWidgetId).equals(lineCode, ignoreCase = true)
-            if (vehicles.isEmpty() && (failed || snapshot == null || onlineSourceCount == 0)) {
+            val partialOfficialTimeoutPre = lineCode.isNotEmpty() &&
+                settings.dataSourceMode == DataSourceMode.AUTO &&
+                snapshot != null &&
+                !snapshot.healthyOfficialGtfsOnline
+            if (vehicles.isEmpty() && (failed || snapshot == null || onlineSourceCount == 0 || partialOfficialTimeoutPre)) {
                 val diskCached = repo.loadFreshWidgetLineVehicles(lineCode)
                 if (diskCached != null) {
                     effectiveTimestampMillis = diskCached.first
@@ -929,10 +950,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             val totalBackgroundFailure = lineCode.isNotEmpty() &&
                 (failed || snapshot == null || onlineSourceCount == 0) &&
                 !usedDiskCacheFallback
-            val partialOfficialTimeoutZero = lineCode.isNotEmpty() &&
-                settings.dataSourceMode == DataSourceMode.AUTO &&
-                snapshot != null &&
-                !snapshot.healthyOfficialGtfsOnline &&
+            val partialOfficialTimeoutZero = partialOfficialTimeoutPre &&
                 vehicles.isEmpty() &&
                 !usedDiskCacheFallback
             if (totalBackgroundFailure || partialOfficialTimeoutZero) {

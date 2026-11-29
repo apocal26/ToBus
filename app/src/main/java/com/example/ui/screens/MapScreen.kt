@@ -260,9 +260,33 @@ fun MapScreen(
             bus.vehicleId to GttFleetAnalyzer.assessWithSpatial(bus, spatial, uiState.nowMillis)
         }
     }
+    val stickyDirectionByVehicleId = remember {
+        mutableMapOf<String, Triple<String, String?, Int>>()
+    }
     val resolvedDirectionById = remember(uiState.lineVehicles, uiState.routePatterns) {
+        val activeIds = uiState.lineVehicles.mapTo(HashSet(uiState.lineVehicles.size)) { it.vehicleId }
+        stickyDirectionByVehicleId.keys.retainAll(activeIds)
         uiState.lineVehicles.associate { bus ->
-            bus.vehicleId to GttFleetAnalyzer.resolveDirectionId(bus, uiState.routePatterns)
+            val tripKey = bus.tripId?.trim()?.takeIf { it.isNotEmpty() }
+            val prevEntry = stickyDirectionByVehicleId[bus.vehicleId]
+            val prevDir = if (
+                prevEntry != null &&
+                prevEntry.first.equals(bus.lineCode, ignoreCase = true) &&
+                (tripKey == null || prevEntry.second == null || prevEntry.second == tripKey)
+            ) {
+                prevEntry.third
+            } else {
+                null
+            }
+            val resolved = GttFleetAnalyzer.resolveDirectionId(
+                bus = bus,
+                routePatterns = uiState.routePatterns,
+                previousDirectionId = prevDir,
+            )
+            if (resolved != null) {
+                stickyDirectionByVehicleId[bus.vehicleId] = Triple(bus.lineCode, tripKey, resolved)
+            }
+            bus.vehicleId to resolved
         }
     }
     val activeReliableCount = remember(healthByVehicleId) {

@@ -587,8 +587,8 @@ fun ConfigureGithubRepoDialog(
             )
             Text(
                 text = tr(
-                    "Inserisci utente/nome-repo (es. mario/ToBus) o l'URL GitHub per controllare una volta al giorno le nuove release.",
-                    "Enter user/repo-name (e.g. mario/ToBus) or the GitHub URL to check daily for new releases.",
+                    "Inserisci utente/nome-repo (es. ${BuildConfig.GITHUB_REPO}) o l'URL GitHub. Lascia vuoto per ripristinare il repository predefinito.",
+                    "Enter user/repo-name (e.g. ${BuildConfig.GITHUB_REPO}) or GitHub URL. Leave empty to restore the default repository.",
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,

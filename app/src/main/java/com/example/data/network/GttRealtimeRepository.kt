@@ -1181,7 +1181,14 @@ class GttRealtimeRepository private constructor(context: Context) {
                         }
                     }
                     DataSourceMode.AUTO -> {
-                        if (primarySnap == null && secondarySnap == null && matoCombined.isEmpty()) {
+                        val matoMatchesWidgetFocus = !widgetFastMode ||
+                            normFocus.isNullOrBlank() ||
+                            matoGqlVehicles.isNotEmpty() ||
+                            matoCombined.any {
+                                it.lineCode.equals(normFocus, ignoreCase = true) ||
+                                    it.rawRouteId.equals(normFocus, ignoreCase = true)
+                            }
+                        if (primarySnap == null && secondarySnap == null && (!matoMatchesWidgetFocus || matoCombined.isEmpty())) {
                             val err = gttRes?.error ?: busOneRes?.error
                                 ?: IOException("Tutte le fonti GTT/MaTO sono irraggiungibili")
                             if (!widgetFastMode) {
@@ -1593,12 +1600,28 @@ class GttRealtimeRepository private constructor(context: Context) {
                     (anchorDistMeters >= 14.0 && prev.lastStepMovedForward && stepDistMeters >= 5.0)
                 )
 
+            // Compute inferred bearing from the longer stationary anchor baseline whenever possible
+            // (immune to 10-16m GPS jitter or initial bay-exit wobble that flips direction on step 1).
             val computedBearing = when {
                 bus.bearing != null -> bus.bearing
-                prev != null && stepDistMeters in 14.0..650.0 ->
+                prev != null && confirmedPhysicalMove && anchorDistMeters in 18.0..650.0 ->
+                    GttVehicleMergeEngine.initialBearingDeg(
+                        prev.anchorLat,
+                        prev.anchorLon,
+                        bus.latitude,
+                        bus.longitude,
+                    ).toFloat()
+                prev != null && confirmedPhysicalMove && stepDistMeters in 20.0..650.0 ->
                     GttVehicleMergeEngine.initialBearingDeg(
                         prev.lastLat,
                         prev.lastLon,
+                        bus.latitude,
+                        bus.longitude,
+                    ).toFloat()
+                prev != null && prev.inferredBearing == null && anchorDistMeters in 22.0..650.0 ->
+                    GttVehicleMergeEngine.initialBearingDeg(
+                        prev.anchorLat,
+                        prev.anchorLon,
                         bus.latitude,
                         bus.longitude,
                     ).toFloat()

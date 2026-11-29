@@ -742,13 +742,17 @@ object GttFleetAnalyzer {
      * Resolves a bus's real travel direction (`0` = Gold, `1` = Cyan) using route geometry and heading.
      * - Fixes missing `direction_id == null` (very frequent in GTT GTFS-RT VehiclePositions)
      * - Corrects stale/inverted `direction_id` when the vehicle's live heading clearly opposes
-     *   the declared polyline tangent and aligns with the opposite branch.
+     *   the declared polyline tangent and aligns with the opposite branch
+     * - Prevents first-movement / terminus-loop color flips via bay-exit turnaround tolerance,
+     *   outbound-origin & `nextStopId` hints, and optional [previousDirectionId] hysteresis.
      */
     fun resolveDirectionId(
         bus: BusVehicle,
         routePatterns: List<RoutePattern>,
+        previousDirectionId: Int? = null,
     ): Int? {
-        if (routePatterns.isEmpty()) return bus.directionId
+        val validPrevDir = previousDirectionId?.takeIf { it == 0 || it == 1 }
+        if (routePatterns.isEmpty()) return bus.directionId ?: validPrevDir
 
         val patternsByDir = routePatterns
             .filter { p -> p.segments.any { it.size >= 2 } }
@@ -757,20 +761,21 @@ object GttFleetAnalyzer {
         val dir0 = patternsByDir[0]
         val dir1 = patternsByDir[1]
         if (dir0.isNullOrEmpty() || dir1.isNullOrEmpty()) {
-            return bus.directionId ?: patternsByDir.keys.firstOrNull()
+            return bus.directionId ?: validPrevDir ?: patternsByDir.keys.firstOrNull()
         }
 
         val m0 = bestMatchForPatterns(bus, dir0, 0)
         val m1 = bestMatchForPatterns(bus, dir1, 1)
-        if (m0 == null || m1 == null) return bus.directionId
+        if (m0 == null || m1 == null) return bus.directionId ?: validPrevDir
 
         // If the bus is far off-route (e.g. heading to depot), do not guess from route geometry
         if (minOf(m0.distMeters, m1.distMeters) > 350.0) {
-            return bus.directionId
+            return bus.directionId ?: validPrevDir
         }
 
         val bearing = bus.bearing
         val declared = bus.directionId?.takeIf { it == 0 || it == 1 }
+        val nearTerminus = isNearPatternTerminus(bus, dir0 + dir1, 125.0)
 
         if (bearing != null && m0.angleDiffDeg != null && m1.angleDiffDeg != null) {
             val dir0StronglyAligned = m0.angleDiffDeg <= 65.0 && m1.angleDiffDeg >= 115.0 && m0.distMeters <= 180.0
@@ -779,10 +784,18 @@ object GttFleetAnalyzer {
             if (declared != null) {
                 val declaredMatch = if (declared == 0) m0 else m1
                 val oppositeMatch = if (declared == 0) m1 else m0
-                val headingStrictlyInverted =
+                val headingStrictlyInverted = if (nearTerminus) {
+                    // Buses exiting a terminus bay or turning around at a loop temporarily pivot 90–140°.
+                    // Only override an explicit declared direction here if overwhelming evidence points opposite.
+                    (declaredMatch.angleDiffDeg ?: 0.0) >= 135.0 &&
+                        (oppositeMatch.angleDiffDeg ?: 180.0) <= 45.0 &&
+                        oppositeMatch.distMeters <= 45.0 &&
+                        (declaredMatch.distMeters >= 45.0 || oppositeMatch.distMeters + 18.0 < declaredMatch.distMeters)
+                } else {
                     (declaredMatch.angleDiffDeg ?: 0.0) >= 120.0 &&
                         (oppositeMatch.angleDiffDeg ?: 180.0) <= 60.0 &&
                         oppositeMatch.distMeters <= 160.0
+                }
                 val clearlyOnOppositeOneWayBranch =
                     declaredMatch.distMeters >= 110.0 &&
                         oppositeMatch.distMeters <= 35.0 &&
@@ -794,12 +807,30 @@ object GttFleetAnalyzer {
                 }
             }
 
-            return when {
-                dir0StronglyAligned -> 0
-                dir1StronglyAligned -> 1
-                abs(m0.score - m1.score) >= 28.0 -> if (m0.score < m1.score) 0 else 1
-                else -> null
+            if (dir0StronglyAligned) return 0
+            if (dir1StronglyAligned) return 1
+
+            if (validPrevDir != null) {
+                val prevMatch = if (validPrevDir == 0) m0 else m1
+                val oppMatch = if (validPrevDir == 0) m1 else m0
+                val clearReversal = (
+                    (oppMatch.angleDiffDeg ?: 180.0) <= 55.0 &&
+                        (prevMatch.angleDiffDeg ?: 0.0) >= 120.0 &&
+                        oppMatch.distMeters <= 160.0 &&
+                        (prevMatch.score - oppMatch.score) >= 28.0
+                    ) || (
+                    prevMatch.distMeters >= 110.0 &&
+                        oppMatch.distMeters <= 35.0 &&
+                        (oppMatch.angleDiffDeg ?: 0.0) <= 85.0
+                    )
+                return if (clearReversal) oppMatch.directionId else validPrevDir
             }
+
+            if (!nearTerminus && abs(m0.score - m1.score) >= 28.0) {
+                return if (m0.score < m1.score) 0 else 1
+            }
+            return matchDirectionByStopIds(bus, dir0, dir1)
+                ?: if (abs(m0.score - m1.score) >= 42.0) (if (m0.score < m1.score) 0 else 1) else null
         }
 
         // Fallback when no heading is available (e.g. freshly polled stationary bus)
@@ -813,7 +844,102 @@ object GttFleetAnalyzer {
             }
         }
 
-        // Check if bus.stopId uniquely identifies a nearby stop on one direction
+        // Check if bus.stopId or bus.nextStopId uniquely identifies a stop on one direction
+        matchDirectionByStopIds(bus, dir0, dir1)?.let { return it }
+
+        // If stationary at a terminus before departure (no bearing & no declared dir),
+        // prefer the outbound branch that ORIGINATES here rather than the finished inbound branch.
+        outboundOriginDirectionAtTerminus(bus, dir0, dir1)?.let { return it }
+
+        // Preserve established direction across temporary stops / red lights
+        if (validPrevDir != null) {
+            return validPrevDir
+        }
+
+        // One-way corridor separation without bearing (skip inside terminus turnaround loops)
+        if (!nearTerminus && abs(m0.distMeters - m1.distMeters) >= 35.0 && minOf(m0.distMeters, m1.distMeters) <= 120.0) {
+            return if (m0.distMeters < m1.distMeters) 0 else 1
+        }
+
+        return null
+    }
+
+    private fun isNearPatternTerminus(
+        bus: BusVehicle,
+        patterns: List<RoutePattern>,
+        maxMeters: Double,
+    ): Boolean {
+        for (p in patterns) {
+            val firstPt = p.segments.firstOrNull()?.firstOrNull()
+            val lastPt = p.segments.lastOrNull()?.lastOrNull()
+            if (firstPt != null && haversineMeters(bus.latitude, bus.longitude, firstPt.lat, firstPt.lon) <= maxMeters) {
+                return true
+            }
+            if (lastPt != null && haversineMeters(bus.latitude, bus.longitude, lastPt.lat, lastPt.lon) <= maxMeters) {
+                return true
+            }
+            val firstStop = p.stops.firstOrNull()
+            val lastStop = p.stops.lastOrNull()
+            if (firstStop != null && haversineMeters(bus.latitude, bus.longitude, firstStop.lat, firstStop.lon) <= maxMeters) {
+                return true
+            }
+            if (lastStop != null && haversineMeters(bus.latitude, bus.longitude, lastStop.lat, lastStop.lon) <= maxMeters) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun outboundOriginDirectionAtTerminus(
+        bus: BusVehicle,
+        dir0: List<RoutePattern>,
+        dir1: List<RoutePattern>,
+    ): Int? {
+        fun minOriginDist(patterns: List<RoutePattern>): Double {
+            var best = Double.POSITIVE_INFINITY
+            for (p in patterns) {
+                p.segments.firstOrNull()?.firstOrNull()?.let { pt ->
+                    best = minOf(best, haversineMeters(bus.latitude, bus.longitude, pt.lat, pt.lon))
+                }
+                p.stops.firstOrNull()?.let { st ->
+                    best = minOf(best, haversineMeters(bus.latitude, bus.longitude, st.lat, st.lon))
+                }
+            }
+            return best
+        }
+
+        fun minEndDist(patterns: List<RoutePattern>): Double {
+            var best = Double.POSITIVE_INFINITY
+            for (p in patterns) {
+                p.segments.lastOrNull()?.lastOrNull()?.let { pt ->
+                    best = minOf(best, haversineMeters(bus.latitude, bus.longitude, pt.lat, pt.lon))
+                }
+                p.stops.lastOrNull()?.let { st ->
+                    best = minOf(best, haversineMeters(bus.latitude, bus.longitude, st.lat, st.lon))
+                }
+            }
+            return best
+        }
+
+        val o0 = minOriginDist(dir0)
+        val e0 = minEndDist(dir0)
+        val o1 = minOriginDist(dir1)
+        val e1 = minEndDist(dir1)
+
+        val dir0StartsHere = o0 <= 125.0 && o1 > 200.0 && e1 <= 180.0
+        val dir1StartsHere = o1 <= 125.0 && o0 > 200.0 && e0 <= 180.0
+        return when {
+            dir0StartsHere && !dir1StartsHere -> 0
+            dir1StartsHere && !dir0StartsHere -> 1
+            else -> null
+        }
+    }
+
+    private fun matchDirectionByStopIds(
+        bus: BusVehicle,
+        dir0: List<RoutePattern>,
+        dir1: List<RoutePattern>,
+    ): Int? {
         val stopKey = bus.stopId?.trim()?.takeIf { it.isNotEmpty() }
         if (stopKey != null) {
             val match0 = dir0.flatMap { it.stops }.firstOrNull {
@@ -827,12 +953,19 @@ object GttFleetAnalyzer {
             if (match0 != null && match1 == null) return 0
             if (match1 != null && match0 == null) return 1
         }
-
-        // One-way corridor separation without bearing
-        if (abs(m0.distMeters - m1.distMeters) >= 25.0 && minOf(m0.distMeters, m1.distMeters) <= 140.0) {
-            return if (m0.distMeters < m1.distMeters) 0 else 1
+        val nextKey = bus.nextStopId?.trim()?.takeIf { it.isNotEmpty() && !it.equals(stopKey, ignoreCase = true) }
+        if (nextKey != null) {
+            val next0 = dir0.flatMap { it.stops }.firstOrNull {
+                (it.stopId.equals(nextKey, ignoreCase = true) || it.stopCode.equals(nextKey, ignoreCase = true)) &&
+                    haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 1500.0
+            }
+            val next1 = dir1.flatMap { it.stops }.firstOrNull {
+                (it.stopId.equals(nextKey, ignoreCase = true) || it.stopCode.equals(nextKey, ignoreCase = true)) &&
+                    haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 1500.0
+            }
+            if (next0 != null && next1 == null) return 0
+            if (next1 != null && next0 == null) return 1
         }
-
         return null
     }
 

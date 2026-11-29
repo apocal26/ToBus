@@ -120,7 +120,6 @@ internal fun WidgetControlsColumn(
     onOpenFavoriteStop: (FavoriteStop) -> Unit,
     onRemoveFavoriteStop: (String) -> Unit,
     onCheckUpdates: () -> Unit,
-    onEditGithubRepo: () -> Unit,
     onClearAppCaches: () -> Unit,
     onOpenHiddenDebugMenu: () -> Unit = {},
     onOpenArrivalAlerts: () -> Unit = {},
@@ -894,11 +893,7 @@ internal fun WidgetControlsColumn(
                         color = TextPrimary,
                     )
                     Text(
-                        text = if (uiState.githubRepoSlug.isNotBlank()) {
-                            "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug}"
-                        } else {
-                            "v${BuildConfig.VERSION_NAME} · ${tr("Controllo quotidiano su GitHub", "Daily check on GitHub")}"
-                        },
+                        text = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtitle,
                         maxLines = 1,
@@ -918,31 +913,9 @@ internal fun WidgetControlsColumn(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = when {
-                            uiState.isCheckingUpdate -> tr("Controllo…", "Checking…")
-                            uiState.githubRepoSlug.isBlank() -> tr("Configura", "Setup")
-                            else -> tr("Controlla", "Check")
-                        },
+                        text = if (uiState.isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextPrimary,
-                    )
-                }
-            }
-            if (uiState.githubRepoSlug.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                val editInt = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .glassInteractive(editInt, enableHoverScale = false, onClick = onEditGithubRepo)
-                        .padding(vertical = 8.dp, horizontal = 4.dp)
-                        .testTag("edit_github_repo_button"),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = tr("Cambia repository GitHub", "Change GitHub repository"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AccentCyan,
                     )
                 }
             }

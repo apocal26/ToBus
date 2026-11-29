@@ -243,17 +243,18 @@ internal class AppUpdateCoordinator(
     fun saveGithubRepoSlug(slug: String) {
         preferences.setGithubRepo(slug)
         preferences.setLastUpdateCheckMillis(0L)
+        val effectiveRepo = preferences.getGithubRepo()
         uiState.update {
             it.copy(
-                githubRepoSlug = preferences.getGithubRepo(),
+                githubRepoSlug = effectiveRepo,
                 statusToast = if (slug.isBlank()) {
-                    tr("Repository GitHub rimosso", "GitHub repository removed")
+                    tr("Repository ripristinato: $effectiveRepo", "Repository reset: $effectiveRepo")
                 } else {
-                    tr("Repository salvato: $slug", "Repository saved: $slug")
+                    tr("Repository salvato: $effectiveRepo", "Repository saved: $effectiveRepo")
                 },
             )
         }
-        if (slug.isNotBlank()) {
+        if (effectiveRepo.isNotBlank()) {
             checkForUpdatesManually()
         }
     }

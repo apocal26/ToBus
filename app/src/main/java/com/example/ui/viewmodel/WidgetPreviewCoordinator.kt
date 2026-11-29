@@ -14,6 +14,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,6 +33,10 @@ internal class WidgetPreviewCoordinator(
     private var previewDirty = true
     private var previewRenderJob: Job? = null
     private var stopPreviewJob: Job? = null
+    private var widgetUpdateJob: Job? = null
+    private var pendingMapUpdate = false
+    private var pendingStopsUpdate = false
+    private var pendingAlertsUpdate = false
 
     fun setStudioTabActive(active: Boolean) {
         isStudioTabActive = active
@@ -46,18 +51,43 @@ internal class WidgetPreviewCoordinator(
         includeStops: Boolean = false,
         includeAlerts: Boolean = false,
         rescheduleInterval: RefreshInterval? = null,
+        forceNetwork: Boolean = false,
     ) {
-        scope.launch(Dispatchers.IO) {
-            if (rescheduleInterval != null) {
-                BusMapWidgetProvider.schedulePeriodicUpdates(appContext, rescheduleInterval)
+        if (rescheduleInterval != null) {
+            BusMapWidgetProvider.schedulePeriodicUpdates(appContext, rescheduleInterval)
+        }
+        pendingMapUpdate = pendingMapUpdate || includeMap
+        pendingStopsUpdate = pendingStopsUpdate || includeStops
+        pendingAlertsUpdate = pendingAlertsUpdate || includeAlerts
+        val doForce = forceNetwork || rescheduleInterval != null
+
+        widgetUpdateJob?.cancel()
+        widgetUpdateJob = scope.launch(Dispatchers.IO) {
+            if (!doForce) {
+                delay(550L)
             }
-            if (includeMap) {
-                BusMapWidgetProvider.requestUpdateAllWidgets(appContext)
+            val doMap = pendingMapUpdate
+            val doStops = pendingStopsUpdate
+            val doAlerts = pendingAlertsUpdate
+            pendingMapUpdate = false
+            pendingStopsUpdate = false
+            pendingAlertsUpdate = false
+
+            val cachedSnapshot = repository.getLastCachedSnapshot()
+            val hasFreshCache = cachedSnapshot != null &&
+                (System.currentTimeMillis() - cachedSnapshot.fetchedAtMillis) <= 45_000L
+
+            if (doMap) {
+                if (!doForce && hasFreshCache) {
+                    BusMapWidgetProvider.syncWidgetsWithCachedSnapshot(appContext)
+                } else {
+                    BusMapWidgetProvider.requestUpdateAllWidgets(appContext)
+                }
             }
-            if (includeStops) {
+            if (doStops) {
                 StopArrivalsWidgetProvider.requestUpdateAll(appContext)
             }
-            if (includeAlerts) {
+            if (doAlerts) {
                 FavoriteAlertsWidgetProvider.requestUpdateAll(appContext)
             }
         }
@@ -91,7 +121,12 @@ internal class WidgetPreviewCoordinator(
     }
 
     fun triggerHomeWidgetSync() {
-        requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true)
+        requestWidgetUpdatesAsync(
+            includeMap = true,
+            includeStops = true,
+            includeAlerts = true,
+            forceNetwork = true,
+        )
         when (uiState.value.previewSize) {
             WidgetPreviewSize.STOPS_LIVE -> refreshStopWidgetPreview()
             WidgetPreviewSize.ALERTS_LIVE -> {

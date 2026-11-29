@@ -18,6 +18,7 @@ class ReleaseReadinessTest {
     fun releaseVersionAndPackageIdentityAreAligned() {
         assertEquals("com.tobus", BuildConfig.APPLICATION_ID)
         assertEquals("1.1.0", BuildConfig.VERSION_NAME)
+        assertEquals("apocal26/ToBus", BuildConfig.GITHUB_REPO)
         assertTrue(
             "Expected monotonic versionCode >= 10100000, got ${BuildConfig.VERSION_CODE}",
             BuildConfig.VERSION_CODE >= 10_100_000,
