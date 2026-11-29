@@ -454,6 +454,32 @@ class GttRealtimeRepository private constructor(context: Context) {
         matoMqttClient.stop()
     }
 
+    /**
+     * Creates an independent [MatoMqttLiveClient] sharing the repository's OkHttp pool so
+     * short-lived background Live Update tracking streams 2-5s real-time GPS without ever
+     * disturbing the foreground map's MQTT subscription.
+     */
+    fun createDedicatedMatoMqttClient(): MatoMqttLiveClient = MatoMqttLiveClient { httpClient }
+
+    /**
+     * Merges fresh MaTO MQTT vehicles on top of a GTT/BusOne baseline pool so 0-3s MaTO GPS
+     * coordinates always supersede older GTFS-RT positions while retaining verified directionId/tripId.
+     */
+    fun mergeLiveMatoIntoBaseline(
+        matoVehicles: List<BusVehicle>,
+        baselineVehicles: List<BusVehicle>,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): List<BusVehicle> {
+        if (matoVehicles.isEmpty()) return baselineVehicles
+        if (baselineVehicles.isEmpty()) return matoVehicles
+        return mergeMultiSourceVehicles(
+            matoVehicles = matoVehicles,
+            gttVehicles = baselineVehicles,
+            busOneVehicles = emptyList(),
+            nowMillis = nowMillis,
+        )
+    }
+
     private fun buildMatoConnectedIdleDetail(isFixedMato: Boolean, nowMillis: Long): String {
         val prefix = if (isFixedMato) "Fonte fissa · " else ""
         val rawMsgs = matoMqttClient.rawPublishCount()

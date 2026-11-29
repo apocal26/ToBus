@@ -1,17 +1,24 @@
 package com.example.notifications
 
+import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.model.tr
+import com.example.data.network.DiagCategory
+import com.example.data.network.DiagSeverity
+import com.example.data.network.GttRealtimeRepository
+import com.example.data.network.MatoMqttLiveClient
+import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,27 +28,42 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Short-lived, self-stopping foreground service (`dataSync`) that runs ONLY while a bus
  * is actively locked and approaching a stop in a Live Update notification.
  *
- * Uses the exact same promoted Android 16/17 Live Update notification (zero duplicate cards)
- * to deliver smooth ~8-12 second real-time GPS & Palina updates even when the app is
- * backgrounded or the screen is locked — bypassing Doze/AlarmManager batching.
- * Stops itself immediately once the bus arrives, passes, or the user taps "Ferma".
+ * Key real-time & lock-screen guarantees:
+ * 1. Holds a strictly bounded `PARTIAL_WAKE_LOCK` (max 25 min, released immediately on stop)
+ *    so Android does NOT suspend the CPU on the lock screen during an active countdown.
+ * 2. Maintains a dedicated lightweight [MatoMqttLiveClient] WebSocket subscribed to the
+ *    tracked line so real 2-5s GPS coordinates stream directly to the Live Update notification
+ *    even when the app is closed/backgrounded or the phone is locked.
+ * 3. Runs an 18s (12s if MQTT idle) GTT/BusOne baseline refresh merging fresh MQTT coords on top
+ *    so vehicles without MQTT still advance smoothly and `directionId`/`tripId` stay verified.
+ * 4. Uses the exact same promoted Android 16/17 Live Update notification (zero duplicate cards)
+ *    and detaches/stops itself immediately once the bus arrives, passes, or the user taps "Ferma".
  */
 class StopArrivalLiveTrackingService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollingJob: Job? = null
-    private var foregroundNotifId: Int = 0
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var liveMatoClient: MatoMqttLiveClient? = null
+    private var currentMqttLine: String = ""
+    private val lastMqttPushHandledAtMs = AtomicLong(0L)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action
         if (action == ACTION_STOP_SERVICE) {
+            ToBusDiagnosticsLog.record(
+                category = DiagCategory.ALERTS,
+                message = "LIVE SVC: stop richiesto",
+                severity = DiagSeverity.INFO,
+            )
             detachAndStop()
             return START_NOT_STICKY
         }
@@ -54,7 +76,6 @@ class StopArrivalLiveTrackingService : Service() {
         }
 
         if (primaryEntry == null || !StopArrivalLiveNotifier.hasNotificationPermission(applicationContext)) {
-            // Must satisfy startForeground contract before stopping if started via startForegroundService
             val tempNotif = NotificationCompat.Builder(applicationContext, StopArrivalLiveNotifier.CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_tobus_alert)
                 .setContentTitle(tr("Arrivi bus Live", "Live bus arrivals"))
@@ -65,7 +86,7 @@ class StopArrivalLiveTrackingService : Service() {
                 startForegroundCompat(FALLBACK_TEMP_NOTIF_ID, tempNotif)
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             }
-            isServiceRunning = false
+            cleanupResources()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -83,29 +104,46 @@ class StopArrivalLiveTrackingService : Service() {
         )
         runCatching {
             startForegroundCompat(notifId, notif)
-            foregroundNotifId = notifId
             isServiceRunning = true
         }.onFailure { err ->
             Log.w(TAG, "Unable to enter foreground for Live Update: ${err.message}")
-            isServiceRunning = false
+            ToBusDiagnosticsLog.record(
+                category = DiagCategory.ALERTS,
+                message = "LIVE SVC: startForeground fallito",
+                detail = err.message ?: err.javaClass.simpleName,
+                severity = DiagSeverity.WARN,
+            )
+            cleanupResources()
             stopSelf()
             return START_NOT_STICKY
         }
 
+        acquireBoundedWakeLock()
+        ensureDedicatedMatoMqtt(rule.lineCode)
         ensurePollingLoop()
+
+        ToBusDiagnosticsLog.record(
+            category = DiagCategory.ALERTS,
+            message = "LIVE SVC: attivo L.${rule.lineCode} #${track.vehicleLabel}",
+            detail = "wake=${isWakeLockHeld} mqttLine=$currentMqttLine tracks=${activeTracks.size}",
+            severity = DiagSeverity.OK,
+        )
         return START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "dataSync FGS timeout reached; detaching cleanly to AlarmManager")
+        ToBusDiagnosticsLog.record(
+            category = DiagCategory.ALERTS,
+            message = "LIVE SVC: timeout FGS dataSync, passo ad AlarmManager",
+            severity = DiagSeverity.WARN,
+        )
         StopArrivalAlertScheduler.syncSchedule(applicationContext)
         detachAndStop()
     }
 
     override fun onDestroy() {
-        isServiceRunning = false
-        pollingJob?.cancel()
-        pollingJob = null
+        cleanupResources()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -119,6 +157,110 @@ class StopArrivalLiveTrackingService : Service() {
         ServiceCompat.startForeground(this, notificationId, notification, fgsType)
     }
 
+    @SuppressLint("WakelockTimeout")
+    private fun acquireBoundedWakeLock() {
+        runCatching {
+            val existing = wakeLock
+            if (existing != null && existing.isHeld) {
+                isWakeLockHeld = true
+                return
+            }
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKELOCK_TAG).apply {
+                setReferenceCounted(false)
+                acquire(MAX_WAKELOCK_MS)
+            }
+            wakeLock = wl
+            isWakeLockHeld = wl.isHeld
+        }.onFailure { err ->
+            Log.w(TAG, "Unable to acquire partial WakeLock: ${err.message}")
+            isWakeLockHeld = false
+        }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            wakeLock?.let { wl ->
+                if (wl.isHeld) wl.release()
+            }
+        }
+        wakeLock = null
+        isWakeLockHeld = false
+    }
+
+    private fun ensureDedicatedMatoMqtt(lineCode: String) {
+        val normLine = lineCode.trim().uppercase()
+        if (normLine.isEmpty()) return
+        val prefs = ToBusPreferences.getInstance(applicationContext)
+        val mode = prefs.currentSettings().dataSourceMode
+        if (!GttRealtimeRepository.shouldRunMatoStream(mode)) {
+            stopDedicatedMatoMqtt()
+            return
+        }
+
+        val existing = liveMatoClient
+        if (existing != null) {
+            if (currentMqttLine != normLine) {
+                currentMqttLine = normLine
+                existing.setFocusedLine(normLine)
+                ToBusDiagnosticsLog.record(
+                    category = DiagCategory.ALERTS,
+                    message = "LIVE SVC MQTT: cambio linea → L.$normLine",
+                    severity = DiagSeverity.INFO,
+                )
+            } else {
+                existing.ensureHealthyConnection(System.currentTimeMillis())
+            }
+            activeMqttClientRef = existing
+            return
+        }
+
+        val client = GttRealtimeRepository.getInstance(applicationContext).createDedicatedMatoMqttClient()
+        liveMatoClient = client
+        activeMqttClientRef = client
+        currentMqttLine = normLine
+        client.start(normLine) { onDedicatedMqttPush() }
+        ToBusDiagnosticsLog.record(
+            category = DiagCategory.ALERTS,
+            message = "LIVE SVC MQTT: avvio stream dedicato L.$normLine",
+            severity = DiagSeverity.INFO,
+        )
+    }
+
+    private fun stopDedicatedMatoMqtt() {
+        runCatching { liveMatoClient?.stop() }
+        liveMatoClient = null
+        activeMqttClientRef = null
+        currentMqttLine = ""
+    }
+
+    private fun onDedicatedMqttPush() {
+        val now = System.currentTimeMillis()
+        val prev = lastMqttPushHandledAtMs.get()
+        if (now - prev < MQTT_PUSH_MIN_INTERVAL_MS) return
+        if (!lastMqttPushHandledAtMs.compareAndSet(prev, now)) return
+
+        val client = liveMatoClient ?: return
+        val freshMato = client.snapshotFreshVehicles(now)
+        if (freshMato.isEmpty()) return
+
+        serviceScope.launch {
+            try {
+                StopArrivalAlertEngine.processLiveMatoPush(
+                    context = applicationContext,
+                    matoVehicles = freshMato,
+                    triggerTag = "SVC-MQTT",
+                    nowMillis = System.currentTimeMillis(),
+                )
+                if (ToBusPreferences.getInstance(applicationContext).getActiveLiveTrackStates().isEmpty()) {
+                    detachAndStop()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Dedicated MQTT push handling failed: ${e.message}")
+            }
+        }
+    }
+
     private fun ensurePollingLoop() {
         if (pollingJob?.isActive == true) return
         pollingJob = serviceScope.launch {
@@ -130,29 +272,46 @@ class StopArrivalLiveTrackingService : Service() {
                     return@launch
                 }
 
-                // Adapt cadence: every 8s on final approach (<= 450m), every 12s otherwise
+                // Keep MQTT subscribed to the currently tracked line
+                val rulesById = prefs.currentStopArrivalAlertRules().associateBy { it.id }
+                val primaryLine = activeTracks.values.firstNotNullOfOrNull { rulesById[it.ruleId]?.lineCode }
+                if (!primaryLine.isNullOrBlank()) {
+                    ensureDedicatedMatoMqtt(primaryLine)
+                }
+
+                val nowBeforeWait = System.currentTimeMillis()
+                val mqttRecent = liveMatoClient?.let { c ->
+                    c.isConnected() && (nowBeforeWait - c.lastParsedVehicleMillis()) <= 15_000L
+                } == true
                 val minRemainingMeters = activeTracks.values.minOfOrNull { it.lastRemainingMeters } ?: 999.0
-                val delayMs = if (minRemainingMeters <= FINAL_APPROACH_METERS) {
-                    FINAL_APPROACH_POLL_MS
-                } else {
-                    ACTIVE_TRACK_POLL_MS
+
+                // When MQTT is actively streaming every 3-5s, HTTP baseline only needs to refresh
+                // every 18s (12s on final approach). If MQTT is not connected/silent, poll every 10s.
+                val delayMs = when {
+                    !mqttRecent && minRemainingMeters <= FINAL_APPROACH_METERS -> 8_000L
+                    !mqttRecent -> 11_000L
+                    minRemainingMeters <= FINAL_APPROACH_METERS -> 12_000L
+                    else -> HTTP_BASELINE_POLL_MS
                 }
                 delay(delayMs)
 
                 if (!isActive) return@launch
-                val stillActive = prefs.getActiveLiveTrackStates()
-                if (stillActive.isEmpty()) {
+                if (prefs.getActiveLiveTrackStates().isEmpty()) {
                     detachAndStop()
                     return@launch
                 }
 
                 try {
-                    StopArrivalAlertEngine.evaluateTick(applicationContext)
+                    val extraMato = liveMatoClient?.snapshotFreshVehicles(System.currentTimeMillis()).orEmpty()
+                    StopArrivalAlertEngine.evaluateTick(
+                        context = applicationContext,
+                        extraMatoVehicles = extraMato,
+                        triggerTag = "SVC-POLL",
+                    )
                 } catch (e: Exception) {
                     Log.w(TAG, "Live tracking loop tick failed: ${e.message}")
                 }
 
-                // If the tick completed the last active track (e.g. bus arrived), detach immediately
                 if (prefs.getActiveLiveTrackStates().isEmpty()) {
                     detachAndStop()
                     return@launch
@@ -161,12 +320,18 @@ class StopArrivalLiveTrackingService : Service() {
         }
     }
 
-    private fun detachAndStop() {
+    private fun cleanupResources() {
         isServiceRunning = false
         pollingJob?.cancel()
         pollingJob = null
-        // DETACH keeps any final "In arrivo" notification alive (auto-clears after 90s);
-        // user-cancelled notifications are explicitly cancelled via NotificationManager.cancel().
+        stopDedicatedMatoMqtt()
+        releaseWakeLock()
+    }
+
+    private fun detachAndStop() {
+        cleanupResources()
+        // DETACH preserves any final "In arrivo" completion notification (auto-clears after 90s);
+        // user-cancelled alerts are explicitly cancelled via NotificationManager.cancel().
         runCatching {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
         }
@@ -175,22 +340,39 @@ class StopArrivalLiveTrackingService : Service() {
 
     companion object {
         private const val TAG = "LiveTrackService"
+        private const val WAKELOCK_TAG = "ToBus:LiveArrivalTracking"
         private const val ACTION_SYNC_TRACKING = "com.example.tobus.ACTION_SYNC_LIVE_TRACKING"
         private const val ACTION_STOP_SERVICE = "com.example.tobus.ACTION_STOP_LIVE_TRACKING_SERVICE"
         private const val FALLBACK_TEMP_NOTIF_ID = 54_998
-        private const val ACTIVE_TRACK_POLL_MS = 12_000L
-        private const val FINAL_APPROACH_POLL_MS = 8_000L
+        private const val MAX_WAKELOCK_MS = 25L * 60L * 1000L
+        private const val MQTT_PUSH_MIN_INTERVAL_MS = 3_000L
+        private const val HTTP_BASELINE_POLL_MS = 18_000L
         private const val FINAL_APPROACH_METERS = 450.0
 
         @Volatile
         var isServiceRunning: Boolean = false
             private set
 
-        /**
-         * Starts or syncs the short-lived Live Update foreground service when allowed by Android.
-         * Safely catches `ForegroundServiceStartNotAllowedException` if invoked from deep background
-         * so callers fall back seamlessly to the in-process coroutine loop + AlarmManager.
-         */
+        @Volatile
+        var isWakeLockHeld: Boolean = false
+            private set
+
+        @Volatile
+        private var activeMqttClientRef: MatoMqttLiveClient? = null
+
+        fun currentServiceMatoVehicles(nowMillis: Long = System.currentTimeMillis()): List<com.example.data.model.BusVehicle> =
+            activeMqttClientRef?.snapshotFreshVehicles(nowMillis).orEmpty()
+
+        fun diagnosticStatusSummary(): String {
+            val mqtt = activeMqttClientRef
+            val mqttPart = if (mqtt != null) {
+                "svcMqtt=conn:${mqtt.isConnected()}/L.${mqtt.focusedLineCode()}/live:${mqtt.livePublishCount()}/parsed:${mqtt.parsedVehicleCount()}/cache:${mqtt.totalCachedVehicles()}"
+            } else {
+                "svcMqtt=off"
+            }
+            return "svc=${if (isServiceRunning) "ON" else "OFF"} wake=${if (isWakeLockHeld) "ON" else "OFF"} $mqttPart"
+        }
+
         fun ensureRunning(context: Context): Boolean {
             val appContext = context.applicationContext
             if (!StopArrivalLiveNotifier.hasNotificationPermission(appContext)) return false
@@ -198,7 +380,6 @@ class StopArrivalLiveTrackingService : Service() {
                 stopIfRunning(appContext)
                 return false
             }
-            if (isServiceRunning) return true
             return runCatching {
                 val intent = Intent(appContext, StopArrivalLiveTrackingService::class.java).apply {
                     action = ACTION_SYNC_TRACKING
@@ -207,6 +388,12 @@ class StopArrivalLiveTrackingService : Service() {
                 true
             }.onFailure { err ->
                 Log.w(TAG, "Background FGS start restricted (${err.javaClass.simpleName}); using fallback loop")
+                ToBusDiagnosticsLog.record(
+                    category = DiagCategory.ALERTS,
+                    message = "LIVE SVC: avvio FGS bloccato da Android (${err.javaClass.simpleName})",
+                    detail = "uso fallback loop + AlarmManager",
+                    severity = DiagSeverity.WARN,
+                )
             }.getOrDefault(false)
         }
 

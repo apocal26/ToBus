@@ -598,6 +598,12 @@ internal fun copyFullDiagnosticReportToClipboard(
         if (mqtt != null) {
             add("MaTO MQTT: conn=${mqtt.isConnected} active=${mqtt.isActiveDesired} profile=${mqtt.profileLabel} line=${mqtt.focusedLine} raw=${mqtt.rawPublishCount} live=${mqtt.livePublishCount} ret=${mqtt.retainedPublishCount} parsed=${mqtt.parsedVehicleCount} cache=${mqtt.cachedVehicles} staged=${mqtt.stagedRetainedCount} subOk=${mqtt.subAckAccepted} subRej=${mqtt.subAckRejected} retry=${mqtt.reconnectAttempts} topic=${mqtt.lastSampleTopic ?: "-"} err=${mqtt.lastError ?: "-"}")
         }
+        val liveAlertRulesCount = uiState.stopArrivalAlertRules.size
+        val liveAlertEnabledCount = uiState.stopArrivalAlertRules.count { it.enabled }
+        val liveAlertActiveCount = uiState.activeLiveAlertRuleIds.size
+        val liveAlertSvcSummary = com.example.notifications.StopArrivalLiveTrackingService.diagnosticStatusSummary()
+        val promotedOk = com.example.notifications.StopArrivalLiveNotifier.canPostPromotedLiveUpdates(context)
+        add("Live Alerts: regole=$liveAlertRulesCount (attive=$liveAlertEnabledCount, tracking=$liveAlertActiveCount) promoted=$promotedOk · $liveAlertSvcSummary")
         if (uiState.sourceStatuses.isNotEmpty()) {
             add("Fonti: " + uiState.sourceStatuses.joinToString(" | ") { "${it.name}=${if (it.isOnline) "ON" else "OFF"}(${it.detail})" })
         }
