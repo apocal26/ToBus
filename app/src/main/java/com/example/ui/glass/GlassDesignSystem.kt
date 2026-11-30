@@ -112,10 +112,18 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
 import com.example.ui.theme.ToBusThemeTokens
 
+import androidx.compose.ui.platform.LocalView
+
 /**
  * Exact spring physics spec: stiffness = 380f, dampingRatio = 0.86f.
  */
 fun <T> glassSpring() = spring<T>(dampingRatio = 0.86f, stiffness = 380f)
+
+/**
+ * Snappy, ultra-responsive tactile spring for press/release and micro-interactions.
+ * Purely drives GPU graphicsLayer transforms (scale/translation/rotation) for zero layout cost.
+ */
+fun <T> glassTactileSpring() = spring<T>(dampingRatio = 0.64f, stiffness = 680f)
 
 private val BandShape = RoundedCornerShape(26.dp)
 private val CardDefaultShape = RoundedCornerShape(16.dp)
@@ -224,26 +232,28 @@ fun AmbientGlowBackground(
 }
 
 /**
- * GPU-accelerated press (scale 0.96f) & hover (scale 1.03f) feedback modifier.
+ * GPU-accelerated press (scale 0.95f) & hover (scale 1.03f) feedback modifier with elastic spring rebound.
  */
 fun Modifier.glassInteractive(
     interactionSource: MutableInteractionSource,
     enableHoverScale: Boolean = true,
+    hapticKind: LightHapticKind? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
+    val view = LocalView.current
     val pressed by interactionSource.collectIsPressedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
 
     val scale by animateFloatAsState(
         targetValue = when {
-            pressed -> 0.96f
+            pressed -> 0.95f
             hovered && enableHoverScale -> 1.03f
             else -> 1f
         },
         animationSpec = if (pressed) {
-            tween(durationMillis = 90)
+            spring(dampingRatio = 0.82f, stiffness = 900f)
         } else {
-            tween(durationMillis = 200, easing = FastOutSlowInEasing)
+            glassTactileSpring()
         },
         label = "glass_touch_scale",
     )
@@ -257,7 +267,12 @@ fun Modifier.glassInteractive(
         .clickable(
             interactionSource = interactionSource,
             indication = null,
-            onClick = onClick,
+            onClick = {
+                if (hapticKind != null) {
+                    performLightHaptic(view, hapticKind)
+                }
+                onClick()
+            },
         )
 }
 
@@ -417,7 +432,11 @@ fun GlassCircleIconButton(
     Box(
         modifier = modifier
             .size(48.dp)
-            .glassInteractive(interactionSource = interactionSource, onClick = onClick)
+            .glassInteractive(
+                interactionSource = interactionSource,
+                hapticKind = LightHapticKind.TAP_SOFT,
+                onClick = onClick,
+            )
             .background(fillColor, CircleShape)
             .border(borderWidth, borderColor, CircleShape),
         contentAlignment = Alignment.Center,
@@ -493,10 +512,21 @@ fun <T> SlidingGlassSegmentedControl(
                 ),
         )
 
+        val view = LocalView.current
         Row(modifier = Modifier.fillMaxSize()) {
             items.forEachIndexed { idx, item ->
                 val isSelected = idx == clampedIndex
                 val interactionSource = remember { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
+                val labelScale by animateFloatAsState(
+                    targetValue = when {
+                        pressed -> 0.94f
+                        isSelected -> 1.03f
+                        else -> 1f
+                    },
+                    animationSpec = glassTactileSpring(),
+                    label = "segment_label_scale",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -505,7 +535,12 @@ fun <T> SlidingGlassSegmentedControl(
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
-                        ) { onSelect(idx, item) },
+                        ) {
+                            if (idx != clampedIndex) {
+                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            }
+                            onSelect(idx, item)
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -514,7 +549,12 @@ fun <T> SlidingGlassSegmentedControl(
                         color = if (isSelected) TextPrimary else TextSubtitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .graphicsLayer {
+                                scaleX = labelScale
+                                scaleY = labelScale
+                            },
                     )
                 }
             }
@@ -729,11 +769,11 @@ fun GlassModalDialog(
         LaunchedEffect(Unit) {
             entrance.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                animationSpec = spring(dampingRatio = 0.74f, stiffness = 430f),
             )
         }
         val density = LocalDensity.current
-        val slideOffsetPx = remember(density) { with(density) { 14.dp.toPx() } }
+        val slideOffsetPx = remember(density) { with(density) { 18.dp.toPx() } }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -853,32 +893,43 @@ fun LiquidGlassSwitch(
     modifier: Modifier = Modifier,
     accentColor: Color = ToBusThemeTokens.secondaryAccent,
 ) {
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 22.dp else 0.dp,
-        animationSpec = glassSpring(),
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
         label = "liquid_switch_thumb_x",
     )
-    val thumbScale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = tween(durationMillis = 90),
-        label = "liquid_switch_thumb_scale",
+    val thumbScaleX by animateFloatAsState(
+        targetValue = if (pressed) 1.08f else 1f,
+        animationSpec = glassTactileSpring(),
+        label = "liquid_switch_thumb_scale_x",
+    )
+    val thumbScaleY by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = glassTactileSpring(),
+        label = "liquid_switch_thumb_scale_y",
+    )
+    val dotScale by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = glassTactileSpring(),
+        label = "liquid_switch_dot_scale",
     )
     val trackTopColor by animateColorAsState(
         targetValue = if (checked) accentColor.copy(alpha = 0.42f) else GlassPillFill,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = 200),
         label = "liquid_switch_track_top",
     )
     val trackBottomColor by animateColorAsState(
         targetValue = if (checked) accentColor.copy(alpha = 0.24f) else GlassRowFill,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = 200),
         label = "liquid_switch_track_bottom",
     )
     val rimBottomColor by animateColorAsState(
         targetValue = if (checked) accentColor.copy(alpha = 0.85f) else GlassRowBorder,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = 200),
         label = "liquid_switch_rim_bottom",
     )
 
@@ -890,7 +941,13 @@ fun LiquidGlassSwitch(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Switch,
-                onValueChange = onCheckedChange,
+                onValueChange = { next ->
+                    performLightHaptic(
+                        view,
+                        if (next) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                    )
+                    onCheckedChange(next)
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -919,8 +976,8 @@ fun LiquidGlassSwitch(
                     .offset(x = thumbOffset)
                     .size(24.dp)
                     .graphicsLayer {
-                        scaleX = thumbScale
-                        scaleY = thumbScale
+                        scaleX = thumbScaleX
+                        scaleY = thumbScaleY
                     }
                     .background(
                         if (checked) SwitchThumbCheckedBrush else SwitchThumbUncheckedBrush,
@@ -933,10 +990,15 @@ fun LiquidGlassSwitch(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (checked) {
+                if (dotScale > 0.05f) {
                     Box(
                         modifier = Modifier
                             .size(7.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale
+                                scaleY = dotScale
+                                alpha = dotScale.coerceIn(0f, 1f)
+                            }
                             .background(accentColor.copy(alpha = 0.72f), CircleShape),
                     )
                 }
@@ -959,18 +1021,19 @@ fun LiquidGlassCheckbox(
     accentColor: Color = ToBusThemeTokens.secondaryAccent,
     indeterminate: Boolean = false,
 ) {
+    val view = LocalView.current
     val isActive = checked || indeterminate
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
     val boxScale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = tween(durationMillis = 90),
+        targetValue = if (pressed) 0.88f else 1f,
+        animationSpec = glassTactileSpring(),
         label = "liquid_checkbox_scale",
     )
     val checkProgress by animateFloatAsState(
         targetValue = if (isActive) 1f else 0f,
-        animationSpec = glassSpring(),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 540f),
         label = "liquid_checkbox_progress",
     )
     val fillTopColor by animateColorAsState(
@@ -997,7 +1060,13 @@ fun LiquidGlassCheckbox(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Checkbox,
-                onValueChange = onCheckedChange,
+                onValueChange = { next ->
+                    performLightHaptic(
+                        view,
+                        if (next) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                    )
+                    onCheckedChange(next)
+                },
             )
     } else {
         modifier.size(24.dp)
@@ -1113,10 +1182,22 @@ fun GlassShimmerBox(
 }
 
 enum class LightHapticKind {
-    /** Crisp single-impulse click when locking onto a bus on the map or bottom pill. */
+    /** Feather-light micro-impulse for tabs, direction filters, and secondary pills. */
+    TAP_SOFT,
+    /** Crisp single-impulse click when locking onto a bus/tram on the map or bottom pill. */
     SELECT_BUS,
-    /** Feather-light discrete tick when switching to another stop. */
+    /** Discrete step tick when switching to another stop or scrolling arrivals. */
     SWITCH_STOP,
+    /** Ascending confirmation pulse when enabling a switch, favorite star, or alert. */
+    TOGGLE_ON,
+    /** Soft release tick when disabling a switch or removing a favorite. */
+    TOGGLE_OFF,
+    /** Subtle lift impulse when blooming open a sheet, dialog, or Dynamic Island card. */
+    SHEET_OPEN,
+    /** Soft settle click when collapsing a popup or snapping a sheet closed. */
+    SHEET_CLOSE,
+    /** Distinct double-pulse feedback when an action reports unavailable GPS or an alert notice. */
+    ALERT_NOTICE,
 }
 
 /**
@@ -1125,12 +1206,54 @@ enum class LightHapticKind {
  */
 fun performLightHaptic(view: View, kind: LightHapticKind) {
     val constant = when (kind) {
+        LightHapticKind.TAP_SOFT -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
+        }
         LightHapticKind.SELECT_BUS -> HapticFeedbackConstants.CONTEXT_CLICK
         LightHapticKind.SWITCH_STOP -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 HapticFeedbackConstants.SEGMENT_TICK
             } else {
                 HapticFeedbackConstants.CLOCK_TICK
+            }
+        }
+        LightHapticKind.TOGGLE_ON -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
+        }
+        LightHapticKind.TOGGLE_OFF -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.GESTURE_END
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
+        }
+        LightHapticKind.SHEET_OPEN -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.GESTURE_START
+            } else {
+                HapticFeedbackConstants.CONTEXT_CLICK
+            }
+        }
+        LightHapticKind.SHEET_CLOSE -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.GESTURE_END
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
+        }
+        LightHapticKind.ALERT_NOTICE -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.REJECT
+            } else {
+                HapticFeedbackConstants.LONG_PRESS
             }
         }
     }

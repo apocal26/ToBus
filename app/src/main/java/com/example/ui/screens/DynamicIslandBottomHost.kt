@@ -6,6 +6,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -227,9 +228,12 @@ fun CompactDynamicIslandDockAndInspector(
                     if (initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
-                        val enterAnim = fadeIn(tween(170, delayMillis = 25, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.965f, animationSpec = tween(190, easing = FastOutSlowInEasing))
-                        val exitAnim = fadeOut(tween(95))
+                        val enterAnim = fadeIn(tween(150, delayMillis = 15, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = 0.94f,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+                            )
+                        val exitAnim = fadeOut(tween(90))
                         enterAnim.togetherWith(exitAnim).using(
                             SizeTransform(clip = false) { _, _ -> snap() },
                         )
@@ -263,7 +267,10 @@ fun CompactDynamicIslandDockAndInspector(
                                 performLightHaptic(view, LightHapticKind.SELECT_BUS)
                                 onRecenterBus(bus)
                             },
-                            onClose = onCloseBus,
+                            onClose = {
+                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                onCloseBus()
+                            },
                             drawContainerSurface = false,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -295,8 +302,18 @@ fun CompactDynamicIslandDockAndInspector(
                                     ),
                                 )
                             },
-                            onToggleFavorite = { onToggleFavoriteStop(stop) },
-                            onRefresh = onRefreshStopArrivals,
+                            onToggleFavorite = {
+                                val willBeFav = !target.isFavorite
+                                performLightHaptic(
+                                    view,
+                                    if (willBeFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                                )
+                                onToggleFavoriteStop(stop)
+                            },
+                            onRefresh = {
+                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                onRefreshStopArrivals()
+                            },
                             onArrivalTap = { arrival, indexInLine ->
                                 val hasLiveTarget = arrival.isRealtime &&
                                     (!arrival.vehicleId.isNullOrBlank() || !arrival.tripId.isNullOrBlank())
@@ -305,7 +322,10 @@ fun CompactDynamicIslandDockAndInspector(
                                 }
                                 onFocusArrivalBus(arrival, indexInLine)
                             },
-                            onClose = onCloseStop,
+                            onClose = {
+                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                onCloseStop()
+                            },
                             drawContainerSurface = false,
                             animateBodySize = false,
                             modifier = Modifier.fillMaxWidth(),

@@ -89,9 +89,13 @@ import com.example.data.model.StopSearchEntry
 import com.example.data.model.tr
 import com.example.data.network.GtfsRtProtobufParser
 import com.example.ui.glass.GlassCircleIconButton
+import com.example.ui.glass.LightHapticKind
 import com.example.ui.glass.glassInteractive
 import com.example.ui.glass.glassSpring
+import com.example.ui.glass.glassTactileSpring
 import com.example.ui.glass.liquidGlassRimBrush
+import com.example.ui.glass.performLightHaptic
+import androidx.compose.ui.platform.LocalView
 import com.example.ui.theme.AccentEmerald
 import com.example.ui.theme.GlassPillBorder
 import com.example.ui.theme.GlassPillFill
@@ -327,6 +331,7 @@ fun LinePickerSheet(
     }
 
     val sheetScope = rememberCoroutineScope()
+    val view = LocalView.current
     val headerDragOffsetY = remember { Animatable(0f) }
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 72.dp.toPx() }
@@ -781,14 +786,22 @@ fun LinePickerSheet(
                                 }
                             }
                         }
-                        val selectAndDismiss = remember {
+                        val selectAndDismiss = remember(view) {
                             { code: String ->
+                                performLightHaptic(view, LightHapticKind.SELECT_BUS)
                                 latestOnSelectLine(code)
                                 latestOnDismiss()
                             }
                         }
-                        val toggleFavoriteStable = remember {
-                            { code: String -> latestOnToggleFavoriteLine(code) }
+                        val toggleFavoriteStable = remember(view, favoriteSet) {
+                            { code: String ->
+                                val wasFav = favoriteSet.contains(code.uppercase())
+                                performLightHaptic(
+                                    view,
+                                    if (!wasFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                                )
+                                latestOnToggleFavoriteLine(code)
+                            }
                         }
 
                         // Pre-chunked LazyColumn cuts lazy subcomposition slots by 3x-5x during flings
@@ -871,7 +884,10 @@ fun LinePickerSheet(
                                     InactiveLinesSectionHeader(
                                         count = bottomInactiveLines.size,
                                         expanded = isInactiveExpanded,
-                                        onToggle = { showInactiveLines = !isInactiveExpanded },
+                                        onToggle = {
+                                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                            showInactiveLines = !isInactiveExpanded
+                                        },
                                         modifier = Modifier
                                             .padding(top = if (regularRows.isNotEmpty() || favoriteRows.isNotEmpty()) 10.dp else 2.dp)
                                             .testTag("inactive_lines_section_toggle"),
@@ -985,8 +1001,9 @@ fun LinePickerSheet(
                                 )
                             }
                         }
-                        val selectStopAndDismiss = remember {
+                        val selectStopAndDismiss = remember(view) {
                             { entry: StopSearchEntry ->
+                                performLightHaptic(view, LightHapticKind.SWITCH_STOP)
                                 latestOnSelectStop(entry)
                                 latestOnDismiss()
                             }
@@ -1067,7 +1084,10 @@ private fun PickerSegmentedToggle(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .glassInteractive(interaction) { onSelect(tab) }
+                            .glassInteractive(
+                                interactionSource = interaction,
+                                hapticKind = if (!isSelected) LightHapticKind.TAP_SOFT else null,
+                            ) { onSelect(tab) }
                             .testTag("picker_tab_${tab.name.lowercase()}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
@@ -1267,6 +1287,7 @@ private fun InactiveLinesSectionHeader(
 ) {
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
+        animationSpec = glassTactileSpring(),
         label = "inactive_lines_chevron",
     )
     Row(

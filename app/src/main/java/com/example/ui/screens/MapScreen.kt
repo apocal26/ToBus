@@ -102,6 +102,7 @@ import com.example.ui.glass.LiquidGlassOverlaySurface
 import com.example.ui.glass.MapOverlayGlassPill
 import com.example.ui.glass.glassInteractive
 import com.example.ui.glass.glassSpring
+import com.example.ui.glass.glassTactileSpring
 import com.example.ui.glass.liquidGlassRimBrush
 import com.example.ui.glass.performLightHaptic
 import com.example.ui.icons.ToBusIcons
@@ -155,6 +156,7 @@ fun MapScreen(
     onRefreshAlerts: () -> Unit = {},
     onBusFollowStateChange: (Boolean) -> Unit = {},
     onOpenQuickAlert: (QuickOneShotAlertRequest) -> Unit = {},
+    topToastSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -217,6 +219,7 @@ fun MapScreen(
     }
 
     BackHandler(enabled = uiState.selectedVehicle != null || uiState.selectedStop != null) {
+        performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
         if (uiState.selectedVehicle != null) onSelectVehicle(null)
         if (uiState.selectedStop != null) onSelectStop(null)
     }
@@ -475,7 +478,10 @@ fun MapScreen(
             ) {
                 // High-contrast Liquid Glass Line Selector Pill
                 MapOverlayGlassPill(
-                    onClick = onOpenLinePicker,
+                    onClick = {
+                        performLightHaptic(view, LightHapticKind.SHEET_OPEN)
+                        onOpenLinePicker()
+                    },
                     isLightBasemap = isLightBasemap,
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -619,7 +625,10 @@ fun MapScreen(
                                 uiState.allAlerts.size
                             },
                             isLightBasemap = isLightBasemap,
-                            onClick = { showAlertsDialog = true },
+                            onClick = {
+                                performLightHaptic(view, LightHapticKind.SHEET_OPEN)
+                                showAlertsDialog = true
+                            },
                         )
                     }
 
@@ -628,7 +637,10 @@ fun MapScreen(
                         isEnabled = uiState.isUserLocationEnabled,
                         isLocating = uiState.isLocatingUser && isForegroundActive,
                         isLightBasemap = isLightBasemap,
-                        onClick = handleUserLocationTap,
+                        onClick = {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            handleUserLocationTap()
+                        },
                     )
 
                     // Refresh button with integrated circular live-countdown progress ring
@@ -636,7 +648,10 @@ fun MapScreen(
                         pollProgressFlow = pollProgressFlow,
                         isRefreshing = uiState.isRefreshing && isForegroundActive,
                         isLightBasemap = isLightBasemap,
-                        onClick = onRefresh,
+                        onClick = {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            onRefresh()
+                        },
                         modifier = Modifier.testTag("refresh_map_button"),
                     )
                 }
@@ -695,7 +710,10 @@ fun MapScreen(
                             }
                             Surface(
                                 modifier = Modifier
-                                    .glassInteractive(dirInteraction) {
+                                    .glassInteractive(
+                                        interactionSource = dirInteraction,
+                                        hapticKind = LightHapticKind.TAP_SOFT,
+                                    ) {
                                         focusedDirectionFilter = when (focusedDirectionFilter) {
                                             null -> 0
                                             0 -> 1
@@ -844,6 +862,17 @@ fun MapScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (topToastSlot != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    topToastSlot()
                 }
             }
         }
@@ -1169,7 +1198,10 @@ fun MapScreen(
                                         },
                                         isFollowingBus = isFollowingSelectedBus,
                                         onRecenterBus = { handleSelectVehicle(bus) },
-                                        onClose = { onSelectVehicle(null) },
+                                        onClose = {
+                                            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                            onSelectVehicle(null)
+                                        },
                                         drawContainerSurface = false,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
@@ -1204,10 +1236,23 @@ fun MapScreen(
                                                 ),
                                             )
                                         },
-                                        onToggleFavorite = { onToggleFavoriteStop(stop) },
-                                        onRefresh = onRefreshStopArrivals,
+                                        onToggleFavorite = {
+                                            val willBeFav = !target.isFavorite
+                                            performLightHaptic(
+                                                view,
+                                                if (willBeFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                                            )
+                                            onToggleFavoriteStop(stop)
+                                        },
+                                        onRefresh = {
+                                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                            onRefreshStopArrivals()
+                                        },
                                         onArrivalTap = handleFocusArrivalBus,
-                                        onClose = { onSelectStop(null) },
+                                        onClose = {
+                                            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                            onSelectStop(null)
+                                        },
                                         drawContainerSurface = false,
                                         animateBodySize = false,
                                         modifier = Modifier.fillMaxWidth(),

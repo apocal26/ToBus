@@ -17,14 +17,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.BorderStroke
@@ -93,8 +100,11 @@ import com.example.ui.components.LinePickerSheet
 import com.example.ui.components.UpdateAvailableDialog
 import java.io.File
 import com.example.ui.glass.AmbientGlowBackground
+import com.example.ui.glass.LightHapticKind
 import com.example.ui.glass.MapOverlayGlassPill
 import com.example.ui.glass.glassSpring
+import com.example.ui.glass.glassTactileSpring
+import com.example.ui.glass.performLightHaptic
 import com.example.ui.screens.MapScreen
 import com.example.ui.screens.WidgetStudioScreen
 import com.example.ui.theme.AccentCyan
@@ -411,6 +421,19 @@ private fun ToBusApp(
 
     LaunchedEffect(uiState.statusToast) {
         val message = uiState.statusToast ?: return@LaunchedEffect
+        val lower = message.lowercase()
+        val isWarningToast = lower.contains("non disponibile") ||
+            lower.contains("unavailable") ||
+            lower.contains("non attivo") ||
+            lower.contains("no live gps") ||
+            lower.contains("disattivata") ||
+            lower.contains("disabled") ||
+            lower.contains("non concesso") ||
+            lower.contains("denied")
+        performLightHaptic(
+            rootView,
+            if (isWarningToast) LightHapticKind.ALERT_NOTICE else LightHapticKind.TAP_SOFT,
+        )
         snackbarHostState.showSnackbar(message)
         viewModel.clearToast()
     }
@@ -514,14 +537,16 @@ private fun ToBusApp(
         )
     }
 
-    val openLinePicker = remember(viewModel) {
+    val openLinePicker = remember(viewModel, rootView) {
         {
+            performLightHaptic(rootView, LightHapticKind.SHEET_OPEN)
             viewModel.setLinePickerOpen(true)
             showLinePicker = true
         }
     }
-    val closeLinePicker = remember(viewModel) {
+    val closeLinePicker = remember(viewModel, rootView) {
         {
+            performLightHaptic(rootView, LightHapticKind.SHEET_CLOSE)
             showLinePicker = false
             viewModel.setLinePickerOpen(false)
         }
@@ -572,19 +597,68 @@ private fun ToBusApp(
             )
             val leftRailClearance = if (useNavigationRail) 112.dp else 0.dp
 
+            val toastAtTop = !useNavigationRail && isInspectingMapPopup
+            val renderToastPill: @Composable (String) -> Unit = { message ->
+                val popAnim = remember(message) { Animatable(0f) }
+                LaunchedEffect(message) {
+                    popAnim.snapTo(0f)
+                    popAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 540f),
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.graphicsLayer {
+                        val p = popAnim.value
+                        alpha = p.coerceIn(0f, 1f)
+                        val s = 0.88f + 0.12f * p
+                        scaleX = s
+                        scaleY = s
+                        translationY = (1f - p) * -10f
+                    },
+                ) {
+                    MapOverlayGlassPill(
+                        isLightBasemap = isLightMapVisible,
+                        modifier = Modifier.widthIn(max = 320.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(ToBusThemeTokens.primaryAccent, CircleShape),
+                            )
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
             Box(modifier = Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = currentTab,
                     transitionSpec = {
                         if (targetState == AppDestination.WIDGET) {
-                            (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                                slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 20 })
-                                .togetherWith(fadeOut(tween(180)))
+                            (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.97f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f)) +
+                                slideInVertically(spring(dampingRatio = 0.82f, stiffness = 440f)) { it / 22 })
+                                .togetherWith(fadeOut(tween(160)))
                         } else {
-                            fadeIn(tween(220, easing = FastOutSlowInEasing))
+                            (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.98f, animationSpec = spring(dampingRatio = 0.84f, stiffness = 440f)))
                                 .togetherWith(
-                                    fadeOut(tween(170)) +
-                                        slideOutVertically(tween(200)) { it / 20 },
+                                    fadeOut(tween(150)) +
+                                        slideOutVertically(tween(190)) { it / 22 },
                                 )
                         }
                     },
@@ -622,6 +696,15 @@ private fun ToBusApp(
                             onRefreshAlerts = viewModel::refreshServiceAlerts,
                             onBusFollowStateChange = { isFollowingSelectedBus = it },
                             onOpenQuickAlert = { quickAlertRequest = it },
+                            topToastSlot = if (toastAtTop) {
+                                {
+                                    SnackbarHost(hostState = snackbarHostState) { data ->
+                                        renderToastPill(data.visuals.message)
+                                    }
+                                }
+                            } else {
+                                null
+                            },
                         )
 
                         AppDestination.WIDGET -> WidgetStudioScreen(
@@ -712,54 +795,20 @@ private fun ToBusApp(
                     )
                 }
 
-                // Compact Liquid Glass Toast Pill (tightly sized to message, never overlapping top bar/chips or popups)
-                val toastAtTop = !useNavigationRail && isInspectingMapPopup
-                val hasTopSubRow = currentTab == AppDestination.MAP &&
-                    ((uiState.routePatterns.map { it.directionId }.distinct().size >= 2 && uiState.settings.showRouteLine) ||
-                        uiState.favoriteStops.isNotEmpty())
-                val toastTopPadding = if (hasTopSubRow) 114.dp else 72.dp
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = if (toastAtTop) {
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .statusBarsPadding()
-                            .padding(top = toastTopPadding, start = 20.dp, end = 20.dp)
-                    } else {
-                        Modifier
+                // Compact Liquid Glass Toast Pill when anchored at bottom (Settings or Map with no inspector open)
+                if (!toastAtTop) {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(
                                 bottom = snackbarBottomPadding,
                                 start = if (useNavigationRail) leftRailClearance else 20.dp,
                                 end = 20.dp,
-                            )
-                    },
-                ) { data ->
-                    Box(contentAlignment = Alignment.Center) {
-                        MapOverlayGlassPill(
-                            isLightBasemap = isLightMapVisible,
-                            modifier = Modifier.widthIn(max = 320.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .background(ToBusThemeTokens.primaryAccent, CircleShape),
-                                )
-                                Text(
-                                    text = data.visuals.message,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                            ),
+                    ) { data ->
+                        renderToastPill(data.visuals.message)
                     }
                 }
             }
@@ -767,10 +816,12 @@ private fun ToBusApp(
 
         AnimatedVisibility(
             visible = showLinePicker,
-            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
-                slideInVertically(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) { it / 4 },
-            exit = fadeOut(animationSpec = tween(durationMillis = 140)) +
-                slideOutVertically(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) { it / 4 },
+            enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
+                scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
+                slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 4 },
+            exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
+                scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
+                slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 },
             modifier = Modifier.fillMaxSize(),
         ) {
             LinePickerHost(
@@ -783,10 +834,12 @@ private fun ToBusApp(
 
         AnimatedVisibility(
             visible = pendingPinMapPreviewSize != null,
-            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
-                slideInVertically(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) { it / 4 },
-            exit = fadeOut(animationSpec = tween(durationMillis = 140)) +
-                slideOutVertically(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) { it / 4 },
+            enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
+                scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
+                slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 4 },
+            exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
+                scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
+                slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 },
             modifier = Modifier.fillMaxSize(),
         ) {
             val pinSize = pendingPinMapPreviewSize
@@ -809,10 +862,12 @@ private fun ToBusApp(
 
         AnimatedVisibility(
             visible = showArrivalAlertsScreen,
-            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
-                slideInVertically(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) { it / 5 },
-            exit = fadeOut(animationSpec = tween(durationMillis = 140)) +
-                slideOutVertically(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) { it / 5 },
+            enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
+                scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
+                slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 5 },
+            exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
+                scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
+                slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 5 },
             modifier = Modifier.fillMaxSize(),
         ) {
             StopArrivalAlertsScreen(
@@ -1067,21 +1122,41 @@ private fun FloatingGlassBottomBarContent(
                 .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape),
         )
 
+        val view = LocalView.current
         Row(modifier = Modifier.fillMaxSize()) {
             entries.forEach { dest ->
                 val isSelected = dest == selected
                 val label = dest.localizedLabel()
                 val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val itemScale by animateFloatAsState(
+                    targetValue = when {
+                        pressed -> 0.93f
+                        isSelected -> 1.03f
+                        else -> 1f
+                    },
+                    animationSpec = glassTactileSpring(),
+                    label = "bottom_nav_item_scale",
+                )
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = itemScale
+                            scaleY = itemScale
+                        }
                         .testTag("nav_${dest.route}")
                         .clickable(
                             interactionSource = interaction,
                             indication = null,
                             enabled = enabled,
-                        ) { onSelect(dest) },
+                        ) {
+                            if (dest != selected) {
+                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            }
+                            onSelect(dest)
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
@@ -1110,6 +1185,7 @@ private fun GlassNavigationRail(
     isLightMapVisible: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     val entries = AppDestination.entries
     val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
     val itemHeight = 62.dp
@@ -1158,15 +1234,34 @@ private fun GlassNavigationRail(
                         val isSelected = dest == selected
                         val label = dest.localizedLabel()
                         val interaction = remember { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val itemScale by animateFloatAsState(
+                            targetValue = when {
+                                pressed -> 0.93f
+                                isSelected -> 1.03f
+                                else -> 1f
+                            },
+                            animationSpec = glassTactileSpring(),
+                            label = "rail_nav_item_scale",
+                        )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(itemHeight)
+                                .graphicsLayer {
+                                    scaleX = itemScale
+                                    scaleY = itemScale
+                                }
                                 .testTag("nav_rail_${dest.route}")
                                 .clickable(
                                     interactionSource = interaction,
                                     indication = null,
-                                ) { onSelect(dest) },
+                                ) {
+                                    if (dest != selected) {
+                                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                    }
+                                    onSelect(dest)
+                                },
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
