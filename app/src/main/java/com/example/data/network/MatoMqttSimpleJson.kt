@@ -1,0 +1,186 @@
+package com.example.data.network
+
+import java.time.OffsetDateTime
+
+/**
+ * Pure-Kotlin JSON parser and typed field readers used by [MatoMqttPayloadParser].
+ * Zero Android dependencies so unit tests can run directly on the JVM.
+ */
+internal class MatoSimpleJsonParser(private val s: String) {
+    private var pos = 0
+
+    fun parseValue(): Any? {
+        skipWs()
+        if (pos >= s.length) return null
+        return when (s[pos]) {
+            '{' -> parseObject()
+            '[' -> parseArray()
+            '"' -> parseString()
+            't', 'f' -> parseBoolean()
+            'n' -> parseNull()
+            else -> parseNumber()
+        }
+    }
+
+    private fun parseObject(): Map<String, Any?>? {
+        if (pos >= s.length || s[pos] != '{') return null
+        pos++
+        val map = LinkedHashMap<String, Any?>()
+        skipWs()
+        if (pos < s.length && s[pos] == '}') {
+            pos++
+            return map
+        }
+        while (pos < s.length) {
+            skipWs()
+            val key = parseString() ?: return null
+            skipWs()
+            if (pos >= s.length || s[pos] != ':') return null
+            pos++
+            val value = parseValue()
+            map[key] = value
+            skipWs()
+            if (pos >= s.length) break
+            when (s[pos]) {
+                ',' -> pos++
+                '}' -> {
+                    pos++
+                    return map
+                }
+                else -> return null
+            }
+        }
+        return map
+    }
+
+    private fun parseArray(): List<Any?>? {
+        if (pos >= s.length || s[pos] != '[') return null
+        pos++
+        val list = ArrayList<Any?>()
+        skipWs()
+        if (pos < s.length && s[pos] == ']') {
+            pos++
+            return list
+        }
+        while (pos < s.length) {
+            list.add(parseValue())
+            skipWs()
+            if (pos >= s.length) break
+            when (s[pos]) {
+                ',' -> pos++
+                ']' -> {
+                    pos++
+                    return list
+                }
+                else -> return null
+            }
+        }
+        return list
+    }
+
+    private fun parseString(): String? {
+        if (pos >= s.length || s[pos] != '"') return null
+        pos++
+        val sb = StringBuilder()
+        while (pos < s.length) {
+            val ch = s[pos++]
+            if (ch == '"') return sb.toString()
+            if (ch == '\\' && pos < s.length) {
+                when (val esc = s[pos++]) {
+                    '"', '\\', '/' -> sb.append(esc)
+                    'b' -> sb.append('\b')
+                    'f' -> sb.append('\u000C')
+                    'n' -> sb.append('\n')
+                    'r' -> sb.append('\r')
+                    't' -> sb.append('\t')
+                    'u' -> if (pos + 4 <= s.length) {
+                        val hex = s.substring(pos, pos + 4)
+                        hex.toIntOrNull(16)?.let { sb.append(it.toChar()) }
+                        pos += 4
+                    }
+                    else -> sb.append(esc)
+                }
+            } else {
+                sb.append(ch)
+            }
+        }
+        return null
+    }
+
+    private fun parseBoolean(): Boolean? {
+        return when {
+            s.startsWith("true", pos) -> {
+                pos += 4
+                true
+            }
+            s.startsWith("false", pos) -> {
+                pos += 5
+                false
+            }
+            else -> null
+        }
+    }
+
+    private fun parseNull(): Any? {
+        if (s.startsWith("null", pos)) pos += 4
+        return null
+    }
+
+    private fun parseNumber(): String? {
+        val start = pos
+        while (pos < s.length && s[pos] in "0123456789+-.eE") {
+            pos++
+        }
+        return if (pos > start) s.substring(start, pos) else null
+    }
+
+    private fun skipWs() {
+        while (pos < s.length && s[pos] <= ' ') pos++
+    }
+
+    companion object {
+        fun readDouble(fields: Map<String, String>, vararg keys: String): Double? {
+            for (k in keys) {
+                fields[k]?.trim()?.toDoubleOrNull()?.let { return it }
+            }
+            return null
+        }
+
+        fun readInt(fields: Map<String, String>, vararg keys: String): Int? {
+            for (k in keys) {
+                val raw = fields[k]?.trim() ?: continue
+                raw.toIntOrNull()?.let { return it }
+                raw.toDoubleOrNull()?.toInt()?.let { return it }
+            }
+            return null
+        }
+
+        fun readString(fields: Map<String, String>, vararg keys: String): String? {
+            for (k in keys) {
+                val s = fields[k]?.trim()
+                if (!s.isNullOrEmpty() && !s.equals("null", ignoreCase = true)) {
+                    return s
+                }
+            }
+            return null
+        }
+
+        fun parseExplicitTimestampSeconds(fields: Map<String, String>, nowMillis: Long): Long? {
+            val nowSec = nowMillis / 1000L
+            for (k in listOf("tsi", "timestamp", "ts", "lastupdated", "last_updated", "time", "t")) {
+                val rawStr = fields[k]?.trim() ?: continue
+                val raw = rawStr.toLongOrNull() ?: rawStr.toDoubleOrNull()?.toLong() ?: continue
+                val sec = if (raw > 1_000_000_000_000L) raw / 1000L else raw
+                if (sec in 1_600_000_000L..(nowSec + 120L)) return sec
+            }
+            val iso = readString(fields, "tst", "lastupdate", "last_update", "updatedat", "updated_at")
+            if (iso != null) {
+                runCatching { OffsetDateTime.parse(iso).toEpochSecond() }
+                    .getOrNull()
+                    ?.takeIf { it in 1_600_000_000L..(nowSec + 120L) }
+                    ?.let { return it }
+            }
+            return null
+        }
+    }
+}

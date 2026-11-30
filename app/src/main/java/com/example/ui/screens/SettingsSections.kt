@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.HorizontalDivider
@@ -38,7 +39,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +66,7 @@ import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.WidgetCameraMode
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
+import com.example.ui.components.CreditsAndLicensesDialog
 import com.example.ui.glass.AccentIconBadge
 import com.example.ui.glass.DirectionColorBadge
 import com.example.ui.glass.GlassBand
@@ -127,6 +131,14 @@ internal fun WidgetControlsColumn(
     val settings = uiState.settings
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    var showCreditsDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showCreditsDialog) {
+        CreditsAndLicensesDialog(
+            githubRepoSlug = uiState.githubRepoSlug,
+            onDismiss = { showCreditsDialog = false },
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1014,6 +1026,38 @@ internal fun WidgetControlsColumn(
                     )
                 }
             }
+        }
+
+        val creditsInt = remember { MutableInteractionSource() }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .glassInteractive(creditsInt, enableHoverScale = false) { showCreditsDialog = true }
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .testTag("settings_credits_button"),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = TextSubtitle,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = tr("Crediti, fonti dati e licenze", "Credits, data sources & licenses"),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSubtitle,
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = TextSubtitle,
+                modifier = Modifier.size(14.dp),
+            )
         }
     }
 }

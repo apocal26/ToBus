@@ -779,15 +779,19 @@ object StopArrivalAlertEngine {
         )
         val maxLeadSec = rule.leadMinutes.coerceIn(1, 45) * 60L +
             ArrivalScheduleCalculator.LEAD_TIME_GRACE_SECONDS
-        val withinOriginLead = originMetrics != null && originMetrics.travelSeconds <= maxLeadSec
         val busAtOrigin = ArrivalScheduleCalculator.hasBusAtOriginTerminus(
             lineCode = rule.lineCode,
             originPoint = originMetrics?.originPoint,
             liveVehicles = liveVehicles,
             routePatterns = routePatterns,
             nowMillis = nowMillis,
+            targetDirectionId = rule.directionId,
         )
-        if (!withinOriginLead && !busAtOrigin) return
+        val nearOriginWithinLead = originMetrics != null &&
+            originMetrics.distanceMeters <= ArrivalScheduleCalculator.NEAR_CAPOLINEA_DISTANCE_METERS &&
+            originMetrics.travelSeconds <= maxLeadSec
+        val reachableFromOrigin = originMetrics == null || originMetrics.travelSeconds <= maxLeadSec
+        if (!nearOriginWithinLead && !(busAtOrigin && reachableFromOrigin)) return
 
         val arrivals = fetchStopArrivalsRateLimited(
             repo = repo,
@@ -945,6 +949,48 @@ object StopArrivalAlertEngine {
         var linkedLabel = existingTrack.vehicleLabel
         var boardGonePastSchedule = false
 
+        val existingPhysicalLabel = existingTrack.vehicleLabel.trim()
+            .takeIf { it.isNotEmpty() && !it.equals(ArrivalScheduleCalculator.PRE_DEPARTURE_DISPLAY_LABEL, ignoreCase = true) }
+        val existingLinkedBus = if (existingPhysicalLabel != null) {
+            liveVehicles.firstOrNull {
+                it.vehicleId.equals(existingPhysicalLabel, ignoreCase = true) ||
+                    it.label.equals(existingPhysicalLabel, ignoreCase = true)
+            }
+        } else {
+            null
+        }
+        if (existingLinkedBus != null &&
+            !ArrivalScheduleCalculator.isPreDepartureLinkedVehicleValid(
+                bus = existingLinkedBus,
+                rule = rule,
+                routePatterns = routePatterns,
+                nowMillis = nowMillis,
+            )
+        ) {
+            val canRetryInWindow = !existingTrack.isManualTest && nowMillis < existingTrack.windowEndEpochMillis
+            if (canRetryInWindow && existingTrack.windowInstanceKey.isNotBlank()) {
+                prefs.markWindowVehicleCompleted(
+                    existingTrack.windowInstanceKey,
+                    existingTrack.vehicleLabel,
+                    scheduledEpochSec = targetEpoch,
+                    nowMillis = nowMillis,
+                )
+            }
+            finishTrackingSilently(
+                appContext = appContext,
+                prefs = prefs,
+                track = existingTrack,
+                nowMillis = nowMillis,
+                reason = "capolinea_vehicle_invalid(#${existingLinkedBus.label})",
+                markWindowCompleted = !canRetryInWindow,
+            )
+            return
+        }
+
+        val preDepRefreshLeadSec = maxOf(
+            rule.leadMinutes.coerceIn(1, 45) * 60L + ArrivalScheduleCalculator.LEAD_TIME_GRACE_SECONDS,
+            existingTrack.lastEtaSeconds + 60L,
+        )
         if (allowArrivalBoardHttp) {
             val arrivals = fetchStopArrivalsRateLimited(
                 repo = repo,
@@ -960,8 +1006,9 @@ object StopArrivalAlertEngine {
                     liveVehicles = liveVehicles,
                     routePatterns = routePatterns,
                     nowMillis = nowMillis,
-                    maxLeadSecondsOverride = maxPromoteLeadSec,
+                    maxLeadSecondsOverride = preDepRefreshLeadSec,
                     anchorEpochSeconds = targetEpoch.takeIf { it > 0L },
+                    anchorVehicleId = existingPhysicalLabel,
                     excludedVehicleIds = excludedVehicles,
                     excludedScheduledEpochs = excludedEpochs,
                 )

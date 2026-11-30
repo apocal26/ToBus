@@ -1,18 +1,13 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
-import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.BusVehicle
 import com.example.data.model.CameraState
 import com.example.data.model.DataSourceMode
-import com.example.data.model.DataSourceStatus
 import com.example.data.model.FavoriteStop
-import com.example.data.model.GttDataOutageReport
-import com.example.data.model.GttDepot
 import com.example.data.model.GttFleetAnalyzer
-import com.example.data.model.LineSummary
 import com.example.data.model.LivePollInterval
 import com.example.data.model.MapStyle
 import com.example.data.model.RefreshInterval
@@ -20,21 +15,19 @@ import com.example.data.model.RouteColorPalette
 import com.example.data.model.RoutePattern
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.ServiceAlertInfo
-import com.example.data.model.ServiceAlertOrganizer
 import com.example.data.model.StopArrival
+import com.example.data.model.StopArrivalAlertRule
 import com.example.data.model.StopSearchEntry
 import com.example.data.model.TransitStop
-import com.example.data.model.UserWidgetSettings
 import com.example.data.model.WidgetCameraMode
-import com.example.data.model.formatTurinLabel
 import com.example.data.model.tr
-import com.example.data.network.AppUpdateInfo
+import com.example.data.network.DiagCategory
+import com.example.data.network.DiagSeverity
+import com.example.data.network.GtfsRtProtobufParser
 import com.example.data.network.GttRealtimeRepository
-import com.example.data.network.GttStaticRouteStore
-import com.example.data.network.UpdateInstallState
+import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
 import com.example.map.WebMercator
-import com.example.data.model.StopArrivalAlertRule
 import com.example.notifications.FavoriteAlertNotifier
 import com.example.notifications.FavoriteAlertsScheduler
 import com.example.notifications.StopArrivalAlertEngine
@@ -50,142 +43,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
-
-enum class WidgetPreviewSize(
-    val widthDp: Int,
-    val heightDp: Int,
-    val isSquare: Boolean,
-) {
-    SQUARE_2X2(176, 176, true),
-    WIDE_4X2(320, 168, false),
-    TABLET_5X3(380, 224, false),
-    STOPS_LIVE(340, 178, false),
-    ALERTS_LIVE(340, 178, false);
-
-    val labelIt: String
-        get() = when (this) {
-            SQUARE_2X2 -> "2×2"
-            WIDE_4X2 -> "4×2"
-            TABLET_5X3 -> "5×3"
-            STOPS_LIVE -> tr("Fermate", "Stops")
-            ALERTS_LIVE -> tr("Avvisi", "Alerts")
-        }
-}
-
-@androidx.compose.runtime.Immutable
-data class UserLocationState(
-    val lat: Double,
-    val lon: Double,
-    val accuracyMeters: Float,
-    val updatedAtMillis: Long,
-)
-
-@androidx.compose.runtime.Immutable
-data class CameraFlyRequest(
-    val target: CameraState,
-    val id: Long,
-    val instant: Boolean = false,
-)
-
-@androidx.compose.runtime.Immutable
-data class LinePickerUiState(
-    val selectedLine: String = "",
-    val activeLines: List<LineSummary> = emptyList(),
-    val favoriteLines: List<String> = emptyList(),
-    val stopSearchResults: List<StopSearchEntry> = emptyList(),
-    val isLoadingStopIndex: Boolean = false,
-    val isLoadingLines: Boolean = false,
-    val lineCatalogError: String? = null,
-    val userLocation: UserLocationState? = null,
-)
-
-@androidx.compose.runtime.Immutable
-data class ToBusUiState(
-    val settings: UserWidgetSettings = UserWidgetSettings(),
-    val camera: CameraState = CameraState(),
-    val cameraFlyRequest: CameraFlyRequest? = null,
-    val lineSelectionEpoch: Long = 0L,
-    val userLocation: UserLocationState? = null,
-    val isUserLocationEnabled: Boolean = false,
-    val isLocatingUser: Boolean = false,
-    val lineVehicles: List<BusVehicle> = emptyList(),
-    val allActiveLines: List<LineSummary> = emptyList(),
-    val routePatterns: List<RoutePattern> = emptyList(),
-    val depotZones: List<GttDepot> = emptyList(),
-    val stopNames: Map<String, String> = emptyMap(),
-    val sourceStatuses: List<DataSourceStatus> = emptyList(),
-    val allAlerts: List<ServiceAlertInfo> = emptyList(),
-    val lineAlerts: List<ServiceAlertInfo> = emptyList(),
-    val isRefreshingAlerts: Boolean = false,
-    val selectedVehicleId: String? = null,
-    val focusedExternalVehicle: BusVehicle? = null,
-    val focusedExternalTerminus: String? = null,
-    val focusedExternalRoutePatterns: List<RoutePattern> = emptyList(),
-    val selectedStop: TransitStop? = null,
-    val stopArrivals: List<StopArrival> = emptyList(),
-    val isLoadingStopArrivals: Boolean = false,
-    val stopSearchResults: List<StopSearchEntry> = emptyList(),
-    val isLoadingStopIndex: Boolean = false,
-    val favoriteStops: List<FavoriteStop> = emptyList(),
-    val favoriteStopIds: Set<String> = emptySet(),
-    val favoriteLines: List<String> = emptyList(),
-    val stopArrivalAlertRules: List<StopArrivalAlertRule> = emptyList(),
-    val activeLiveAlertRuleIds: Set<String> = emptySet(),
-    val stopWidgetPreviewByStopId: Map<String, List<StopArrival>> = emptyMap(),
-    val isLoadingStopWidgetPreview: Boolean = false,
-    val isLoadingFeed: Boolean = true,
-    val isLoadingInitialRoute: Boolean = false,
-    val isLoadingLines: Boolean = false,
-    val lineCatalogError: String? = null,
-    val isRefreshing: Boolean = false,
-    val lastUpdatedMillis: Long? = null,
-    val feedTimestampSeconds: Long = 0L,
-    val nowMillis: Long = System.currentTimeMillis(),
-    val errorMessage: String? = null,
-    val gttDataOutage: GttDataOutageReport? = null,
-    val isGttOutageDismissed: Boolean = false,
-    val totalCityVehicles: Int = 0,
-    val previewSize: WidgetPreviewSize = WidgetPreviewSize.SQUARE_2X2,
-    val widgetPreviewBitmap: Bitmap? = null,
-    val isRenderingPreview: Boolean = false,
-    val statusToast: String? = null,
-    val availableUpdate: AppUpdateInfo? = null,
-    val updateInstallState: UpdateInstallState = UpdateInstallState.Idle,
-    val isCheckingUpdate: Boolean = false,
-    val githubRepoSlug: String = "",
-) {
-    val selectedVehicle: BusVehicle?
-        get() = lineVehicles.firstOrNull { it.vehicleId == selectedVehicleId }
-            ?: focusedExternalVehicle?.takeIf { it.vehicleId == selectedVehicleId }
-
-    val onlineSourcesCount: Int
-        get() = sourceStatuses.count { it.isOnline }
-
-    fun isFavoriteStop(stopId: String): Boolean =
-        favoriteStops.any { it.stopId.equals(stopId, ignoreCase = true) }
-
-    fun terminusForDirection(directionId: Int?): String? {
-        if (directionId == null) return null
-        val exact = routePatterns.firstOrNull { it.directionId == directionId }
-            ?: routePatterns.getOrNull(directionId)
-        return exact?.terminusName()
-    }
-
-    fun stopNameForId(rawId: String?): String? {
-        val key = rawId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        routePatterns.forEach { pattern ->
-            val match = pattern.stops.firstOrNull {
-                it.stopId.equals(key, ignoreCase = true) || it.stopCode.equals(key, ignoreCase = true)
-            }
-            if (match != null && match.name.isNotBlank()) {
-                return formatTurinLabel(match.name)
-            }
-        }
-        return stopNames[key]?.takeIf { it.isNotBlank() }?.let(::formatTurinLabel)
-    }
-}
 
 class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -222,8 +79,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     )
     val linePickerState: StateFlow<LinePickerUiState> = _linePickerState.asStateFlow()
 
-    private val alertMentionRegexCache = ConcurrentHashMap<String, Regex>()
-
     // Isolated 1Hz poll countdown flow so RefreshProgressGlassButton animates independently
     // without forcing full-screen recompositions on MapScreen / LinePickerSheet every second.
     private val _pollProgress = MutableStateFlow(0f)
@@ -246,9 +101,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     private var refreshLiveJob: Job? = null
     private var liveRefreshSeq: Long = 0L
     private var lineCatalogJob: Job? = null
-    private var stopArrivalsJob: Job? = null
-    private var focusArrivalJob: Job? = null
-    private var stopSearchJob: Job? = null
     private var foregroundPollingJob: Job? = null
     private var clockTickerJob: Job? = null
     private var depotLoadJob: Job? = null
@@ -275,6 +127,25 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         repository = repository,
         scope = viewModelScope,
         uiState = _uiState,
+    )
+    private val stopFocusCoordinator = StopFocusCoordinator(
+        repository = repository,
+        scope = viewModelScope,
+        uiState = _uiState,
+        syncLinePickerState = ::syncLinePickerState,
+        nextCameraFlyId = { ++cameraFlySeq },
+        resolveMissingVehicleStopNames = ::resolveMissingVehicleStopNames,
+        onSelectLine = ::selectLine,
+    )
+    private val alertCoordinator = AlertNotificationsCoordinator(
+        appContext = appContext,
+        preferences = preferences,
+        repository = repository,
+        scope = viewModelScope,
+        uiState = _uiState,
+        widgetCoordinator = widgetCoordinator,
+        syncLinePickerState = ::syncLinePickerState,
+        openFavoriteStop = stopFocusCoordinator::openFavoriteStop,
     )
 
     init {
@@ -385,8 +256,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             foregroundPollingJob = null
             clockTickerJob?.cancel()
             clockTickerJob = null
-            focusArrivalJob?.cancel()
-            focusArrivalJob = null
+            stopFocusCoordinator.cancelFocusJob()
             locationController.stopLocationUpdates()
         }
     }
@@ -592,7 +462,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                         val lineAlerts = if (line.isEmpty() || !currentSettings.showServiceAlerts) {
                             emptyList()
                         } else {
-                            filterAlertsForLine(effectiveAlerts, line)
+                            alertCoordinator.filterAlertsForLine(effectiveAlerts, line)
                         }
 
                         var pollFlyReq: CameraFlyRequest? = null
@@ -837,7 +707,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectLine(lineCode: String) {
         val raw = lineCode.trim().uppercase().ifBlank { return }
-        val cleaned = com.example.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+        val cleaned = GtfsRtProtobufParser.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
         val updated = preferences.updateSettings { it.copy(selectedLine = cleaned) }
         repository.notifyFocusLineSwitched(cleaned)
@@ -872,7 +742,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         val allAlerts = if (updated.showServiceAlerts) cachedSnapshot?.alerts.orEmpty() else emptyList()
-        val lineAlerts = if (updated.showServiceAlerts) filterAlertsForLine(allAlerts, cleaned) else emptyList()
+        val lineAlerts = if (updated.showServiceAlerts) {
+            alertCoordinator.filterAlertsForLine(allAlerts, cleaned)
+        } else {
+            emptyList()
+        }
 
         var selectFlyReq: CameraFlyRequest? = null
         val nextCamera = when {
@@ -928,28 +802,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             refreshLiveData(isInitial = cachedSnapshot == null)
         }
         regenerateWidgetPreview()
-    }
-
-    private fun filterAlertsForLine(
-        alerts: List<ServiceAlertInfo>,
-        lineCode: String,
-    ): List<ServiceAlertInfo> {
-        val target = lineCode.trim().uppercase()
-        if (target.isEmpty()) return emptyList()
-        val mentionRegex = alertMentionRegexCache.getOrPut(target) {
-            Regex(
-                pattern = "\\b(?:linea|linee)\\b[^.\\n]{0,45}\\b${Regex.escape(target)}\\b",
-                option = RegexOption.IGNORE_CASE,
-            )
-        }
-        return alerts.filter { alert ->
-            if (alert.affectedLines.isNotEmpty()) {
-                alert.affectedLines.any { it.equals(target, ignoreCase = true) }
-            } else {
-                mentionRegex.containsMatchIn(alert.headerText) ||
-                    mentionRegex.containsMatchIn(alert.descriptionText)
-            }
-        }
     }
 
     private fun resolveMissingVehicleStopNames(vehicles: List<BusVehicle>) {
@@ -1055,11 +907,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     if (postRouteDrops.isNotEmpty()) {
-                        com.example.data.network.ToBusDiagnosticsLog.record(
-                            category = com.example.data.network.DiagCategory.VEHICLE,
+                        ToBusDiagnosticsLog.record(
+                            category = DiagCategory.VEHICLE,
                             message = "Percorso L.$lineCode caricato → scartati ${postRouteDrops.size} mezzi",
                             detail = postRouteDrops.joinToString(", ") { (b, r) -> "#${b.vehicleId}:$r" },
-                            severity = com.example.data.network.DiagSeverity.WARN,
+                            severity = DiagSeverity.WARN,
                         )
                     }
                     regenerateWidgetPreview()
@@ -1133,8 +985,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectVehicle(vehicle: BusVehicle?) {
         if (vehicle != null) {
-            stopArrivalsJob?.cancel()
-            focusArrivalJob?.cancel()
+            stopFocusCoordinator.cancelSelectionJobs()
         }
         val flyReq = if (vehicle != null) {
             cameraFlySeq++
@@ -1166,310 +1017,17 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Locates and focuses the EXACT live bus corresponding to an arrival chip tapped inside a stop card
-     * (works both for the currently tracked line AND for any other line passing through that stop, e.g. 55 or 5).
-     *
-     * Strictly uses the TARGET line's own route geometry and direction at this stop — NEVER guesses
-     * a random "nearest straight-line bus" or opposite-direction bus.
-     */
-    fun focusBusForArrival(arrival: StopArrival, @Suppress("UNUSED_PARAMETER") indexInLine: Int) {
-        val state = _uiState.value
-        val stop = state.selectedStop ?: return
-        val targetLine = arrival.lineCode.trim().uppercase()
-        val isTrackedLine = targetLine.equals(state.settings.selectedLine, ignoreCase = true)
+    fun focusBusForArrival(arrival: StopArrival, @Suppress("UNUSED_PARAMETER") indexInLine: Int) =
+        stopFocusCoordinator.focusBusForArrival(arrival)
 
-        // Exclude vehicles already explicitly assigned to OTHER arrival chips of the same line
-        val claimedVehicleIds = state.stopArrivals
-            .asSequence()
-            .filter {
-                it !== arrival &&
-                    it.lineCode.equals(targetLine, ignoreCase = true) &&
-                    !it.vehicleId.isNullOrBlank()
-            }
-            .mapNotNull { it.vehicleId?.trim()?.takeIf { id -> id.isNotEmpty() } }
-            .toSet()
+    fun selectStop(stop: TransitStop?) = stopFocusCoordinator.selectStop(stop)
 
-        focusArrivalJob?.cancel()
-        focusArrivalJob = viewModelScope.launch {
-            val nowMillis = System.currentTimeMillis()
-            val baseAllLive = run {
-                val snapshotAll = repository.getLastCachedSnapshot()?.allVehicles.orEmpty()
-                if (snapshotAll.isEmpty()) {
-                    state.lineVehicles
-                } else if (state.lineVehicles.isEmpty()) {
-                    snapshotAll
-                } else {
-                    val byCanon = LinkedHashMap<String, BusVehicle>(snapshotAll.size + state.lineVehicles.size)
-                    for (v in snapshotAll) {
-                        val key = com.example.data.network.GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
-                        val prev = byCanon[key]
-                        if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) byCanon[key] = v
-                    }
-                    for (v in state.lineVehicles) {
-                        val key = com.example.data.network.GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
-                        val prev = byCanon[key]
-                        if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) byCanon[key] = v
-                    }
-                    byCanon.values.toList()
-                }
-            }
-            val cachedExtraLine = repository.getCachedSingleLineVehicles(targetLine, nowMillis)
-            val allLive = if (cachedExtraLine.isNotEmpty()) {
-                GttRealtimeRepository.mergeMultiSourceVehicles(
-                    matoVehicles = cachedExtraLine,
-                    gttVehicles = baseAllLive,
-                    busOneVehicles = emptyList(),
-                    nowMillis = nowMillis,
-                )
-            } else {
-                baseAllLive
-            }
-            val targetLinePatterns = if (isTrackedLine) {
-                state.routePatterns
-            } else {
-                val activeTrips = allLive
-                    .asSequence()
-                    .filter {
-                        it.lineCode.equals(targetLine, ignoreCase = true) ||
-                            it.rawRouteId.equals(targetLine, ignoreCase = true)
-                    }
-                    .mapNotNull { it.tripId?.trim()?.takeIf { tid -> tid.isNotEmpty() } }
-                    .toSet()
-                withContext(Dispatchers.IO) {
-                    repository.getFastRoutePatternsForLine(targetLine, activeTrips)
-                }
-            }
+    fun searchStops(query: String) = stopFocusCoordinator.searchStops(query)
 
-            // Re-check if user closed/switched stop while loading target line geometry
-            if (_uiState.value.selectedStop?.stopId != stop.stopId) return@launch
+    fun openSearchedStop(entry: StopSearchEntry) = stopFocusCoordinator.openSearchedStop(entry)
 
-            var matched = GttRealtimeRepository.findExactBusForArrival(
-                arrival = arrival,
-                stop = stop,
-                allLivePool = allLive,
-                targetLinePatterns = targetLinePatterns,
-                claimedVehicleIds = claimedVehicleIds,
-                nowMillis = System.currentTimeMillis(),
-            )
-
-            // If a "Live" arrival (especially on another line like 55/5) wasn't in the general GTFS-RT pool,
-            // run an instant on-demand MaTO GraphQL query for that exact line before giving up.
-            if (matched == null && arrival.isRealtime) {
-                val onDemandLineBuses = repository.fetchLiveVehiclesForSingleLine(targetLine, forceRefresh = cachedExtraLine.isNotEmpty())
-                if (_uiState.value.selectedStop?.stopId != stop.stopId) return@launch
-                if (onDemandLineBuses.isNotEmpty()) {
-                    val expandedPool = GttRealtimeRepository.mergeMultiSourceVehicles(
-                        matoVehicles = onDemandLineBuses,
-                        gttVehicles = allLive,
-                        busOneVehicles = emptyList(),
-                        nowMillis = System.currentTimeMillis(),
-                    )
-                    matched = GttRealtimeRepository.findExactBusForArrival(
-                        arrival = arrival,
-                        stop = stop,
-                        allLivePool = expandedPool,
-                        targetLinePatterns = targetLinePatterns,
-                        claimedVehicleIds = claimedVehicleIds,
-                        nowMillis = System.currentTimeMillis(),
-                    )
-                }
-            }
-
-            if (matched == null) {
-                val clockStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY)
-                    .format(java.util.Date(arrival.arrivalEpochSeconds * 1000L))
-                _uiState.update {
-                    it.copy(
-                        statusToast = if (arrival.isRealtime) {
-                            tr(
-                                "Orario live AVM confermato (linea $targetLine, $clockStr) · GPS del mezzo non trasmesso da GTT",
-                                "Live AVM time confirmed (line $targetLine, $clockStr) · Bus GPS not broadcast by GTT",
-                            )
-                        } else {
-                            tr(
-                                "Corsa programmata linea $targetLine ($clockStr) · mezzo non ancora tracciato dal vivo",
-                                "Scheduled trip line $targetLine ($clockStr) · bus not tracked live yet",
-                            )
-                        },
-                    )
-                }
-                return@launch
-            }
-
-            stopArrivalsJob?.cancel()
-            val currentState = _uiState.value
-            val isExternal = currentState.lineVehicles.none { it.vehicleId == matched.vehicleId }
-            val resolvedExtDir = if (isExternal && targetLinePatterns.isNotEmpty()) {
-                com.example.data.model.GttFleetAnalyzer.resolveDirectionId(matched, targetLinePatterns)
-                    ?: matched.directionId
-            } else {
-                null
-            }
-            val patternExtTerminus = if (isExternal && resolvedExtDir != null) {
-                targetLinePatterns.firstOrNull { it.directionId == resolvedExtDir }?.terminusName()
-            } else {
-                null
-            }
-            val cleanHeadsign = arrival.headsign
-                .takeIf { it.isNotBlank() && !com.example.data.model.isGenericDirectionLabel(it) }
-                ?: patternExtTerminus
-                ?: arrival.headsign.takeIf { it.isNotBlank() && !it.startsWith("Linea ", ignoreCase = true) }
-
-            cameraFlySeq++
-            val targetCam = CameraState(
-                centerLat = matched.latitude,
-                centerLon = matched.longitude,
-                zoom = currentState.camera.zoom.coerceAtLeast(15.6).coerceAtMost(CameraState.MAX_ZOOM),
-            )
-            _uiState.update { current ->
-                current.copy(
-                    selectedStop = null,
-                    stopArrivals = emptyList(),
-                    isLoadingStopArrivals = false,
-                    selectedVehicleId = matched.vehicleId,
-                    focusedExternalVehicle = if (isExternal) matched else null,
-                    focusedExternalTerminus = if (isExternal) cleanHeadsign else null,
-                    focusedExternalRoutePatterns = if (isExternal) targetLinePatterns else emptyList(),
-                    cameraFlyRequest = CameraFlyRequest(target = targetCam, id = cameraFlySeq),
-                    nowMillis = nowMillis,
-                    statusToast = tr(
-                        "Linea ${matched.lineCode} · Vettura #${matched.label}",
-                        "Line ${matched.lineCode} · Bus #${matched.label}",
-                    ),
-                )
-            }
-            resolveMissingVehicleStopNames(listOf(matched))
-        }
-    }
-
-    fun selectStop(stop: TransitStop?) {
-        stopArrivalsJob?.cancel()
-        focusArrivalJob?.cancel()
-        if (stop == null) {
-            _uiState.update {
-                it.copy(
-                    selectedStop = null,
-                    stopArrivals = emptyList(),
-                    isLoadingStopArrivals = false,
-                )
-            }
-            return
-        }
-
-        _uiState.update { state ->
-            state.copy(
-                selectedVehicleId = null,
-                focusedExternalVehicle = null,
-                focusedExternalTerminus = null,
-                focusedExternalRoutePatterns = emptyList(),
-                selectedStop = stop,
-                stopArrivals = emptyList(),
-                isLoadingStopArrivals = true,
-                nowMillis = System.currentTimeMillis(),
-            )
-        }
-        refreshSelectedStopArrivals(silent = false)
-    }
-
-    /**
-     * Searches all Turin GTT stops locally from the cached GTFS directory (matching stop name,
-     * palina number, headsign, and serving lines together so homonymous stops are unambiguous).
-     */
-    fun searchStops(query: String) {
-        stopSearchJob?.cancel()
-        stopSearchJob = viewModelScope.launch {
-            if (query.isNotBlank()) {
-                delay(90L)
-            }
-            val state = _uiState.value
-            if (state.stopSearchResults.isEmpty()) {
-                _uiState.update { it.copy(isLoadingStopIndex = true) }
-                syncLinePickerState()
-            }
-            val index = withContext(Dispatchers.IO) {
-                repository.getStopSearchIndex()
-            }
-            val current = _uiState.value
-            val matches = withContext(Dispatchers.Default) {
-                GttStaticRouteStore.searchStops(
-                    index = index,
-                    query = query,
-                    preferredLine = current.settings.selectedLine,
-                    userLat = current.userLocation?.lat,
-                    userLon = current.userLocation?.lon,
-                )
-            }
-            _uiState.update {
-                it.copy(
-                    stopSearchResults = matches,
-                    isLoadingStopIndex = false,
-                )
-            }
-            syncLinePickerState()
-        }
-    }
-
-    /**
-     * Opens any stop selected from the global Stop Search sheet, centers the camera on that exact pole,
-     * and loads its real-time arrivals without cluttering or unexpectedly replacing the active line.
-     */
-    fun openSearchedStop(entry: StopSearchEntry) {
-        if (!_uiState.value.settings.hasSelectedLine) {
-            val inferredLine = entry.lines.firstOrNull { it.isNotBlank() }
-            if (inferredLine != null) {
-                selectLine(inferredLine)
-            }
-        }
-        val state = _uiState.value
-        val baseStop = entry.toTransitStop(directionId = 0)
-        val resolvedDirOnCurrentLine = GttRealtimeRepository.resolveStopDirectionOnLinePatterns(
-            stop = baseStop,
-            linePatterns = state.routePatterns,
-        )
-        val stop = baseStop.copy(directionId = resolvedDirOnCurrentLine ?: 0)
-        cameraFlySeq++
-        val targetCam = CameraState(
-            centerLat = stop.lat,
-            centerLon = stop.lon,
-            zoom = state.camera.zoom.coerceAtLeast(15.6).coerceAtMost(CameraState.MAX_ZOOM),
-        )
-        _uiState.update { current ->
-            current.copy(
-                cameraFlyRequest = CameraFlyRequest(target = targetCam, id = cameraFlySeq),
-            )
-        }
-        selectStop(stop)
-    }
-
-    fun refreshSelectedStopArrivals(silent: Boolean = false) {
-        val stop = _uiState.value.selectedStop ?: return
-        val line = _uiState.value.settings.selectedLine
-        val liveVehicles = _uiState.value.lineVehicles
-        val routePatterns = _uiState.value.routePatterns
-        stopArrivalsJob?.cancel()
-        stopArrivalsJob = viewModelScope.launch {
-            if (!silent) {
-                _uiState.update { it.copy(isLoadingStopArrivals = true) }
-            }
-            val arrivals = repository.fetchStopArrivals(
-                stop = stop,
-                preferredLine = line,
-                liveVehicles = liveVehicles,
-                routePatterns = routePatterns,
-                forceRefresh = !silent,
-            )
-            if (_uiState.value.selectedStop?.stopId == stop.stopId) {
-                _uiState.update {
-                    it.copy(
-                        stopArrivals = arrivals,
-                        isLoadingStopArrivals = false,
-                        nowMillis = System.currentTimeMillis(),
-                    )
-                }
-            }
-        }
-    }
+    fun refreshSelectedStopArrivals(silent: Boolean = false) =
+        stopFocusCoordinator.refreshSelectedStopArrivals(silent)
 
     private fun requestWidgetUpdatesAsync(
         includeMap: Boolean = true,
@@ -1485,111 +1043,15 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun toggleFavoriteStop(stop: TransitStop) {
-        val state = _uiState.value
-        val fav = FavoriteStop(
-            stopId = stop.stopId,
-            stopCode = stop.displayCode,
-            name = stop.name,
-            lat = stop.lat,
-            lon = stop.lon,
-            lineCode = state.settings.selectedLine,
-            directionId = stop.directionId,
-            terminusName = state.terminusForDirection(stop.directionId),
-        )
-        val (updated, added) = preferences.toggleFavoriteStop(fav)
-        val label = formatTurinLabel(stop.name)
-        _uiState.update {
-            it.copy(
-                favoriteStops = updated,
-                favoriteStopIds = updated.map { favStop -> favStop.stopId }.toSet(),
-                statusToast = if (added) {
-                    tr("Fermata \"$label\" salvata nei preferiti", "Stop \"$label\" saved to favorites")
-                } else {
-                    tr("Rimossa dai preferiti", "Removed from favorites")
-                },
-            )
-        }
-        regenerateWidgetPreview()
-        refreshStopWidgetPreview()
-        requestWidgetUpdatesAsync(includeMap = true, includeStops = true)
-    }
+    fun toggleFavoriteStop(stop: TransitStop) = alertCoordinator.toggleFavoriteStop(stop)
 
-    fun removeFavoriteStop(stopId: String) {
-        val updated = preferences.removeFavoriteStop(stopId)
-        _uiState.update {
-            it.copy(
-                favoriteStops = updated,
-                favoriteStopIds = updated.map { favStop -> favStop.stopId }.toSet(),
-                statusToast = tr("Fermata rimossa dai preferiti", "Stop removed from favorites"),
-            )
-        }
-        regenerateWidgetPreview()
-        refreshStopWidgetPreview()
-        requestWidgetUpdatesAsync(includeMap = true, includeStops = true)
-    }
+    fun removeFavoriteStop(stopId: String) = alertCoordinator.removeFavoriteStop(stopId)
 
-    fun toggleFavoriteLine(lineCode: String) {
-        val raw = lineCode.trim().uppercase().ifBlank { return }
-        val cleaned = com.example.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
-            .takeIf { it.isNotBlank() && it != "?" } ?: raw
-        val (updated, added) = preferences.toggleFavoriteLine(cleaned)
-        val settingsNow = _uiState.value.settings
-        _uiState.update {
-            it.copy(
-                favoriteLines = updated,
-                statusToast = if (added) {
-                    tr("Linea $cleaned aggiunta ai preferiti", "Line $cleaned added to favorites")
-                } else {
-                    tr("Linea $cleaned rimossa dai preferiti", "Line $cleaned removed from favorites")
-                },
-            )
-        }
-        syncLinePickerState()
-        viewModelScope.launch(Dispatchers.IO) {
-            if (added && settingsNow.notifyFavoriteLineAlerts) {
-                val knownAlerts = _uiState.value.allAlerts.ifEmpty {
-                    repository.getLastCachedSnapshot()?.alerts.orEmpty()
-                }
-                if (knownAlerts.isNotEmpty()) {
-                    FavoriteAlertNotifier.markAlertsSeen(
-                        context = appContext,
-                        alerts = knownAlerts,
-                        favoriteLines = listOf(cleaned),
-                    )
-                }
-            }
-            FavoriteAlertsScheduler.syncSchedule(
-                context = appContext,
-                enabled = settingsNow.notifyFavoriteLineAlerts,
-                hasFavoriteLines = updated.isNotEmpty(),
-            )
-            val cachedAlerts = _uiState.value.allAlerts.takeIf { it.isNotEmpty() }
-                ?: repository.getLastCachedSnapshot()?.alerts
-            FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, cachedAlerts)
-        }
-    }
+    fun toggleFavoriteLine(lineCode: String) = alertCoordinator.toggleFavoriteLine(lineCode)
 
-    fun openFavoriteStop(fav: FavoriteStop) {
-        val currentLine = _uiState.value.settings.selectedLine
-        val needsLineSwitch = fav.lineCode.isNotBlank() && !currentLine.equals(fav.lineCode, ignoreCase = true)
-        if (needsLineSwitch) {
-            selectLine(fav.lineCode)
-        }
-        val stop = fav.toTransitStop()
-        cameraFlySeq++
-        val targetCam = CameraState(
-            centerLat = stop.lat,
-            centerLon = stop.lon,
-            zoom = _uiState.value.camera.zoom.coerceAtLeast(15.4).coerceAtMost(CameraState.MAX_ZOOM),
-        )
-        _uiState.update { state ->
-            state.copy(
-                cameraFlyRequest = CameraFlyRequest(target = targetCam, id = cameraFlySeq),
-            )
-        }
-        selectStop(stop)
-    }
+    fun openFavoriteStop(fav: FavoriteStop) = stopFocusCoordinator.openFavoriteStop(fav)
+
+    fun openFavoriteStopById(stopId: String) = stopFocusCoordinator.openFavoriteStopById(stopId)
 
     fun setMapStyle(style: MapStyle) {
         val updated = preferences.updateSettings { it.copy(mapStyle = style) }
@@ -1767,154 +1229,20 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setNotifyFavoriteLineAlerts(enabled: Boolean) {
-        val updated = preferences.updateSettings { it.copy(notifyFavoriteLineAlerts = enabled) }
-        val favorites = _uiState.value.favoriteLines
-        val toast = when {
-            !enabled -> tr("Notifiche avvisi disattivate", "Alert notifications disabled")
-            favorites.isEmpty() -> tr(
-                "Notifiche attivate · aggiungi una linea ai preferiti (★)",
-                "Notifications enabled · add a line to favorites (★)",
-            )
-            favorites.size == 1 -> tr(
-                "Notifiche attivate per la linea ${favorites.first()}",
-                "Notifications enabled for line ${favorites.first()}",
-            )
-            else -> tr(
-                "Notifiche attivate per ${favorites.size} linee preferite",
-                "Notifications enabled for ${favorites.size} favorite lines",
-            )
-        }
-        _uiState.update { it.copy(settings = updated, statusToast = toast) }
+    fun setNotifyFavoriteLineAlerts(enabled: Boolean) =
+        alertCoordinator.setNotifyFavoriteLineAlerts(enabled)
 
-        viewModelScope.launch(Dispatchers.IO) {
-            if (enabled) {
-                FavoriteAlertNotifier.ensureChannel(appContext)
-                // Seed currently active alerts as baseline so turning on notifications never
-                // spams old already-active notices (only brand-new alerts will notify).
-                val baselineAlerts = _uiState.value.allAlerts
-                    .ifEmpty { repository.getLastCachedSnapshot()?.alerts.orEmpty() }
-                    .ifEmpty { repository.fetchServiceAlertsNow().orEmpty() }
-                if (baselineAlerts.isNotEmpty()) {
-                    FavoriteAlertNotifier.markAlertsSeen(
-                        context = appContext,
-                        alerts = baselineAlerts,
-                        favoriteLines = favorites.ifEmpty { null },
-                    )
-                }
-                preferences.setAlertBaselineSeeded(true)
-            }
-            FavoriteAlertsScheduler.syncSchedule(
-                context = appContext,
-                enabled = enabled,
-                hasFavoriteLines = favorites.isNotEmpty(),
-            )
-        }
-    }
+    fun onNotificationPermissionDenied() = alertCoordinator.onNotificationPermissionDenied()
 
-    fun onNotificationPermissionDenied() {
-        val updated = preferences.updateSettings { it.copy(notifyFavoriteLineAlerts = false) }
-        _uiState.update {
-            it.copy(
-                settings = updated,
-                statusToast = tr("Permesso notifiche non concesso", "Notification permission denied"),
-            )
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            FavoriteAlertsScheduler.syncSchedule(
-                context = appContext,
-                enabled = false,
-                hasFavoriteLines = false,
-            )
-        }
-    }
+    fun toggleNotifyAlertCategory(category: ServiceAlertCategory) =
+        alertCoordinator.toggleNotifyAlertCategory(category)
 
-    fun toggleNotifyAlertCategory(category: ServiceAlertCategory) {
-        val current = preferences.currentSettings().notifyAlertCategories
-        val next = if (category in current) current - category else current + category
-        updateNotifyAlertCategories(next, newlyAdded = if (category !in current) setOf(category) else emptySet())
-    }
+    fun toggleAllNotifyAlertCategories(selectAll: Boolean) =
+        alertCoordinator.toggleAllNotifyAlertCategories(selectAll)
 
-    fun toggleAllNotifyAlertCategories(selectAll: Boolean) {
-        val current = preferences.currentSettings().notifyAlertCategories
-        val all = ServiceAlertCategory.entries.toSet()
-        val next = if (selectAll) all else emptySet()
-        updateNotifyAlertCategories(next, newlyAdded = next - current)
-    }
+    fun refreshServiceAlerts() = alertCoordinator.refreshServiceAlerts()
 
-    private fun updateNotifyAlertCategories(
-        next: Set<ServiceAlertCategory>,
-        newlyAdded: Set<ServiceAlertCategory>,
-    ) {
-        val updated = preferences.updateSettings { it.copy(notifyAlertCategories = next) }
-        _uiState.update { it.copy(settings = updated) }
-        if (updated.notifyFavoriteLineAlerts && newlyAdded.isNotEmpty()) {
-            val favorites = _uiState.value.favoriteLines
-            viewModelScope.launch(Dispatchers.IO) {
-                val active = _uiState.value.allAlerts
-                    .ifEmpty { repository.getLastCachedSnapshot()?.alerts.orEmpty() }
-                    .filter { it.classifyCategory() in newlyAdded }
-                if (active.isNotEmpty()) {
-                    FavoriteAlertNotifier.markAlertsSeen(
-                        context = appContext,
-                        alerts = active,
-                        favoriteLines = favorites.ifEmpty { null },
-                    )
-                }
-            }
-        }
-    }
-
-    fun refreshServiceAlerts() {
-        if (!_uiState.value.settings.showServiceAlerts || _uiState.value.isRefreshingAlerts) return
-        _uiState.update { it.copy(isRefreshingAlerts = true) }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val fresh = repository.fetchServiceAlertsNow()
-                if (fresh != null) {
-                    val activeLine = preferences.currentSettings().selectedLine
-                    val lineAlerts = if (activeLine.isBlank()) {
-                        emptyList()
-                    } else {
-                        filterAlertsForLine(fresh, activeLine)
-                    }
-                    _uiState.update { state ->
-                        state.copy(
-                            allAlerts = fresh,
-                            lineAlerts = lineAlerts,
-                            isRefreshingAlerts = false,
-                        )
-                    }
-                    FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, fresh)
-                } else {
-                    _uiState.update { state ->
-                        state.copy(
-                            isRefreshingAlerts = false,
-                            statusToast = tr(
-                                "Impossibile aggiornare gli avvisi GTT ora",
-                                "Unable to refresh GTT alerts right now",
-                            ),
-                        )
-                    }
-                }
-            } catch (_: Exception) {
-                _uiState.update { it.copy(isRefreshingAlerts = false) }
-            }
-        }
-    }
-
-    fun markVisibleAlertsAsSeen() {
-        val alerts = _uiState.value.allAlerts
-        if (alerts.isEmpty()) return
-        val favorites = _uiState.value.favoriteLines
-        viewModelScope.launch(Dispatchers.IO) {
-            FavoriteAlertNotifier.markAlertsSeen(
-                context = appContext,
-                alerts = alerts,
-                favoriteLines = favorites.ifEmpty { null },
-            )
-        }
-    }
+    fun markVisibleAlertsAsSeen() = alertCoordinator.markVisibleAlertsAsSeen()
 
     fun setHideInactiveOnMap(hide: Boolean) {
         val updated = preferences.updateSettings { it.copy(hideInactiveOnMap = hide) }
@@ -1965,15 +1293,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun triggerHomeWidgetSync() = widgetCoordinator.triggerHomeWidgetSync()
 
-    fun openFavoriteStopById(stopId: String) {
-        val cleaned = stopId.trim()
-        if (cleaned.isEmpty()) return
-        val fav = _uiState.value.favoriteStops.firstOrNull {
-            it.stopId.equals(cleaned, ignoreCase = true)
-        } ?: return
-        openFavoriteStop(fav)
-    }
-
     fun refreshStopWidgetPreview() = widgetCoordinator.refreshStopWidgetPreview()
 
     fun regenerateWidgetPreview(force: Boolean = false) = widgetCoordinator.regenerateWidgetPreview(force)
@@ -1995,76 +1314,19 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun saveGithubRepoSlug(slug: String) = updateCoordinator.saveGithubRepoSlug(slug)
 
     suspend fun loadRoutePatternsForAlertEditor(lineCode: String): List<RoutePattern> =
-        withContext(Dispatchers.IO) {
-            val clean = lineCode.trim().uppercase()
-            if (clean.isEmpty()) return@withContext emptyList()
-            val fast = runCatching { repository.getFastRoutePatternsBatch(setOf(clean))[clean] }.getOrNull()
-            if (!fast.isNullOrEmpty()) return@withContext fast
-            runCatching { repository.fetchRoutePatterns(clean) }.getOrDefault(emptyList())
-        }
+        alertCoordinator.loadRoutePatternsForAlertEditor(lineCode)
 
-    fun saveStopArrivalAlertRule(rule: StopArrivalAlertRule) {
-        val updated = preferences.upsertStopArrivalAlertRule(rule)
-        _uiState.update {
-            it.copy(
-                stopArrivalAlertRules = updated,
-                statusToast = tr(
-                    "Avviso salvato · Linea ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
-                    "Alert saved · Line ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
-                ),
-            )
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            StopArrivalAlertScheduler.syncSchedule(appContext)
-        }
-    }
+    fun saveStopArrivalAlertRule(rule: StopArrivalAlertRule) =
+        alertCoordinator.saveStopArrivalAlertRule(rule)
 
-    fun toggleStopArrivalAlertRule(ruleId: String, enabled: Boolean) {
-        val updated = preferences.setStopArrivalAlertRuleEnabled(ruleId, enabled)
-        _uiState.update { it.copy(stopArrivalAlertRules = updated) }
-        viewModelScope.launch(Dispatchers.IO) {
-            if (!enabled) {
-                StopArrivalAlertEngine.stopRuleTracking(
-                    context = appContext,
-                    ruleId = ruleId,
-                    markWindowCompleted = false,
-                )
-            } else {
-                StopArrivalAlertScheduler.syncSchedule(appContext)
-            }
-        }
-    }
+    fun toggleStopArrivalAlertRule(ruleId: String, enabled: Boolean) =
+        alertCoordinator.toggleStopArrivalAlertRule(ruleId, enabled)
 
-    fun deleteStopArrivalAlertRule(ruleId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            StopArrivalAlertEngine.stopRuleTracking(
-                context = appContext,
-                ruleId = ruleId,
-                markWindowCompleted = false,
-            )
-            val updated = preferences.deleteStopArrivalAlertRule(ruleId)
-            StopArrivalAlertScheduler.syncSchedule(appContext)
-            _uiState.update {
-                it.copy(
-                    stopArrivalAlertRules = updated,
-                    statusToast = tr("Avviso eliminato", "Alert deleted"),
-                )
-            }
-        }
-    }
+    fun deleteStopArrivalAlertRule(ruleId: String) =
+        alertCoordinator.deleteStopArrivalAlertRule(ruleId)
 
-    fun stopLiveAlertTracking(ruleId: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            StopArrivalAlertEngine.stopRuleTracking(
-                context = appContext,
-                ruleId = ruleId,
-                markWindowCompleted = false,
-            )
-            _uiState.update {
-                it.copy(statusToast = tr("Live Update fermata", "Live Update stopped"))
-            }
-        }
-    }
+    fun stopLiveAlertTracking(ruleId: String) =
+        alertCoordinator.stopLiveAlertTracking(ruleId)
 
     fun openStopArrivalAlertTarget(
         lineCode: String,
@@ -2074,17 +1336,13 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         lat: Double,
         lon: Double,
         directionId: Int,
-    ) {
-        val fav = FavoriteStop(
-            stopId = stopId,
-            stopCode = stopCode.ifBlank { stopId },
-            name = stopName.ifBlank { "Fermata $stopCode" },
-            lat = lat,
-            lon = lon,
-            lineCode = lineCode.trim().uppercase(),
-            directionId = directionId,
-            terminusName = null,
-        )
-        openFavoriteStop(fav)
-    }
+    ) = alertCoordinator.openStopArrivalAlertTarget(
+        lineCode = lineCode,
+        stopId = stopId,
+        stopCode = stopCode,
+        stopName = stopName,
+        lat = lat,
+        lon = lon,
+        directionId = directionId,
+    )
 }

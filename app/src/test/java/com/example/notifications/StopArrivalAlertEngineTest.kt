@@ -797,5 +797,175 @@ class StopArrivalAlertEngineTest {
         assertFalse(com.example.ui.screens.isMetroLineSearchQuery("M2"))
         assertFalse(com.example.ui.screens.isMetroLineSearchQuery(""))
     }
+
+    @Test
+    fun preDepartureRejectsOppositeDirectionAndAnchorJumpAndDistantFalseStart() {
+        val now = epochAt(2026, 11, 30, 9, 15)
+        val nowSec = now / 1000L
+
+        // 4.0 km west-to-east corridor (~51 points, 0.001 lon ≈ 78.5m each); Santa Rita at ~3.7 km (lon 7.6870)
+        val dir0Points = (0..50).map { i -> GeoPoint(45.0620, 7.6400 + i * 0.0010) }
+        val dir1Points = dir0Points.reversed()
+        val distantStopRule = sampleRule(leadMinutes = 15).copy(
+            stopId = "317",
+            stopCode = "317",
+            stopName = "Fermata 317 - SANTA RITA",
+            directionId = 0,
+            terminusName = "Giulio Cesare Cap",
+            lat = 45.0620,
+            lon = 7.6870,
+        )
+        val patterns = listOf(
+            RoutePattern(
+                id = "12_dir0",
+                name = "Giulio Cesare Cap",
+                directionId = 0,
+                segments = listOf(dir0Points),
+                stops = listOf(
+                    TransitStop("allamano_0", "1200", "ALLAMANO CAP", 45.0620, 7.6400, 0),
+                    TransitStop("317", "317", "SANTA RITA", 45.0620, 7.6870, 0),
+                ),
+            ),
+            RoutePattern(
+                id = "12_dir1",
+                name = "Allason Cap",
+                directionId = 1,
+                segments = listOf(dir1Points),
+                stops = listOf(
+                    TransitStop("317b", "318", "SANTA RITA OPP", 45.0620, 7.6870, 1),
+                    TransitStop("allason_1", "1299", "ALLASON CAP", 45.0620, 7.6400, 1),
+                ),
+            ),
+        )
+
+        val capolineaRun = StopArrival(
+            lineCode = "12",
+            headsign = "Giulio Cesare Cap",
+            arrivalEpochSeconds = nowSec + 839L,
+            isRealtime = true,
+            vehicleId = null,
+            sourceLabel = "GTT Palina",
+        )
+
+        // 1. Stop is ~3.7 km from origin capolinea with NO bus sitting at origin -> MUST NOT start "Al capolinea"!
+        val emptyCapolineaSelected = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = distantStopRule,
+            arrivals = listOf(capolineaRun),
+            liveVehicles = emptyList(),
+            routePatterns = patterns,
+            nowMillis = now,
+        )
+        assertNull(
+            "3.7 km stop with zero buses at origin capolinea must not trigger pre-departure Al capolinea",
+            emptyCapolineaSelected,
+        )
+
+        // 2. Bus #9037 is mid-route heading WEST (270°) away from Santa Rita with missing directionId (approach == null),
+        //    while bus #9070 is parked at origin capolinea waiting to depart.
+        val opposite9037 = BusVehicle(
+            entityId = "ent_9037",
+            vehicleId = "9037",
+            label = "9037",
+            rawRouteId = "12U",
+            lineCode = "12",
+            tripId = "trip_9037",
+            directionId = null, // Force geometric resolution / null-approach path
+            latitude = 45.0620,
+            longitude = 7.6650,
+            bearing = 270f, // Moving west, opposite to dir 0 east (90°)
+            speedKmh = 24f,
+            timestampSeconds = nowSec - 5L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+        )
+        val parked9070AtOrigin = liveBus(
+            id = "9070",
+            lon = 7.6403,
+            nowMillis = now,
+            directionId = 0,
+            bearing = 90f,
+            speedKmh = 0f,
+            stationarySinceMillis = now - 240_000L,
+        )
+
+        assertFalse(
+            "Opposite-direction #9037 must fail pre-departure linked vehicle validation",
+            ArrivalScheduleCalculator.isPreDepartureLinkedVehicleValid(
+                bus = opposite9037,
+                rule = distantStopRule,
+                routePatterns = patterns,
+                nowMillis = now,
+            ),
+        )
+        assertTrue(
+            "Parked #9070 at origin capolinea must pass pre-departure linked vehicle validation",
+            ArrivalScheduleCalculator.isPreDepartureLinkedVehicleValid(
+                bus = parked9070AtOrigin,
+                rule = distantStopRule,
+                routePatterns = patterns,
+                nowMillis = now,
+            ),
+        )
+
+        val badOppositeArrival = StopArrival(
+            lineCode = "12",
+            headsign = "Giulio Cesare Cap",
+            arrivalEpochSeconds = nowSec + 275L,
+            isRealtime = true,
+            vehicleId = "9037",
+            sourceLabel = "GTT Palina",
+        )
+        val pickedWithBusAtOrigin = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = distantStopRule,
+            arrivals = listOf(badOppositeArrival, capolineaRun),
+            liveVehicles = listOf(opposite9037, parked9070AtOrigin),
+            routePatterns = patterns,
+            nowMillis = now,
+        )
+        assertNotNull(pickedWithBusAtOrigin)
+        assertEquals(capolineaRun.arrivalEpochSeconds, pickedWithBusAtOrigin!!.arrivalEpochSeconds)
+        assertNull(pickedWithBusAtOrigin.vehicleId)
+
+        // 3. Even if #9037 wasn't matched as opposite by telemetry, the 791s -> 275s (-516s) jump & 3.7km floor
+        //    MUST be rejected during refresh!
+        val unlinkedJumpAttempt = StopArrival(
+            lineCode = "12",
+            headsign = "Giulio Cesare Cap",
+            arrivalEpochSeconds = nowSec + 275L,
+            isRealtime = true,
+            vehicleId = null,
+            sourceLabel = "GTT Palina",
+        )
+        val refreshRejected = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = distantStopRule,
+            arrivals = listOf(unlinkedJumpAttempt),
+            liveVehicles = listOf(parked9070AtOrigin),
+            routePatterns = patterns,
+            nowMillis = now,
+            anchorEpochSeconds = nowSec + 791L,
+        )
+        assertNull("Large backward ETA jump (791s -> 275s) must be rejected", refreshRejected)
+
+        // 4. Once anchored to #9070, a candidate for another vehicle ID within 3m cannot hijack the track
+        val otherBus9088 = liveBus("9088", lon = 7.6404, nowMillis = now, directionId = 0, speedKmh = 0f)
+        val hijackAttempt = StopArrival(
+            lineCode = "12",
+            headsign = "Giulio Cesare Cap",
+            arrivalEpochSeconds = nowSec + 800L,
+            isRealtime = true,
+            vehicleId = "9088",
+            sourceLabel = "GTT Palina",
+        )
+        val hijackRejected = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = distantStopRule,
+            arrivals = listOf(hijackAttempt),
+            liveVehicles = listOf(parked9070AtOrigin, otherBus9088),
+            routePatterns = patterns,
+            nowMillis = now,
+            anchorEpochSeconds = nowSec + 820L,
+            anchorVehicleId = "9070",
+        )
+        assertNull("Anchored vehicle #9070 must not swap to #9088 mid-track", hijackRejected)
+    }
 }
 

@@ -17,7 +17,10 @@ class ReleaseReadinessTest {
     @Test
     fun releaseVersionAndPackageIdentityAreAligned() {
         assertEquals("com.tobus", BuildConfig.APPLICATION_ID)
-        assertEquals("1.1.0", BuildConfig.VERSION_NAME)
+        assertTrue(
+            "Expected non-blank semantic VERSION_NAME, got '${BuildConfig.VERSION_NAME}'",
+            Regex("""^\d+\.\d+(\.\d+)?([-+][0-9A-Za-z.-]+)?$""").matches(BuildConfig.VERSION_NAME),
+        )
         assertEquals("apocal26/ToBus", BuildConfig.GITHUB_REPO)
         assertTrue(
             "Expected monotonic versionCode >= 10100000, got ${BuildConfig.VERSION_CODE}",

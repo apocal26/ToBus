@@ -230,6 +230,8 @@ object ArrivalScheduleCalculator {
     const val PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX = "CAPOLINEA_"
     const val PRE_DEPARTURE_DISPLAY_LABEL = "CAPOLINEA"
     const val PRE_DEPARTURE_MAX_PROGRESS_PERMILLE = 115
+    const val NEAR_CAPOLINEA_DISTANCE_METERS = 1_500.0
+    const val PRE_DEPARTURE_ANCHOR_MAX_DRIFT_SECONDS = 3L * 60L
     private const val ORIGIN_TERMINUS_PROXIMITY_METERS = 260.0
 
     /**
@@ -570,7 +572,8 @@ object ArrivalScheduleCalculator {
 
     /**
      * Returns true when a real live non-depot vehicle of [lineCode] is currently sitting near
-     * the origin capolinea of [originPoint].
+     * the origin capolinea of [originPoint]. Fast-moving vehicles already confirmed on the opposite
+     * direction passing nearby are ignored.
      */
     fun hasBusAtOriginTerminus(
         lineCode: String,
@@ -578,21 +581,101 @@ object ArrivalScheduleCalculator {
         liveVehicles: List<BusVehicle>,
         routePatterns: List<RoutePattern>,
         nowMillis: Long,
+        targetDirectionId: Int? = null,
     ): Boolean {
         if (originPoint == null || liveVehicles.isEmpty()) return false
         return liveVehicles.any { v ->
             val matchesLine = v.lineCode.equals(lineCode, ignoreCase = true) ||
                 v.rawRouteId.equals(lineCode, ignoreCase = true)
             if (!matchesLine) return@any false
-            val health = GttFleetAnalyzer.assess(v, routePatterns, nowMillis)
-            if (health.isInDepot || health.isStaleGps) return@any false
-            GttFleetAnalyzer.haversineMeters(
+            val spatial = GttFleetAnalyzer.assessSpatial(v, routePatterns)
+            val health = GttFleetAnalyzer.assessWithSpatial(v, spatial, nowMillis)
+            if (health.isInDepot || health.isStaleGps || health.isOffRoute) return@any false
+            if (GttFleetAnalyzer.isConfirmedMatoPhantomWithSpatial(v, spatial, routePatterns.isNotEmpty(), nowMillis)) {
+                return@any false
+            }
+            val distToOrigin = GttFleetAnalyzer.haversineMeters(
                 v.latitude,
                 v.longitude,
                 originPoint.lat,
                 originPoint.lon,
-            ) <= ORIGIN_TERMINUS_PROXIMITY_METERS
+            )
+            if (distToOrigin > ORIGIN_TERMINUS_PROXIMITY_METERS) return@any false
+            if (targetDirectionId != null && (v.speedKmh ?: 0f) >= 15f) {
+                val resolvedDir = GttFleetAnalyzer.resolveDirectionId(v, routePatterns)
+                if (resolvedDir != null && resolvedDir != targetDirectionId) return@any false
+            }
+            true
         }
+    }
+
+    /**
+     * Validates that a live physical [bus] linked to a pre-departure capolinea arrival is actually
+     * healthy, on the same line, and either resting at the origin terminus waiting to depart or
+     * actively approaching [rule]'s stop on the correct direction.
+     */
+    fun isPreDepartureLinkedVehicleValid(
+        bus: BusVehicle,
+        rule: StopArrivalAlertRule,
+        routePatterns: List<RoutePattern>,
+        nowMillis: Long,
+        originMetrics: OriginStopMetrics? = estimateOriginToStopMetrics(rule.toTransitStop(), routePatterns),
+    ): Boolean {
+        val sameLine = bus.lineCode.equals(rule.lineCode, ignoreCase = true) ||
+            bus.rawRouteId.equals(rule.lineCode, ignoreCase = true)
+        if (!sameLine) return false
+
+        val spatial = GttFleetAnalyzer.assessSpatial(bus, routePatterns)
+        val health = GttFleetAnalyzer.assessWithSpatial(bus, spatial, nowMillis)
+        if (health.isInDepot ||
+            health.isStaleGps ||
+            health.isOffRoute ||
+            GttFleetAnalyzer.isConfirmedMatoPhantomWithSpatial(bus, spatial, routePatterns.isNotEmpty(), nowMillis)
+        ) {
+            return false
+        }
+
+        val stop = rule.toTransitStop()
+        val originPoint = originMetrics?.originPoint
+        val atOriginTerminus = originPoint != null &&
+            (bus.speedKmh ?: 0f) < 15f &&
+            GttFleetAnalyzer.haversineMeters(
+                bus.latitude,
+                bus.longitude,
+                originPoint.lat,
+                originPoint.lon,
+            ) <= ORIGIN_TERMINUS_PROXIMITY_METERS
+
+        if (!atOriginTerminus) {
+            val resolvedDir = GttFleetAnalyzer.resolveDirectionId(bus, routePatterns)
+            if (resolvedDir != null && resolvedDir != stop.directionId) {
+                return false
+            }
+            val linkedApproach = GttFleetAnalyzer.estimateBusApproachToStop(
+                bus = bus,
+                stop = stop,
+                routePatterns = routePatterns,
+                nowMillis = nowMillis,
+                allowTrafficPaused = true,
+                isLockedTrack = false,
+            )
+            if (linkedApproach == null || linkedApproach.alreadyPassed) {
+                return false
+            }
+        } else {
+            val linkedApproach = GttFleetAnalyzer.estimateBusApproachToStop(
+                bus = bus,
+                stop = stop,
+                routePatterns = routePatterns,
+                nowMillis = nowMillis,
+                allowTrafficPaused = true,
+                isLockedTrack = false,
+            )
+            if (linkedApproach != null && linkedApproach.alreadyPassed) {
+                return false
+            }
+        }
+        return true
     }
 
     /**
@@ -611,6 +694,7 @@ object ArrivalScheduleCalculator {
         nowMillis: Long,
         maxLeadSecondsOverride: Long? = null,
         anchorEpochSeconds: Long? = null,
+        anchorVehicleId: String? = null,
         excludedVehicleIds: Set<String> = emptySet(),
         excludedScheduledEpochs: Set<Long> = emptySet(),
     ): StopArrival? {
@@ -621,15 +705,26 @@ object ArrivalScheduleCalculator {
             ?: (rule.leadMinutes.coerceIn(1, 45) * 60L + LEAD_TIME_GRACE_SECONDS)
 
         val originMetrics = estimateOriginToStopMetrics(stop, routePatterns)
-        val withinOriginLead = originMetrics != null && originMetrics.travelSeconds <= maxLeadSec
         val busAtOrigin = hasBusAtOriginTerminus(
             lineCode = rule.lineCode,
             originPoint = originMetrics?.originPoint,
             liveVehicles = liveVehicles,
             routePatterns = routePatterns,
             nowMillis = nowMillis,
+            targetDirectionId = stop.directionId,
         )
-        if (!withinOriginLead && !busAtOrigin) return null
+        val nearOriginWithinLead = originMetrics != null &&
+            originMetrics.distanceMeters <= NEAR_CAPOLINEA_DISTANCE_METERS &&
+            originMetrics.travelSeconds <= maxLeadSec
+        val reachableFromOrigin = originMetrics == null || originMetrics.travelSeconds <= maxLeadSec
+        if (!nearOriginWithinLead && !(busAtOrigin && reachableFromOrigin)) return null
+
+        val minPreDepEtaSec = if (originMetrics != null && originMetrics.distanceMeters >= 500.0) {
+            val factor = if (anchorEpochSeconds != null && anchorEpochSeconds > 0L) 0.45 else 0.55
+            maxOf(45L, (originMetrics.travelSeconds * factor).toLong())
+        } else {
+            45L
+        }
 
         val lineVehicles = liveVehicles.filter { v ->
             (v.lineCode.equals(rule.lineCode, ignoreCase = true) ||
@@ -643,11 +738,13 @@ object ArrivalScheduleCalculator {
         } else {
             excludedVehicleIds.mapTo(HashSet()) { it.trim().uppercase() }
         }
+        val normalizedAnchorVid = anchorVehicleId?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals(PRE_DEPARTURE_DISPLAY_LABEL, ignoreCase = true) }
 
         val candidates = arrivals.filter { arr ->
             if (!arr.lineCode.equals(rule.lineCode, ignoreCase = true)) return@filter false
             val etaSec = arr.arrivalEpochSeconds - nowSec
-            if (etaSec !in 45L..maxLeadSec) return@filter false
+            if (etaSec !in minPreDepEtaSec..maxLeadSec) return@filter false
 
             if (excludedScheduledEpochs.isNotEmpty() &&
                 excludedScheduledEpochs.any { kotlin.math.abs(arr.arrivalEpochSeconds - it) <= 120L }
@@ -656,7 +753,7 @@ object ArrivalScheduleCalculator {
             }
 
             if (anchorEpochSeconds != null && anchorEpochSeconds > 0L) {
-                if (kotlin.math.abs(arr.arrivalEpochSeconds - anchorEpochSeconds) > 8L * 60L) {
+                if (kotlin.math.abs(arr.arrivalEpochSeconds - anchorEpochSeconds) > PRE_DEPARTURE_ANCHOR_MAX_DRIFT_SECONDS) {
                     return@filter false
                 }
             }
@@ -671,26 +768,27 @@ object ArrivalScheduleCalculator {
             if (!trustedSource) return@filter false
 
             val linkedVid = arr.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
+            if (normalizedAnchorVid != null && linkedVid != null && !linkedVid.equals(normalizedAnchorVid, ignoreCase = true)) {
+                return@filter false
+            }
             if (linkedVid != null) {
                 if (excludedUpper.isNotEmpty() && linkedVid.uppercase() in excludedUpper) {
                     return@filter false
                 }
-                val linkedBus = lineVehicles.firstOrNull {
+                val linkedBus = liveVehicles.firstOrNull {
                     it.vehicleId.equals(linkedVid, ignoreCase = true) ||
                         it.label.equals(linkedVid, ignoreCase = true)
                 }
-                if (linkedBus != null) {
-                    val linkedApproach = GttFleetAnalyzer.estimateBusApproachToStop(
+                if (linkedBus != null &&
+                    !isPreDepartureLinkedVehicleValid(
                         bus = linkedBus,
-                        stop = stop,
+                        rule = rule,
                         routePatterns = routePatterns,
                         nowMillis = nowMillis,
-                        allowTrafficPaused = true,
-                        isLockedTrack = true,
+                        originMetrics = originMetrics,
                     )
-                    if (linkedApproach != null && linkedApproach.alreadyPassed) {
-                        return@filter false
-                    }
+                ) {
+                    return@filter false
                 }
             }
             true

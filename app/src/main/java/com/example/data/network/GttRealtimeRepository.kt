@@ -2,7 +2,6 @@ package com.example.data.network
 
 import android.content.Context
 import android.os.SystemClock
-import android.util.Log
 import com.example.data.model.BusVehicle
 import com.example.data.model.DataSourceMode
 import com.example.data.model.DataSourceStatus
@@ -14,9 +13,13 @@ import com.example.data.model.LiveFeedSnapshot
 import com.example.data.model.RoutePattern
 import com.example.data.model.ServiceAlertInfo
 import com.example.data.model.StopArrival
+import com.example.data.model.StopSearchEntry
 import com.example.data.model.TransitStop
 import com.example.data.model.TripDelayInfo
-import com.example.data.model.VehicleStopStatus
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -24,24 +27,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
-import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 /**
- * Multi-source Turin GTT aggregator inspired by Infomezzi:
+ * Multi-source Turin GTT aggregator combining:
  * 1. GTT Official GTFS-RT Vehicle Positions (percorsieorari.gtt.to.it)
  * 2. BusOne Normalized GTT GTFS-RT Proxy (proxy.busone.app)
  * 3. GTT Official / BusOne Trip Updates (real-time schedule delay & next stop)
  * 4. GTT Service Alerts (active line detours & warnings, throttled for low battery)
- * 5. MATO OpenTripPlanner GraphQL (cached route geometry)
+ * 5. MATO OpenTripPlanner GraphQL + MQTT WebSocket live telemetry
  *
- * Merges vehicles per fleet ID keeping the freshest GPS timestamp, and tracks
- * coordinate movement across polls to detect stale/frozen onboard transponders.
+ * Delegates disk persistence to [GttRepositoryDiskCache], movement tracking to
+ * [GttMovementTracker], HTTP feeds to [GttRealtimeHttpFeeds], and stop arrivals to
+ * [GttStopArrivalsCoordinator].
  */
 class GttRealtimeRepository private constructor(context: Context) {
 
@@ -88,8 +85,8 @@ class GttRealtimeRepository private constructor(context: Context) {
             staticRouteStoreProvider = { staticRouteStore },
             stopNameCache = stopNameMemoryCache,
             userAgent = USER_AGENT,
-            matoEndpoints = MATO_GRAPHQL_ENDPOINTS,
-            overpassEndpoints = OVERPASS_ENDPOINTS,
+            matoEndpoints = GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS,
+            overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
         )
     }
     private val depotGeometryService: GttDepotGeometryService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -97,69 +94,54 @@ class GttRealtimeRepository private constructor(context: Context) {
             cacheFileProvider = { File(appContext.cacheDir, GttDepotGeometryService.CACHE_FILE_NAME) },
             httpClientProvider = { routeHttpClient },
             userAgent = USER_AGENT,
-            overpassEndpoints = OVERPASS_ENDPOINTS,
+            overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
         )
     }
     private val matoGraphQlClient: GttMatoGraphQlClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttMatoGraphQlClient(
             httpClientProvider = { matoFastHttpClient },
             userAgent = USER_AGENT,
-            catalogEndpoints = MATO_GRAPHQL_ENDPOINTS,
+            catalogEndpoints = GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS,
         )
     }
-    private val widgetVehiclesCacheFile: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        File(appContext.cacheDir, "widget_line_vehicles_v1.json")
+    private val diskCache: GttRepositoryDiskCache by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        GttRepositoryDiskCache(appContext.cacheDir)
     }
-    private val movementStateCacheFile: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        File(appContext.cacheDir, "vehicle_movement_state_v1.json")
+    private val httpFeeds: GttRealtimeHttpFeeds by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        GttRealtimeHttpFeeds(httpClient = httpClient, userAgent = USER_AGENT)
     }
-    private val activeLinesCacheFile: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        File(appContext.cacheDir, "active_lines_v1.tsv")
+    private val movementTracker: GttMovementTracker by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        GttMovementTracker(diskCache = diskCache, depotGeometryService = depotGeometryService)
     }
-
-    private data class MovementRecord(
-        val lineCode: String,
-        val anchorLat: Double,
-        val anchorLon: Double,
-        val lastLat: Double,
-        val lastLon: Double,
-        val lastMovedAtMillis: Long?,
-        val firstSeenAtPositionMillis: Long,
-        val lastObservedAtMillis: Long,
-        val inferredBearing: Float? = null,
-        val lastAnchorDistMeters: Double = 0.0,
-        val lastStepMovedForward: Boolean = false,
-        val tripId: String? = null,
-    )
-
-    private data class CachedSingleLineVehicles(
-        val fetchedAtMillis: Long,
-        val vehicles: List<BusVehicle>,
-    )
-
-    private data class CachedStopArrivals(
-        val fetchedAtMillis: Long,
-        val arrivals: List<StopArrival>,
-    )
+    private val stopArrivalsCoordinator: GttStopArrivalsCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        GttStopArrivalsCoordinator(
+            matoFastHttpClient = matoFastHttpClient,
+            userAgent = USER_AGENT,
+            routeGeometryService = routeGeometryService,
+            staticRouteStore = staticRouteStore,
+            movementTracker = movementTracker,
+            httpFeeds = httpFeeds,
+            matoGraphQlClient = matoGraphQlClient,
+            tripUpdatesProvider = { lastTripUpdates },
+            tripUpdatesFetchMillisProvider = { lastTripUpdatesFetchMillis },
+            onTripUpdatesRefreshed = { fresh, ts ->
+                lastTripUpdates = fresh
+                lastTripUpdatesFetchMillis = ts
+            },
+            lastPoolVehiclesProvider = { lastSnapshot?.allVehicles.orEmpty() },
+            onLastSummaryUpdated = { summary -> lastStopArrivalsSummary = summary },
+        )
+    }
 
     private val pipelineLock = Any()
-    private val movementTracker = ConcurrentHashMap<String, MovementRecord>()
     private val kinematicTracker = ConcurrentHashMap<String, GttVehicleMergeEngine.VehicleKinematicPose>()
     private val verifiedDropoutGraceCache = ConcurrentHashMap<String, GttVehicleMergeEngine.VerifiedBusGraceEntry>()
     private val sourceHealthTracker = SourceHealthTracker()
-
-    @Volatile
-    private var movementStateHydratedFromDisk: Boolean = false
-
-    @Volatile
-    private var lastMovementStateSavedAtMillis: Long = 0L
 
     private val outageDetector: GttServiceOutageDetector by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttServiceOutageDetector(appContext) { matoFastHttpClient }
     }
     private val busDiagnosticTracker = BusDiagnosticTracker()
-    private val singleLineLiveCache = ConcurrentHashMap<String, CachedSingleLineVehicles>()
-    private val stopArrivalsCache = ConcurrentHashMap<String, CachedStopArrivals>()
 
     @Volatile
     private var lastSnapshot: LiveFeedSnapshot? = null
@@ -289,7 +271,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         kinematicTracker.clear()
         verifiedDropoutGraceCache.clear()
         busDiagnosticTracker.reset()
-        stopArrivalsCache.clear()
+        stopArrivalsCoordinator.clearArrivalsCache()
         outageDetector.reset()
         lastSourceReports = emptyMap()
         ToBusDiagnosticsLog.record(
@@ -357,10 +339,6 @@ class GttRealtimeRepository private constructor(context: Context) {
         )
     }
 
-    /**
-     * Runs an on-demand parallel probe of neutral internet connectivity + every GTT / BusOne / MaTO
-     * data feed, recording detailed latencies and item counts into [ToBusDiagnosticsLog].
-     */
     suspend fun runFullSourcesProbeNow(focusLine: String?): String = withContext(Dispatchers.IO) {
         val nowMillis = System.currentTimeMillis()
         val normLine = focusLine?.let { GtfsRtProtobufParser.normalizeGttLineCode(it) }
@@ -369,10 +347,14 @@ class GttRealtimeRepository private constructor(context: Context) {
 
         val summary = coroutineScope {
             val netDef = async { outageDetector.probeNeutralInternet(force = true, nowMillis = nowMillis) }
-            val gttDef = async { fetchVehicleSource("gtt_official", "GTT Ufficiale", GTT_VP_URLS, nowMillis) }
-            val busOneDef = async { fetchVehicleSource("busone_proxy", "BusOne Proxy", BUSONE_VP_URLS, nowMillis) }
-            val tripDef = async { fetchTripUpdatesSource() }
-            val alertsDef = async { fetchAlertsSource() }
+            val gttDef = async {
+                httpFeeds.fetchVehicleSource("gtt_official", "GTT Ufficiale", GttRealtimeHttpFeeds.GTT_VP_URLS, nowMillis)
+            }
+            val busOneDef = async {
+                httpFeeds.fetchVehicleSource("busone_proxy", "BusOne Proxy", GttRealtimeHttpFeeds.BUSONE_VP_URLS, nowMillis)
+            }
+            val tripDef = async { httpFeeds.fetchTripUpdatesSource() }
+            val alertsDef = async { httpFeeds.fetchAlertsSource(cachedAlerts.size) }
             val matoGqlDef = async {
                 if (normLine != null) {
                     val t0 = SystemClock.elapsedRealtime()
@@ -413,9 +395,6 @@ class GttRealtimeRepository private constructor(context: Context) {
         summary
     }
 
-    /**
-     * Bypasses RAM/disk caches to trace route geometry loading for [lineCode] end-to-end.
-     */
     suspend fun diagnoseRouteFetch(lineCode: String): String = withContext(Dispatchers.IO) {
         val norm = GtfsRtProtobufParser.normalizeGttLineCode(lineCode)
         val start = SystemClock.elapsedRealtime()
@@ -454,17 +433,8 @@ class GttRealtimeRepository private constructor(context: Context) {
         matoMqttClient.stop()
     }
 
-    /**
-     * Creates an independent [MatoMqttLiveClient] sharing the repository's OkHttp pool so
-     * short-lived background Live Update tracking streams 2-5s real-time GPS without ever
-     * disturbing the foreground map's MQTT subscription.
-     */
     fun createDedicatedMatoMqttClient(): MatoMqttLiveClient = MatoMqttLiveClient { httpClient }
 
-    /**
-     * Merges fresh MaTO MQTT vehicles on top of a GTT/BusOne baseline pool so 0-3s MaTO GPS
-     * coordinates always supersede older GTFS-RT positions while retaining verified directionId/tripId.
-     */
     fun mergeLiveMatoIntoBaseline(
         matoVehicles: List<BusVehicle>,
         baselineVehicles: List<BusVehicle>,
@@ -511,16 +481,10 @@ class GttRealtimeRepository private constructor(context: Context) {
         verifiedDropoutGraceCache.clear()
         var deleted = routeGeometryService.clearCaches()
         deleted += depotGeometryService.clearCache()
-        runCatching { if (activeLinesCacheFile.exists() && activeLinesCacheFile.delete()) deleted++ }
-        runCatching { if (widgetVehiclesCacheFile.exists() && widgetVehiclesCacheFile.delete()) deleted++ }
-        runCatching { if (movementStateCacheFile.exists() && movementStateCacheFile.delete()) deleted++ }
+        deleted += diskCache.clearAll()
         deleted
     }
 
-    /**
-     * Fast in-memory merge of fresh MaTO MQTT live positions over the latest snapshot,
-     * allowing active buses to glide smoothly on the map in real time between HTTP polls.
-     */
     fun getLiveMatoOverlaySnapshot(
         dataSourceMode: DataSourceMode = DataSourceMode.AUTO,
     ): LiveFeedSnapshot? {
@@ -626,9 +590,6 @@ class GttRealtimeRepository private constructor(context: Context) {
                 }
             }
 
-            // Scope the 1.5s MQTT overlay ONLY to the focused line + any vehicle touched by MaTO MQTT
-            // when a base citywide snapshot already exists. This avoids re-evaluating ~300 unrelated
-            // citywide HTTP buses every 1.5s (15x less CPU and zero spurious quarantines on other lines).
             val useScopedOverlay = base != null && !isFixedMato && !activeFocus.isNullOrBlank()
             val matoTouchedIds = if (useScopedOverlay) {
                 HashSet<String>(matoCombined.size + matoRetained.size).apply {
@@ -695,7 +656,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                     timestampMillis = nowMillis,
                 )
             }
-            val enrichedScopeRaw = enrichWithTripUpdatesAndMovement(kinematicallySafeScope, lastTripUpdates, nowMillis)
+            val enrichedScopeRaw = movementTracker.enrichWithTripUpdatesAndMovement(kinematicallySafeScope, lastTripUpdates, nowMillis)
             val enrichedScope = GttVehicleMergeEngine.applyVerifiedDropoutGrace(
                 freshVehicles = enrichedScopeRaw,
                 graceCache = verifiedDropoutGraceCache,
@@ -811,8 +772,6 @@ class GttRealtimeRepository private constructor(context: Context) {
                 lastFocusLine = normFocus
             }
 
-            // When no line is selected yet (initial launch), always query at least one citywide feed
-            // so the Line Picker can display all active Torino lines immediately.
             val effectiveMode = if (normFocus == null && dataSourceMode == DataSourceMode.MATO_LIVE) {
                 DataSourceMode.AUTO
             } else {
@@ -843,7 +802,12 @@ class GttRealtimeRepository private constructor(context: Context) {
                 val gttJob = if (useGtt) {
                     async {
                         withTimeoutOrNull(gttTimeoutMs) {
-                            fetchVehicleSource("gtt_official", "GTT Ufficiale", GTT_VP_URLS, nowMillis)
+                            httpFeeds.fetchVehicleSource(
+                                "gtt_official",
+                                "GTT Ufficiale",
+                                GttRealtimeHttpFeeds.GTT_VP_URLS,
+                                nowMillis,
+                            )
                         } ?: VehicleSourceResult(
                             snapshot = null,
                             status = DataSourceStatus(
@@ -863,7 +827,12 @@ class GttRealtimeRepository private constructor(context: Context) {
                 val busOneJob = if (useBusOne) {
                     async {
                         withTimeoutOrNull(busOneTimeoutMs) {
-                            fetchVehicleSource("busone_proxy", "BusOne Proxy", BUSONE_VP_URLS, nowMillis)
+                            httpFeeds.fetchVehicleSource(
+                                "busone_proxy",
+                                "BusOne Proxy",
+                                GttRealtimeHttpFeeds.BUSONE_VP_URLS,
+                                nowMillis,
+                            )
                         } ?: VehicleSourceResult(
                             snapshot = null,
                             status = DataSourceStatus(
@@ -880,8 +849,6 @@ class GttRealtimeRepository private constructor(context: Context) {
                 } else {
                     null
                 }
-                // Skip redundant MaTO GraphQL VP poll in foreground when MQTT is already connected and
-                // actively streaming live vehicles for the focused line (saves 6x2 HTTP calls every 25s).
                 val mqttStreamingFocus = !widgetFastMode &&
                     matoMqttClient.isConnected() &&
                     !normFocus.isNullOrBlank() &&
@@ -900,7 +867,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                 }
                 val tripUpdatesJob = if (includeSecondaryFeeds && !widgetFastMode) {
                     async {
-                        withTimeoutOrNull(6_000L) { fetchTripUpdatesSource() }
+                        withTimeoutOrNull(6_000L) { httpFeeds.fetchTripUpdatesSource() }
                     }
                 } else {
                     null
@@ -908,7 +875,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                 val alertsTtl = if (cachedAlerts.isEmpty()) 45_000L else ALERTS_TTL_MS
                 val alertsJob = if (includeAlerts && includeSecondaryFeeds && !widgetFastMode && nowMillis - lastAlertsFetchMillis > alertsTtl) {
                     async {
-                        withTimeoutOrNull(7_500L) { fetchAlertsSource() }
+                        withTimeoutOrNull(7_500L) { httpFeeds.fetchAlertsSource(cachedAlerts.size) }
                     }
                 } else {
                     null
@@ -925,8 +892,6 @@ class GttRealtimeRepository private constructor(context: Context) {
                 } else {
                     emptyList()
                 }
-                // In fixed MATO_LIVE mode, give a newly opened MQTT WebSocket up to 2.4s to finish
-                // TLS + CONNACK + SUBSCRIBE + first vehicle burst before returning an empty poll.
                 if (effectiveMode == DataSourceMode.MATO_LIVE &&
                     !widgetFastMode &&
                     matoMqttVehicles.isEmpty() &&
@@ -957,8 +922,6 @@ class GttRealtimeRepository private constructor(context: Context) {
                 val gttVehicles = if (useGtt) gttRes?.snapshot?.allVehicles.orEmpty() else emptyList()
                 var busOneVehicles = if (useBusOne) busOneRes?.snapshot?.allVehicles.orEmpty() else emptyList()
 
-                // Track real physical GPS movement per individual source to detect frozen feeds
-                // (e.g. VSGTT/GTFS-RT advancing timestamps while all coordinates remain frozen).
                 val rawReports = HashMap<String, SourceHealthReport>(3)
                 if (gttVehicles.isNotEmpty()) {
                     rawReports["GTT Ufficiale"] = sourceHealthTracker.recordAndEvaluate("GTT Ufficiale", gttVehicles, normFocus, nowMillis)
@@ -975,8 +938,6 @@ class GttRealtimeRepository private constructor(context: Context) {
                 val busOneFrozen = sourceReports["BusOne Proxy"]?.isFrozenForLine(normFocus ?: "", normFocus) == true
                 val anyGtfsFrozen = gttFrozen || busOneFrozen
 
-                // Active lightweight fallback ONLY in AUTO mode when a GTFS-RT source is detected as frozen,
-                // OR single-endpoint MaTO retry when fixed on MATO_LIVE and first query returned empty.
                 if (allowCrossSourceFallback && anyGtfsFrozen) {
                     if (!widgetFastMode) {
                         val hasFocusedMqtt = normFocus != null && matoMqttVehicles.any {
@@ -1001,7 +962,12 @@ class GttRealtimeRepository private constructor(context: Context) {
                     val fallbackBusOneDeferred = if (busOneRes == null && gttFrozen) {
                         async {
                             withTimeoutOrNull(4_500L) {
-                                fetchVehicleSource("busone_proxy", "BusOne Proxy", BUSONE_VP_URLS, nowMillis)
+                                httpFeeds.fetchVehicleSource(
+                                    "busone_proxy",
+                                    "BusOne Proxy",
+                                    GttRealtimeHttpFeeds.BUSONE_VP_URLS,
+                                    nowMillis,
+                                )
                             }
                         }
                     } else {
@@ -1209,9 +1175,6 @@ class GttRealtimeRepository private constructor(context: Context) {
                 val healthyOfficialGtfsOnline = (gttVehicles.isNotEmpty() && !finalGttFrozen) ||
                     (busOneVehicles.isNotEmpty() && !finalBusOneFrozen)
 
-                // Serialize raw-feed cache updates + merge + kinematic + movement + grace + diagnostics +
-                // lastSnapshot publication inside pipelineLock using a FRESH post-HTTP commit timestamp so
-                // concurrent [POLL] and [MQTT_OVERLAY] ticks never race or compute negative/1s wall deltas!
                 data class CommittedPollResult(
                     val commitNowMillis: Long,
                     val enriched: List<BusVehicle>,
@@ -1257,7 +1220,6 @@ class GttRealtimeRepository private constructor(context: Context) {
                         }
                     }
 
-                    // Re-snapshot MQTT at exact commit time so we never regress behind an overlay tick
                     if (useMato) {
                         val latestMqtt = matoMqttClient.snapshotFreshVehicles(commitNowMillis)
                         if (latestMqtt.isNotEmpty() || matoMqttVehicles.isEmpty()) {
@@ -1332,7 +1294,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                         }
                     }
 
-                    val enrichedRaw = enrichWithTripUpdatesAndMovement(kinematicallySafe, activeTripUpdates, commitNowMillis)
+                    val enrichedRaw = movementTracker.enrichWithTripUpdatesAndMovement(kinematicallySafe, activeTripUpdates, commitNowMillis)
                     val enriched = if (widgetFastMode) {
                         enrichedRaw
                     } else {
@@ -1450,11 +1412,10 @@ class GttRealtimeRepository private constructor(context: Context) {
                     )
                 }
 
-                // Perform disk cache writes OUTSIDE pipelineLock so file I/O never stalls MQTT overlays
                 if (committed.rawSummaries.size > 1 ||
                     (effectiveMode != DataSourceMode.MATO_LIVE && committed.rawSummaries.isNotEmpty())
                 ) {
-                    saveActiveLinesCache(committed.rawSummaries)
+                    diskCache.saveActiveLinesCache(committed.rawSummaries)
                 }
                 if (!normFocus.isNullOrBlank()) {
                     val rawLineBuses = committed.enriched.filter {
@@ -1472,7 +1433,6 @@ class GttRealtimeRepository private constructor(context: Context) {
                     if (validatedLineBuses.isNotEmpty()) {
                         saveWidgetLineVehiclesCache(normFocus, committed.commitNowMillis, validatedLineBuses, confirmedEmpty = false)
                     } else if (officialResponded) {
-                        // Explicitly clear stale widget cache when healthy official feeds confirm 0 real buses!
                         saveWidgetLineVehiclesCache(normFocus, committed.commitNowMillis, emptyList(), confirmedEmpty = true)
                     }
                 }
@@ -1480,458 +1440,34 @@ class GttRealtimeRepository private constructor(context: Context) {
             }
         }
 
-    private fun ensureMovementStateHydrated(nowMillis: Long) {
-        if (movementStateHydratedFromDisk) return
-        synchronized(this) {
-            if (movementStateHydratedFromDisk) return
-            movementStateHydratedFromDisk = true
-            // Ensure background widget/worker processes also hydrate real OSM depot polygons from disk cache.
-            depotGeometryService.loadCachedDepotsFast(nowMillis)
-            runCatching {
-                val file = movementStateCacheFile
-                if (!file.exists()) return@runCatching
-                val root = JSONObject(file.readText())
-                val arr = root.optJSONArray("records") ?: return@runCatching
-                val cutoff = nowMillis - MOVEMENT_STATE_DISK_TTL_MS
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val vid = obj.optString("vid").trim()
-                    if (vid.isEmpty()) continue
-                    val obsAt = obj.optLong("obs", 0L)
-                    if (obsAt < cutoff) continue
-                    val lat = obj.optDouble("lat", Double.NaN)
-                    val lon = obj.optDouble("lon", Double.NaN)
-                    if (!lat.isFinite() || !lon.isFinite()) continue
-                    val firstAt = obj.optLong("first", obsAt)
-                    val movedAt = if (obj.has("moved")) obj.optLong("moved") else null
-                    val savedTrip = obj.optString("trip").takeIf { it.isNotBlank() }
-                    movementTracker.putIfAbsent(
-                        vid,
-                        MovementRecord(
-                            lineCode = obj.optString("line"),
-                            anchorLat = lat,
-                            anchorLon = lon,
-                            lastLat = lat,
-                            lastLon = lon,
-                            lastMovedAtMillis = movedAt,
-                            firstSeenAtPositionMillis = firstAt,
-                            lastObservedAtMillis = obsAt,
-                            tripId = savedTrip,
-                        ),
-                    )
-                }
-            }
-        }
-    }
-
-    private fun maybePersistMovementState(nowMillis: Long) {
-        if (nowMillis - lastMovementStateSavedAtMillis < MOVEMENT_STATE_SAVE_INTERVAL_MS) return
-        lastMovementStateSavedAtMillis = nowMillis
-        runCatching {
-            val cutoff = nowMillis - MOVEMENT_STATE_DISK_TTL_MS
-            val arr = JSONArray()
-            var count = 0
-            for ((vid, rec) in movementTracker) {
-                if (rec.lastObservedAtMillis < cutoff) continue
-                arr.put(
-                    JSONObject().apply {
-                        put("vid", vid)
-                        put("line", rec.lineCode)
-                        put("lat", rec.anchorLat)
-                        put("lon", rec.anchorLon)
-                        put("first", rec.firstSeenAtPositionMillis)
-                        put("obs", rec.lastObservedAtMillis)
-                        if (rec.lastMovedAtMillis != null) put("moved", rec.lastMovedAtMillis)
-                        if (!rec.tripId.isNullOrBlank()) put("trip", rec.tripId)
-                    },
-                )
-                if (++count >= 450) break
-            }
-            val root = JSONObject().apply {
-                put("savedAt", nowMillis)
-                put("records", arr)
-            }
-            movementStateCacheFile.writeText(root.toString())
-        }
-    }
-
-    private fun enrichWithTripUpdatesAndMovement(
-        vehicles: List<BusVehicle>,
-        activeTripUpdates: List<TripDelayInfo>,
-        nowMillis: Long,
-    ): List<BusVehicle> {
-        ensureMovementStateHydrated(nowMillis)
-        val withDelays = enrichWithTripUpdates(vehicles, activeTripUpdates)
-        val enriched = withDelays.map { bus ->
-            val canonVid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
-            val rawPrev = movementTracker[canonVid]
-            val prev = rawPrev?.takeIf {
-                it.lineCode.isBlank() || it.lineCode.equals(bus.lineCode, ignoreCase = true)
-            }
-            val anchorDistMeters = if (prev != null) {
-                GttVehicleMergeEngine.haversineMeters(
-                    prev.anchorLat,
-                    prev.anchorLon,
-                    bus.latitude,
-                    bus.longitude,
-                )
-            } else {
-                Double.POSITIVE_INFINITY
-            }
-            val stepDistMeters = if (prev != null) {
-                GttVehicleMergeEngine.haversineMeters(
-                    prev.lastLat,
-                    prev.lastLon,
-                    bus.latitude,
-                    bus.longitude,
-                )
-            } else {
-                Double.POSITIVE_INFINITY
-            }
-            // Confirmed physical displacement:
-            // - >= 22m from anchor clears stationary immediately (immune to 10-16m GPS jitter), OR
-            // - >= 14m from anchor with two consecutive progressive steps away from anchor (fast
-            //   recovery as soon as a bus begins rolling out of a stop or traffic light).
-            val stepMovedForward = prev != null &&
-                stepDistMeters >= 5.0 &&
-                anchorDistMeters >= prev.lastAnchorDistMeters + 3.0
-            val confirmedPhysicalMove = prev != null && (
-                anchorDistMeters >= 22.0 ||
-                    (anchorDistMeters >= 14.0 && prev.lastStepMovedForward && stepDistMeters >= 5.0)
-                )
-
-            // Compute inferred bearing from the longer stationary anchor baseline whenever possible
-            // (immune to 10-16m GPS jitter or initial bay-exit wobble that flips direction on step 1).
-            val computedBearing = when {
-                bus.bearing != null -> bus.bearing
-                prev != null && confirmedPhysicalMove && anchorDistMeters in 18.0..650.0 ->
-                    GttVehicleMergeEngine.initialBearingDeg(
-                        prev.anchorLat,
-                        prev.anchorLon,
-                        bus.latitude,
-                        bus.longitude,
-                    ).toFloat()
-                prev != null && confirmedPhysicalMove && stepDistMeters in 20.0..650.0 ->
-                    GttVehicleMergeEngine.initialBearingDeg(
-                        prev.lastLat,
-                        prev.lastLon,
-                        bus.latitude,
-                        bus.longitude,
-                    ).toFloat()
-                prev != null && prev.inferredBearing == null && anchorDistMeters in 22.0..650.0 ->
-                    GttVehicleMergeEngine.initialBearingDeg(
-                        prev.anchorLat,
-                        prev.anchorLon,
-                        bus.latitude,
-                        bus.longitude,
-                    ).toFloat()
-                prev != null -> prev.inferredBearing
-                else -> null
-            }
-
-            val observationGapMs = if (prev != null) (nowMillis - prev.lastObservedAtMillis).coerceAtLeast(0L) else 0L
-            // After a long standby/closed-app gap (> 8 min), a real bus can complete a full round trip
-            // and return to the same terminus under a NEW tripId. Reset the stationary anchor so it is
-            // never mistakenly treated as continuously parked for 35+ minutes!
-            val returnedOnNewTripAfterGap = prev != null &&
-                observationGapMs > 8 * 60_000L &&
-                !bus.tripId.isNullOrBlank() &&
-                !prev.tripId.isNullOrBlank() &&
-                !bus.tripId.equals(prev.tripId, ignoreCase = true)
-
-            val record = when {
-                prev == null || returnedOnNewTripAfterGap -> {
-                    // Very first observation (or new trip after long standby): do NOT fabricate
-                    // `lastMovedAtMillis = nowMillis` before observing actual displacement.
-                    MovementRecord(
-                        lineCode = bus.lineCode,
-                        anchorLat = bus.latitude,
-                        anchorLon = bus.longitude,
-                        lastLat = bus.latitude,
-                        lastLon = bus.longitude,
-                        lastMovedAtMillis = if (returnedOnNewTripAfterGap) nowMillis else bus.lastMovedAtMillis,
-                        firstSeenAtPositionMillis = if (returnedOnNewTripAfterGap) nowMillis else (bus.stationarySinceMillis ?: nowMillis),
-                        lastObservedAtMillis = nowMillis,
-                        inferredBearing = computedBearing,
-                        lastAnchorDistMeters = 0.0,
-                        lastStepMovedForward = false,
-                        tripId = bus.tripId,
-                    )
-                }
-                confirmedPhysicalMove -> {
-                    MovementRecord(
-                        lineCode = bus.lineCode,
-                        anchorLat = bus.latitude,
-                        anchorLon = bus.longitude,
-                        lastLat = bus.latitude,
-                        lastLon = bus.longitude,
-                        lastMovedAtMillis = nowMillis,
-                        firstSeenAtPositionMillis = nowMillis,
-                        lastObservedAtMillis = nowMillis,
-                        inferredBearing = computedBearing,
-                        lastAnchorDistMeters = 0.0,
-                        lastStepMovedForward = false,
-                        tripId = bus.tripId ?: prev.tripId,
-                    )
-                }
-                else -> {
-                    prev.copy(
-                        lineCode = bus.lineCode,
-                        lastLat = bus.latitude,
-                        lastLon = bus.longitude,
-                        lastObservedAtMillis = nowMillis,
-                        inferredBearing = computedBearing ?: prev.inferredBearing,
-                        lastAnchorDistMeters = anchorDistMeters,
-                        lastStepMovedForward = stepMovedForward,
-                        tripId = bus.tripId ?: prev.tripId,
-                    )
-                }
-            }
-            movementTracker[canonVid] = record
-
-            val stationarySince = if (prev != null && !confirmedPhysicalMove && !returnedOnNewTripAfterGap) {
-                record.firstSeenAtPositionMillis
-            } else {
-                null
-            }
-
-            bus.copy(
-                bearing = bus.bearing ?: record.inferredBearing,
-                lastMovedAtMillis = record.lastMovedAtMillis,
-                stationarySinceMillis = stationarySince,
-            )
-        }
-
-        // Prune stale vehicle records older than 45 min based on last observation
-        if (movementTracker.size > 800) {
-            val cutoff = nowMillis - MOVEMENT_STATE_DISK_TTL_MS
-            movementTracker.entries.removeIf { it.value.lastObservedAtMillis < cutoff }
-        }
-        maybePersistMovementState(nowMillis)
-        return enriched
-    }
-
-    /**
-     * On-demand fast MaTO GraphQL lookup for a single line (used when the user taps a "Live" arrival
-     * of another line inside a stop card and its vehicle was not in the general GTFS-RT pool).
-     */
     fun getCachedSingleLineVehicles(
         lineCode: String,
         nowMillis: Long = System.currentTimeMillis(),
-    ): List<BusVehicle> {
-        val clean = GtfsRtProtobufParser.normalizeGttLineCode(lineCode).ifBlank { lineCode.trim().uppercase() }
-        if (clean.isEmpty() || clean == "?") return emptyList()
-        val cached = singleLineLiveCache[clean] ?: return emptyList()
-        val ttl = if (cached.vehicles.isNotEmpty()) SINGLE_LINE_LIVE_CACHE_TTL_MS else SINGLE_LINE_EMPTY_CACHE_TTL_MS
-        return if ((nowMillis - cached.fetchedAtMillis) <= ttl) cached.vehicles else emptyList()
-    }
+    ): List<BusVehicle> = stopArrivalsCoordinator.getCachedSingleLineVehicles(lineCode, nowMillis)
 
     suspend fun fetchLiveVehiclesForSingleLine(
         lineCode: String,
         forceRefresh: Boolean = false,
-    ): List<BusVehicle> = withContext(Dispatchers.IO) {
-        val clean = GtfsRtProtobufParser.normalizeGttLineCode(lineCode).ifBlank { lineCode.trim().uppercase() }
-        if (clean.isEmpty() || clean == "?") return@withContext emptyList()
-        val nowMillis = System.currentTimeMillis()
-        if (!forceRefresh) {
-            val cached = singleLineLiveCache[clean]
-            if (cached != null) {
-                val ttl = if (cached.vehicles.isNotEmpty()) SINGLE_LINE_LIVE_CACHE_TTL_MS else SINGLE_LINE_EMPTY_CACHE_TTL_MS
-                if ((nowMillis - cached.fetchedAtMillis) <= ttl) {
-                    return@withContext cached.vehicles
-                }
-            }
-        }
-        val fetched = withTimeoutOrNull(3_400L) {
-            matoGraphQlClient.fetchVehiclePositions(clean, nowMillis)
-        }.orEmpty()
-        val enriched = if (fetched.isNotEmpty()) {
-            enrichWithTripUpdatesAndMovement(fetched, lastTripUpdates, nowMillis)
-        } else {
-            emptyList()
-        }
-        singleLineLiveCache[clean] = CachedSingleLineVehicles(nowMillis, enriched)
-        if (singleLineLiveCache.size > 48) {
-            val cutoff = nowMillis - 2 * SINGLE_LINE_LIVE_CACHE_TTL_MS
-            singleLineLiveCache.entries.removeIf { it.value.fetchedAtMillis < cutoff }
-        }
-        enriched
-    }
+    ): List<BusVehicle> = stopArrivalsCoordinator.fetchLiveVehiclesForSingleLine(lineCode, forceRefresh)
 
-    /**
-     * Persists the latest ghost-filtered vehicle list for [lineCode] so Home Screen Widgets survive
-     * process death + transient Doze network timeouts WITHOUT ever resurrecting retained ghosts or
-     * stale buses after a line genuinely drops to 0 active vehicles.
-     */
     fun saveWidgetLineVehiclesCache(
         lineCode: String,
         fetchedAtMillis: Long,
         vehicles: List<BusVehicle>,
         confirmedEmpty: Boolean = false,
-    ) {
-        runCatching {
-            val arr = JSONArray()
-            vehicles.filterNot { it.isMqttRetained }.forEach { v ->
-                arr.put(
-                    JSONObject().apply {
-                        put("entityId", v.entityId)
-                        put("vehicleId", v.vehicleId)
-                        put("label", v.label)
-                        put("rawRouteId", v.rawRouteId)
-                        put("lineCode", v.lineCode)
-                        if (v.tripId != null) put("tripId", v.tripId)
-                        if (v.directionId != null) put("directionId", v.directionId)
-                        put("lat", v.latitude)
-                        put("lon", v.longitude)
-                        if (v.bearing != null) put("bearing", v.bearing.toDouble())
-                        if (v.speedKmh != null) put("speedKmh", v.speedKmh.toDouble())
-                        put("ts", v.timestampSeconds)
-                        if (v.stopId != null) put("stopId", v.stopId)
-                        put("sourceName", v.sourceName)
-                        val srcs = JSONArray()
-                        v.contributingSources.forEach { srcs.put(it) }
-                        put("sources", srcs)
-                        if (v.stationarySinceMillis != null) put("statSince", v.stationarySinceMillis)
-                        if (v.lastMovedAtMillis != null) put("movedAt", v.lastMovedAtMillis)
-                    },
-                )
-            }
-            val root = JSONObject().apply {
-                put("lineCode", lineCode.trim().uppercase())
-                put("fetchedAtMillis", fetchedAtMillis)
-                put("confirmedEmpty", confirmedEmpty && arr.length() == 0)
-                put("vehicles", arr)
-            }
-            widgetVehiclesCacheFile.writeText(root.toString())
-        }
-    }
+    ) = diskCache.saveWidgetLineVehiclesCache(lineCode, fetchedAtMillis, vehicles, confirmedEmpty)
 
-    /**
-     * Loads the last persisted validated widget vehicles for [lineCode] if still fresh (within [maxAgeMillis]).
-     * Explicitly preserves `confirmedEmpty` (0 vehicles) so stale old ghosts are never resurrected.
-     */
     fun loadFreshWidgetLineVehicles(
         lineCode: String,
         maxAgeMillis: Long = 5 * 60_000L,
-    ): Pair<Long, List<BusVehicle>>? {
-        return runCatching {
-            val file = widgetVehiclesCacheFile
-            if (!file.exists()) return null
-            val root = JSONObject(file.readText())
-            val cachedLine = root.optString("lineCode").trim().uppercase()
-            if (!cachedLine.equals(lineCode.trim().uppercase(), ignoreCase = true)) return null
-            val fetchedAt = root.optLong("fetchedAtMillis", 0L)
-            if (fetchedAt <= 0L || System.currentTimeMillis() - fetchedAt > maxAgeMillis) return null
-            val confirmedEmpty = root.optBoolean("confirmedEmpty", false)
-            val arr = root.optJSONArray("vehicles") ?: return null
-            val list = ArrayList<BusVehicle>(arr.length())
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val lat = obj.optDouble("lat", Double.NaN)
-                val lon = obj.optDouble("lon", Double.NaN)
-                if (!lat.isFinite() || !lon.isFinite()) continue
-                val srcName = obj.optString("sourceName", "Cache")
-                val sourcesArr = obj.optJSONArray("sources")
-                val contributing = LinkedHashSet<String>()
-                if (sourcesArr != null) {
-                    for (sIdx in 0 until sourcesArr.length()) {
-                        val s = sourcesArr.optString(sIdx).trim()
-                        if (s.isNotEmpty()) contributing.add(s)
-                    }
-                }
-                if (contributing.isEmpty()) contributing.add(srcName)
-                list.add(
-                    BusVehicle(
-                        entityId = obj.optString("entityId"),
-                        vehicleId = obj.optString("vehicleId"),
-                        label = obj.optString("label"),
-                        rawRouteId = obj.optString("rawRouteId"),
-                        lineCode = obj.optString("lineCode"),
-                        tripId = obj.optString("tripId").takeIf { it.isNotBlank() },
-                        directionId = if (obj.has("directionId")) obj.optInt("directionId") else null,
-                        latitude = lat,
-                        longitude = lon,
-                        bearing = if (obj.has("bearing")) obj.optDouble("bearing").toFloat() else null,
-                        speedKmh = if (obj.has("speedKmh")) obj.optDouble("speedKmh").toFloat() else null,
-                        timestampSeconds = obj.optLong("ts", fetchedAt / 1000L),
-                        stopId = obj.optString("stopId").takeIf { it.isNotBlank() },
-                        status = VehicleStopStatus.IN_TRANSIT_TO,
-                        sourceName = srcName,
-                        contributingSources = contributing,
-                        lastMovedAtMillis = if (obj.has("movedAt")) obj.optLong("movedAt") else null,
-                        stationarySinceMillis = if (obj.has("statSince")) obj.optLong("statSince") else null,
-                        fetchedAtMillis = fetchedAt,
-                    ),
-                )
-            }
-            if (list.isEmpty() && !confirmedEmpty) null else fetchedAt to list
-        }.getOrNull()
-    }
+    ): Pair<Long, List<BusVehicle>>? = diskCache.loadFreshWidgetLineVehicles(lineCode, maxAgeMillis)
 
     fun getLastCachedSnapshot(): LiveFeedSnapshot? = lastSnapshot
 
-    /**
-     * Ultra-fast startup hydration of active GTT lines from a tiny TSV cache (~1.5 KB) or
-     * static GTFS `routes.txt` catalog so opening the Line Picker is instant even when live feeds
-     * are unreachable or the previous cache expired.
-     */
-    fun getCachedActiveLinesFast(maxAgeMillis: Long = ACTIVE_LINES_CACHE_TTL_MS): List<LineSummary> {
-        val file = activeLinesCacheFile
-        val isFresh = file.exists() && (System.currentTimeMillis() - file.lastModified() <= maxAgeMillis)
-        if (isFresh) {
-            val freshLines = readActiveLinesTsv(file, zeroCountsOnly = false)
-            if (freshLines.isNotEmpty()) return freshLines
-        }
-        val staticFast = staticRouteStore.getCachedLineCatalogFast()
-        if (staticFast.isNotEmpty()) return staticFast
-        if (file.exists()) {
-            return readActiveLinesTsv(file, zeroCountsOnly = true)
-        }
-        return emptyList()
-    }
+    fun getCachedActiveLinesFast(
+        maxAgeMillis: Long = GttRepositoryDiskCache.ACTIVE_LINES_CACHE_TTL_MS,
+    ): List<LineSummary> = diskCache.getCachedActiveLinesFast(staticRouteStore, maxAgeMillis)
 
-    private fun readActiveLinesTsv(file: File, zeroCountsOnly: Boolean): List<LineSummary> {
-        return runCatching {
-            val out = ArrayList<LineSummary>(120)
-            file.bufferedReader().use { reader ->
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    val tab = line.indexOf('\t')
-                    if (tab <= 0) continue
-                    val code = line.substring(0, tab).trim()
-                    val count = line.substring(tab + 1).trim().toIntOrNull() ?: continue
-                    if (code.isNotEmpty() && count >= 0) {
-                        out.add(
-                            LineSummary(
-                                lineCode = code,
-                                rawRouteIds = setOf(code),
-                                activeVehicleCount = if (zeroCountsOnly) 0 else count,
-                            ),
-                        )
-                    }
-                }
-            }
-            out
-        }.getOrDefault(emptyList())
-    }
-
-    private fun saveActiveLinesCache(lines: List<LineSummary>) {
-        runCatching {
-            val sb = StringBuilder(lines.size * 10)
-            for (item in lines) {
-                sb.append(item.lineCode).append('\t').append(item.activeVehicleCount).append('\n')
-            }
-            activeLinesCacheFile.writeText(sb.toString())
-        }
-    }
-
-    /**
-     * Fetches the full GTT line catalog with strict bounded timeouts across multiple independent sources:
-     * 1. Citywide GTFS-RT feeds (GTT Official + BusOne Proxy) for live vehicle counts
-     * 2. Official static GTFS `routes.txt` (cached locally or downloaded up to 7.5s)
-     * 3. MaTO GraphQL `{ routes { gtfsId shortName } }` endpoint fallback (~3.8s)
-     * Never blocks endlessly; falls back to cached line codes before returning failure.
-     */
     suspend fun fetchCitywideLineCatalog(): Result<List<LineSummary>> = withContext(Dispatchers.IO) {
         val nowMillis = System.currentTimeMillis()
         coroutineScope {
@@ -1939,12 +1475,22 @@ class GttRealtimeRepository private constructor(context: Context) {
                 withTimeoutOrNull(5_500L) {
                     val gttDeferred = async {
                         withTimeoutOrNull(5_000L) {
-                            fetchVehicleSource("gtt_official", "GTT Ufficiale", GTT_VP_URLS, nowMillis)
+                            httpFeeds.fetchVehicleSource(
+                                "gtt_official",
+                                "GTT Ufficiale",
+                                GttRealtimeHttpFeeds.GTT_VP_URLS,
+                                nowMillis,
+                            )
                         }
                     }
                     val busOneDeferred = async {
                         withTimeoutOrNull(5_000L) {
-                            fetchVehicleSource("busone_proxy", "BusOne Proxy", BUSONE_VP_URLS, nowMillis)
+                            httpFeeds.fetchVehicleSource(
+                                "busone_proxy",
+                                "BusOne Proxy",
+                                GttRealtimeHttpFeeds.BUSONE_VP_URLS,
+                                nowMillis,
+                            )
                         }
                     }
                     val gttVehicles = gttDeferred.await()?.snapshot?.allVehicles.orEmpty()
@@ -1972,7 +1518,7 @@ class GttRealtimeRepository private constructor(context: Context) {
 
             val liveSummaries = liveJob.await()
             if (liveSummaries.size > 5) {
-                saveActiveLinesCache(liveSummaries)
+                diskCache.saveActiveLinesCache(liveSummaries)
                 val fullCatalog = fastStatic.ifEmpty {
                     matoCatalogJob?.await().orEmpty()
                 }
@@ -2000,7 +1546,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             }
 
             if (liveSummaries.size > 1) {
-                saveActiveLinesCache(liveSummaries)
+                diskCache.saveActiveLinesCache(liveSummaries)
             }
 
             val combined = mergeLiveSummariesWithStaticCatalog(liveSummaries, catalog)
@@ -2017,20 +1563,12 @@ class GttRealtimeRepository private constructor(context: Context) {
         }
     }
 
-    /**
-     * Returns all known Turin GTT lines from the cached static GTFS routes catalog (with 0-count
-     * baseline) so the Line Picker can surface inactive lines in a separate section at the bottom.
-     */
     suspend fun getKnownStaticLineCatalog(): List<LineSummary> = withContext(Dispatchers.IO) {
         staticRouteStore.getAllKnownLineSummaries(downloadIfNeeded = false)
     }
 
-    /**
-     * Lightweight on-demand fetch of current GTT GTFS-RT service alerts used by background
-     * favorite-line alert notifications without touching vehicle or route feeds.
-     */
     suspend fun fetchServiceAlertsNow(): List<ServiceAlertInfo>? = withContext(Dispatchers.IO) {
-        val result = fetchAlertsSource()
+        val result = httpFeeds.fetchAlertsSource(cachedAlerts.size)
         val alerts = result.alerts
         if (alerts != null) {
             cachedAlerts = alerts
@@ -2050,210 +1588,13 @@ class GttRealtimeRepository private constructor(context: Context) {
         cleaned.mapNotNull { id -> stopNameMemoryCache[id]?.let { id to it } }.toMap()
     }
 
-    suspend fun getStopSearchIndex(): List<com.example.data.model.StopSearchEntry> =
+    suspend fun getStopSearchIndex(): List<StopSearchEntry> =
         staticRouteStore.getStopSearchIndex()
-
-    private data class VehicleSourceResult(
-        val snapshot: LiveFeedSnapshot?,
-        val status: DataSourceStatus,
-        val error: Exception?,
-    )
-
-    private fun fetchVehicleSource(
-        id: String,
-        name: String,
-        urls: List<String>,
-        nowMillis: Long,
-    ): VehicleSourceResult {
-        val start = SystemClock.elapsedRealtime()
-        var lastErr: Exception? = null
-        for (url in urls) {
-            try {
-                val reqBuilder = Request.Builder()
-                    .url(url)
-                    .header("User-Agent", USER_AGENT)
-                    .header("Accept", "application/x-protobuf, application/octet-stream, */*")
-                    .header("Cache-Control", "no-cache")
-                if (url.contains("busone.app")) {
-                    reqBuilder
-                        .header("X-BusOne-Client", "ToBusTorino; android")
-                        .header("X-BusOne-Use", "nonprofit")
-                }
-                val req = reqBuilder.build()
-
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                    val bytes = resp.body?.bytes() ?: throw IOException("Corpo vuoto")
-                    if (bytes.isEmpty()) throw IOException("Feed vuoto")
-                    val snap = GtfsRtProtobufParser.parseFeedMessage(bytes, name, nowMillis)
-                    val latency = SystemClock.elapsedRealtime() - start
-                    return VehicleSourceResult(
-                        snapshot = snap,
-                        status = DataSourceStatus(
-                            id = id,
-                            name = name,
-                            isOnline = true,
-                            latencyMs = latency,
-                            itemCount = snap.allVehicles.size,
-                            detail = "${snap.allVehicles.size} mezzi · ${latency}ms",
-                        ),
-                        error = null,
-                    )
-                }
-            } catch (e: Exception) {
-                Log.d(TAG, "Fonte $name fallita ($url): ${e.message}")
-                lastErr = e
-            }
-        }
-        val latency = SystemClock.elapsedRealtime() - start
-        return VehicleSourceResult(
-            snapshot = null,
-            status = DataSourceStatus(
-                id = id,
-                name = name,
-                isOnline = false,
-                latencyMs = latency,
-                itemCount = 0,
-                detail = lastErr?.message?.take(36) ?: "Non raggiungibile",
-            ),
-            error = lastErr,
-        )
-    }
-
-    private data class TripUpdatesSourceResult(
-        val updates: List<TripDelayInfo>,
-        val status: DataSourceStatus,
-    )
-
-    private fun fetchTripUpdatesSource(): TripUpdatesSourceResult {
-        val start = SystemClock.elapsedRealtime()
-        for (url in TRIP_UPDATES_URLS) {
-            try {
-                val reqBuilder = Request.Builder()
-                    .url(url)
-                    .header("User-Agent", USER_AGENT)
-                    .header("Accept", "application/x-protobuf, application/octet-stream, */*")
-                if (url.contains("busone.app")) {
-                    reqBuilder
-                        .header("X-BusOne-Client", "ToBusTorino; android")
-                        .header("X-BusOne-Use", "nonprofit")
-                }
-                val req = reqBuilder.build()
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) continue
-                    val bytes = resp.body?.bytes() ?: continue
-                    if (bytes.isEmpty()) continue
-                    val list = GtfsRtProtobufParser.parseTripUpdates(bytes)
-                    val latency = SystemClock.elapsedRealtime() - start
-                    return TripUpdatesSourceResult(
-                        updates = list,
-                        status = DataSourceStatus(
-                            id = "gtt_trip_updates",
-                            name = "Ritardi & Corse",
-                            isOnline = true,
-                            latencyMs = latency,
-                            itemCount = list.size,
-                            detail = "${list.size} corse · ${latency}ms",
-                        ),
-                    )
-                }
-            } catch (e: Exception) {
-                Log.d(TAG, "TripUpdates skip $url: ${e.message}")
-            }
-        }
-        val latency = SystemClock.elapsedRealtime() - start
-        return TripUpdatesSourceResult(
-            updates = emptyList(),
-            status = DataSourceStatus(
-                id = "gtt_trip_updates",
-                name = "Ritardi & Corse",
-                isOnline = false,
-                latencyMs = latency,
-                itemCount = 0,
-                detail = "Non disponibile",
-            ),
-        )
-    }
-
-    private data class AlertsSourceResult(
-        val alerts: List<ServiceAlertInfo>?,
-        val status: DataSourceStatus,
-    )
-
-    private fun fetchAlertsSource(): AlertsSourceResult {
-        val start = SystemClock.elapsedRealtime()
-        for (url in ALERTS_URLS) {
-            try {
-                val reqBuilder = Request.Builder()
-                    .url(url)
-                    .header("User-Agent", USER_AGENT)
-                    .header("Accept", "application/x-protobuf, application/octet-stream, */*")
-                if (url.contains("busone.app")) {
-                    reqBuilder
-                        .header("X-BusOne-Client", "ToBusTorino; android")
-                        .header("X-BusOne-Use", "nonprofit")
-                }
-                val req = reqBuilder.build()
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) continue
-                    val bytes = resp.body?.bytes() ?: continue
-                    val rawList = GtfsRtProtobufParser.parseServiceAlerts(bytes)
-                    val nowSec = System.currentTimeMillis() / 1000L
-                    val list = com.example.data.model.ServiceAlertOrganizer.cleanAndDeduplicate(
-                        rawAlerts = rawList,
-                        nowEpochSeconds = nowSec,
-                        maxHorizonDays = 7,
-                    )
-                    val latency = SystemClock.elapsedRealtime() - start
-                    ToBusDiagnosticsLog.record(
-                        category = DiagCategory.ALERTS,
-                        message = "Avvisi GTT scaricati: ${list.size} unici (su ${rawList.size} nel feed)",
-                        detail = "${latency}ms · ${url.substringAfter("://").substringBefore("/")}",
-                        severity = DiagSeverity.OK,
-                    )
-                    return AlertsSourceResult(
-                        alerts = list,
-                        status = DataSourceStatus(
-                            id = "gtt_alerts",
-                            name = "Avvisi GTT",
-                            isOnline = true,
-                            latencyMs = latency,
-                            itemCount = list.size,
-                            detail = "${list.size} avvisi attuali",
-                        ),
-                    )
-                }
-            } catch (e: Exception) {
-                Log.d(TAG, "Alerts skip $url: ${e.message}")
-            }
-        }
-        ToBusDiagnosticsLog.record(
-            category = DiagCategory.ALERTS,
-            message = "Feed avvisi GTT non raggiungibile",
-            detail = "cache=${cachedAlerts.size} avvisi",
-            severity = DiagSeverity.WARN,
-        )
-        return AlertsSourceResult(
-            alerts = null,
-            status = DataSourceStatus(
-                id = "gtt_alerts",
-                name = "Avvisi GTT",
-                isOnline = false,
-                latencyMs = SystemClock.elapsedRealtime() - start,
-                itemCount = cachedAlerts.size,
-                detail = "Offline",
-            ),
-        )
-    }
 
     suspend fun prefetchStaticGtfsInBackground() {
         runCatching { staticRouteStore.prefetchGtfsZip() }
     }
 
-    /**
-     * Ultra-fast official street-by-street route & stops loader for Turin GTT lines.
-     * Delegates to [GttRouteGeometryService].
-     */
     suspend fun fetchRoutePatterns(
         lineCode: String,
         activeTripIds: Set<String> = emptySet(),
@@ -2264,10 +1605,6 @@ class GttRealtimeRepository private constructor(context: Context) {
         forceRefresh = forceRefresh,
     )
 
-    /**
-     * Low-latency route loader for stop arrival verification & cross-line bus focusing.
-     * Delegates to [GttRouteGeometryService].
-     */
     suspend fun getFastRoutePatternsForLine(
         lineCode: String,
         activeTripIds: Set<String> = emptySet(),
@@ -2284,463 +1621,38 @@ class GttRealtimeRepository private constructor(context: Context) {
         activeTripIdsByLine = activeTripIdsByLine,
     )
 
-    /**
-     * Fetches upcoming arrivals for a tapped stop on the route, combining:
-     * 1. GTT Official AVM Palina API (`palina.getTransitiOld`) — authoritative operational board (`PassaggiRT` + active schedule)
-     * 2. MATO / 5T GraphQL real-time stop board (OTP2 + OTP1 fallback, strictly omitting CANCELED / non-pickup trips)
-     * 3. GTT Official GTFS-RT `TripUpdates` live per-stop predictions (only when linked to an active non-depot vehicle)
-     * 4. Physics-consistent reconciliation against live GPS positions across ALL Turin lines to drop impossible/phantom arrivals
-     * 5. Calendar-filtered Official GTT Static GTFS schedule ONLY when both GTT Palina and MATO are unavailable
-     */
     suspend fun fetchStopArrivals(
         stop: TransitStop,
         preferredLine: String,
         liveVehicles: List<BusVehicle>,
         routePatterns: List<RoutePattern> = emptyList(),
         forceRefresh: Boolean = false,
-    ): List<StopArrival> = withContext(Dispatchers.IO) {
-        val nowMillis = System.currentTimeMillis()
-        val nowSec = nowMillis / 1000L
-        val normPref = preferredLine.trim().uppercase()
-        val cacheKey = "${stop.stopId.trim().uppercase()}|$normPref"
-        if (!forceRefresh) {
-            val cached = stopArrivalsCache[cacheKey]
-            if (cached != null && (nowMillis - cached.fetchedAtMillis) <= STOP_ARRIVALS_CACHE_TTL_MS) {
-                return@withContext cached.arrivals
-            }
-        }
-
-        val activePatterns = routePatterns.ifEmpty { routeGeometryService.getMemoryCachedPatterns(normPref) }
-        val combined = mutableListOf<StopArrival>()
-
-        // 1. Query GTT Official Palina + MATO GraphQL in parallel with strict bounded timeouts
-        val (palinaArrivals, matoArrivals) = coroutineScope {
-            val palinaDeferred = async {
-                withTimeoutOrNull(2_600L) {
-                    GttStopArrivalsParser.queryGttPalinaStopArrivals(
-                        httpClient = matoFastHttpClient,
-                        userAgent = USER_AGENT,
-                        stop = stop,
-                        nowMillis = nowMillis,
-                    )
-                }.orEmpty()
-            }
-            val matoDeferred = async {
-                withTimeoutOrNull(2_600L) {
-                    GttStopArrivalsParser.queryMatoStopArrivals(
-                        httpClient = matoFastHttpClient,
-                        userAgent = USER_AGENT,
-                        endpoints = MATO_GRAPHQL_ENDPOINTS,
-                        stop = stop,
-                        nowMillis = nowMillis,
-                    )
-                }.orEmpty()
-            }
-            palinaDeferred.await() to matoDeferred.await()
-        }
-
-        // 2. Live GTT GTFS-RT TripUpdates stop predictions (refresh if empty or older than 25s, capped cleanly)
-        val tripUpdates = if (lastTripUpdates.isEmpty() || nowMillis - lastTripUpdatesFetchMillis > 25_000L) {
-            val fresh = withTimeoutOrNull(2_200L) { fetchTripUpdatesSource().updates }.orEmpty()
-            if (fresh.isNotEmpty()) {
-                lastTripUpdates = fresh
-                lastTripUpdatesFetchMillis = nowMillis
-                fresh
-            } else {
-                lastTripUpdates
-            }
-        } else {
-            lastTripUpdates
-        }
-
-        // Match against ALL live Turin vehicles, merging the latest fleet snapshot with the freshest
-        // active-line vehicles (which may include live MaTO MQTT positions newer than the 25s poll).
-        val allLivePool: List<BusVehicle> = run {
-            val base = getLastCachedSnapshot()?.allVehicles.orEmpty()
-            if (base.isEmpty()) {
-                liveVehicles
-            } else if (liveVehicles.isEmpty()) {
-                base
-            } else {
-                val byCanon = LinkedHashMap<String, BusVehicle>(base.size + liveVehicles.size)
-                for (v in base) {
-                    val key = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
-                    val prev = byCanon[key]
-                    if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) {
-                        byCanon[key] = v
-                    }
-                }
-                for (v in liveVehicles) {
-                    val key = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId }
-                    val prev = byCanon[key]
-                    if (prev == null || v.fetchedAtMillis >= prev.fetchedAtMillis) {
-                        byCanon[key] = v
-                    }
-                }
-                byCanon.values.toList()
-            }
-        }
-        val vehicleByTrip = allLivePool.mapNotNull { v ->
-            GtfsRtProtobufParser.normalizeTripId(v.tripId)?.let { it to v }
-        }.toMap()
-        val vehicleByCanonId = allLivePool.associateBy {
-            GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId }
-        }
-        val stopKeys = setOf(
-            stop.stopId.trim(),
-            stop.stopId.trim().substringAfterLast(":"),
-            stop.stopCode.trim(),
-            stop.stopCode.trim().substringAfterLast(":"),
-        ).filter { it.isNotEmpty() }.toSet()
-
-        // Enrich MATO arrivals with exact vehicleId when tripId matches a live bus
-        val enrichedMato = matoArrivals.map { arr ->
-            val cleanTrip = GtfsRtProtobufParser.normalizeTripId(arr.tripId)
-            val matchedVeh = cleanTrip?.let { vehicleByTrip[it] }
-            if (matchedVeh != null && arr.vehicleId.isNullOrBlank()) {
-                arr.copy(vehicleId = matchedVeh.vehicleId)
-            } else {
-                arr
-            }
-        }
-
-        if (palinaArrivals.isNotEmpty()) {
-            // GTT Palina is GTT's live AVM dispatch board: trust it for scheduled passages so suppressed
-            // or deviated static MATO timetable runs never leak in as phantom arrivals.
-            combined.addAll(palinaArrivals)
-            val palinaLines = palinaArrivals.map { it.lineCode.trim().uppercase() }.toHashSet()
-            for (m in enrichedMato) {
-                val mLine = m.lineCode.trim().uppercase()
-                if (m.isRealtime && (mLine in palinaLines || !m.vehicleId.isNullOrBlank())) {
-                    combined.add(m)
-                }
-            }
-        } else {
-            combined.addAll(enrichedMato)
-        }
-
-        // Only accept GTT RT TripUpdates as `isRealtime = true` when linked to an ACTUAL live non-depot vehicle!
-        // GTT's trip_update.aspx frequently emits future scheduled trips (30-60 min out) without any active bus.
-        for (tu in tripUpdates) {
-            val pred = tu.stopPredictions.firstOrNull { p ->
-                val rawStopId = p.stopId.trim()
-                rawStopId in stopKeys || rawStopId.substringAfterLast(":") in stopKeys
-            } ?: continue
-            val arrSec = pred.arrivalEpochSeconds ?: pred.departureEpochSeconds ?: continue
-            if (arrSec < nowSec - 60L || arrSec > nowSec + STOP_ARRIVAL_HORIZON_SEC) continue
-            val cleanTrip = GtfsRtProtobufParser.normalizeTripId(tu.tripId)
-            val cleanTuVeh = GtfsRtProtobufParser.canonicalFleetId(tu.vehicleId).ifBlank { null }
-            val matchedVeh = cleanTrip?.let { vehicleByTrip[it] }
-                ?: cleanTuVeh?.let { vid ->
-                    vehicleByCanonId[vid] ?: allLivePool.firstOrNull {
-                        GtfsRtProtobufParser.canonicalFleetId(it.vehicleId) == vid ||
-                            GtfsRtProtobufParser.canonicalFleetId(it.label) == vid
-                    }
-                }
-
-            if (matchedVeh == null) continue
-            val patternsForVeh = if (normPref.isNotEmpty() && matchedVeh.lineCode.equals(normPref, ignoreCase = true)) {
-                activePatterns
-            } else {
-                emptyList()
-            }
-            val vehHealth = com.example.data.model.GttFleetAnalyzer.assess(matchedVeh, patternsForVeh, nowMillis)
-            if (vehHealth.isInDepot || vehHealth.isStaleGps) continue
-
-            val line = when {
-                !tu.routeId.isNullOrBlank() -> GtfsRtProtobufParser.normalizeGttLineCode(tu.routeId)
-                else -> matchedVeh.lineCode
-            }
-            combined.add(
-                StopArrival(
-                    lineCode = line,
-                    headsign = "Linea $line",
-                    arrivalEpochSeconds = arrSec,
-                    isRealtime = true,
-                    delaySeconds = pred.delaySeconds ?: tu.delaySeconds,
-                    vehicleId = matchedVeh.vehicleId,
-                    tripId = cleanTrip ?: tu.tripId,
-                    sourceLabel = "GTT RT",
-                ),
-            )
-        }
-
-        // 3. Calendar-filtered Static GTFS schedule fallback ONLY when both GTT Palina and MATO failed
-        val preReconciled = deduplicateArrivals(combined)
-        if (palinaArrivals.isEmpty() && matoArrivals.isEmpty()) {
-            val scheduled = staticRouteStore.getScheduledArrivalsForStop(stop, normPref, nowMillis)
-            preReconciled.addAll(scheduled)
-        }
-
-        // 4. Load real route geometries AND on-demand MaTO live positions in parallel for OTHER lines
-        //    passing this stop so GPS crosshairs appear immediately on first open (without visiting each line first!)
-        val dedupedPre = deduplicateArrivals(preReconciled)
-        val otherLineCodes = dedupedPre
-            .groupBy { it.lineCode.trim().uppercase() }
-            .entries
-            .filter { (code, _) -> code.isNotEmpty() && !code.equals(normPref, ignoreCase = true) }
-            .sortedWith(
-                compareByDescending<Map.Entry<String, List<StopArrival>>> { (_, list) ->
-                    list.any { it.isRealtime }
-                }.thenBy { (_, list) ->
-                    list.minOfOrNull { it.arrivalEpochSeconds } ?: Long.MAX_VALUE
-                },
-            )
-            .map { it.key }
-            .take(10)
-
-        val linesNeedingPatterns = buildList {
-            if (activePatterns.isEmpty() && normPref.isNotEmpty()) {
-                add(normPref)
-            }
-            addAll(otherLineCodes)
-        }.distinct()
-
-        val activeTripIdsByLine: Map<String, Set<String>> = linesNeedingPatterns.associateWith { code ->
-            allLivePool
-                .asSequence()
-                .filter { v ->
-                    v.lineCode.equals(code, ignoreCase = true) ||
-                        GtfsRtProtobufParser.normalizeGttLineCode(v.rawRouteId).equals(code, ignoreCase = true)
-                }
-                .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
-                .toSet()
-        }
-
-        // Only query on-demand MaTO GraphQL when our live pool genuinely lacks enough buses for
-        // a line's realtime passages (Palina never carries vehicleId, so unlinked != missing from pool).
-        val liveCountByLine = HashMap<String, Int>()
-        for (v in allLivePool) {
-            val code = v.lineCode.trim().uppercase()
-            if (code.isNotEmpty()) {
-                liveCountByLine[code] = (liveCountByLine[code] ?: 0) + 1
-            }
-            val rawNorm = GtfsRtProtobufParser.normalizeGttLineCode(v.rawRouteId).trim().uppercase()
-            if (rawNorm.isNotEmpty() && rawNorm != code) {
-                liveCountByLine[rawNorm] = (liveCountByLine[rawNorm] ?: 0) + 1
-            }
-        }
-        val linesNeedingMatoLive = buildList {
-            val candidates = buildList {
-                if (normPref.isNotEmpty()) add(normPref)
-                addAll(otherLineCodes)
-            }.distinct()
-            for (code in candidates) {
-                val rtCount = dedupedPre.count { it.lineCode.equals(code, ignoreCase = true) && it.isRealtime }
-                if (rtCount == 0) continue
-                val poolCount = liveCountByLine[code] ?: 0
-                if (poolCount < rtCount) {
-                    add(code to poolCount)
-                }
-            }
-        }
-            .sortedBy { it.second } // Prioritize lines with 0 buses in the fleet pool first
-            .map { it.first }
-            .take(4)
-
-        // Decouple single-pass GTFS route geometry loading from MaTO GraphQL live queries so slow/dead
-        // MaTO GraphQL endpoints can never cancel or delay crossing-line route pattern resolution.
-        val (loadedPatterns, extraSingleLineVehicles) = coroutineScope {
-            val patternsDeferred = async {
-                if (linesNeedingPatterns.isEmpty()) {
-                    emptyMap()
-                } else {
-                    withTimeoutOrNull(3_200L) {
-                        routeGeometryService.getFastRoutePatternsBatch(
-                            lineCodes = linesNeedingPatterns,
-                            activeTripIdsByLine = activeTripIdsByLine,
-                        )
-                    }.orEmpty()
-                }
-            }
-            val extraVehiclesDeferred = async {
-                if (linesNeedingMatoLive.isEmpty()) {
-                    emptyList()
-                } else {
-                    val partialExtraVehicles = java.util.Collections.synchronizedList(mutableListOf<BusVehicle>())
-                    withTimeoutOrNull(1_600L) {
-                        coroutineScope {
-                            linesNeedingMatoLive.forEach { code ->
-                                async {
-                                    val extra = fetchLiveVehiclesForSingleLine(code)
-                                    if (extra.isNotEmpty()) {
-                                        partialExtraVehicles.addAll(extra)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    synchronized(partialExtraVehicles) { partialExtraVehicles.toList() }
-                }
-            }
-            patternsDeferred.await() to extraVehiclesDeferred.await()
-        }
-        val resolvedActivePatterns = activePatterns.ifEmpty { loadedPatterns[normPref].orEmpty() }
-        val otherLinePatterns: Map<String, List<RoutePattern>> = loadedPatterns.filterKeys {
-            !it.equals(normPref, ignoreCase = true)
-        }
-
-        val enrichedAllLivePool = if (extraSingleLineVehicles.isNotEmpty()) {
-            mergeMultiSourceVehicles(
-                matoVehicles = extraSingleLineVehicles,
-                gttVehicles = allLivePool,
-                busOneVehicles = emptyList(),
-                nowMillis = nowMillis,
-            )
-        } else {
-            allLivePool
-        }
-
-        val enrichedPrefVehicles = if (extraSingleLineVehicles.isNotEmpty() && normPref.isNotEmpty()) {
-            val extraPref = extraSingleLineVehicles.filter {
-                it.lineCode.equals(normPref, ignoreCase = true) ||
-                    it.rawRouteId.equals(normPref, ignoreCase = true)
-            }
-            if (extraPref.isNotEmpty()) {
-                mergeMultiSourceVehicles(
-                    matoVehicles = extraPref,
-                    gttVehicles = liveVehicles,
-                    busOneVehicles = emptyList(),
-                    nowMillis = nowMillis,
-                )
-            } else {
-                liveVehicles
-            }
-        } else {
-            liveVehicles
-        }
-
-        // Re-link any unlinked arrivals whose tripId now matches one of the freshly fetched MaTO vehicles
-        val enrichedByTrip = if (extraSingleLineVehicles.isNotEmpty()) {
-            enrichedAllLivePool.mapNotNull { v ->
-                GtfsRtProtobufParser.normalizeTripId(v.tripId)?.let { it to v }
-            }.toMap()
-        } else {
-            emptyMap()
-        }
-        val finalPreArrivals = if (enrichedByTrip.isNotEmpty()) {
-            dedupedPre.map { arr ->
-                if (!arr.vehicleId.isNullOrBlank()) {
-                    arr
-                } else {
-                    val cleanTrip = GtfsRtProtobufParser.normalizeTripId(arr.tripId)
-                    val matchedVeh = cleanTrip?.let { enrichedByTrip[it] }
-                    if (matchedVeh != null && matchedVeh.lineCode.equals(arr.lineCode, ignoreCase = true)) {
-                        arr.copy(vehicleId = matchedVeh.vehicleId)
-                    } else {
-                        arr
-                    }
-                }
-            }
-        } else {
-            dedupedPre
-        }
-
-        // 5. Physics-consistent reconciliation with live GPS positions & exact route polylines (preferred + other lines):
-        //    - Overrides wildly wrong feed ETAs when a tracked bus is physically right upstream of the stop
-        //    - Drops stale ghost predictions for buses that already passed or are in opposite direction
-        //    - Links exact verified vehicleId onto both preferredLine and other-line arrivals
-        //    - Drops physically impossible unlinked/scheduled phantom arrivals when no bus can reach the stop
-        //    - Always injects approaching live buses on preferredLine that feeds missed
-        val reconciled = reconcileLiveVehiclesWithArrivals(
-            stop = stop,
-            preferredLine = normPref,
-            liveVehicles = enrichedPrefVehicles,
-            allLivePool = enrichedAllLivePool,
-            routePatterns = resolvedActivePatterns,
-            rawArrivals = finalPreArrivals,
-            nowMillis = nowMillis,
-            otherLinePatterns = otherLinePatterns,
-        )
-
-        val finalArrivals = deduplicateArrivals(reconciled)
-            .filter { it.arrivalEpochSeconds in (nowSec - 60L)..(nowSec + STOP_ARRIVAL_HORIZON_SEC) }
-            .sortedWith(
-                compareByDescending<StopArrival> { it.lineCode.equals(normPref, ignoreCase = true) }
-                    .thenBy { it.arrivalEpochSeconds },
-            )
-            .take(18)
-
-        val linkedGps = finalArrivals.count { !it.vehicleId.isNullOrBlank() }
-        val rtCount = finalArrivals.count { it.isRealtime }
-        lastStopArrivalsSummary = "#${stop.displayCode}: ${finalArrivals.size} passaggi (RT=$rtCount, GPS=$linkedGps · Palina=${palinaArrivals.size}, MaTO=${matoArrivals.size})"
-        ToBusDiagnosticsLog.record(
-            category = DiagCategory.STOP,
-            message = "Fermata #${stop.displayCode} (${stop.name.take(24)})",
-            detail = "out=${finalArrivals.size} (RT=$rtCount GPS=$linkedGps) · Palina=${palinaArrivals.size} MaTO=${matoArrivals.size} extraBus=${extraSingleLineVehicles.size} pat=${otherLinePatterns.size}/${otherLineCodes.size}",
-            severity = if (finalArrivals.isNotEmpty()) DiagSeverity.OK else DiagSeverity.INFO,
-        )
-        if (finalArrivals.isNotEmpty()) {
-            stopArrivalsCache[cacheKey] = CachedStopArrivals(nowMillis, finalArrivals)
-            if (stopArrivalsCache.size > 40) {
-                val cutoff = nowMillis - STOP_ARRIVALS_CACHE_TTL_MS * 3L
-                stopArrivalsCache.entries.removeIf { it.value.fetchedAtMillis < cutoff }
-            }
-        }
-        finalArrivals
-    }
+    ): List<StopArrival> = stopArrivalsCoordinator.fetchStopArrivals(
+        stop = stop,
+        preferredLine = preferredLine,
+        liveVehicles = liveVehicles,
+        routePatterns = routePatterns,
+        forceRefresh = forceRefresh,
+    )
 
     internal fun deduplicateArrivals(
         list: List<StopArrival>,
     ): MutableList<StopArrival> = GttStopArrivalsParser.deduplicateArrivals(list)
 
-    /**
-     * Synchronously hydrates verified OSM GTT depot polygons from local 30-day disk cache
-     * (and updates [GttFleetAnalyzer.TURIN_DEPOTS] immediately). Returns empty list if not cached yet.
-     */
     fun getCachedVerifiedDepotsFast(): List<GttDepot> =
         depotGeometryService.loadCachedDepotsFast()
 
-    /**
-     * Ensures real OpenStreetMap compound polygons for Turin's GTT depots are loaded from disk
-     * cache or fetched from Overpass API, updating [GttFleetAnalyzer] Point-in-Polygon geofences.
-     */
     suspend fun ensureDepotPolygonsLoaded(forceRefresh: Boolean = false): List<GttDepot> =
         depotGeometryService.fetchOrLoadDepots(forceRefresh = forceRefresh)
 
     companion object {
-        private const val TAG = "GttRealtimeRepo"
         private const val USER_AGENT = "ToBusTorino/2.0 (Android Transit Widget)"
+        private const val ALERTS_TTL_MS = 3L * 60L * 1000L
+        internal const val OVERLAY_HTTP_CACHE_TTL_MS = GttVehicleMergeEngine.OVERLAY_HTTP_CACHE_TTL_MS
+        private val METRO_LINE_SUMMARY = GttVehicleMergeEngine.METRO_LINE_SUMMARY
 
         fun shouldRunMatoStream(mode: DataSourceMode): Boolean =
             mode == DataSourceMode.AUTO || mode == DataSourceMode.MATO_LIVE
-
-        private val GTT_VP_URLS = listOf(
-            "https://percorsieorari.gtt.to.it/das_gtfsrt/vehicle_position.aspx",
-        )
-        private val BUSONE_VP_URLS = listOf(
-            "https://proxy.busone.app/gtt/gtfs-rt/vehicle-positions.pb",
-        )
-        private val TRIP_UPDATES_URLS = listOf(
-            "https://percorsieorari.gtt.to.it/das_gtfsrt/trip_update.aspx",
-            "https://percorsieorari.gtt.to.it/das_gtfsrt/trip_updates.aspx",
-            "https://proxy.busone.app/gtt/gtfs-rt/trip-updates.pb",
-        )
-        private val ALERTS_URLS = listOf(
-            "https://percorsieorari.gtt.to.it/das_gtfsrt/alerts.aspx",
-            "https://proxy.busone.app/gtt/gtfs-rt/service-alerts.pb",
-        )
-        private val MATO_GRAPHQL_ENDPOINTS = listOf(
-            "https://mato.muoversiatorino.it/otp/gtfs/v1",
-            "https://mato.muoversiatorino.it/otp/routers/mato/index/graphql",
-            "https://map.5t.torino.it/otp/routers/default/index/graphql",
-            "https://mato.muoversiatorino.it/otp/routers/default/index/graphql",
-        )
-        private val OVERPASS_ENDPOINTS = listOf(
-            "https://overpass-api.de/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter",
-            "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-        )
-        private const val ACTIVE_LINES_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
-        private const val MOVEMENT_STATE_DISK_TTL_MS = 45L * 60L * 1000L
-        private const val MOVEMENT_STATE_SAVE_INTERVAL_MS = 30_000L
-        private const val ALERTS_TTL_MS = 3L * 60L * 1000L
-        private const val STOP_ARRIVAL_HORIZON_SEC = GttStopArrivalsParser.STOP_ARRIVAL_HORIZON_SEC
-        internal const val OVERLAY_HTTP_CACHE_TTL_MS = GttVehicleMergeEngine.OVERLAY_HTTP_CACHE_TTL_MS
-        private const val SINGLE_LINE_LIVE_CACHE_TTL_MS = 25_000L
-        private const val SINGLE_LINE_EMPTY_CACHE_TTL_MS = 10_000L
-        private const val STOP_ARRIVALS_CACHE_TTL_MS = 12_000L
-        private val METRO_LINE_SUMMARY = GttVehicleMergeEngine.METRO_LINE_SUMMARY
 
         @Volatile
         private var instance: GttRealtimeRepository? = null

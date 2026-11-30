@@ -251,6 +251,63 @@ internal object GttStopArrivalsReconciler {
         return candidates.minByOrNull { it.second }?.first
     }
 
+    private fun isLinkedVehicleInvalidForStop(
+        bus: BusVehicle,
+        expectedLine: String,
+        stop: TransitStop,
+        patterns: List<RoutePattern>,
+        originPoint: GeoPoint?,
+        nowMillis: Long,
+    ): Boolean {
+        val matchesExpectedLine = bus.lineCode.equals(expectedLine, ignoreCase = true) ||
+            GtfsRtProtobufParser.normalizeGttLineCode(bus.rawRouteId).equals(expectedLine, ignoreCase = true)
+        if (!matchesExpectedLine) return true
+
+        val spatial = GttFleetAnalyzer.assessSpatial(bus, patterns)
+        val health = GttFleetAnalyzer.assessWithSpatial(bus, spatial, nowMillis)
+        if (health.isInDepot ||
+            health.isStaleGps ||
+            health.isOffRoute ||
+            GttFleetAnalyzer.isConfirmedMatoPhantomWithSpatial(bus, spatial, patterns.isNotEmpty(), nowMillis)
+        ) {
+            return true
+        }
+        val resolvedDir = GttFleetAnalyzer.resolveDirectionId(bus, patterns)
+        if (resolvedDir != null && resolvedDir != stop.directionId) return true
+
+        val atOriginTerminus = originPoint != null &&
+            (bus.speedKmh ?: 0f) < 15f &&
+            GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, originPoint.lat, originPoint.lon) <= 320.0
+        if (atOriginTerminus) return false
+
+        val dirPat = patterns
+            .filter { it.directionId == stop.directionId && it.points.size >= 2 }
+            .firstOrNull { pat ->
+                pat.stops.any {
+                    it.stopId.equals(stop.stopId, ignoreCase = true) ||
+                        it.stopCode.equals(stop.stopCode, ignoreCase = true)
+                }
+            }
+            ?: patterns.firstOrNull { it.directionId == stop.directionId && it.points.size >= 2 }
+        if (dirPat != null) {
+            val busProj = GttFleetAnalyzer.projectAlongPolyline(bus.latitude, bus.longitude, dirPat.points)
+                ?: return true
+            if (busProj.perpMeters > 260.0) return true
+            val b = bus.bearing
+            if (b != null && GttFleetAnalyzer.angleDiffDeg(b.toDouble(), busProj.tangentBearingDeg) > 105.0) {
+                return true
+            }
+        } else {
+            val b = bus.bearing
+            val dist = GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
+            if (b != null && dist > 180.0) {
+                val toStop = GttFleetAnalyzer.initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
+                if (GttFleetAnalyzer.angleDiffDeg(b.toDouble(), toStop) > 105.0) return true
+            }
+        }
+        return false
+    }
+
     /**
      * Reconciles raw stop arrivals from GTT Palina / MATO / TripUpdates with live GPS vehicle
      * positions across ALL Turin lines:
@@ -499,17 +556,22 @@ internal object GttStopArrivalsReconciler {
                 } else {
                     val knownBus = prefLineVehicles.firstOrNull {
                         GtfsRtProtobufParser.canonicalFleetId(it.vehicleId) == vid
-                    }
-                    if (knownBus != null) {
-                        val resolvedDir = GttFleetAnalyzer.resolveDirectionId(knownBus, routePatterns)
-                        val health = GttFleetAnalyzer.assess(knownBus, routePatterns, nowMillis)
-                        if (health.isInDepot || (resolvedDir != null && resolvedDir != stopForPref.directionId)) {
-                            if (feedEtaSec <= 12L * 60L) {
-                                continue
-                            } else {
-                                out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
-                                continue
-                            }
+                    } ?: allLiveById[vid]
+                    if (knownBus != null &&
+                        isLinkedVehicleInvalidForStop(
+                            bus = knownBus,
+                            expectedLine = normPref,
+                            stop = stopForPref,
+                            patterns = routePatterns,
+                            originPoint = prefOriginPoint,
+                            nowMillis = nowMillis,
+                        )
+                    ) {
+                        if (feedEtaSec <= 12L * 60L) {
+                            continue
+                        } else {
+                            out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
+                            continue
                         }
                     }
                 }
@@ -550,16 +612,21 @@ internal object GttStopArrivalsReconciler {
                         }
                     } else if (otherCtx != null) {
                         val knownOther = allLiveById[vid]
-                        if (knownOther != null) {
-                            val busDir = GttFleetAnalyzer.resolveDirectionId(knownOther, otherCtx.patterns)
-                            val h = GttFleetAnalyzer.assess(knownOther, otherCtx.patterns, nowMillis)
-                            if (h.isInDepot || (busDir != null && busDir != otherCtx.stopDirectionId)) {
-                                if (feedEtaSec <= 12L * 60L) {
-                                    continue
-                                } else {
-                                    out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
-                                    continue
-                                }
+                        if (knownOther != null &&
+                            isLinkedVehicleInvalidForStop(
+                                bus = knownOther,
+                                expectedLine = lineKey,
+                                stop = stop.copy(directionId = otherCtx.stopDirectionId),
+                                patterns = otherCtx.patterns,
+                                originPoint = otherCtx.originPoint,
+                                nowMillis = nowMillis,
+                            )
+                        ) {
+                            if (feedEtaSec <= 12L * 60L) {
+                                continue
+                            } else {
+                                out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
+                                continue
                             }
                         }
                     } else if (arr.isRealtime) {

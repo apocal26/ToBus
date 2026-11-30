@@ -1296,4 +1296,82 @@ class StopArrivalsCalendarAndDedupTest {
         assertEquals("3312", reconciled.first().vehicleId)
         assertEquals("Bertola", reconciled.first().headsign)
     }
+
+    @Test
+    fun reconcilerDropsOrStripsVehicleHeadingOppositeWithNullDirectionId() {
+        val nowMillis = 1_796_026_922_000L
+        val nowSec = nowMillis / 1000L
+
+        val stop317 = TransitStop("317", "317", "SANTA RITA", 45.0400, 7.6500, directionId = 0, sequence = 12)
+        val dir0Stops = listOf(
+            TransitStop("120", "120", "ALLAMANO CAP", 45.0100, 7.6500, directionId = 0, sequence = 1),
+            stop317,
+            TransitStop("129", "129", "GIULIO CESARE CAP", 45.0600, 7.6500, directionId = 0, sequence = 20),
+        )
+        // Single-direction pattern loaded (so resolveDirectionId returns null or 0 when bus.directionId == null),
+        // yet live bearing = 180f strictly opposes northbound dir0 tangent (0°).
+        val line12Patterns = listOf(
+            RoutePattern(
+                id = "12_dir0",
+                name = "12 to Giulio Cesare",
+                directionId = 0,
+                segments = listOf(dir0Stops.map { GeoPoint(it.lat, it.lon) }),
+                stops = dir0Stops,
+            ),
+        )
+
+        val bus9037Opposite = BusVehicle(
+            entityId = "e9037",
+            vehicleId = "9037",
+            label = "9037",
+            lineCode = "12",
+            rawRouteId = "12U",
+            tripId = "T12_OPP",
+            latitude = 45.0350,
+            longitude = 7.6500,
+            bearing = 180f, // Heading south away from stop317 (north)
+            speedKmh = 24f,
+            directionId = null,
+            timestampSeconds = nowSec - 4L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            sourceName = "MaTO Live",
+        )
+
+        val rawArrivals = listOf(
+            // Short-ETA bad link (5 min): must be DROPPED
+            StopArrival(
+                lineCode = "12",
+                headsign = "Giulio Cesare",
+                arrivalEpochSeconds = nowSec + 5L * 60L,
+                isRealtime = true,
+                vehicleId = "9037",
+                sourceLabel = "GTT Palina",
+            ),
+            // Future slot (> 12 min) erroneously tagged with #9037: must have vehicleId STRIPPED to null
+            StopArrival(
+                lineCode = "12",
+                headsign = "Giulio Cesare",
+                arrivalEpochSeconds = nowSec + 18L * 60L,
+                isRealtime = true,
+                vehicleId = "9037",
+                sourceLabel = "GTT Palina",
+            ),
+        )
+
+        val reconciled = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(bus9037Opposite),
+            allLivePool = listOf(bus9037Opposite),
+            routePatterns = line12Patterns,
+            rawArrivals = rawArrivals,
+            nowMillis = nowMillis,
+        )
+
+        assertEquals(1, reconciled.size)
+        assertEquals(nowSec + 18L * 60L, reconciled.first().arrivalEpochSeconds)
+        assertNull("Wrong-direction vehicleId must be stripped on >12m slots", reconciled.first().vehicleId)
+        assertFalse(reconciled.first().isRealtime)
+    }
 }
