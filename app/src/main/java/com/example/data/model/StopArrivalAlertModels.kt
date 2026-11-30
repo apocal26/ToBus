@@ -703,8 +703,6 @@ object ArrivalScheduleCalculator {
         val spatial = GttFleetAnalyzer.assessSpatial(bus, routePatterns)
         val health = GttFleetAnalyzer.assessWithSpatial(bus, spatial, nowMillis)
         if (health.isInDepot ||
-            health.isStaleGps ||
-            health.isOffRoute ||
             GttFleetAnalyzer.isConfirmedMatoPhantomWithSpatial(bus, spatial, routePatterns.isNotEmpty(), nowMillis)
         ) {
             return false
@@ -712,8 +710,7 @@ object ArrivalScheduleCalculator {
 
         val stop = rule.toTransitStop()
         val originPoint = originMetrics?.originPoint
-        val atOriginTerminus = originPoint != null &&
-            (bus.speedKmh ?: 0f) < 15f &&
+        val nearOriginTerminus = originPoint != null &&
             GttFleetAnalyzer.haversineMeters(
                 bus.latitude,
                 bus.longitude,
@@ -721,23 +718,20 @@ object ArrivalScheduleCalculator {
                 originPoint.lon,
             ) <= ORIGIN_TERMINUS_PROXIMITY_METERS
 
-        if (!atOriginTerminus) {
-            val resolvedDir = GttFleetAnalyzer.resolveDirectionId(bus, routePatterns)
-            if (resolvedDir != null && resolvedDir != stop.directionId) {
+        if (nearOriginTerminus) {
+            // Inside the origin capolinea bay/turnaround loop:
+            // - Allow normal layovers (up to 15m stale timestamp) and bay-exit pivots at 15-25 km/h.
+            // - Reject only fast-moving vehicles confirmed on the opposite direction or already past stop.
+            val gpsAgeSec = bus.gpsAgeSeconds(nowMillis)
+            if (gpsAgeSec != null && gpsAgeSec >= 15L * 60L && !bus.hasRecentPhysicalMovement(nowMillis, 240L)) {
                 return false
             }
-            val linkedApproach = GttFleetAnalyzer.estimateBusApproachToStop(
-                bus = bus,
-                stop = stop,
-                routePatterns = routePatterns,
-                nowMillis = nowMillis,
-                allowTrafficPaused = true,
-                isLockedTrack = false,
-            )
-            if (linkedApproach == null || linkedApproach.alreadyPassed) {
-                return false
+            if ((bus.speedKmh ?: 0f) >= 15f) {
+                val resolvedDir = GttFleetAnalyzer.resolveDirectionId(bus, routePatterns)
+                if (resolvedDir != null && resolvedDir != stop.directionId) {
+                    return false
+                }
             }
-        } else {
             val linkedApproach = GttFleetAnalyzer.estimateBusApproachToStop(
                 bus = bus,
                 stop = stop,
@@ -749,6 +743,26 @@ object ArrivalScheduleCalculator {
             if (linkedApproach != null && linkedApproach.alreadyPassed) {
                 return false
             }
+            return true
+        }
+
+        if (health.isStaleGps || health.isOffRoute) {
+            return false
+        }
+        val resolvedDir = GttFleetAnalyzer.resolveDirectionId(bus, routePatterns)
+        if (resolvedDir != null && resolvedDir != stop.directionId) {
+            return false
+        }
+        val linkedApproach = GttFleetAnalyzer.estimateBusApproachToStop(
+            bus = bus,
+            stop = stop,
+            routePatterns = routePatterns,
+            nowMillis = nowMillis,
+            allowTrafficPaused = true,
+            isLockedTrack = false,
+        )
+        if (linkedApproach == null || linkedApproach.alreadyPassed) {
+            return false
         }
         return true
     }

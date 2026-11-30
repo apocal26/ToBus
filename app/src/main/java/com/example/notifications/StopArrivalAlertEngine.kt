@@ -986,14 +986,6 @@ object StopArrivalAlertEngine {
             )
         ) {
             val canRetryInWindow = !existingTrack.isManualTest && nowMillis < existingTrack.windowEndEpochMillis
-            if (canRetryInWindow && existingTrack.windowInstanceKey.isNotBlank()) {
-                prefs.markWindowVehicleCompleted(
-                    existingTrack.windowInstanceKey,
-                    existingTrack.vehicleLabel,
-                    scheduledEpochSec = targetEpoch,
-                    nowMillis = nowMillis,
-                )
-            }
             finishTrackingSilently(
                 appContext = appContext,
                 prefs = prefs,

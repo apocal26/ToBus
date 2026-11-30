@@ -906,6 +906,36 @@ class StopArrivalAlertEngineTest {
                 nowMillis = now,
             ),
         )
+        // Bay-exit pivot (60m from origin, 18 km/h, pivoting 215° out of loop) & 7m layover must BOTH stay valid!
+        val pivotingOutOfBay = parked9070AtOrigin.copy(
+            longitude = 7.6408,
+            bearing = 215f,
+            speedKmh = 18f,
+            directionId = 0,
+            stationarySinceMillis = null,
+        )
+        assertTrue(
+            "Bus pivoting out of capolinea bay at 18 km/h must stay valid until promoted to GPS",
+            ArrivalScheduleCalculator.isPreDepartureLinkedVehicleValid(
+                bus = pivotingOutOfBay,
+                rule = distantStopRule,
+                routePatterns = patterns,
+                nowMillis = now,
+            ),
+        )
+        val layover7MinAtOrigin = parked9070AtOrigin.copy(
+            timestampSeconds = nowSec - 7L * 60L,
+            stationarySinceMillis = now - 7L * 60_000L,
+        )
+        assertTrue(
+            "7-min parked layover at origin capolinea must stay valid",
+            ArrivalScheduleCalculator.isPreDepartureLinkedVehicleValid(
+                bus = layover7MinAtOrigin,
+                rule = distantStopRule,
+                routePatterns = patterns,
+                nowMillis = now,
+            ),
+        )
 
         val badOppositeArrival = StopArrival(
             lineCode = "12",
