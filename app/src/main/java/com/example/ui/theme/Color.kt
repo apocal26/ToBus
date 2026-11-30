@@ -21,27 +21,27 @@ val GlassSliderBottom = Color(0x14FFFFFF)
 val GlassCardFill = Color(0xFF1C1C22)          // Opaque dark card
 val GlassCardBorder = Color(0x22FFFFFF)
 
-val GlassRowFill = Color(0x12FFFFFF)
-val GlassRowBorder = Color(0x1FFFFFFF)
+val GlassRowFill = Color(0x16FFFFFF)
+val GlassRowBorder = Color(0x26FFFFFF)
 val GlassRowActiveFill = Color(0x33FFFFFF)
 val GlassRowActiveBorder = Color(0x55FFFFFF)
 
-val SmokedGlassFill = Color(0xF015151C)        // 94% opaque smoked anthracite
+val SmokedGlassFill = Color(0xF514161F)        // Deep smoked obsidian glass
 val SmokedGlassBorder = Color(0x3DFFFFFF)
 
-val OverlayPillFill = Color(0xE0151822)        // Smoked Liquid Glass over dark/satellite map
-val OverlayPillLightMapFill = Color(0xC91A212E) // Translucent Liquid Glass calibrated for light maps
-val OverlayPillBorder = Color(0x52FFFFFF)
-val OverlayPillPressedFill = Color(0xF2242838)
+val OverlayPillFill = Color(0xEE141824)        // High-legibility Smoked Liquid Glass over dark/satellite map
+val OverlayPillLightMapFill = Color(0xEC161E2B) // Deep calibrated Liquid Glass for light maps
+val OverlayPillBorder = Color(0x56FFFFFF)
+val OverlayPillPressedFill = Color(0xF7222738)
 val OverlayPillPressedBorder = Color(0x99FFFFFF)
 
 // Pop-up / bottom sheet Liquid Glass gradients (coherent across pills & inspector cards)
-val OverlayCardDarkTop = Color(0xEC1B1F2D)
-val OverlayCardDarkBottom = Color(0xE810131C)
-val OverlayCardLightTop = Color(0xD81D2636)
-val OverlayCardLightBottom = Color(0xD0131A26)
-val OverlayBusPillLightTop = Color(0xD21B2332)
-val OverlayBusPillLightBottom = Color(0xC8141B27)
+val OverlayCardDarkTop = Color(0xF5171C28)
+val OverlayCardDarkBottom = Color(0xF20D1018)
+val OverlayCardLightTop = Color(0xF2171F2E)
+val OverlayCardLightBottom = Color(0xEE0F1520)
+val OverlayBusPillLightTop = Color(0xE818202E)
+val OverlayBusPillLightBottom = Color(0xE0111824)
 val OverlayShimmerBase = Color(0x16FFFFFF)
 val OverlayShimmerHighlight = Color(0x36FFFFFF)
 
@@ -56,10 +56,10 @@ val LightMapScrimBottom = Color(0x300F172A)
 
 // Typography Ink Hierarchy
 val TextPrimary = Color(0xFFFFFFFF)
-val TextHero = Color(0xF2FFFFFF)
-val TextBody = Color(0xE6FFFFFF)
-val TextSubtitle = Color(0xB3FFFFFF)
-val TextTertiary = Color(0x88FFFFFF)
+val TextHero = Color(0xF5FFFFFF)
+val TextBody = Color(0xEBFFFFFF)
+val TextSubtitle = Color(0xC7FFFFFF)
+val TextTertiary = Color(0xA3FFFFFF)
 
 // Semantic Accents
 val AccentCyan = Color(0xFF38BDF8)

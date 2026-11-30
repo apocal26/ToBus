@@ -1,0 +1,428 @@
+package com.example.ui.glass
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.example.ui.theme.OverlayCardDarkBottom
+import com.example.ui.theme.OverlayCardDarkTop
+import com.example.ui.theme.OverlayCardLightBottom
+import com.example.ui.theme.OverlayCardLightTop
+import com.example.ui.theme.OverlayPillLightMapFill
+import com.example.ui.theme.SmokedGlassFill
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private class DynamicIslandTargetSizeState {
+    var targetWidth: Int = -1
+    var targetHeight: Int = -1
+    var wasExpanded: Boolean = false
+}
+
+private val IslandOpenSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 410f)
+private val IslandCloseSpring = spring<Float>(dampingRatio = 0.74f, stiffness = 435f)
+private val IslandResizeSpring = spring<Float>(dampingRatio = 0.76f, stiffness = 400f)
+
+/**
+ * Apple Dynamic Island–style morphing Liquid Glass container.
+ * Smoothly expands a compact glass pill into an inspector card (and collapses back)
+ * with subtle elastic spring bounce while keeping inner popup text measured at full target width
+ * so content never wraps or jitters during the size transition.
+ */
+@Composable
+fun DynamicIslandMorphContainer(
+    isExpanded: Boolean,
+    keepExpandedContentMounted: Boolean,
+    accentTint: Color?,
+    isLightBasemap: Boolean,
+    maxAvailableHeight: Dp,
+    onCollapseSettled: () -> Unit,
+    modifier: Modifier = Modifier,
+    dockWidth: Dp = 284.dp,
+    dockHeight: Dp = 60.dp,
+    dockCornerRadius: Dp = 30.dp,
+    expandedCornerRadius: Dp = 24.dp,
+    expandedHorizontalPadding: Dp = 16.dp,
+    expandedMaxWidth: Dp = 560.dp,
+    horizontalAnchor: Alignment.Horizontal = Alignment.CenterHorizontally,
+    hideShellWhenCollapsed: Boolean = false,
+    animateInitialExpand: Boolean = false,
+    dockContent: (@Composable (isInteractive: Boolean) -> Unit)? = null,
+    expandedContent: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val outerAlignment = when (horizontalAnchor) {
+        Alignment.End -> Alignment.BottomEnd
+        Alignment.Start -> Alignment.BottomStart
+        else -> Alignment.BottomCenter
+    }
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = outerAlignment,
+    ) {
+        val maxContainerWidthPx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)
+        val dockWidthPx = with(density) { dockWidth.roundToPx() }.coerceAtMost(maxContainerWidthPx).coerceAtLeast(1)
+        val dockHeightPx = with(density) { dockHeight.roundToPx() }.coerceAtLeast(1)
+        val horizPadPx = with(density) { expandedHorizontalPadding.roundToPx() }
+        val expandedMaxWidthPx = with(density) { expandedMaxWidth.roundToPx() }
+        val expandedWidthPx = (maxContainerWidthPx - horizPadPx * 2)
+            .coerceAtMost(expandedMaxWidthPx)
+            .coerceAtLeast(dockWidthPx)
+        val maxExpandedHeightPx = with(density) { (maxAvailableHeight * 0.78f).roundToPx() }
+            .coerceAtLeast(dockHeightPx)
+
+        val widthAnim = remember { Animatable(dockWidthPx.toFloat()) }
+        val heightAnim = remember { Animatable(dockHeightPx.toFloat()) }
+        val shellAlphaAnim = remember {
+            Animatable(if (hideShellWhenCollapsed && !(isExpanded && !animateInitialExpand)) 0f else 1f)
+        }
+        val dockAlphaAnim = remember {
+            Animatable(if (dockContent == null || isExpanded) 0f else 1f)
+        }
+        val inspectorAlphaAnim = remember {
+            Animatable(if (isExpanded && !animateInitialExpand) 1f else 0f)
+        }
+        val sizeState = remember { DynamicIslandTargetSizeState() }
+
+        LaunchedEffect(isExpanded, hideShellWhenCollapsed) {
+            if (hideShellWhenCollapsed) {
+                launch {
+                    if (isExpanded) {
+                        shellAlphaAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 75, easing = FastOutSlowInEasing),
+                        )
+                    } else {
+                        shellAlphaAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 125, delayMillis = 115, easing = FastOutSlowInEasing),
+                        )
+                    }
+                }
+            } else {
+                launch { shellAlphaAnim.snapTo(1f) }
+            }
+
+            if (isExpanded) {
+                if (dockContent != null) {
+                    launch {
+                        dockAlphaAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
+                        )
+                    }
+                }
+                launch {
+                    inspectorAlphaAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 190, delayMillis = 45, easing = FastOutSlowInEasing),
+                    )
+                }
+            } else {
+                launch {
+                    inspectorAlphaAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 105, easing = FastOutSlowInEasing),
+                    )
+                }
+                if (dockContent != null) {
+                    launch {
+                        dockAlphaAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 175, delayMillis = 75, easing = FastOutSlowInEasing),
+                        )
+                    }
+                }
+            }
+        }
+
+        LaunchedEffect(
+            isExpanded,
+            hideShellWhenCollapsed,
+            shellAlphaAnim.isRunning,
+            inspectorAlphaAnim.isRunning,
+            widthAnim.isRunning,
+            heightAnim.isRunning,
+        ) {
+            val shellCleared = !hideShellWhenCollapsed ||
+                (shellAlphaAnim.value <= 0.005f && !shellAlphaAnim.isRunning)
+            if (!isExpanded &&
+                shellCleared &&
+                inspectorAlphaAnim.value <= 0.005f &&
+                !inspectorAlphaAnim.isRunning &&
+                !widthAnim.isRunning &&
+                !heightAnim.isRunning
+            ) {
+                onCollapseSettled()
+            }
+        }
+
+        val cornerRadius by animateDpAsState(
+            targetValue = if (isExpanded) expandedCornerRadius else dockCornerRadius,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+            label = "dynamic_island_corner",
+        )
+        val shellShape = RoundedCornerShape(cornerRadius.coerceAtLeast(16.dp))
+
+        val surfaceTopColor by animateColorAsState(
+            targetValue = when {
+                isExpanded && isLightBasemap -> OverlayCardLightTop
+                isExpanded -> OverlayCardDarkTop
+                isLightBasemap -> OverlayPillLightMapFill
+                else -> SmokedGlassFill
+            },
+            animationSpec = tween(durationMillis = 220),
+            label = "island_surface_top",
+        )
+        val surfaceBottomColor by animateColorAsState(
+            targetValue = when {
+                isExpanded && isLightBasemap -> OverlayCardLightBottom
+                isExpanded -> OverlayCardDarkBottom
+                isLightBasemap -> OverlayPillLightMapFill
+                else -> SmokedGlassFill
+            },
+            animationSpec = tween(durationMillis = 220),
+            label = "island_surface_bottom",
+        )
+        val sheenTintColor by animateColorAsState(
+            targetValue = if (isExpanded) (accentTint ?: Color.White) else Color.White,
+            animationSpec = tween(durationMillis = 220),
+            label = "island_sheen_tint",
+        )
+        val sheenAlpha by animateFloatAsState(
+            targetValue = if (isExpanded) {
+                if (accentTint != null) {
+                    if (isLightBasemap) 0.16f else 0.12f
+                } else {
+                    if (isLightBasemap) 0.13f else 0.09f
+                }
+            } else {
+                0f
+            },
+            animationSpec = tween(durationMillis = 200),
+            label = "island_sheen_alpha",
+        )
+        val rimTopColor by animateColorAsState(
+            targetValue = Color.White.copy(
+                alpha = if (isExpanded) (if (isLightBasemap) 0.66f else 0.56f) else 0.45f,
+            ),
+            animationSpec = tween(durationMillis = 220),
+            label = "island_rim_top",
+        )
+        val rimMidColor by animateColorAsState(
+            targetValue = if (isExpanded && accentTint != null) {
+                accentTint.copy(alpha = 0.44f)
+            } else {
+                Color.White.copy(alpha = if (isExpanded) 0.18f else 0.16f)
+            },
+            animationSpec = tween(durationMillis = 220),
+            label = "island_rim_mid",
+        )
+        val rimBottomColor by animateColorAsState(
+            targetValue = Color.White.copy(
+                alpha = if (isExpanded) (if (isLightBasemap) 0.24f else 0.28f) else 0.25f,
+            ),
+            animationSpec = tween(durationMillis = 220),
+            label = "island_rim_bottom",
+        )
+
+        val shellInteraction = remember { MutableInteractionSource() }
+        val minWidthFloor = (dockWidthPx * 0.88f).roundToInt().coerceAtLeast(1)
+        val minHeightFloor = (dockHeightPx * 0.84f).roundToInt().coerceAtLeast(1)
+        val isShellClickable = !hideShellWhenCollapsed || isExpanded
+
+        Layout(
+            modifier = Modifier
+                .graphicsLayer {
+                    alpha = shellAlphaAnim.value.coerceIn(0f, 1f)
+                }
+                .clip(shellShape)
+                .background(Brush.verticalGradient(listOf(surfaceTopColor, surfaceBottomColor)))
+                .then(
+                    if (sheenAlpha > 0.005f) {
+                        Modifier.background(
+                            Brush.verticalGradient(
+                                colors = listOf(sheenTintColor.copy(alpha = sheenAlpha), Color.Transparent),
+                                endY = 240f,
+                            ),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                .border(
+                    width = 1.2.dp,
+                    brush = Brush.verticalGradient(listOf(rimTopColor, rimMidColor, rimBottomColor)),
+                    shape = shellShape,
+                )
+                .then(
+                    if (isShellClickable) {
+                        Modifier.clickable(
+                            interactionSource = shellInteraction,
+                            indication = null,
+                            onClick = {},
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+            content = {
+                if (dockContent != null) {
+                    val dockAlpha = dockAlphaAnim.value.coerceIn(0f, 1f)
+                    val dockScale = 0.88f + 0.12f * dockAlpha
+                    Box(
+                        modifier = Modifier
+                            .layoutId("dock")
+                            .graphicsLayer {
+                                alpha = dockAlpha
+                                scaleX = dockScale
+                                scaleY = dockScale
+                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                            },
+                    ) {
+                        dockContent(!isExpanded)
+                    }
+                }
+
+                if (keepExpandedContentMounted) {
+                    val inspectorAlpha = inspectorAlphaAnim.value.coerceIn(0f, 1f)
+                    val inspectorScale = if (isExpanded) {
+                        0.93f + 0.07f * inspectorAlpha
+                    } else {
+                        0.88f + 0.12f * inspectorAlpha
+                    }
+                    val originX = when (horizontalAnchor) {
+                        Alignment.End -> 0.84f
+                        Alignment.Start -> 0.16f
+                        else -> 0.5f
+                    }
+                    val originY = if (isExpanded) 0.16f else 0.70f
+                    Box(
+                        modifier = Modifier
+                            .layoutId("expanded")
+                            .graphicsLayer {
+                                alpha = inspectorAlpha
+                                scaleX = inspectorScale
+                                scaleY = inspectorScale
+                                transformOrigin = TransformOrigin(originX, originY)
+                            },
+                    ) {
+                        expandedContent()
+                    }
+                }
+            },
+        ) { measurables, _ ->
+            val dockMeasurable = measurables.firstOrNull { it.layoutId == "dock" }
+            val expandedMeasurable = measurables.firstOrNull { it.layoutId == "expanded" }
+
+            val dockPlaceable = dockMeasurable?.measure(
+                Constraints.fixed(dockWidthPx, dockHeightPx),
+            )
+            val expandedPlaceable = expandedMeasurable?.measure(
+                Constraints(
+                    minWidth = expandedWidthPx,
+                    maxWidth = expandedWidthPx,
+                    minHeight = 0,
+                    maxHeight = maxExpandedHeightPx,
+                ),
+            )
+
+            val desiredW = if (isExpanded) expandedWidthPx else dockWidthPx
+            val desiredH = if (isExpanded && expandedPlaceable != null) {
+                expandedPlaceable.height.coerceAtLeast(dockHeightPx)
+            } else {
+                dockHeightPx
+            }
+
+            if (sizeState.targetWidth < 0) {
+                sizeState.targetWidth = desiredW
+                sizeState.targetHeight = desiredH
+                sizeState.wasExpanded = isExpanded
+                if (desiredW != dockWidthPx || desiredH != dockHeightPx) {
+                    scope.launch {
+                        if (animateInitialExpand && isExpanded) {
+                            widthAnim.animateTo(desiredW.toFloat(), IslandOpenSpring)
+                        } else {
+                            widthAnim.snapTo(desiredW.toFloat())
+                        }
+                    }
+                    scope.launch {
+                        if (animateInitialExpand && isExpanded) {
+                            heightAnim.animateTo(desiredH.toFloat(), IslandOpenSpring)
+                        } else {
+                            heightAnim.snapTo(desiredH.toFloat())
+                        }
+                    }
+                }
+            } else if (desiredW != sizeState.targetWidth || desiredH != sizeState.targetHeight) {
+                val spec = when {
+                    !sizeState.wasExpanded && isExpanded -> IslandOpenSpring
+                    !isExpanded -> IslandCloseSpring
+                    else -> IslandResizeSpring
+                }
+                sizeState.targetWidth = desiredW
+                sizeState.targetHeight = desiredH
+                sizeState.wasExpanded = isExpanded
+                scope.launch { widthAnim.animateTo(desiredW.toFloat(), spec) }
+                scope.launch { heightAnim.animateTo(desiredH.toFloat(), spec) }
+            } else {
+                sizeState.wasExpanded = isExpanded
+            }
+
+            val currentW = widthAnim.value.roundToInt().coerceAtLeast(minWidthFloor)
+            val currentH = heightAnim.value.roundToInt().coerceAtLeast(minHeightFloor)
+
+            layout(currentW, currentH) {
+                if (dockPlaceable != null && (dockAlphaAnim.value > 0.01f || !isExpanded)) {
+                    val dockX = (currentW - dockPlaceable.width) / 2
+                    val dockY = if (currentH >= dockPlaceable.height) {
+                        currentH - dockPlaceable.height
+                    } else {
+                        (currentH - dockPlaceable.height) / 2
+                    }
+                    dockPlaceable.placeRelative(dockX, dockY)
+                }
+                if (expandedPlaceable != null && (inspectorAlphaAnim.value > 0.01f || isExpanded)) {
+                    val expX = when (horizontalAnchor) {
+                        Alignment.End -> currentW - expandedPlaceable.width
+                        Alignment.Start -> 0
+                        else -> (currentW - expandedPlaceable.width) / 2
+                    }
+                    expandedPlaceable.placeRelative(expX, 0)
+                }
+            }
+        }
+    }
+}

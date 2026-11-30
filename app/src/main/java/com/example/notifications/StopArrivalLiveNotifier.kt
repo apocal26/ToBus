@@ -60,6 +60,7 @@ object StopArrivalLiveNotifier {
     private const val COLOR_ARRIVED_EMERALD = 0xFF10B981.toInt()
     private const val COLOR_STOP_PIN_CYAN = 0xFF38BDF8.toInt()
     private const val ARRIVED_AUTO_TIMEOUT_MS = 90_000L
+    private const val ONE_SHOT_ENDED_TIMEOUT_MS = 5L * 60L * 1000L
     private const val ARRIVED_MARKER_TTL_MS = 3L * 60L * 1000L
 
     data class RecentArrivedEntry(
@@ -364,13 +365,16 @@ object StopArrivalLiveNotifier {
 
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
         val title = tr("Linea ${rule.lineCode} in arrivo · $stopLabel", "Line ${rule.lineCode} arriving · $stopLabel")
-        val contentText = if (rule.notifyAllBusesInWindow) {
-            tr(
+        val contentText = when {
+            rule.isOneShot -> tr(
+                "Mezzo #$vehicleLabel in arrivo · Avviso rapido concluso",
+                "Bus #$vehicleLabel arriving · Quick alert completed",
+            )
+            rule.notifyAllBusesInWindow -> tr(
                 "Mezzo #$vehicleLabel in arrivo · Prossimi bus nella fascia monitorati",
                 "Bus #$vehicleLabel arriving · Next buses in window monitored",
             )
-        } else {
-            tr(
+            else -> tr(
                 "Mezzo #$vehicleLabel in arrivo · Nessun altro avviso oggi",
                 "Bus #$vehicleLabel arriving · No more alerts today",
             )
@@ -403,6 +407,56 @@ object StopArrivalLiveNotifier {
                 .build()
         }
 
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        nm.notify(notificationIdForRule(rule.id), notification)
+    }
+
+    /**
+     * Posts a quiet, auto-clearing informational notice when a one-shot quick alert stops itself
+     * automatically (empty line battery guard or 45-minute search timeout) so the user isn't left
+     * wondering why no bus arrived.
+     */
+    @SuppressLint("MissingPermission")
+    fun postOneShotAutoEndedNotification(
+        context: Context,
+        rule: StopArrivalAlertRule,
+        reasonEmptyLine: Boolean,
+    ) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannel(context)
+        val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
+        val title = if (reasonEmptyLine) {
+            tr("Nessun bus attivo · Linea ${rule.lineCode}", "No active buses · Line ${rule.lineCode}")
+        } else {
+            tr("Avviso rapido concluso · Linea ${rule.lineCode}", "Quick alert ended · Line ${rule.lineCode}")
+        }
+        val contentText = if (reasonEmptyLine) {
+            tr(
+                "Linea senza mezzi in servizio a $stopLabel · controllo fermato per risparmiare batteria",
+                "No buses in service at $stopLabel · stopped automatically to save battery",
+            )
+        } else {
+            tr(
+                "Nessun bus utile rilevato a $stopLabel entro 45 min · avviso rimosso",
+                "No catchable bus detected at $stopLabel within 45 min · alert removed",
+            )
+        }
+        val contentIntent = buildOpenStopPendingIntent(context, rule, vehicleId = null)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_tobus_alert)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setSubText(tr("Avviso rapido · Una volta", "Quick alert · One-shot"))
+            .setColor(COLOR_STOP_PIN_CYAN)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setTimeoutAfter(ONE_SHOT_ENDED_TIMEOUT_MS)
+            .setContentIntent(contentIntent)
+            .build()
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         nm.notify(notificationIdForRule(rule.id), notification)
     }

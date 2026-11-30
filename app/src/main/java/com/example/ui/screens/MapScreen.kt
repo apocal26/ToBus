@@ -8,16 +8,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -91,6 +93,7 @@ import com.example.data.model.highestAlertCategory
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.ui.components.InteractiveTurinMap
+import com.example.ui.glass.DynamicIslandMorphContainer
 import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.HeroEntranceText
 import com.example.ui.glass.LightHapticKind
@@ -119,18 +122,13 @@ import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.flow.StateFlow
 
-private sealed interface MapInspectorTarget {
-    data object None : MapInspectorTarget
-    data class Bus(val vehicle: BusVehicle) : MapInspectorTarget
-    data class Stop(val stop: TransitStop) : MapInspectorTarget
-}
-
 @Composable
 fun MapScreen(
     uiState: ToBusUiState,
     pollProgressFlow: StateFlow<Float>,
     isForegroundActive: Boolean,
     isWideScreen: Boolean = false,
+    maxViewportHeight: Dp = 760.dp,
     showStartupOverlay: Boolean = false,
     isMapReady: Boolean = true,
     bottomNavClearance: Dp,
@@ -154,6 +152,8 @@ fun MapScreen(
     openAlertsRequestSeq: Long = 0L,
     onAlertsDialogOpened: () -> Unit = {},
     onRefreshAlerts: () -> Unit = {},
+    onBusFollowStateChange: (Boolean) -> Unit = {},
+    onOpenQuickAlert: (QuickOneShotAlertRequest) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -410,7 +410,10 @@ fun MapScreen(
             onViewportSizeChange = onViewportSizeChange,
             onCameraFlyConsumed = onCameraFlyConsumed,
             onMapReadyChanged = onMapReadyChanged,
-            onBusFollowStateChange = { isFollowingSelectedBus = it },
+            onBusFollowStateChange = { following ->
+                isFollowingSelectedBus = following
+                onBusFollowStateChange(following)
+            },
             onVehicleTap = handleSelectVehicle,
             onStopTap = handleSelectStop,
             modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && startupBlurDp > 0.5.dp) {
@@ -484,17 +487,37 @@ fun MapScreen(
                     ) {
                         val primaryAccent = ToBusThemeTokens.primaryAccent
                         val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+                        val animatedStatusDotColor by animateColorAsState(
+                            targetValue = when {
+                                uiState.errorMessage != null -> AccentRed
+                                !uiState.settings.hasSelectedLine -> primaryAccent
+                                activeReliableCount == 0 -> AccentGold
+                                else -> AccentEmerald
+                            },
+                            animationSpec = tween(durationMillis = 220),
+                            label = "top_pill_status_dot",
+                        )
                         Box(
                             modifier = Modifier
                                 .background(primaryAccent, RoundedCornerShape(999.dp))
                                 .padding(horizontal = 12.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = uiState.settings.selectedLine.ifBlank { "—" },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = onPrimaryAccent,
-                            )
+                            AnimatedContent(
+                                targetState = uiState.settings.selectedLine.ifBlank { "—" },
+                                transitionSpec = {
+                                    (fadeIn(tween(150)) + scaleIn(initialScale = 0.88f, animationSpec = tween(170)))
+                                        .togetherWith(fadeOut(tween(100)))
+                                        .using(SizeTransform(clip = false))
+                                },
+                                label = "top_pill_line_code",
+                            ) { lineLabel ->
+                                Text(
+                                    text = lineLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = onPrimaryAccent,
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f, fill = false)) {
@@ -503,12 +526,7 @@ fun MapScreen(
                                     modifier = Modifier
                                         .size(7.dp)
                                         .background(
-                                            color = when {
-                                                uiState.errorMessage != null -> AccentRed
-                                                !uiState.settings.hasSelectedLine -> primaryAccent
-                                                activeReliableCount == 0 -> AccentGold
-                                                else -> AccentEmerald
-                                            },
+                                            color = animatedStatusDotColor,
                                             shape = CircleShape,
                                         ),
                                 )
@@ -676,52 +694,62 @@ fun MapScreen(
                                 ),
                             ) {
                                 Box(modifier = Modifier.background(dirFillBrush)) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        if (focusedDirectionFilter == null) {
-                                            // Dual palette dots indicating both directions active
-                                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(7.dp)
-                                                        .background(palettePrimary, CircleShape),
+                                    AnimatedContent(
+                                        targetState = focusedDirectionFilter,
+                                        transitionSpec = {
+                                            (fadeIn(tween(150)) + slideInVertically(tween(170)) { -it / 4 })
+                                                .togetherWith(fadeOut(tween(100)))
+                                                .using(SizeTransform(clip = false))
+                                        },
+                                        label = "direction_chip_transition",
+                                    ) { dirFilter ->
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            if (dirFilter == null) {
+                                                // Dual palette dots indicating both directions active
+                                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(7.dp)
+                                                            .background(palettePrimary, CircleShape),
+                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(7.dp)
+                                                            .background(
+                                                                color = if (uiState.settings.colorByDirection) {
+                                                                    paletteSecondary
+                                                                } else {
+                                                                    palettePrimary
+                                                                },
+                                                                shape = CircleShape,
+                                                            ),
+                                                    )
+                                                }
+                                                Text(
+                                                    text = tr("2 direzioni", "2 directions"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
                                                 )
+                                            } else {
                                                 Box(
                                                     modifier = Modifier
                                                         .size(7.dp)
-                                                        .background(
-                                                            color = if (uiState.settings.colorByDirection) {
-                                                                paletteSecondary
-                                                            } else {
-                                                                palettePrimary
-                                                            },
-                                                            shape = CircleShape,
-                                                        ),
+                                                        .background(activeAccent, CircleShape),
+                                                )
+                                                Text(
+                                                    text = "→ ${if (dirFilter == 0) dir0Name else dir1Name}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = activeAccent,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.widthIn(max = 280.dp),
                                                 )
                                             }
-                                            Text(
-                                                text = tr("2 direzioni", "2 directions"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TextPrimary,
-                                                maxLines = 1,
-                                            )
-                                        } else {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(7.dp)
-                                                    .background(activeAccent, CircleShape),
-                                            )
-                                            Text(
-                                                text = "→ ${if (focusedDirectionFilter == 0) dir0Name else dir1Name}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = activeAccent,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.widthIn(max = 280.dp),
-                                            )
                                         }
                                     }
                                 }
@@ -754,6 +782,7 @@ fun MapScreen(
                         }
                         Surface(
                             modifier = Modifier
+                                .animateItem()
                                 .glassInteractive(favInteraction) { handleOpenFavoriteStop(fav) }
                                 .testTag("favorite_stop_chip_${fav.stopId}"),
                             shape = RoundedCornerShape(999.dp),
@@ -959,138 +988,219 @@ fun MapScreen(
 
         val selBus = uiState.selectedVehicle
         val selStop = uiState.selectedStop
-        val inspectorTarget = remember(selBus, selStop) {
+        val wideInspectorTarget: MapInspectorTarget = if (!isWideScreen) {
+            MapInspectorTarget.None
+        } else {
             when {
-                selBus != null -> MapInspectorTarget.Bus(selBus)
-                selStop != null -> MapInspectorTarget.Stop(selStop)
+                selBus != null -> {
+                    val isExternal = uiState.focusedExternalVehicle?.vehicleId == selBus.vehicleId &&
+                        uiState.lineVehicles.none { it.vehicleId == selBus.vehicleId }
+                    val activePatterns = if (isExternal) uiState.focusedExternalRoutePatterns else uiState.routePatterns
+                    val resolvedDirectionId = if (isExternal) {
+                        GttFleetAnalyzer.resolveDirectionId(selBus, activePatterns) ?: selBus.directionId
+                    } else {
+                        resolvedDirectionById[selBus.vehicleId]
+                            ?: GttFleetAnalyzer.resolveDirectionId(selBus, activePatterns)
+                    }
+                    val currentStop = remember(selBus, activePatterns, resolvedDirectionId) {
+                        GttFleetAnalyzer.findCurrentStop(selBus, activePatterns, resolvedDirectionId)
+                    }
+                    val health = if (isExternal) {
+                        GttFleetAnalyzer.assess(selBus, activePatterns, uiState.nowMillis)
+                    } else {
+                        healthByVehicleId[selBus.vehicleId]
+                            ?: GttFleetAnalyzer.assess(selBus, activePatterns, uiState.nowMillis)
+                    }
+                    val terminusName = if (isExternal) {
+                        uiState.focusedExternalTerminus
+                            ?: activePatterns.firstOrNull { it.directionId == resolvedDirectionId }?.terminusName()
+                    } else {
+                        uiState.terminusForDirection(resolvedDirectionId)
+                    }
+                    MapInspectorTarget.Bus(
+                        vehicle = selBus,
+                        isExternal = isExternal,
+                        resolvedDirectionId = resolvedDirectionId,
+                        health = health,
+                        terminusName = terminusName,
+                        currentStopName = currentStop?.name,
+                    )
+                }
+
+                selStop != null -> {
+                    val isStopOnTrackedLine = remember(selStop.stopId, selStop.stopCode, uiState.routePatterns) {
+                        uiState.routePatterns.any { pat ->
+                            pat.stops.any {
+                                it.stopId.equals(selStop.stopId, ignoreCase = true) ||
+                                    it.stopCode.equals(selStop.stopCode, ignoreCase = true)
+                            }
+                        }
+                    }
+                    val stopTerminusName = if (isStopOnTrackedLine) {
+                        uiState.terminusForDirection(selStop.directionId)
+                    } else {
+                        uiState.stopArrivals.firstOrNull {
+                            it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true)
+                        }?.headsign
+                    }
+                    MapInspectorTarget.Stop(
+                        stop = selStop,
+                        terminusName = stopTerminusName,
+                        arrivals = uiState.stopArrivals,
+                        isLoading = uiState.isLoadingStopArrivals,
+                        isFavorite = uiState.isFavoriteStop(selStop.stopId),
+                    )
+                }
+
                 else -> MapInspectorTarget.None
             }
         }
 
-        val inspectorCardSlot: @Composable (Modifier, Dp) -> Unit = { cardModifier, maxScrollHeight ->
-            var renderedTarget by remember { mutableStateOf<MapInspectorTarget>(MapInspectorTarget.None) }
-            if (inspectorTarget !is MapInspectorTarget.None) {
-                renderedTarget = inspectorTarget
+        val wideInspectorCardSlot: @Composable () -> Unit = {
+            var wideRenderedTarget by remember { mutableStateOf<MapInspectorTarget>(MapInspectorTarget.None) }
+            if (wideInspectorTarget !is MapInspectorTarget.None) {
+                wideRenderedTarget = wideInspectorTarget
             }
+            val isWideExpanded = wideInspectorTarget !is MapInspectorTarget.None
 
-            AnimatedVisibility(
-                visible = inspectorTarget !is MapInspectorTarget.None,
-                enter = fadeIn(tween(190, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(230, easing = FastOutSlowInEasing)) { it / 6 },
-                exit = fadeOut(tween(145)) +
-                    slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 6 },
-            ) {
-                AnimatedContent(
-                    targetState = renderedTarget,
-                    contentAlignment = if (isWideScreen) Alignment.BottomEnd else Alignment.BottomCenter,
-                    contentKey = { target ->
-                        when (target) {
-                            MapInspectorTarget.None -> "none"
-                            is MapInspectorTarget.Bus -> "bus_${target.vehicle.vehicleId}"
-                            is MapInspectorTarget.Stop -> "stop_${target.stop.stopId}"
-                        }
-                    },
-                    transitionSpec = {
-                        val enterAnim = fadeIn(tween(190, delayMillis = 35, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.985f, animationSpec = tween(210, easing = FastOutSlowInEasing))
-                        val exitAnim = fadeOut(tween(120))
-                        enterAnim.togetherWith(exitAnim).using(
-                            SizeTransform(clip = false) { _, _ ->
-                                tween(durationMillis = 210, easing = FastOutSlowInEasing)
-                            },
-                        )
-                    },
-                    label = "map_inspector_card_transition",
-                ) { target ->
-                    when (target) {
-                        MapInspectorTarget.None -> Unit
-
-                        is MapInspectorTarget.Bus -> {
-                            val bus = target.vehicle
-                            val isExternal = uiState.focusedExternalVehicle?.vehicleId == bus.vehicleId &&
-                                uiState.lineVehicles.none { it.vehicleId == bus.vehicleId }
-                            val activePatterns = if (isExternal) uiState.focusedExternalRoutePatterns else uiState.routePatterns
-                            val resolvedDirectionId = if (isExternal) {
-                                GttFleetAnalyzer.resolveDirectionId(bus, activePatterns) ?: bus.directionId
-                            } else {
-                                resolvedDirectionById[bus.vehicleId]
-                                    ?: GttFleetAnalyzer.resolveDirectionId(bus, activePatterns)
-                            }
-                            val currentStop = remember(bus, activePatterns, resolvedDirectionId) {
-                                GttFleetAnalyzer.findCurrentStop(bus, activePatterns, resolvedDirectionId)
-                            }
-                            val health = if (isExternal) {
-                                GttFleetAnalyzer.assess(bus, activePatterns, uiState.nowMillis)
-                            } else {
-                                healthByVehicleId[bus.vehicleId]
-                                    ?: GttFleetAnalyzer.assess(bus, activePatterns, uiState.nowMillis)
-                            }
-                            SelectedBusInspectorCard(
-                                bus = bus,
-                                isExternal = isExternal,
-                                isLightBasemap = isLightBasemap,
-                                resolvedDirectionId = resolvedDirectionId,
-                                health = health,
-                                terminusName = if (isExternal) {
-                                    uiState.focusedExternalTerminus
-                                        ?: activePatterns.firstOrNull { it.directionId == resolvedDirectionId }?.terminusName()
-                                } else {
-                                    uiState.terminusForDirection(resolvedDirectionId)
-                                },
-                                currentStopName = currentStop?.name,
-                                nowMillis = uiState.nowMillis,
-                                colorByDirection = uiState.settings.colorByDirection,
-                                routeColorPalette = uiState.settings.routeColorPalette,
-                                onSwitchToLine = if (isExternal) {
-                                    { onSelectLine(bus.lineCode) }
-                                } else {
-                                    null
-                                },
-                                isFollowingBus = isFollowingSelectedBus,
-                                onRecenterBus = { handleSelectVehicle(bus) },
-                                onClose = { onSelectVehicle(null) },
-                                modifier = cardModifier,
-                            )
-                        }
-
-                        is MapInspectorTarget.Stop -> {
-                            val stop = target.stop
-                            val isStopOnTrackedLine = remember(stop.stopId, stop.stopCode, uiState.routePatterns) {
-                                uiState.routePatterns.any { pat ->
-                                    pat.stops.any {
-                                        it.stopId.equals(stop.stopId, ignoreCase = true) ||
-                                            it.stopCode.equals(stop.stopCode, ignoreCase = true)
-                                    }
-                                }
-                            }
-                            val stopTerminusName = if (isStopOnTrackedLine) {
-                                uiState.terminusForDirection(stop.directionId)
-                            } else {
-                                uiState.stopArrivals.firstOrNull {
-                                    it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true)
-                                }?.headsign
-                            }
-                            SelectedStopArrivalsCard(
-                                stop = stop,
-                                terminusName = stopTerminusName,
-                                selectedLine = uiState.settings.selectedLine,
-                                arrivals = uiState.stopArrivals,
-                                isLoading = uiState.isLoadingStopArrivals,
-                                isFavorite = uiState.isFavoriteStop(stop.stopId),
-                                isLightBasemap = isLightBasemap,
-                                nowMillis = uiState.nowMillis,
-                                colorByDirection = uiState.settings.colorByDirection,
-                                routeColorPalette = uiState.settings.routeColorPalette,
-                                maxScrollHeight = maxScrollHeight,
-                                onToggleFavorite = { onToggleFavoriteStop(stop) },
-                                onRefresh = onRefreshStopArrivals,
-                                onArrivalTap = handleFocusArrivalBus,
-                                onClose = { onSelectStop(null) },
-                                modifier = cardModifier,
-                            )
+            if (wideRenderedTarget !is MapInspectorTarget.None) {
+                val palette = uiState.settings.routeColorPalette
+                val colorByDir = uiState.settings.colorByDirection
+                val wideAccent: Color? = when (val t = wideRenderedTarget) {
+                    MapInspectorTarget.None -> null
+                    is MapInspectorTarget.Bus -> when {
+                        t.isExternal -> AccentEmerald
+                        colorByDir && t.resolvedDirectionId == 1 -> Color(palette.secondaryArgb)
+                        else -> Color(palette.primaryArgb)
+                    }
+                    is MapInspectorTarget.Stop -> {
+                        if (colorByDir && t.stop.directionId == 1) {
+                            Color(palette.secondaryArgb)
+                        } else {
+                            Color(palette.primaryArgb)
                         }
                     }
                 }
+                val wideScrollMax = (maxViewportHeight * 0.45f).coerceIn(220.dp, 356.dp)
+
+                DynamicIslandMorphContainer(
+                    isExpanded = isWideExpanded,
+                    keepExpandedContentMounted = true,
+                    accentTint = wideAccent,
+                    isLightBasemap = isLightBasemap,
+                    maxAvailableHeight = maxViewportHeight,
+                    onCollapseSettled = {
+                        if (wideInspectorTarget is MapInspectorTarget.None) {
+                            wideRenderedTarget = MapInspectorTarget.None
+                        }
+                    },
+                    dockWidth = 136.dp,
+                    dockHeight = 46.dp,
+                    dockCornerRadius = 26.dp,
+                    expandedCornerRadius = 24.dp,
+                    expandedHorizontalPadding = 0.dp,
+                    expandedMaxWidth = 408.dp,
+                    horizontalAnchor = Alignment.End,
+                    hideShellWhenCollapsed = true,
+                    animateInitialExpand = true,
+                    dockContent = null,
+                    expandedContent = {
+                        AnimatedContent(
+                            targetState = wideRenderedTarget,
+                            contentAlignment = Alignment.TopCenter,
+                            contentKey = { target ->
+                                when (target) {
+                                    MapInspectorTarget.None -> "none"
+                                    is MapInspectorTarget.Bus -> "bus_${target.vehicle.vehicleId}"
+                                    is MapInspectorTarget.Stop -> "stop_${target.stop.stopId}"
+                                }
+                            },
+                            transitionSpec = {
+                                if (initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    val enterAnim = fadeIn(tween(170, delayMillis = 25, easing = FastOutSlowInEasing)) +
+                                        scaleIn(initialScale = 0.965f, animationSpec = tween(190, easing = FastOutSlowInEasing))
+                                    val exitAnim = fadeOut(tween(95))
+                                    enterAnim.togetherWith(exitAnim).using(
+                                        SizeTransform(clip = false) { _, _ -> snap() },
+                                    )
+                                }
+                            },
+                            label = "wide_inspector_card_transition",
+                        ) { target ->
+                            when (target) {
+                                MapInspectorTarget.None -> Unit
+
+                                is MapInspectorTarget.Bus -> {
+                                    val bus = target.vehicle
+                                    SelectedBusInspectorCard(
+                                        bus = bus,
+                                        isExternal = target.isExternal,
+                                        isLightBasemap = isLightBasemap,
+                                        resolvedDirectionId = target.resolvedDirectionId,
+                                        health = target.health,
+                                        terminusName = target.terminusName,
+                                        currentStopName = target.currentStopName,
+                                        nowMillis = uiState.nowMillis,
+                                        colorByDirection = colorByDir,
+                                        routeColorPalette = palette,
+                                        onSwitchToLine = if (target.isExternal) {
+                                            { onSelectLine(bus.lineCode) }
+                                        } else {
+                                            null
+                                        },
+                                        isFollowingBus = isFollowingSelectedBus,
+                                        onRecenterBus = { handleSelectVehicle(bus) },
+                                        onClose = { onSelectVehicle(null) },
+                                        drawContainerSurface = false,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+
+                                is MapInspectorTarget.Stop -> {
+                                    val stop = target.stop
+                                    val oneShotRules = remember(uiState.stopArrivalAlertRules) {
+                                        uiState.stopArrivalAlertRules.filter { it.isOneShot }
+                                    }
+                                    SelectedStopArrivalsCard(
+                                        stop = stop,
+                                        terminusName = target.terminusName,
+                                        selectedLine = uiState.settings.selectedLine,
+                                        arrivals = target.arrivals,
+                                        isLoading = target.isLoading,
+                                        isFavorite = target.isFavorite,
+                                        isLightBasemap = isLightBasemap,
+                                        nowMillis = uiState.nowMillis,
+                                        colorByDirection = colorByDir,
+                                        routeColorPalette = palette,
+                                        maxScrollHeight = wideScrollMax,
+                                        oneShotRules = oneShotRules,
+                                        activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
+                                        onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
+                                            onOpenQuickAlert(
+                                                QuickOneShotAlertRequest(
+                                                    stop = stop,
+                                                    lineCode = lineCode,
+                                                    headsign = headsign,
+                                                    lineArrivals = lineArrivals,
+                                                ),
+                                            )
+                                        },
+                                        onToggleFavorite = { onToggleFavoriteStop(stop) },
+                                        onRefresh = onRefreshStopArrivals,
+                                        onArrivalTap = handleFocusArrivalBus,
+                                        onClose = { onSelectStop(null) },
+                                        drawContainerSurface = false,
+                                        animateBodySize = false,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
@@ -1121,6 +1231,7 @@ fun MapScreen(
                             isSelected = isSelected,
                             isLightBasemap = isLightBasemap,
                             onClick = { handleSelectVehicle(bus) },
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -1134,81 +1245,88 @@ fun MapScreen(
                 } else {
                     null
                 }
-                MapOverlayGlassPill(
-                    isLightBasemap = isLightBasemap,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    MapOverlayGlassPill(
+                        isLightBasemap = isLightBasemap,
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .widthIn(max = if (isWideScreen) 420.dp else 360.dp),
                     ) {
-                        Icon(
-                            imageVector = ToBusIcons.DirectionsBus,
-                            contentDescription = null,
-                            tint = if (isNonLiveLine) ToBusThemeTokens.secondaryAccent else ToBusThemeTokens.primaryAccent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Text(
-                                text = when {
-                                    isNonLiveLine ->
-                                        tr(
-                                            "La linea ${uiState.settings.selectedLine} non viene tracciata in tempo reale",
-                                            "Line ${uiState.settings.selectedLine} is not tracked in real time",
-                                        )
-                                    uiState.settings.hideInactiveOnMap && uiState.lineVehicles.isNotEmpty() ->
-                                        tr(
-                                            "${uiState.lineVehicles.size} mezzi in deposito o fermi nascosti",
-                                            "${uiState.lineVehicles.size} depot or stalled vehicles hidden",
-                                        )
-                                    isFixedMato ->
-                                        tr(
-                                            "MaTO Live · 0 mezzi sulla linea ${uiState.settings.selectedLine}",
-                                            "MaTO Live · 0 vehicles on line ${uiState.settings.selectedLine}",
-                                        )
-                                    else ->
-                                        tr(
-                                            "Nessun mezzo attivo ora sulla linea ${uiState.settings.selectedLine}",
-                                            "No active buses right now on line ${uiState.settings.selectedLine}",
-                                        )
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextBody,
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = ToBusIcons.DirectionsBus,
+                                contentDescription = null,
+                                tint = if (isNonLiveLine) ToBusThemeTokens.secondaryAccent else ToBusThemeTokens.primaryAccent,
+                                modifier = Modifier.size(16.dp),
                             )
-                            val secondaryLine = when {
-                                isNonLiveLine -> tr(
-                                    "Fermate, arrivi stimati e avvisi GTT disponibili",
-                                    "Stops, scheduled arrivals, and GTT alerts available",
-                                )
-                                !matoStatusDetail.isNullOrBlank() -> matoStatusDetail
-                                else -> null
-                            }
-                            if (secondaryLine != null) {
-                                Text(
-                                    text = secondaryLine,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextBody.copy(alpha = 0.75f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        if (isFixedMato) {
                             Spacer(modifier = Modifier.width(8.dp))
-                            TextButton(
-                                onClick = { onSelectDataSourceMode(DataSourceMode.AUTO) },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("switch_to_auto_source_button"),
-                            ) {
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
                                 Text(
-                                    text = tr("Usa Auto", "Use Auto"),
+                                    text = when {
+                                        isNonLiveLine ->
+                                            tr(
+                                                "Linea ${uiState.settings.selectedLine} non tracciata dal vivo",
+                                                "Line ${uiState.settings.selectedLine} has no live tracking",
+                                            )
+                                        uiState.settings.hideInactiveOnMap && uiState.lineVehicles.isNotEmpty() ->
+                                            tr(
+                                                "${uiState.lineVehicles.size} mezzi in deposito o fermi nascosti",
+                                                "${uiState.lineVehicles.size} depot or stalled buses hidden",
+                                            )
+                                        isFixedMato ->
+                                            tr(
+                                                "MaTO Live · 0 mezzi sulla linea ${uiState.settings.selectedLine}",
+                                                "MaTO Live · 0 buses on line ${uiState.settings.selectedLine}",
+                                            )
+                                        else ->
+                                            tr(
+                                                "Nessun mezzo attivo ora sulla linea ${uiState.settings.selectedLine}",
+                                                "No active buses right now on line ${uiState.settings.selectedLine}",
+                                            )
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = ToBusThemeTokens.secondaryAccent,
-                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextBody,
                                 )
+                                val secondaryLine = when {
+                                    isNonLiveLine -> tr(
+                                        "Fermate, arrivi stimati e avvisi GTT disponibili",
+                                        "Stops, scheduled arrivals & GTT alerts",
+                                    )
+                                    !matoStatusDetail.isNullOrBlank() -> matoStatusDetail
+                                    else -> null
+                                }
+                                if (secondaryLine != null) {
+                                    Text(
+                                        text = secondaryLine,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextBody.copy(alpha = 0.72f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (isFixedMato) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                TextButton(
+                                    onClick = { onSelectDataSourceMode(DataSourceMode.AUTO) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 36.dp)
+                                        .testTag("switch_to_auto_source_button"),
+                                ) {
+                                    Text(
+                                        text = tr("Usa Auto", "Use Auto"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = ToBusThemeTokens.secondaryAccent,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1220,7 +1338,7 @@ fun MapScreen(
 
         if (isWideScreen) {
             // Tablet / Foldable Layout:
-            // - Inspector & stop arrivals dock cleanly to the bottom-end side panel so the map stays unobstructed
+            // - Inspector & stop arrivals bloom with Dynamic Island bouncy spring in the bottom-end panel
             // - Active bus pills float neatly above the system gesture bar along the bottom edge
             Column(
                 modifier = Modifier
@@ -1233,7 +1351,7 @@ fun MapScreen(
             ) {
                 outageBannerContent(Modifier.fillMaxWidth())
                 errorCardContent(Modifier.fillMaxWidth())
-                inspectorCardSlot(Modifier.fillMaxWidth(), 356.dp)
+                wideInspectorCardSlot()
             }
 
             Box(
@@ -1246,30 +1364,44 @@ fun MapScreen(
                 activeBusChipsBar()
             }
         } else {
-            // Smartphone Compact Layout: centered vertical stack above FloatingGlassBottomBar
-            // Automatically collapses bottom bus pills while reading a Stop/Bus card to free vertical map space!
-            Column(
+            // Smartphone Compact Layout:
+            // - Inspector cards morph directly out of FloatingGlassBottomBar (in MainActivity / CompactDynamicIslandDockAndInspector).
+            // - Active bus chips float above the dock bar and tuck cleanly down out of the way as the Dynamic Island expands.
+            AnimatedVisibility(
+                visible = !isInspectingCard,
+                enter = fadeIn(tween(180, delayMillis = 105)) +
+                    slideInVertically(tween(200, delayMillis = 105, easing = FastOutSlowInEasing)) { it / 3 },
+                exit = fadeOut(tween(100)) +
+                    slideOutVertically(tween(130, easing = FastOutSlowInEasing)) { it / 3 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(bottom = bottomNavClearance + 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(bottom = 96.dp),
+            ) {
+                activeBusChipsBar()
+            }
+
+            AnimatedVisibility(
+                visible = !isInspectingCard,
+                enter = fadeIn(tween(180, delayMillis = 90)),
+                exit = fadeOut(tween(110)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 148.dp),
             ) {
                 val compactCardModifier = Modifier
                     .padding(horizontal = 16.dp)
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
-                outageBannerContent(compactCardModifier)
-                errorCardContent(compactCardModifier)
-                inspectorCardSlot(compactCardModifier, 332.dp)
-                AnimatedVisibility(
-                    visible = !isInspectingCard,
-                    enter = fadeIn(tween(200)) + expandVertically(tween(220)) + slideInVertically(tween(220)) { it / 2 },
-                    exit = fadeOut(tween(150)) + shrinkVertically(tween(180)) + slideOutVertically(tween(180)) { it / 2 },
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    activeBusChipsBar()
+                    outageBannerContent(compactCardModifier)
+                    errorCardContent(compactCardModifier)
                 }
             }
         }

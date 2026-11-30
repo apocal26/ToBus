@@ -1328,6 +1328,25 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun stopLiveAlertTracking(ruleId: String) =
         alertCoordinator.stopLiveAlertTracking(ruleId)
 
+    fun createQuickOneShotAlert(
+        stop: TransitStop,
+        lineCode: String,
+        headsign: String?,
+        startNow: Boolean,
+        startMinuteOfDay: Int?,
+        leadMinutes: Int,
+    ) = alertCoordinator.createQuickOneShotAlert(
+        stop = stop,
+        lineCode = lineCode,
+        headsign = headsign,
+        startNow = startNow,
+        startMinuteOfDay = startMinuteOfDay,
+        leadMinutes = leadMinutes,
+    )
+
+    fun cancelQuickOneShotAlert(ruleId: String) =
+        alertCoordinator.cancelQuickOneShotAlert(ruleId)
+
     fun openStopArrivalAlertTarget(
         lineCode: String,
         stopId: String,

@@ -292,16 +292,19 @@ fun StopArrivalAlertsScreen(
                         )
                     }
                 } else {
-                    items(rules, key = { it.id }) { rule ->
+                    val sortedRules = rules.sortedByDescending { it.isOneShot }
+                    items(sortedRules, key = { it.id }) { rule ->
                         val isLiveActive = rule.id in activeLiveRuleIds
                         StopArrivalRuleCard(
                             rule = rule,
                             isLiveActive = isLiveActive,
                             onToggle = { enabled -> onToggleRule(rule.id, enabled) },
                             onEdit = {
-                                onEnsureLinesLoaded()
-                                isCreatingNew = false
-                                editingRule = rule
+                                if (!rule.isOneShot) {
+                                    onEnsureLinesLoaded()
+                                    isCreatingNew = false
+                                    editingRule = rule
+                                }
                             },
                             onStopLive = { onStopLiveTracking(rule.id) },
                             onDelete = { pendingDeleteRule = rule },
@@ -721,7 +724,7 @@ private fun StopArrivalRuleCard(
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
-            .glassInteractive(cardInt, onClick = onEdit)
+            .let { mod -> if (rule.isOneShot) mod else mod.glassInteractive(cardInt, onClick = onEdit) }
             .testTag("arrival_rule_card_${rule.id}"),
         cornerRadius = 20.dp,
         borderColor = borderColor,
@@ -828,22 +831,23 @@ private fun StopArrivalRuleCard(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
+                val isHighlightedModePill = rule.isOneShot || rule.notifyAllBusesInWindow
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (rule.notifyAllBusesInWindow) primaryAccent.copy(alpha = 0.18f) else GlassPillFill,
+                    color = if (isHighlightedModePill) primaryAccent.copy(alpha = 0.18f) else GlassPillFill,
                     border = BorderStroke(
                         1.dp,
-                        if (rule.notifyAllBusesInWindow) primaryAccent.copy(alpha = 0.50f) else GlassPillBorder,
+                        if (isHighlightedModePill) primaryAccent.copy(alpha = 0.50f) else GlassPillBorder,
                     ),
                 ) {
                     Text(
-                        text = if (rule.notifyAllBusesInWindow) {
-                            tr("Tutti i bus", "All buses")
-                        } else {
-                            tr("Solo 1° bus", "1st bus")
+                        text = when {
+                            rule.isOneShot -> tr("Una volta", "One-shot")
+                            rule.notifyAllBusesInWindow -> tr("Tutti i bus", "All buses")
+                            else -> tr("Solo 1° bus", "1st bus")
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (rule.notifyAllBusesInWindow) primaryAccent else TextSubtitle,
+                        color = if (isHighlightedModePill) primaryAccent else TextSubtitle,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
@@ -862,7 +866,7 @@ private fun StopArrivalRuleCard(
                 }
             }
 
-            // Compact action row: Ferma Live (only when active), Edit, Delete
+            // Compact action row: Ferma Live (only when active), Edit (recurring only), Delete
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -873,7 +877,7 @@ private fun StopArrivalRuleCard(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp)
+                            .height(48.dp)
                             .glassInteractive(stopInt, onClick = onStopLive)
                             .testTag("arrival_rule_live_action_${rule.id}"),
                         shape = RoundedCornerShape(999.dp),
@@ -902,44 +906,48 @@ private fun StopArrivalRuleCard(
                     }
                 }
 
-                val editInt = remember { MutableInteractionSource() }
-                Surface(
-                    modifier = Modifier
-                        .let { if (!isLiveActive) it.weight(1f) else it }
-                        .height(40.dp)
-                        .glassInteractive(editInt, onClick = onEdit)
-                        .testTag("arrival_rule_edit_${rule.id}"),
-                    shape = RoundedCornerShape(999.dp),
-                    color = GlassPillFill,
-                    border = BorderStroke(1.dp, GlassPillBorder),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                if (!rule.isOneShot) {
+                    val editInt = remember { MutableInteractionSource() }
+                    Surface(
+                        modifier = Modifier
+                            .let { if (!isLiveActive) it.weight(1f) else it }
+                            .height(48.dp)
+                            .glassInteractive(editInt, onClick = onEdit)
+                            .testTag("arrival_rule_edit_${rule.id}"),
+                        shape = RoundedCornerShape(999.dp),
+                        color = GlassPillFill,
+                        border = BorderStroke(1.dp, GlassPillBorder),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = if (isLiveActive) tr("Modifica", "Edit") else null,
-                            tint = TextPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        if (!isLiveActive) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = tr("Modifica", "Edit"),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = TextPrimary,
-                                maxLines = 1,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = if (isLiveActive) tr("Modifica", "Edit") else null,
+                                tint = TextPrimary,
+                                modifier = Modifier.size(16.dp),
                             )
+                            if (!isLiveActive) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = tr("Modifica", "Edit"),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
 
+                val showExpandedCancel = rule.isOneShot && !isLiveActive
                 val delInt = remember { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier
-                        .height(40.dp)
+                        .let { if (showExpandedCancel) it.weight(1f) else it }
+                        .height(48.dp)
                         .glassInteractive(delInt, onClick = onDelete)
                         .testTag("arrival_rule_delete_${rule.id}"),
                     shape = RoundedCornerShape(999.dp),
@@ -948,14 +956,24 @@ private fun StopArrivalRuleCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Delete,
-                            contentDescription = tr("Elimina", "Delete"),
+                            contentDescription = if (showExpandedCancel) null else tr("Elimina", "Delete"),
                             tint = AccentRed,
                             modifier = Modifier.size(16.dp),
                         )
+                        if (showExpandedCancel) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = tr("Annulla avviso", "Cancel alert"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }

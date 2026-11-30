@@ -176,9 +176,39 @@ object StopArrivalAlertEngine {
             val appContext = context.applicationContext
             val nowMillis = System.currentTimeMillis()
             val prefs = ToBusPreferences.getInstance(appContext)
-            val rulesById = prefs.currentStopArrivalAlertRules().associateBy { it.id }
             val activeTracks = prefs.getActiveLiveTrackStates()
             val completedKeys = prefs.getCompletedArrivalWindowKeys(nowMillis)
+            val allRules = prefs.currentStopArrivalAlertRules()
+
+            // Auto-clean expired one-shot rules that are not currently mid-track
+            for (rule in allRules) {
+                if (rule.isOneShot &&
+                    ArrivalScheduleCalculator.isOneShotRuleExpired(rule, nowMillis) &&
+                    rule.id !in activeTracks
+                ) {
+                    val key = ArrivalScheduleCalculator.buildOneShotWindowKey(rule.id, rule.oneShotStartEpochMillis)
+                    val wasCompleted = key in completedKeys
+                    prefs.deleteStopArrivalAlertRule(rule.id)
+                    lastArrivalBoardByRuleId.remove(rule.id)
+                    oppositeDirStrikeByRuleId.remove(rule.id)
+                    if (rule.enabled && !wasCompleted) {
+                        StopArrivalLiveNotifier.postOneShotAutoEndedNotification(
+                            context = appContext,
+                            rule = rule,
+                            reasonEmptyLine = false,
+                        )
+                        val stopShort = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName }
+                        ToBusDiagnosticsLog.record(
+                            category = DiagCategory.ALERTS,
+                            message = "ONE-SHOT EXPIRED L.${rule.lineCode} @ $stopShort",
+                            detail = "rule=${rule.id} windowEnded",
+                            severity = DiagSeverity.INFO,
+                        )
+                    }
+                }
+            }
+
+            val rulesById = prefs.currentStopArrivalAlertRules().associateBy { it.id }
 
             val candidateRuleIds = LinkedHashSet<String>()
             for ((ruleId, track) in activeTracks) {
@@ -437,6 +467,9 @@ object StopArrivalAlertEngine {
             }
         }
         prefs.removeActiveLiveTrackState(ruleId)
+        if (rule?.isOneShot == true) {
+            prefs.deleteStopArrivalAlertRule(ruleId)
+        }
         lastArrivalBoardByRuleId.remove(ruleId)
         oppositeDirStrikeByRuleId.remove(ruleId)
         StopArrivalLiveNotifier.markRuleCancelled(ruleId)
@@ -445,7 +478,7 @@ object StopArrivalAlertEngine {
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.ALERTS,
                 message = "LIVE STOP #${existing.vehicleLabel} (rule=$ruleId)",
-                detail = "markCompleted=$markWindowCompleted lastDist=${existing.lastRemainingMeters.toInt()}m",
+                detail = "markCompleted=$markWindowCompleted oneShot=${rule?.isOneShot == true} lastDist=${existing.lastRemainingMeters.toInt()}m",
                 severity = DiagSeverity.INFO,
             )
         }
@@ -739,11 +772,28 @@ object StopArrivalAlertEngine {
             return
         }
 
-        // Case B: Waiting inside an active, uncompleted scheduled window for a live GPS bus
+        // Case B: Waiting inside an active, uncompleted scheduled or one-shot window for a live GPS bus
         val activeWindow = ArrivalScheduleCalculator.findActiveWindow(rule, nowMillis) ?: return
         if (activeWindow.windowKey in completedKeys) return
         val excludedVehicles = prefs.getCompletedVehiclesForWindow(activeWindow.windowKey, nowMillis)
         val excludedEpochs = prefs.getCompletedScheduledEpochsForWindow(activeWindow.windowKey, nowMillis)
+
+        val originMetrics = if (rule.isOneShot || allowArrivalBoardHttp) {
+            ArrivalScheduleCalculator.estimateOriginToStopMetrics(
+                stop = rule.toTransitStop(),
+                routePatterns = routePatterns,
+            )
+        } else {
+            null
+        }
+        val minInitialEtaSec = if (rule.isOneShot) {
+            ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(
+                leadMinutes = rule.leadMinutes,
+                originMetrics = originMetrics,
+            )
+        } else {
+            0L
+        }
 
         val match = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
             rule = rule,
@@ -752,11 +802,12 @@ object StopArrivalAlertEngine {
             lockedVehicleId = null,
             nowMillis = nowMillis,
             excludedVehicleIds = excludedVehicles,
+            minInitialEtaSeconds = minInitialEtaSec,
         )
 
         if (match is LiveBusMatchResult.Approaching) {
             val approach = match.approach
-            if (match.isArrivingNow) {
+            if (match.isArrivingNow && !rule.isOneShot) {
                 prefs.markWindowVehicleCompleted(
                     activeWindow.windowKey,
                     approach.bus.vehicleId,
@@ -776,6 +827,9 @@ object StopArrivalAlertEngine {
                 return
             }
 
+            if (rule.isOneShot) {
+                prefs.clearOneShotEmptySince(rule.id)
+            }
             val initMeters = approach.remainingMeters
                 .coerceAtLeast(ArrivalScheduleCalculator.MIN_REFERENCE_DISTANCE_METERS)
             val initProgress = ArrivalScheduleCalculator.computeMonotonicProgressPermille(
@@ -812,8 +866,8 @@ object StopArrivalAlertEngine {
             val gpsAgeSec = ((nowMillis / 1000L) - approach.bus.timestampSeconds).coerceAtLeast(0L)
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.ALERTS,
-                message = "LIVE START(sched) L.${rule.lineCode} #${approach.bus.label} @ $stopShort · ${approach.remainingMeters.toInt()}m · ${approach.intermediateStops} ferm · ${approach.estimatedEtaSeconds}s",
-                detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s dir=${approach.bus.directionId} brg=${approach.bus.bearing?.roundToInt() ?: -1}° spd=${approach.bus.speedKmh?.roundToInt() ?: -1}kmh stop=${approach.bus.stopId ?: "-"} next=${approach.bus.nextStopId ?: "-"} win=${activeWindow.windowKey} allBuses=${rule.notifyAllBusesInWindow}",
+                message = "LIVE START(${if (rule.isOneShot) "oneshot" else "sched"}) L.${rule.lineCode} #${approach.bus.label} @ $stopShort · ${approach.remainingMeters.toInt()}m · ${approach.intermediateStops} ferm · ${approach.estimatedEtaSeconds}s",
+                detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s dir=${approach.bus.directionId} brg=${approach.bus.bearing?.roundToInt() ?: -1}° spd=${approach.bus.speedKmh?.roundToInt() ?: -1}kmh stop=${approach.bus.stopId ?: "-"} next=${approach.bus.nextStopId ?: "-"} win=${activeWindow.windowKey} allBuses=${rule.notifyAllBusesInWindow} minEta=${minInitialEtaSec}s",
                 severity = DiagSeverity.OK,
             )
             return
@@ -823,10 +877,6 @@ object StopArrivalAlertEngine {
         // GPS-only tracking cannot start `leadMinutes` ahead because driving time is shorter than
         // lead time. Anchor onto Palina/MaTO dispatch ETA and promote onto GPS/MQTT upon departure.
         if (!allowArrivalBoardHttp) return
-        val originMetrics = ArrivalScheduleCalculator.estimateOriginToStopMetrics(
-            stop = rule.toTransitStop(),
-            routePatterns = routePatterns,
-        )
         val maxLeadSec = rule.leadMinutes.coerceIn(1, 45) * 60L +
             ArrivalScheduleCalculator.LEAD_TIME_GRACE_SECONDS
         val busAtOrigin = ArrivalScheduleCalculator.hasBusAtOriginTerminus(
@@ -841,69 +891,163 @@ object StopArrivalAlertEngine {
             originMetrics.distanceMeters <= ArrivalScheduleCalculator.NEAR_CAPOLINEA_DISTANCE_METERS &&
             originMetrics.travelSeconds <= maxLeadSec
         val reachableFromOrigin = originMetrics == null || originMetrics.travelSeconds <= maxLeadSec
-        if (!nearOriginWithinLead && !(busAtOrigin && reachableFromOrigin)) return
 
-        val arrivals = fetchStopArrivalsRateLimited(
+        var preDepArrival: StopArrival? = null
+        var fetchedArrivals: List<StopArrival>? = null
+        if (nearOriginWithinLead || (busAtOrigin && reachableFromOrigin)) {
+            fetchedArrivals = fetchStopArrivalsRateLimited(
+                repo = repo,
+                rule = rule,
+                liveVehicles = liveVehicles,
+                routePatterns = routePatterns,
+                nowMillis = nowMillis,
+            )
+            preDepArrival = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+                rule = rule,
+                arrivals = fetchedArrivals.orEmpty(),
+                liveVehicles = liveVehicles,
+                routePatterns = routePatterns,
+                nowMillis = nowMillis,
+                excludedVehicleIds = excludedVehicles,
+                excludedScheduledEpochs = excludedEpochs,
+                minInitialEtaSeconds = minInitialEtaSec,
+            )
+        }
+
+        if (preDepArrival != null) {
+            if (rule.isOneShot) {
+                prefs.clearOneShotEmptySince(rule.id)
+            }
+            val nowSec = nowMillis / 1000L
+            val etaSec = (preDepArrival.arrivalEpochSeconds - nowSec).coerceAtLeast(45L)
+            val approxDistMeters = (originMetrics?.distanceMeters ?: ArrivalScheduleCalculator.MIN_REFERENCE_DISTANCE_METERS)
+                .coerceAtLeast(0.0)
+            val initMeters = approxDistMeters.coerceAtLeast(ArrivalScheduleCalculator.MIN_REFERENCE_DISTANCE_METERS)
+            val initProg = ArrivalScheduleCalculator.computePreDepartureProgressPermille(
+                previousMaxPermille = 0,
+                etaSeconds = etaSec,
+                leadMinutes = rule.leadMinutes,
+            )
+            val linkedVid = preDepArrival.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
+            val newTrack = ActiveLiveTrackState(
+                ruleId = rule.id,
+                windowInstanceKey = activeWindow.windowKey,
+                lockedVehicleId = "${ArrivalScheduleCalculator.PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX}${rule.lineCode}",
+                vehicleLabel = linkedVid ?: ArrivalScheduleCalculator.PRE_DEPARTURE_DISPLAY_LABEL,
+                initialRemainingMeters = initMeters,
+                maxProgressPermille = initProg,
+                hasAlertedOnce = true,
+                lastSeenAtMillis = nowMillis,
+                lastRemainingMeters = approxDistMeters,
+                lastEtaSeconds = etaSec,
+                lastIntermediateStops = originMetrics?.intermediateStops ?: 0,
+                isManualTest = false,
+                windowEndEpochMillis = activeWindow.endEpochMillis,
+                lastBusTimestampSeconds = 0L,
+                isPreDepartureCapolinea = true,
+                scheduledArrivalEpochSeconds = preDepArrival.arrivalEpochSeconds,
+            )
+            prefs.upsertActiveLiveTrackState(newTrack)
+            StopArrivalLiveNotifier.postTrackingLiveUpdate(
+                context = appContext,
+                rule = rule,
+                trackState = newTrack,
+                isArrivingNow = false,
+                isTrafficPaused = false,
+                alertSoundNow = true,
+                nowMillis = nowMillis,
+            )
+            ToBusDiagnosticsLog.record(
+                category = DiagCategory.ALERTS,
+                message = "LIVE START(capolinea) L.${rule.lineCode} #${newTrack.vehicleLabel} @ $stopShort · eta=${etaSec}s · originDist=${approxDistMeters.toInt()}m",
+                detail = "trig=$triggerTag src=${preDepArrival.sourceLabel} rt=${preDepArrival.isRealtime} win=${activeWindow.windowKey} oneShot=${rule.isOneShot}",
+                severity = DiagSeverity.OK,
+            )
+            return
+        }
+
+        // Empty-line battery guard for one-shot alerts:
+        // If citywide live telemetry is clearly online, this line has 0 active non-depot vehicles
+        // across Turin for 15+ consecutive minutes, and the stop board shows no imminent realtime
+        // arrival within the remaining window, stop & auto-delete to avoid draining battery.
+        if (rule.isOneShot) {
+            evaluateOneShotEmptyLineGuard(
+                appContext = appContext,
+                repo = repo,
+                prefs = prefs,
+                rule = rule,
+                liveVehicles = liveVehicles,
+                routePatterns = routePatterns,
+                cachedArrivals = fetchedArrivals,
+                stopShort = stopShort,
+                nowMillis = nowMillis,
+            )
+        }
+    }
+
+    private suspend fun evaluateOneShotEmptyLineGuard(
+        appContext: Context,
+        repo: GttRealtimeRepository,
+        prefs: ToBusPreferences,
+        rule: StopArrivalAlertRule,
+        liveVehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern>,
+        cachedArrivals: List<StopArrival>?,
+        stopShort: String,
+        nowMillis: Long,
+    ) {
+        if (liveVehicles.size < ArrivalScheduleCalculator.ONE_SHOT_CITY_ONLINE_MIN_VEHICLES) {
+            // Citywide feed unavailable/outage — never prematurely cancel user's alert
+            return
+        }
+        val activeLineVehicles = liveVehicles.count { v ->
+            (v.lineCode.equals(rule.lineCode, ignoreCase = true) ||
+                v.rawRouteId.equals(rule.lineCode, ignoreCase = true)) &&
+                !com.example.data.model.GttFleetAnalyzer.assess(v, routePatterns, nowMillis).isInDepot
+        }
+        if (activeLineVehicles > 0) {
+            prefs.clearOneShotEmptySince(rule.id)
+            return
+        }
+        val emptySince = prefs.getOneShotEmptySinceMillis(rule.id) ?: nowMillis.also {
+            prefs.setOneShotEmptySinceMillis(rule.id, it)
+        }
+        val emptyForMs = (nowMillis - emptySince).coerceAtLeast(0L)
+        if (emptyForMs < ArrivalScheduleCalculator.ONE_SHOT_EMPTY_LINE_TIMEOUT_MS) {
+            return
+        }
+
+        val arrivals = cachedArrivals ?: fetchStopArrivalsRateLimited(
             repo = repo,
             rule = rule,
             liveVehicles = liveVehicles,
             routePatterns = routePatterns,
             nowMillis = nowMillis,
         ).orEmpty()
-        val preDepArrival = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
-            rule = rule,
-            arrivals = arrivals,
-            liveVehicles = liveVehicles,
-            routePatterns = routePatterns,
-            nowMillis = nowMillis,
-            excludedVehicleIds = excludedVehicles,
-            excludedScheduledEpochs = excludedEpochs,
-        ) ?: return
-
         val nowSec = nowMillis / 1000L
-        val etaSec = (preDepArrival.arrivalEpochSeconds - nowSec).coerceAtLeast(45L)
-        val approxDistMeters = (originMetrics?.distanceMeters ?: ArrivalScheduleCalculator.MIN_REFERENCE_DISTANCE_METERS)
-            .coerceAtLeast(0.0)
-        val initMeters = approxDistMeters.coerceAtLeast(ArrivalScheduleCalculator.MIN_REFERENCE_DISTANCE_METERS)
-        val initProg = ArrivalScheduleCalculator.computePreDepartureProgressPermille(
-            previousMaxPermille = 0,
-            etaSeconds = etaSec,
-            leadMinutes = rule.leadMinutes,
-        )
-        val linkedVid = preDepArrival.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
-        val newTrack = ActiveLiveTrackState(
-            ruleId = rule.id,
-            windowInstanceKey = activeWindow.windowKey,
-            lockedVehicleId = "${ArrivalScheduleCalculator.PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX}${rule.lineCode}",
-            vehicleLabel = linkedVid ?: ArrivalScheduleCalculator.PRE_DEPARTURE_DISPLAY_LABEL,
-            initialRemainingMeters = initMeters,
-            maxProgressPermille = initProg,
-            hasAlertedOnce = true,
-            lastSeenAtMillis = nowMillis,
-            lastRemainingMeters = approxDistMeters,
-            lastEtaSeconds = etaSec,
-            lastIntermediateStops = originMetrics?.intermediateStops ?: 0,
-            isManualTest = false,
-            windowEndEpochMillis = activeWindow.endEpochMillis,
-            lastBusTimestampSeconds = 0L,
-            isPreDepartureCapolinea = true,
-            scheduledArrivalEpochSeconds = preDepArrival.arrivalEpochSeconds,
-        )
-        prefs.upsertActiveLiveTrackState(newTrack)
-        StopArrivalLiveNotifier.postTrackingLiveUpdate(
+        val endSec = (rule.oneShotEndEpochMillis / 1000L).coerceAtLeast(nowSec)
+        val hasImminentRealtimeBoard = arrivals.any { arr ->
+            arr.lineCode.equals(rule.lineCode, ignoreCase = true) &&
+                arr.isRealtime &&
+                arr.arrivalEpochSeconds in (nowSec + 60L)..endSec
+        }
+        if (hasImminentRealtimeBoard) {
+            return
+        }
+
+        prefs.deleteStopArrivalAlertRule(rule.id)
+        lastArrivalBoardByRuleId.remove(rule.id)
+        oppositeDirStrikeByRuleId.remove(rule.id)
+        StopArrivalLiveNotifier.postOneShotAutoEndedNotification(
             context = appContext,
             rule = rule,
-            trackState = newTrack,
-            isArrivingNow = false,
-            isTrafficPaused = false,
-            alertSoundNow = true,
-            nowMillis = nowMillis,
+            reasonEmptyLine = true,
         )
         ToBusDiagnosticsLog.record(
             category = DiagCategory.ALERTS,
-            message = "LIVE START(capolinea) L.${rule.lineCode} #${newTrack.vehicleLabel} @ $stopShort · eta=${etaSec}s · originDist=${approxDistMeters.toInt()}m",
-            detail = "trig=$triggerTag src=${preDepArrival.sourceLabel} rt=${preDepArrival.isRealtime} win=${activeWindow.windowKey}",
-            severity = DiagSeverity.OK,
+            message = "ONE-SHOT EMPTY_LINE_STOP L.${rule.lineCode} @ $stopShort",
+            detail = "emptyFor=${emptyForMs / 1000}s cityFleet=${liveVehicles.size} rule=${rule.id}",
+            severity = DiagSeverity.INFO,
         )
     }
 
@@ -1184,11 +1328,14 @@ object StopArrivalAlertEngine {
         lastArrivalBoardByRuleId.remove(rule.id)
         oppositeDirStrikeByRuleId.remove(rule.id)
         StopArrivalLiveNotifier.postArrivedNotification(appContext, rule, vehicleLabel)
+        if (rule.isOneShot) {
+            prefs.deleteStopArrivalAlertRule(rule.id)
+        }
         val stopShort = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName }
         ToBusDiagnosticsLog.record(
             category = DiagCategory.ALERTS,
             message = "LIVE ARRIVED L.${rule.lineCode} #$vehicleLabel @ $stopShort",
-            detail = "reason=$reason trig=$triggerTag win=${track.windowInstanceKey} allBuses=${rule.notifyAllBusesInWindow}",
+            detail = "reason=$reason trig=$triggerTag win=${track.windowInstanceKey} allBuses=${rule.notifyAllBusesInWindow} oneShot=${rule.isOneShot}",
             severity = DiagSeverity.OK,
         )
     }
@@ -1205,6 +1352,12 @@ object StopArrivalAlertEngine {
             prefs.markArrivalWindowCompleted(track.windowInstanceKey, nowMillis)
         }
         prefs.removeActiveLiveTrackState(track.ruleId)
+        if (markWindowCompleted) {
+            val matchingRule = prefs.currentStopArrivalAlertRules().firstOrNull { it.id == track.ruleId }
+            if (matchingRule?.isOneShot == true) {
+                prefs.deleteStopArrivalAlertRule(track.ruleId)
+            }
+        }
         lastArrivalBoardByRuleId.remove(track.ruleId)
         oppositeDirStrikeByRuleId.remove(track.ruleId)
         StopArrivalLiveNotifier.markRuleCancelled(track.ruleId)

@@ -695,6 +695,33 @@ object ToBusIcons {
         }
     }
 
+    val Schedule: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Schedule") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(11.99f, 2f)
+                curveTo(6.47f, 2f, 2f, 6.48f, 2f, 12f)
+                reflectiveCurveToRelative(4.47f, 10f, 9.99f, 10f)
+                curveTo(17.52f, 22f, 22f, 17.52f, 22f, 12f)
+                reflectiveCurveTo(17.52f, 2f, 11.99f, 2f)
+                close()
+                moveTo(12f, 20f)
+                curveToRelative(-4.42f, 0f, -8f, -3.58f, -8f, -8f)
+                reflectiveCurveToRelative(3.58f, -8f, 8f, -8f)
+                reflectiveCurveToRelative(8f, 3.58f, 8f, 8f)
+                reflectiveCurveToRelative(-3.58f, 8f, -8f, 8f)
+                close()
+                moveTo(12.5f, 7f)
+                horizontalLineTo(11f)
+                verticalLineToRelative(5.25f)
+                lineToRelative(4.5f, 2.67f)
+                lineToRelative(0.75f, -1.23f)
+                lineToRelative(-3.75f, -2.2f)
+                verticalLineTo(7f)
+                close()
+            }
+        }
+    }
+
     private inline fun icon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

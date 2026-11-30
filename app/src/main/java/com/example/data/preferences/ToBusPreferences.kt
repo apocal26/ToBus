@@ -83,8 +83,66 @@ class ToBusPreferences private constructor(context: Context) {
             saveStopArrivalAlertRules(updated)
             _stopArrivalAlertRules.value = updated
             removeActiveLiveTrackStateLocked(ruleId)
+            clearOneShotEmptySinceLocked(ruleId)
             return updated
         }
+    }
+
+    fun getOneShotEmptySinceMillis(ruleId: String): Long? {
+        if (ruleId.isBlank()) return null
+        synchronized(arrivalAlertsLock) {
+            return readOneShotEmptySinceMap()[ruleId]?.takeIf { it > 0L }
+        }
+    }
+
+    fun setOneShotEmptySinceMillis(ruleId: String, epochMillis: Long) {
+        if (ruleId.isBlank() || epochMillis <= 0L) return
+        synchronized(arrivalAlertsLock) {
+            val map = readOneShotEmptySinceMap()
+            map[ruleId] = epochMillis
+            saveOneShotEmptySinceMap(map)
+        }
+    }
+
+    fun clearOneShotEmptySince(ruleId: String) {
+        if (ruleId.isBlank()) return
+        synchronized(arrivalAlertsLock) {
+            clearOneShotEmptySinceLocked(ruleId)
+        }
+    }
+
+    private fun clearOneShotEmptySinceLocked(ruleId: String) {
+        val map = readOneShotEmptySinceMap()
+        if (map.remove(ruleId) != null) {
+            saveOneShotEmptySinceMap(map)
+        }
+    }
+
+    private fun readOneShotEmptySinceMap(): MutableMap<String, Long> {
+        val raw = prefs.getString(KEY_ONE_SHOT_EMPTY_SINCE, null) ?: return LinkedHashMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, Long>(obj.length())
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val ts = obj.optLong(key, 0L)
+                if (key.isNotBlank() && ts > 0L) result[key] = ts
+            }
+            result
+        }.getOrDefault(LinkedHashMap())
+    }
+
+    private fun saveOneShotEmptySinceMap(map: Map<String, Long>) {
+        if (map.isEmpty()) {
+            prefs.edit().remove(KEY_ONE_SHOT_EMPTY_SINCE).commit()
+            return
+        }
+        val obj = JSONObject()
+        for ((k, v) in map) {
+            obj.put(k, v)
+        }
+        prefs.edit().putString(KEY_ONE_SHOT_EMPTY_SINCE, obj.toString()).commit()
     }
 
     fun getActiveLiveTrackStates(): Map<String, ActiveLiveTrackState> {
@@ -731,6 +789,9 @@ class ToBusPreferences private constructor(context: Context) {
                         perDayWindows = perDay,
                         leadMinutes = obj.optInt("leadMin", StopArrivalAlertRule.DEFAULT_LEAD_MINUTES).coerceIn(3, 30),
                         notifyAllBusesInWindow = obj.optBoolean("allBuses", false),
+                        isOneShot = obj.optBoolean("oneShot", false),
+                        oneShotStartEpochMillis = obj.optLong("oneShotStart", 0L),
+                        oneShotEndEpochMillis = obj.optLong("oneShotEnd", 0L),
                     ),
                 )
             }
@@ -768,7 +829,10 @@ class ToBusPreferences private constructor(context: Context) {
                     .put("usePerDay", r.usePerDayWindows)
                     .put("perDay", perDayObj)
                     .put("leadMin", r.leadMinutes)
-                    .put("allBuses", r.notifyAllBusesInWindow),
+                    .put("allBuses", r.notifyAllBusesInWindow)
+                    .put("oneShot", r.isOneShot)
+                    .put("oneShotStart", r.oneShotStartEpochMillis)
+                    .put("oneShotEnd", r.oneShotEndEpochMillis),
             )
         }
         prefs.edit().putString(KEY_STOP_ARRIVAL_RULES, arr.toString()).commit()
@@ -914,6 +978,7 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_ACTIVE_LIVE_TRACKS = "active_live_arrival_tracks_v1"
         private const val KEY_COMPLETED_ARRIVAL_WINDOWS = "completed_arrival_windows_v1"
         private const val KEY_COMPLETED_WINDOW_VEHICLES = "completed_window_vehicles_v1"
+        private const val KEY_ONE_SHOT_EMPTY_SINCE = "one_shot_empty_since_v1"
         private const val MAX_FAVORITES = 6
         private const val MAX_FAVORITE_LINES = 12
         private const val MAX_ARRIVAL_ALERT_RULES = 24

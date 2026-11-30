@@ -66,8 +66,12 @@ data class StopArrivalAlertRule(
     val perDayWindows: Map<Int, TimeWindow> = emptyMap(),
     val leadMinutes: Int = DEFAULT_LEAD_MINUTES,
     val notifyAllBusesInWindow: Boolean = false,
+    val isOneShot: Boolean = false,
+    val oneShotStartEpochMillis: Long = 0L,
+    val oneShotEndEpochMillis: Long = 0L,
 ) {
     fun windowForIsoDay(isoDay: Int): TimeWindow? {
+        if (isOneShot) return null
         if (isoDay !in daysOfWeek) return null
         val candidate = if (usePerDayWindows) {
             perDayWindows[isoDay] ?: defaultWindow
@@ -87,6 +91,7 @@ data class StopArrivalAlertRule(
     )
 
     fun daysSummary(): String {
+        if (isOneShot) return tr("Una volta", "One-shot")
         val sorted = daysOfWeek.filter { it in 1..7 }.sorted()
         if (sorted.isEmpty()) return tr("Nessun giorno", "No days")
         if (sorted == listOf(1, 2, 3, 4, 5, 6, 7)) return tr("Tutti i giorni", "Every day")
@@ -95,7 +100,18 @@ data class StopArrivalAlertRule(
         return sorted.joinToString(" · ") { isoDayShortLabel(it) }
     }
 
-    fun scheduleSummary(): String {
+    fun scheduleSummary(
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): String {
+        if (isOneShot) {
+            return ArrivalScheduleCalculator.formatOneShotSummary(
+                startEpochMillis = oneShotStartEpochMillis,
+                endEpochMillis = oneShotEndEpochMillis,
+                nowMillis = nowMillis,
+                timeZone = timeZone,
+            )
+        }
         if (daysOfWeek.isEmpty()) return tr("Nessun giorno", "No days")
         return if (!usePerDayWindows) {
             "${daysSummary()} · ${defaultWindow.formatted()}"
@@ -232,7 +248,97 @@ object ArrivalScheduleCalculator {
     const val PRE_DEPARTURE_MAX_PROGRESS_PERMILLE = 115
     const val NEAR_CAPOLINEA_DISTANCE_METERS = 1_500.0
     const val PRE_DEPARTURE_ANCHOR_MAX_DRIFT_SECONDS = 3L * 60L
+    const val ONE_SHOT_SEARCH_DURATION_MS = 45L * 60L * 1000L
+    const val ONE_SHOT_EMPTY_LINE_TIMEOUT_MS = 15L * 60L * 1000L
+    const val ONE_SHOT_MIN_CATCHABLE_FLOOR_SECONDS = 120L
+    const val ONE_SHOT_CITY_ONLINE_MIN_VEHICLES = 25
     private const val ORIGIN_TERMINUS_PROXIMITY_METERS = 260.0
+
+    fun buildOneShotWindowKey(ruleId: String, startEpochMillis: Long): String =
+        "$ruleId|ONESHOT|$startEpochMillis"
+
+    fun isOneShotRuleExpired(rule: StopArrivalAlertRule, nowMillis: Long): Boolean =
+        rule.isOneShot && (rule.oneShotEndEpochMillis <= 0L || nowMillis >= rule.oneShotEndEpochMillis)
+
+    /**
+     * Resolves a user-picked `HH:mm` start minute into the next future epoch timestamp
+     * (today if at least 30 seconds in the future, otherwise tomorrow).
+     */
+    fun computeOneShotStartEpochMillis(
+        minuteOfDay: Int,
+        nowMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): Long {
+        val clamped = minuteOfDay.coerceIn(0, 1439)
+        val targetCal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMillis
+            set(Calendar.HOUR_OF_DAY, clamped / 60)
+            set(Calendar.MINUTE, clamped % 60)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (targetCal.timeInMillis <= nowMillis + 30_000L) {
+            targetCal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return targetCal.timeInMillis
+    }
+
+    /**
+     * Computes the minimum initial ETA (in seconds) required before a one-shot ("una tantum")
+     * alert locks onto an approaching bus.
+     *
+     * Prevents an already-almost-arriving bus (e.g. 2 min away when the user asked for 10–15 min
+     * notice) from consuming and deleting the one-shot alert before the user can catch it, while
+     * gracefully adapting to stops very close to their origin capolinea.
+     */
+    fun computeOneShotMinInitialLockEtaSeconds(
+        leadMinutes: Int,
+        originMetrics: OriginStopMetrics? = null,
+    ): Long {
+        val leadSec = leadMinutes.coerceIn(3, 30) * 60L
+        val baseMinSec = maxOf(150L, leadSec / 2L)
+        if (originMetrics != null && originMetrics.travelSeconds in 1L until baseMinSec) {
+            val capolineaFloor = (originMetrics.travelSeconds * 0.65).toLong()
+            return capolineaFloor.coerceIn(ONE_SHOT_MIN_CATCHABLE_FLOOR_SECONDS, baseMinSec)
+        }
+        return baseMinSec
+    }
+
+    fun formatOneShotSummary(
+        startEpochMillis: Long,
+        endEpochMillis: Long,
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): String {
+        if (startEpochMillis <= 0L || endEpochMillis <= startEpochMillis) {
+            return tr("Una volta", "One-shot")
+        }
+        val startCal = Calendar.getInstance(timeZone).apply { timeInMillis = startEpochMillis }
+        val endCal = Calendar.getInstance(timeZone).apply { timeInMillis = endEpochMillis }
+        val nowCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
+        val startStr = TimeWindow.formatMinuteOfDay(
+            startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE),
+        )
+        val endStr = TimeWindow.formatMinuteOfDay(
+            endCal.get(Calendar.HOUR_OF_DAY) * 60 + endCal.get(Calendar.MINUTE),
+        )
+        val sameDay = nowCal.get(Calendar.YEAR) == startCal.get(Calendar.YEAR) &&
+            nowCal.get(Calendar.DAY_OF_YEAR) == startCal.get(Calendar.DAY_OF_YEAR)
+        val tomorrowCal = (nowCal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+        val isTomorrow = tomorrowCal.get(Calendar.YEAR) == startCal.get(Calendar.YEAR) &&
+            tomorrowCal.get(Calendar.DAY_OF_YEAR) == startCal.get(Calendar.DAY_OF_YEAR)
+
+        return when {
+            nowMillis in startEpochMillis until endEpochMillis ->
+                tr("Una volta · Attivo fino alle $endStr", "One-shot · Active until $endStr")
+            sameDay ->
+                tr("Una volta · Oggi $startStr – $endStr", "One-shot · Today $startStr – $endStr")
+            isTomorrow ->
+                tr("Una volta · Domani $startStr – $endStr", "One-shot · Tomorrow $startStr – $endStr")
+            else ->
+                tr("Una volta · $startStr – $endStr", "One-shot · $startStr – $endStr")
+        }
+    }
 
     /**
      * Calibrated, monotonic Turin urban ETA computed from real along-route GPS distance,
@@ -360,6 +466,27 @@ object ArrivalScheduleCalculator {
         timeZone: TimeZone = TimeZone.getDefault(),
     ): ActiveWindowInstance? {
         if (!rule.enabled) return null
+        if (rule.isOneShot) {
+            if (rule.oneShotStartEpochMillis <= 0L || rule.oneShotEndEpochMillis <= rule.oneShotStartEpochMillis) {
+                return null
+            }
+            if (nowMillis !in rule.oneShotStartEpochMillis until rule.oneShotEndEpochMillis) {
+                return null
+            }
+            val startCal = Calendar.getInstance(timeZone).apply { timeInMillis = rule.oneShotStartEpochMillis }
+            val endCal = Calendar.getInstance(timeZone).apply { timeInMillis = rule.oneShotEndEpochMillis }
+            val startMin = startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE)
+            val endMinRaw = endCal.get(Calendar.HOUR_OF_DAY) * 60 + endCal.get(Calendar.MINUTE)
+            val safeEndMin = if (endMinRaw > startMin) endMinRaw else 1440
+            return ActiveWindowInstance(
+                ruleId = rule.id,
+                windowKey = buildOneShotWindowKey(rule.id, rule.oneShotStartEpochMillis),
+                isoDay = calendarToIsoDay(startCal.get(Calendar.DAY_OF_WEEK)),
+                window = TimeWindow(startMin, safeEndMin.coerceAtLeast((startMin + 5).coerceAtMost(1440))),
+                startEpochMillis = rule.oneShotStartEpochMillis,
+                endEpochMillis = rule.oneShotEndEpochMillis,
+            )
+        }
         val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
         val isoDay = calendarToIsoDay(cal.get(Calendar.DAY_OF_WEEK))
         val window = rule.windowForIsoDay(isoDay) ?: return null
@@ -391,7 +518,7 @@ object ArrivalScheduleCalculator {
 
     /**
      * Finds the earliest upcoming uncompleted window start across all enabled [rules]
-     * within the next 8 days.
+     * within the next 8 days (including one-shot epoch windows).
      */
     fun findNextWindowStart(
         rules: List<StopArrivalAlertRule>,
@@ -403,7 +530,34 @@ object ArrivalScheduleCalculator {
         val baseCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
 
         for (rule in rules) {
-            if (!rule.enabled || rule.daysOfWeek.isEmpty()) continue
+            if (!rule.enabled) continue
+            if (rule.isOneShot) {
+                if (rule.oneShotStartEpochMillis <= 0L || rule.oneShotEndEpochMillis <= nowMillis) continue
+                val key = buildOneShotWindowKey(rule.id, rule.oneShotStartEpochMillis)
+                if (key in completedWindowKeys) continue
+                val triggerMs = if (nowMillis < rule.oneShotStartEpochMillis) {
+                    rule.oneShotStartEpochMillis
+                } else {
+                    nowMillis
+                }
+                val startCal = Calendar.getInstance(timeZone).apply { timeInMillis = rule.oneShotStartEpochMillis }
+                val endCal = Calendar.getInstance(timeZone).apply { timeInMillis = rule.oneShotEndEpochMillis }
+                val startMin = startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE)
+                val endMinRaw = endCal.get(Calendar.HOUR_OF_DAY) * 60 + endCal.get(Calendar.MINUTE)
+                val safeEndMin = if (endMinRaw > startMin) endMinRaw else 1440
+                if (best == null || triggerMs < best.startEpochMillis) {
+                    best = NextWindowTrigger(
+                        ruleId = rule.id,
+                        lineCode = rule.lineCode,
+                        stopName = rule.stopName,
+                        startEpochMillis = triggerMs,
+                        isoDay = calendarToIsoDay(startCal.get(Calendar.DAY_OF_WEEK)),
+                        window = TimeWindow(startMin, safeEndMin.coerceAtLeast((startMin + 5).coerceAtMost(1440))),
+                    )
+                }
+                continue
+            }
+            if (rule.daysOfWeek.isEmpty()) continue
             for (dayOffset in 0..7) {
                 val dayCal = (baseCal.clone() as Calendar).apply {
                     add(Calendar.DAY_OF_YEAR, dayOffset)
@@ -505,6 +659,7 @@ object ArrivalScheduleCalculator {
         nowMillis: Long,
         maxLeadSecondsOverride: Long? = null,
         excludedVehicleIds: Set<String> = emptySet(),
+        minInitialEtaSeconds: Long = 0L,
     ): LiveBusMatchResult {
         val stop = rule.toTransitStop()
         val lineVehicles = liveVehicles.filter { v ->
@@ -551,6 +706,7 @@ object ArrivalScheduleCalculator {
             excludedVehicleIds.mapTo(HashSet()) { it.trim().uppercase() }
         }
         val maxLeadSec = maxLeadSecondsOverride ?: (rule.leadMinutes.coerceIn(1, 45) * 60L + LEAD_TIME_GRACE_SECONDS)
+        val effectiveMinInitialSec = minInitialEtaSeconds.coerceAtLeast(0L).coerceAtMost(maxLeadSec)
         var bestApproach: GttFleetAnalyzer.BusStopApproach? = null
         for (bus in lineVehicles) {
             if (excludedUpper.isNotEmpty() &&
@@ -575,6 +731,11 @@ object ArrivalScheduleCalculator {
                 speedKmh = approach.bus.speedKmh,
             )
             if (calibratedEtaSec > maxLeadSec) continue
+            if (effectiveMinInitialSec > 0L &&
+                (calibratedEtaSec < effectiveMinInitialSec || approach.remainingMeters <= ARRIVAL_THRESHOLD_METERS)
+            ) {
+                continue
+            }
             val calibrated = approach.copy(estimatedEtaSeconds = calibratedEtaSec)
             if (bestApproach == null || calibrated.estimatedEtaSeconds < bestApproach.estimatedEtaSeconds) {
                 bestApproach = calibrated
@@ -582,8 +743,10 @@ object ArrivalScheduleCalculator {
         }
 
         val chosen = bestApproach ?: return LiveBusMatchResult.NoLiveBusFound
-        val arrivingNow = chosen.remainingMeters <= ARRIVAL_THRESHOLD_METERS ||
-            chosen.estimatedEtaSeconds <= ARRIVAL_THRESHOLD_SECONDS
+        val arrivingNow = effectiveMinInitialSec <= 0L && (
+            chosen.remainingMeters <= ARRIVAL_THRESHOLD_METERS ||
+                chosen.estimatedEtaSeconds <= ARRIVAL_THRESHOLD_SECONDS
+            )
         return LiveBusMatchResult.Approaching(
             approach = chosen,
             isArrivingNow = arrivingNow,
@@ -856,6 +1019,7 @@ object ArrivalScheduleCalculator {
         anchorVehicleId: String? = null,
         excludedVehicleIds: Set<String> = emptySet(),
         excludedScheduledEpochs: Set<Long> = emptySet(),
+        minInitialEtaSeconds: Long = 0L,
     ): StopArrival? {
         if (arrivals.isEmpty()) return null
         val stop = rule.toTransitStop()
@@ -878,11 +1042,17 @@ object ArrivalScheduleCalculator {
         val reachableFromOrigin = originMetrics == null || originMetrics.travelSeconds <= maxLeadSec
         if (!nearOriginWithinLead && !(busAtOrigin && reachableFromOrigin)) return null
 
-        val minPreDepEtaSec = if (originMetrics != null && originMetrics.distanceMeters >= 500.0) {
-            val factor = if (anchorEpochSeconds != null && anchorEpochSeconds > 0L) 0.45 else 0.55
+        val isInitialAcquisition = anchorEpochSeconds == null || anchorEpochSeconds <= 0L
+        val baseMinPreDepEtaSec = if (originMetrics != null && originMetrics.distanceMeters >= 500.0) {
+            val factor = if (!isInitialAcquisition) 0.45 else 0.55
             maxOf(45L, (originMetrics.travelSeconds * factor).toLong())
         } else {
             45L
+        }
+        val minPreDepEtaSec = if (isInitialAcquisition && minInitialEtaSeconds > 0L) {
+            maxOf(baseMinPreDepEtaSec, minInitialEtaSeconds).coerceAtMost(maxLeadSec)
+        } else {
+            baseMinPreDepEtaSec
         }
 
         val lineVehicles = liveVehicles.filter { v ->

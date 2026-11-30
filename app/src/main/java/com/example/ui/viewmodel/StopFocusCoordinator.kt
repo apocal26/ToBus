@@ -20,9 +20,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Coordinates stop search, stop selection, real-time stop arrivals loading,
@@ -180,20 +177,12 @@ internal class StopFocusCoordinator(
             }
 
             if (matched == null) {
-                val clockStr = SimpleDateFormat("HH:mm", Locale.ITALY)
-                    .format(Date(arrival.arrivalEpochSeconds * 1000L))
                 uiState.update {
                     it.copy(
                         statusToast = if (arrival.isRealtime) {
-                            tr(
-                                "Orario live AVM confermato (linea $targetLine, $clockStr) · GPS del mezzo non trasmesso da GTT",
-                                "Live AVM time confirmed (line $targetLine, $clockStr) · Bus GPS not broadcast by GTT",
-                            )
+                            tr("Posizione GPS non disponibile", "GPS position unavailable")
                         } else {
-                            tr(
-                                "Corsa programmata linea $targetLine ($clockStr) · mezzo non ancora tracciato dal vivo",
-                                "Scheduled trip line $targetLine ($clockStr) · bus not tracked live yet",
-                            )
+                            tr("Corsa stimata · GPS non attivo", "Scheduled trip · no live GPS")
                         },
                     )
                 }
@@ -242,10 +231,6 @@ internal class StopFocusCoordinator(
                     focusedExternalRoutePatterns = if (isExternal) targetLinePatterns else emptyList(),
                     cameraFlyRequest = CameraFlyRequest(target = targetCam, id = flyId),
                     nowMillis = nowMillis,
-                    statusToast = tr(
-                        "Linea ${matched.lineCode} · Vettura #${matched.label}",
-                        "Line ${matched.lineCode} · Bus #${matched.label}",
-                    ),
                 )
             }
             resolveMissingVehicleStopNames(listOf(matched))

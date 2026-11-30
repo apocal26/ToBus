@@ -138,9 +138,9 @@ private val SliderGlassRimBrush = liquidGlassRimBrush(
 )
 private val ModalGlassSurfaceBrush = Brush.verticalGradient(
     colors = listOf(
-        Color(0xEB1E212E),
-        Color(0xE812141D),
-        Color(0xEB0E1017),
+        Color(0xF51A1F2C),
+        Color(0xF311141E),
+        Color(0xF50C0F17),
     ),
 )
 private val SwitchThumbCheckedBrush = Brush.verticalGradient(
@@ -340,8 +340,13 @@ fun RecessedMetricPill(
 ) {
     Column(
         modifier = modifier
-            .background(Color(0x12FFFFFF), BadgeDefaultShape)
-            .border(1.dp, Color(0x18FFFFFF), BadgeDefaultShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0x8C141A26), Color(0x9E0B0E16)),
+                ),
+                BadgeDefaultShape,
+            )
+            .border(1.dp, Color(0x26FFFFFF), BadgeDefaultShape)
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Text(
@@ -720,6 +725,16 @@ fun GlassModalDialog(
         val scrimInteraction = remember { MutableInteractionSource() }
         val cardInteraction = remember { MutableInteractionSource() }
 
+        val entrance = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            entrance.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+            )
+        }
+        val density = LocalDensity.current
+        val slideOffsetPx = remember(density) { with(density) { 14.dp.toPx() } }
+
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -741,6 +756,14 @@ fun GlassModalDialog(
                     .widthIn(max = maxWidth)
                     .fillMaxWidth()
                     .heightIn(max = cappedMaxHeight)
+                    .graphicsLayer {
+                        val p = entrance.value
+                        alpha = p
+                        val s = 0.94f + 0.06f * p
+                        scaleX = s
+                        scaleY = s
+                        translationY = slideOffsetPx * (1f - p)
+                    }
                     .background(ModalGlassSurfaceBrush, ModalDialogShape)
                     .then(
                         if (accentWashBrush != null) {
@@ -785,26 +808,26 @@ fun LiquidGlassOverlaySurface(
         Brush.verticalGradient(colors = listOf(baseTop, baseBottom))
     }
     val topSheenBrush = remember(accentTint, isLightBasemap) {
-        val topHighlight = accentTint?.copy(alpha = if (isLightBasemap) 0.14f else 0.11f)
-            ?: Color(if (isLightBasemap) 0x1EFFFFFF else 0x14FFFFFF)
+        val topHighlight = accentTint?.copy(alpha = if (isLightBasemap) 0.16f else 0.12f)
+            ?: Color(if (isLightBasemap) 0x22FFFFFF else 0x18FFFFFF)
         Brush.verticalGradient(
             colors = listOf(topHighlight, Color.Transparent),
-            endY = 210f,
+            endY = 240f,
         )
     }
     val borderBrush = remember(accentTint, isLightBasemap) {
         if (accentTint != null) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (isLightBasemap) 0.62f else 0.50f),
+                    Color.White.copy(alpha = if (isLightBasemap) 0.66f else 0.56f),
                     accentTint.copy(alpha = 0.44f),
-                    Color.White.copy(alpha = 0.22f),
+                    Color.White.copy(alpha = 0.24f),
                 ),
             )
         } else {
             liquidGlassRimBrush(
-                topAlpha = if (isLightBasemap) 0.62f else 0.50f,
-                midAlpha = 0.16f,
+                topAlpha = if (isLightBasemap) 0.66f else 0.56f,
+                midAlpha = 0.18f,
                 bottomAlpha = 0.28f,
             )
         }

@@ -558,21 +558,13 @@ internal fun installTransitLayers(
                     ),
                 ),
                 PropertyFactory.circleRadius(
-                    Expression.switchCase(
-                        Expression.all(isStopSelected, isStopFav),
-                        Expression.literal(8.4f),
-                        isStopFav,
-                        Expression.literal(7.2f),
-                        isStopSelected,
-                        Expression.literal(6.4f),
-                        Expression.interpolate(
-                            Expression.linear(),
-                            Expression.zoom(),
-                            Expression.stop(10.8, 2.3f),
-                            Expression.stop(11.4, 2.9f),
-                            Expression.stop(14.5, 4.1f),
-                            Expression.stop(17.5, 5.2f),
-                        ),
+                    Expression.interpolate(
+                        Expression.linear(),
+                        Expression.zoom(),
+                        Expression.stop(10.8, stopDotRadiusAtZoom(isStopSelected, isStopFav, 2.3f)),
+                        Expression.stop(11.4, stopDotRadiusAtZoom(isStopSelected, isStopFav, 2.9f)),
+                        Expression.stop(14.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, 4.1f)),
+                        Expression.stop(17.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, 5.2f)),
                     ),
                 ),
             ).apply {
@@ -774,3 +766,17 @@ internal fun installTransitLayers(
         )
     }
 }
+
+private fun stopDotRadiusAtZoom(
+    isStopSelected: Expression,
+    isStopFav: Expression,
+    baseRadius: Float,
+): Expression = Expression.switchCase(
+    Expression.all(isStopSelected, isStopFav),
+    Expression.literal(8.4f),
+    isStopFav,
+    Expression.literal(7.2f),
+    isStopSelected,
+    Expression.literal(6.4f),
+    Expression.literal(baseRadius),
+)

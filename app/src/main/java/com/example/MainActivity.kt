@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
@@ -55,7 +56,6 @@ import androidx.compose.material.icons.rounded.Settings
 import com.example.ui.icons.ToBusIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -77,6 +77,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -91,6 +93,7 @@ import com.example.ui.components.LinePickerSheet
 import com.example.ui.components.UpdateAvailableDialog
 import java.io.File
 import com.example.ui.glass.AmbientGlowBackground
+import com.example.ui.glass.MapOverlayGlassPill
 import com.example.ui.glass.glassSpring
 import com.example.ui.screens.MapScreen
 import com.example.ui.screens.WidgetStudioScreen
@@ -110,10 +113,14 @@ import com.example.ui.theme.ToBusTheme
 import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.viewmodel.ToBusViewModel
 
+import com.example.data.model.ArrivalScheduleCalculator
 import com.example.data.model.tr
 import com.example.notifications.FavoriteAlertNotifier
 import com.example.notifications.StopArrivalLiveNotifier
 import com.example.ui.components.WidgetLinePickerSheet
+import com.example.ui.screens.CompactDynamicIslandDockAndInspector
+import com.example.ui.screens.QuickOneShotAlertDialog
+import com.example.ui.screens.QuickOneShotAlertRequest
 import com.example.ui.screens.StopArrivalAlertsScreen
 import com.example.ui.viewmodel.WidgetPreviewSize
 import com.example.widget.BusMapWidgetProvider
@@ -249,10 +256,20 @@ private fun ToBusApp(
     }
     var pendingPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
     var showArrivalAlertsScreen by rememberSaveable { mutableStateOf(false) }
+    var isFollowingSelectedBus by remember { mutableStateOf(false) }
+    var quickAlertRequest by remember { mutableStateOf<QuickOneShotAlertRequest?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openAlertsRequestSeq by rememberSaveable { mutableLongStateOf(0L) }
     val snackbarHostState = remember { SnackbarHostState() }
     val rootView = LocalView.current
+
+    LaunchedEffect(uiState.selectedStop?.stopId) {
+        if (quickAlertRequest != null &&
+            !quickAlertRequest?.stop?.stopId.equals(uiState.selectedStop?.stopId, ignoreCase = true)
+        ) {
+            quickAlertRequest = null
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -536,6 +553,7 @@ private fun ToBusApp(
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useNavigationRail = maxWidth >= 680.dp
+            val availableHeight = maxHeight
             val isInspectingMapPopup = currentTab == AppDestination.MAP &&
                 (uiState.selectedVehicle != null || uiState.selectedStop != null)
             val bottomClearance by animateDpAsState(
@@ -545,8 +563,8 @@ private fun ToBusApp(
             )
             val snackbarBottomPadding by animateDpAsState(
                 targetValue = when {
-                    useNavigationRail -> 72.dp
-                    isInspectingMapPopup -> 18.dp
+                    useNavigationRail -> 74.dp
+                    currentTab == AppDestination.MAP -> 146.dp
                     else -> 88.dp
                 },
                 animationSpec = tween(durationMillis = 220),
@@ -578,6 +596,7 @@ private fun ToBusApp(
                             pollProgressFlow = viewModel.pollProgress,
                             isForegroundActive = isForegroundActive && !showLinePicker,
                             isWideScreen = useNavigationRail,
+                            maxViewportHeight = availableHeight,
                             showStartupOverlay = showStartupGlassOverlay,
                             isMapReady = isMapStyleReady,
                             bottomNavClearance = bottomClearance,
@@ -601,6 +620,8 @@ private fun ToBusApp(
                             openAlertsRequestSeq = openAlertsRequestSeq,
                             onAlertsDialogOpened = viewModel::markVisibleAlertsAsSeen,
                             onRefreshAlerts = viewModel::refreshServiceAlerts,
+                            onBusFollowStateChange = { isFollowingSelectedBus = it },
+                            onOpenQuickAlert = { quickAlertRequest = it },
                         )
 
                         AppDestination.WIDGET -> WidgetStudioScreen(
@@ -662,42 +683,84 @@ private fun ToBusApp(
                         modifier = Modifier.align(Alignment.CenterStart),
                     )
                 } else {
-                    // Detached Floating Smoked Glass Bottom Bar on Smartphone (auto-hides while reading popups)
-                    AnimatedVisibility(
-                        visible = !isInspectingMapPopup,
-                        enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { it },
-                        exit = fadeOut(tween(150)) + slideOutVertically(tween(200)) { it },
+                    // Unified Dynamic Island Morphing Pill <-> Map Pop-up Dock on Smartphone
+                    CompactDynamicIslandDockAndInspector(
+                        uiState = uiState,
+                        isMapTabActive = currentTab == AppDestination.MAP,
+                        isLightBasemap = isLightMapVisible,
+                        isFollowingSelectedBus = isFollowingSelectedBus,
+                        maxAvailableHeight = availableHeight,
+                        onRecenterBus = viewModel::selectVehicle,
+                        onCloseBus = { viewModel.selectVehicle(null) },
+                        onSwitchToLine = viewModel::selectLine,
+                        onToggleFavoriteStop = viewModel::toggleFavoriteStop,
+                        onRefreshStopArrivals = refreshStopArrivals,
+                        onFocusArrivalBus = viewModel::focusBusForArrival,
+                        onQuickAlertLineClick = { quickAlertRequest = it },
+                        onCloseStop = { viewModel.selectStop(null) },
+                        dockContent = { isDockInteractive ->
+                            FloatingGlassBottomBarContent(
+                                selected = currentTab,
+                                onSelect = { currentTab = it },
+                                enabled = isDockInteractive,
+                            )
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
-                            .padding(horizontal = 24.dp, vertical = 14.dp),
-                    ) {
-                        FloatingGlassBottomBar(
-                            selected = currentTab,
-                            onSelect = { currentTab = it },
-                            isLightMapVisible = isLightMapVisible,
-                        )
-                    }
+                            .padding(bottom = 14.dp),
+                    )
                 }
 
-                // Smoked Glass Snackbar
+                // Compact Liquid Glass Toast Pill (tightly sized to message, never overlapping top bar/chips or popups)
+                val toastAtTop = !useNavigationRail && isInspectingMapPopup
+                val hasTopSubRow = currentTab == AppDestination.MAP &&
+                    ((uiState.routePatterns.map { it.directionId }.distinct().size >= 2 && uiState.settings.showRouteLine) ||
+                        uiState.favoriteStops.isNotEmpty())
+                val toastTopPadding = if (hasTopSubRow) 114.dp else 72.dp
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(
-                            bottom = snackbarBottomPadding,
-                            start = if (useNavigationRail) leftRailClearance else 16.dp,
-                            end = 16.dp,
-                        ),
+                    modifier = if (toastAtTop) {
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = toastTopPadding, start = 20.dp, end = 20.dp)
+                    } else {
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(
+                                bottom = snackbarBottomPadding,
+                                start = if (useNavigationRail) leftRailClearance else 20.dp,
+                                end = 20.dp,
+                            )
+                    },
                 ) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        shape = RoundedCornerShape(999.dp),
-                        containerColor = SmokedGlassFill,
-                        contentColor = TextPrimary,
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        MapOverlayGlassPill(
+                            isLightBasemap = isLightMapVisible,
+                            modifier = Modifier.widthIn(max = 320.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(ToBusThemeTokens.primaryAccent, CircleShape),
+                                )
+                                Text(
+                                    text = data.visuals.message,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -853,6 +916,45 @@ private fun ToBusApp(
                 onIgnoreVersion = viewModel::ignoreCurrentUpdateVersion,
             )
         }
+
+        quickAlertRequest?.let { req ->
+            val existingRule = uiState.stopArrivalAlertRules.firstOrNull { rule ->
+                rule.enabled &&
+                    rule.isOneShot &&
+                    !ArrivalScheduleCalculator.isOneShotRuleExpired(rule, uiState.nowMillis) &&
+                    rule.lineCode.equals(req.lineCode, ignoreCase = true) &&
+                    (rule.stopId.equals(req.stop.stopId, ignoreCase = true) ||
+                        rule.stopCode.equals(req.stop.displayCode, ignoreCase = true))
+            }
+            val liveArrivalsForLine = remember(uiState.stopArrivals, req.lineCode, req.lineArrivals) {
+                uiState.stopArrivals
+                    .filter { it.lineCode.equals(req.lineCode, ignoreCase = true) }
+                    .ifEmpty { req.lineArrivals }
+            }
+            QuickOneShotAlertDialog(
+                stop = req.stop,
+                lineCode = req.lineCode,
+                headsign = req.headsign,
+                lineArrivals = liveArrivalsForLine,
+                existingOneShotRule = existingRule,
+                isLiveActive = existingRule != null && existingRule.id in uiState.activeLiveAlertRuleIds,
+                nowMillis = uiState.nowMillis,
+                onStartOneShot = { startNow, startMinuteOfDay, leadMinutes ->
+                    ensureNotificationPermissionThen {
+                        viewModel.createQuickOneShotAlert(
+                            stop = req.stop,
+                            lineCode = req.lineCode,
+                            headsign = req.headsign,
+                            startNow = startNow,
+                            startMinuteOfDay = startMinuteOfDay,
+                            leadMinutes = leadMinutes,
+                        )
+                    }
+                },
+                onCancelExisting = viewModel::cancelQuickOneShotAlert,
+                onDismiss = { quickAlertRequest = null },
+            )
+        }
     }
     }
 }
@@ -923,85 +1025,78 @@ private val NavGlassRimBrush = com.example.ui.glass.liquidGlassRimBrush(
 )
 
 @Composable
-private fun FloatingGlassBottomBar(
+private fun FloatingGlassBottomBarContent(
     selected: AppDestination,
     onSelect: (AppDestination) -> Unit,
-    isLightMapVisible: Boolean = false,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val entries = AppDestination.entries
     val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
     val primaryAccent = ToBusThemeTokens.primaryAccent
 
-    Surface(
+    BoxWithConstraints(
         modifier = modifier
             .width(284.dp)
-            .height(60.dp),
-        shape = NavSliderShape,
-        color = if (isLightMapVisible) com.example.ui.theme.OverlayPillLightMapFill else SmokedGlassFill,
-        border = BorderStroke(1.2.dp, NavGlassRimBrush),
+            .height(60.dp)
+            .padding(5.dp),
     ) {
-        BoxWithConstraints(
+        val slotW = maxWidth / entries.size
+        val indicatorX by animateDpAsState(
+            targetValue = slotW * selectedIdx,
+            animationSpec = glassSpring(),
+            label = "bottom_nav_slider_x",
+        )
+
+        // Sliding Glass Pill with vertical reflection & active theme accent border
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(5.dp),
-        ) {
-            val slotW = maxWidth / entries.size
-            val indicatorX by animateDpAsState(
-                targetValue = slotW * selectedIdx,
-                animationSpec = glassSpring(),
-                label = "bottom_nav_slider_x",
-            )
-
-            // Sliding Glass Pill with vertical reflection & active theme accent border
-            Box(
-                modifier = Modifier
-                    .offset(x = indicatorX)
-                    .width(slotW)
-                    .fillMaxHeight()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                primaryAccent.copy(alpha = 0.22f),
-                                GlassSliderMid,
-                                GlassSliderBottom,
-                            ),
+                .offset(x = indicatorX)
+                .width(slotW)
+                .fillMaxHeight()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            primaryAccent.copy(alpha = 0.22f),
+                            GlassSliderMid,
+                            GlassSliderBottom,
                         ),
-                        NavSliderShape,
-                    )
-                    .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape),
-            )
+                    ),
+                    NavSliderShape,
+                )
+                .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape),
+        )
 
-            Row(modifier = Modifier.fillMaxSize()) {
-                entries.forEach { dest ->
-                    val isSelected = dest == selected
-                    val label = dest.localizedLabel()
-                    val interaction = remember { MutableInteractionSource() }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .testTag("nav_${dest.route}")
-                            .clickable(
-                                interactionSource = interaction,
-                                indication = null,
-                            ) { onSelect(dest) },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
-                            contentDescription = label,
-                            tint = if (isSelected) primaryAccent else TextSubtitle,
-                            modifier = Modifier.size(19.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = label,
-                            style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-                            color = if (isSelected) TextPrimary else TextSubtitle,
-                        )
-                    }
+        Row(modifier = Modifier.fillMaxSize()) {
+            entries.forEach { dest ->
+                val isSelected = dest == selected
+                val label = dest.localizedLabel()
+                val interaction = remember { MutableInteractionSource() }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("nav_${dest.route}")
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            enabled = enabled,
+                        ) { onSelect(dest) },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
+                        contentDescription = label,
+                        tint = if (isSelected) primaryAccent else TextSubtitle,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = label,
+                        style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+                        color = if (isSelected) TextPrimary else TextSubtitle,
+                    )
                 }
             }
         }

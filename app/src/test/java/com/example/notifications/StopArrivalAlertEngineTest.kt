@@ -1332,6 +1332,247 @@ class StopArrivalAlertEngineTest {
             tmpDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun oneShotSkipsUncatchableImminentBusAndLocksNextCatchableBus() {
+        val now = epochAt(2026, 11, 30, 10, 30)
+
+        // 1. Verify catchable-bus floor calculation across lead times and near-capolinea adaptation
+        assertEquals(150L, ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(5))
+        assertEquals(240L, ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(8))
+        assertEquals(300L, ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(10))
+        assertEquals(450L, ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(15))
+        val nearOrigin = com.example.data.model.OriginStopMetrics(
+            distanceMeters = 520.0,
+            intermediateStops = 1,
+            travelSeconds = 210L,
+            originPoint = GeoPoint(45.0620, 7.6400),
+        )
+        assertEquals(136L, ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(10, nearOrigin))
+        val veryCloseOrigin = nearOrigin.copy(travelSeconds = 110L)
+        assertEquals(
+            ArrivalScheduleCalculator.ONE_SHOT_MIN_CATCHABLE_FLOOR_SECONDS,
+            ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(10, veryCloseOrigin),
+        )
+
+        // 2. 4.0 km west-to-east corridor (0.001 lon ≈ 78.5 m), target stop at lon 7.6900
+        val points = (0..55).map { i -> GeoPoint(45.0620, 7.6400 + i * 0.0010) }
+        val targetStop = TransitStop("stop_target", "317", "Santa Rita", 45.0620, 7.6900, 0)
+        val patterns = listOf(
+            RoutePattern(
+                id = "12_dir0",
+                name = "Porta Nuova",
+                directionId = 0,
+                segments = listOf(points),
+                stops = listOf(
+                    TransitStop("s0", "100", "Capolinea", 45.0620, 7.6400, 0),
+                    TransitStop("s1", "101", "Intermedia 1", 45.0620, 7.6560, 0),
+                    TransitStop("s2", "102", "Intermedia 2", 45.0620, 7.6720, 0),
+                    TransitStop("s3", "103", "Intermedia 3", 45.0620, 7.6820, 0),
+                    targetStop,
+                    TransitStop("s5", "105", "Porta Nuova", 45.0620, 7.6950, 0),
+                ),
+            ),
+        )
+        val oneShotRule = sampleRule(leadMinutes = 10).copy(
+            stopId = targetStop.stopId,
+            stopCode = targetStop.stopCode,
+            stopName = targetStop.name,
+            lat = targetStop.lat,
+            lon = targetStop.lon,
+            directionId = 0,
+            isOneShot = true,
+            oneShotStartEpochMillis = now,
+            oneShotEndEpochMillis = now + ArrivalScheduleCalculator.ONE_SHOT_SEARCH_DURATION_MS,
+        )
+
+        // Bus #100 is ~550m away (~1.5–2 min -> uncatchable for 10 min lead!)
+        val tooCloseBus = liveBus(id = "100", lon = 7.6830, nowMillis = now, directionId = 0, bearing = 90f, speedKmh = 22f)
+        // Bus #200 is ~2200m away (~6.5–8 min -> catchable inside [5..10] min!)
+        val catchableBus = liveBus(id = "200", lon = 7.6620, nowMillis = now, directionId = 0, bearing = 90f, speedKmh = 20f)
+        // Bus #050 is ~80m away (already at stop -> must NEVER consume one-shot as isArrivingNow!)
+        val rightAtStopBus = liveBus(id = "050", lon = 7.6890, nowMillis = now, directionId = 0, bearing = 90f, speedKmh = 18f)
+
+        val minFloor = ArrivalScheduleCalculator.computeOneShotMinInitialLockEtaSeconds(oneShotRule.leadMinutes)
+
+        // With both #100 (2m) and #200 (7.5m), one-shot skips #100 and locks #200
+        val pickBoth = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = oneShotRule,
+            liveVehicles = listOf(rightAtStopBus, tooCloseBus, catchableBus),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+            minInitialEtaSeconds = minFloor,
+        )
+        assertTrue("Expected Approaching on #200, got $pickBoth", pickBoth is LiveBusMatchResult.Approaching)
+        assertEquals("200", (pickBoth as LiveBusMatchResult.Approaching).approach.bus.vehicleId)
+        assertFalse("Catchable #200 must not be flagged arrivingNow", pickBoth.isArrivingNow)
+
+        // With ONLY uncatchable #050 & #100 present, one-shot waits instead of consuming alert
+        val onlyTooClose = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = oneShotRule,
+            liveVehicles = listOf(rightAtStopBus, tooCloseBus),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+            minInitialEtaSeconds = minFloor,
+        )
+        assertTrue(
+            "One-shot must wait when only uncatchable imminent buses are present, got $onlyTooClose",
+            onlyTooClose is LiveBusMatchResult.NoLiveBusFound,
+        )
+
+        // Once #200 IS locked, tracking continues seamlessly as it gets down to 2 min away!
+        val lockedBusNowClose = tooCloseBus.copy(vehicleId = "200", label = "200", entityId = "ent_200")
+        val continueLocked = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = oneShotRule,
+            liveVehicles = listOf(lockedBusNowClose),
+            routePatterns = patterns,
+            lockedVehicleId = "200",
+            nowMillis = now,
+            minInitialEtaSeconds = minFloor,
+        )
+        assertTrue("Already locked #200 must continue tracking when < 5 min away, got $continueLocked", continueLocked is LiveBusMatchResult.Approaching)
+        assertEquals("200", (continueLocked as LiveBusMatchResult.Approaching).approach.bus.vehicleId)
+
+        // Non-regression: recurring rule (minInitialEtaSeconds = 0L) still locks #100 immediately
+        val recurringPick = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = oneShotRule.copy(isOneShot = false),
+            liveVehicles = listOf(tooCloseBus, catchableBus),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+            minInitialEtaSeconds = 0L,
+        )
+        assertTrue("Recurring rule must still lock nearest approaching bus #100", recurringPick is LiveBusMatchResult.Approaching)
+        assertEquals("100", (recurringPick as LiveBusMatchResult.Approaching).approach.bus.vehicleId)
+    }
+
+    @Test
+    fun oneShotWindowScheduleAndMidnightCrossover() {
+        val tz = TimeZone.getTimeZone("Europe/Rome")
+        val now1030 = epochAt(2026, 11, 30, 10, 30)
+
+        // Future time today (11:00) resolves to today; past time (10:15) rolls to tomorrow
+        val startToday1100 = ArrivalScheduleCalculator.computeOneShotStartEpochMillis(11 * 60, now1030, tz)
+        assertEquals(epochAt(2026, 11, 30, 11, 0), startToday1100)
+        val startTomorrow1015 = ArrivalScheduleCalculator.computeOneShotStartEpochMillis(10 * 60 + 15, now1030, tz)
+        assertEquals(epochAt(2026, 12, 1, 10, 15), startTomorrow1015)
+
+        // Midnight crossover: 23:40 -> 00:25 next day
+        val start2340 = epochAt(2026, 11, 30, 23, 40)
+        val end0025 = start2340 + ArrivalScheduleCalculator.ONE_SHOT_SEARCH_DURATION_MS
+        val midnightRule = sampleRule(leadMinutes = 10).copy(
+            id = "oneshot_midnight",
+            daysOfWeek = emptySet(),
+            isOneShot = true,
+            oneShotStartEpochMillis = start2340,
+            oneShotEndEpochMillis = end0025,
+        )
+
+        // Before start (23:35): inactive, scheduled as next trigger at 23:40
+        val at2335 = epochAt(2026, 11, 30, 23, 35)
+        assertNull(ArrivalScheduleCalculator.findActiveWindow(midnightRule, at2335, tz))
+        val nextTrigger = ArrivalScheduleCalculator.findNextWindowStart(listOf(midnightRule), at2335, emptySet(), tz)
+        assertNotNull(nextTrigger)
+        assertEquals(start2340, nextTrigger!!.startEpochMillis)
+        assertFalse(ArrivalScheduleCalculator.isOneShotRuleExpired(midnightRule, at2335))
+
+        // Inside window before midnight (23:45) and after midnight (00:15): active with identical windowKey
+        val winBeforeMid = ArrivalScheduleCalculator.findActiveWindow(midnightRule, epochAt(2026, 11, 30, 23, 45), tz)
+        val winAfterMid = ArrivalScheduleCalculator.findActiveWindow(midnightRule, epochAt(2026, 12, 1, 0, 15), tz)
+        assertNotNull(winBeforeMid)
+        assertNotNull(winAfterMid)
+        assertEquals(winBeforeMid!!.windowKey, winAfterMid!!.windowKey)
+
+        // After expiry (00:25): expired, inactive, no next trigger
+        val at0025 = epochAt(2026, 12, 1, 0, 25)
+        assertTrue(ArrivalScheduleCalculator.isOneShotRuleExpired(midnightRule, at0025))
+        assertNull(ArrivalScheduleCalculator.findActiveWindow(midnightRule, at0025, tz))
+        assertNull(ArrivalScheduleCalculator.findNextWindowStart(listOf(midnightRule), at0025, emptySet(), tz))
+    }
+
+    @Test
+    fun oneShotPreDepartureCapolineaRespectsCatchableMinEtaFloor() {
+        val now = epochAt(2026, 11, 30, 10, 30)
+        val nowSec = now / 1000L
+        val points = (0..18).map { i -> GeoPoint(45.0620, 7.6400 + i * 0.0010) }
+        val nearStop = TransitStop("s_near", "200", "Fermata Vicina", 45.0620, 7.6490, 0)
+        val patterns = listOf(
+            RoutePattern(
+                id = "12_dir0",
+                name = "Porta Nuova",
+                directionId = 0,
+                segments = listOf(points),
+                stops = listOf(
+                    TransitStop("cap0", "100", "Capolinea", 45.0620, 7.6400, 0),
+                    nearStop,
+                    TransitStop("end0", "300", "Porta Nuova", 45.0620, 7.6580, 0),
+                ),
+            ),
+        )
+        val rule = sampleRule(leadMinutes = 10).copy(
+            stopId = nearStop.stopId,
+            stopCode = nearStop.stopCode,
+            stopName = nearStop.name,
+            lat = nearStop.lat,
+            lon = nearStop.lon,
+            directionId = 0,
+            isOneShot = true,
+            oneShotStartEpochMillis = now,
+            oneShotEndEpochMillis = now + ArrivalScheduleCalculator.ONE_SHOT_SEARCH_DURATION_MS,
+        )
+        val parkedAtOrigin = liveBus(
+            id = "9070",
+            lon = 7.6403,
+            nowMillis = now,
+            directionId = 0,
+            bearing = 90f,
+            speedKmh = 0f,
+            stationarySinceMillis = now - 180_000L,
+        )
+        val tooSoonDeparture = StopArrival(
+            lineCode = "12",
+            headsign = "Porta Nuova",
+            arrivalEpochSeconds = nowSec + 100L,
+            isRealtime = true,
+            vehicleId = null,
+            sourceLabel = "GTT Palina",
+        )
+        val catchableDeparture = StopArrival(
+            lineCode = "12",
+            headsign = "Porta Nuova",
+            arrivalEpochSeconds = nowSec + 420L,
+            isRealtime = true,
+            vehicleId = null,
+            sourceLabel = "GTT Palina",
+        )
+
+        // Initial one-shot lock skips 100s departure (< 300s) and selects 420s departure
+        val initialPick = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = rule,
+            arrivals = listOf(tooSoonDeparture, catchableDeparture),
+            liveVehicles = listOf(parkedAtOrigin),
+            routePatterns = patterns,
+            nowMillis = now,
+            minInitialEtaSeconds = 300L,
+        )
+        assertNotNull(initialPick)
+        assertEquals(catchableDeparture.arrivalEpochSeconds, initialPick!!.arrivalEpochSeconds)
+
+        // Once anchored, refreshing as ETA counts down below 300s (e.g. 100s) stays locked
+        val anchoredRefresh = ArrivalScheduleCalculator.selectPreDepartureCapolineaArrival(
+            rule = rule,
+            arrivals = listOf(tooSoonDeparture),
+            liveVehicles = listOf(parkedAtOrigin),
+            routePatterns = patterns,
+            nowMillis = now,
+            anchorEpochSeconds = nowSec + 120L,
+            minInitialEtaSeconds = 300L,
+        )
+        assertNotNull("Anchored pre-departure track must continue below minInitialEtaSeconds", anchoredRefresh)
+        assertEquals(tooSoonDeparture.arrivalEpochSeconds, anchoredRefresh!!.arrivalEpochSeconds)
+    }
 }
 
 
