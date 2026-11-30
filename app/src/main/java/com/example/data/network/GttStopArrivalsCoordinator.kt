@@ -262,12 +262,13 @@ internal class GttStopArrivalsCoordinator(
         }
 
         val preReconciled = GttStopArrivalsParser.deduplicateArrivals(combined)
-        if (palinaArrivals.isEmpty() && matoArrivals.isEmpty()) {
+        val dedupedPre = if (palinaArrivals.isEmpty() && matoArrivals.isEmpty()) {
             val scheduled = staticRouteStore.getScheduledArrivalsForStop(stop, normPref, nowMillis)
             preReconciled.addAll(scheduled)
+            GttStopArrivalsParser.deduplicateArrivals(preReconciled)
+        } else {
+            preReconciled
         }
-
-        val dedupedPre = GttStopArrivalsParser.deduplicateArrivals(preReconciled)
         val otherLineCodes = dedupedPre
             .groupBy { it.lineCode.trim().uppercase() }
             .entries
@@ -437,11 +438,17 @@ internal class GttStopArrivalsCoordinator(
 
         val finalArrivals = GttStopArrivalsParser.deduplicateArrivals(reconciled)
             .filter { it.arrivalEpochSeconds in (nowSec - 60L)..(nowSec + GttStopArrivalsParser.STOP_ARRIVAL_HORIZON_SEC) }
+            .groupBy { it.lineCode.trim().uppercase() }
+            .entries
             .sortedWith(
-                compareByDescending<StopArrival> { it.lineCode.equals(normPref, ignoreCase = true) }
-                    .thenBy { it.arrivalEpochSeconds },
+                compareByDescending<Map.Entry<String, List<StopArrival>>> {
+                    it.key.equals(normPref, ignoreCase = true)
+                }.thenBy { (_, list) -> list.minOfOrNull { it.arrivalEpochSeconds } ?: Long.MAX_VALUE },
             )
-            .take(18)
+            .flatMap { (lineKey, list) ->
+                val cap = if (lineKey.equals(normPref, ignoreCase = true)) 8 else 6
+                list.sortedBy { it.arrivalEpochSeconds }.take(cap)
+            }
 
         val linkedGps = finalArrivals.count { !it.vehicleId.isNullOrBlank() }
         val rtCount = finalArrivals.count { it.isRealtime }

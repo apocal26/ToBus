@@ -1454,4 +1454,403 @@ class StopArrivalsCalendarAndDedupTest {
         assertEquals("9012", reconciled[1].vehicleId)
         assertNull("Stale GPS vehicle pin should be detached without dropping the Palina arrival", reconciled[2].vehicleId)
     }
+
+    @Test
+    fun reconcilerCollapsesDuplicateStimatoFiveMinAfterUnlinkedPalinaLiveOnLine12And55() {
+        // Reproduces real Beta 5 Santa Rita #317 capture (15:26):
+        // - Line 12: 15:27 Live (#9037), 15:41 Live (unlinked #9049 heading to Allamano), 15:46 Stimato (+5m dup!), 16:08 Stimato
+        // - Line 55: 15:31 Live (#3416), 15:42 Live (unlinked), 15:47 Stimato (+5m dup!), 15:55 Live
+        // In buildNorthSouthCorridorPatterns(): origin=45.0420, stop317=45.0500, northbound=directionId 1.
+        val nowMillis = 1_796_048_798_000L
+        val nowSec = nowMillis / 1000L
+
+        val (stop317, line12Patterns) = buildNorthSouthCorridorPatterns()
+        val line55StopsDir0 = listOf(
+            TransitStop("550", "550", "GERBIDO CAP", 45.0200, 7.6500, directionId = 0, sequence = 1),
+            stop317.copy(directionId = 0),
+            TransitStop("559", "559", "VANCHIGLIA CAP", 45.0700, 7.6500, directionId = 0, sequence = 20),
+        )
+        val line55Patterns = listOf(
+            RoutePattern(
+                id = "55_dir0",
+                name = "55 to Vanchiglia",
+                directionId = 0,
+                segments = listOf(line55StopsDir0.map { GeoPoint(it.lat, it.lon) }),
+                stops = line55StopsDir0,
+            ),
+        )
+
+        val bus9037Approaching = BusVehicle(
+            entityId = "e9037",
+            vehicleId = "9037",
+            label = "9037",
+            lineCode = "12",
+            rawRouteId = "12U",
+            tripId = "T12_9037",
+            latitude = 45.0478, // ~245m south of stop317 (45.0500), heading north (~1 min)
+            longitude = 7.6500,
+            bearing = 0f,
+            speedKmh = 15f,
+            directionId = 1,
+            timestampSeconds = nowSec - 2L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            sourceName = "MaTO Live",
+        )
+        val bus9049Southbound = bus9037Approaching.copy(
+            entityId = "e9049",
+            vehicleId = "9049",
+            label = "9049",
+            tripId = "T12_9049",
+            latitude = 45.0460,
+            bearing = 180f,
+            directionId = 0,
+        )
+        val bus3416Line55 = bus9037Approaching.copy(
+            entityId = "e3416",
+            vehicleId = "3416",
+            label = "3416",
+            lineCode = "55",
+            rawRouteId = "55U",
+            tripId = "T55_3416",
+            latitude = 45.0400, // ~1.1 km south of stop317 (45.0500), heading north (~4 min)
+            bearing = 0f,
+            directionId = 0,
+        )
+
+        val rawArrivals = listOf(
+            // Line 12
+            StopArrival("12", "Porta Nuova", nowSec + 1L * 60L, isRealtime = true, vehicleId = "9037", sourceLabel = "GTT Palina"),
+            StopArrival("12", "Porta Nuova", nowSec + 14L * 60L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+            StopArrival("12", "Porta Nuova", nowSec + 19L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+            StopArrival("12", "Porta Nuova", nowSec + 42L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+            // Line 55
+            StopArrival("55", "Vanchiglia", nowSec + 4L * 60L, isRealtime = true, vehicleId = "3416", sourceLabel = "GTT Palina"),
+            StopArrival("55", "Vanchiglia", nowSec + 15L * 60L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+            StopArrival("55", "Vanchiglia", nowSec + 20L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+            StopArrival("55", "Vanchiglia", nowSec + 29L * 60L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+        )
+
+        val reconciled = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(bus9037Approaching, bus9049Southbound),
+            allLivePool = listOf(bus9037Approaching, bus9049Southbound, bus3416Line55),
+            routePatterns = line12Patterns,
+            rawArrivals = rawArrivals,
+            nowMillis = nowMillis,
+            otherLinePatterns = mapOf("55" to line55Patterns),
+        )
+
+        val line12Out = reconciled.filter { it.lineCode == "12" }.sortedBy { it.arrivalEpochSeconds }
+        assertEquals("Line 12 +19m duplicate Stimato must be collapsed", 3, line12Out.size)
+        assertEquals("9037", line12Out[0].vehicleId)
+        assertEquals(nowSec + 14L * 60L, line12Out[1].arrivalEpochSeconds)
+        assertTrue(line12Out[1].isRealtime)
+        assertEquals(nowSec + 42L * 60L, line12Out[2].arrivalEpochSeconds)
+        assertFalse(line12Out[2].isRealtime)
+
+        val line55Out = reconciled.filter { it.lineCode == "55" }.sortedBy { it.arrivalEpochSeconds }
+        assertEquals("Line 55 +20m duplicate Stimato must be collapsed", 3, line55Out.size)
+        assertEquals("3416", line55Out[0].vehicleId)
+        assertEquals(nowSec + 15L * 60L, line55Out[1].arrivalEpochSeconds)
+        assertEquals(nowSec + 29L * 60L, line55Out[2].arrivalEpochSeconds)
+    }
+
+    @Test
+    fun reconcilerPreservesRealCloseStimatoOnHighFrequencyDelayedPreviousOrBunchedLines() {
+        val nowMillis = 1_796_048_798_000L
+        val nowSec = nowMillis / 1000L
+        val (stop317, line12Patterns) = buildNorthSouthCorridorPatterns()
+
+        val busUpstream = BusVehicle(
+            entityId = "e1",
+            vehicleId = "4001",
+            label = "4001",
+            lineCode = "12",
+            rawRouteId = "12U",
+            tripId = "T1",
+            latitude = 45.0478, // ~245m south of stop317 (45.0500), northbound directionId = 1
+            longitude = 7.6500,
+            bearing = 0f,
+            speedKmh = 18f,
+            directionId = 1,
+            timestampSeconds = nowSec - 3L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            sourceName = "MaTO Live",
+        )
+
+        // Case 1: High-frequency 5-min headway line -> +20m Stimato (5m after +15m unlinked Live) MUST BE KEPT!
+        val highFreqOut = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(busUpstream),
+            allLivePool = listOf(busUpstream),
+            routePatterns = line12Patterns,
+            rawArrivals = listOf(
+                StopArrival("12", "Porta Nuova", nowSec + 1L * 60L, isRealtime = true, vehicleId = "4001", sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 10L * 60L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 15L * 60L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 20L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+                StopArrival("12", "Porta Nuova", nowSec + 25L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+            ),
+            nowMillis = nowMillis,
+        ).sortedBy { it.arrivalEpochSeconds }
+        assertTrue(
+            "High-frequency 5m line must keep +20m Stimato",
+            highFreqOut.any { !it.isRealtime && it.arrivalEpochSeconds == nowSec + 20L * 60L },
+        )
+
+        // Case 2: 10-min scheduled line where Bus 2 (+16m Live) is delayed +5m -> real Bus 3 (+21m Stimato) MUST BE KEPT!
+        val delayedPrevOut = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(busUpstream),
+            allLivePool = listOf(busUpstream),
+            routePatterns = line12Patterns,
+            rawArrivals = listOf(
+                StopArrival("12", "Porta Nuova", nowSec + 1L * 60L, isRealtime = true, vehicleId = "4001", sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 16L * 60L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 21L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+                StopArrival("12", "Porta Nuova", nowSec + 31L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+            ),
+            nowMillis = nowMillis,
+        ).sortedBy { it.arrivalEpochSeconds }
+        assertTrue(
+            "10-min line with delayed previous bus must keep real next +21m Stimato",
+            delayedPrevOut.any { !it.isRealtime && it.arrivalEpochSeconds == nowSec + 21L * 60L },
+        )
+
+        // Case 3: Two real physical buses parked at origin capolinea (Mirafiori 45.0420) -> +19m Stimato MUST BE KEPT!
+        val busAtOriginA = busUpstream.copy(
+            entityId = "eOrigA",
+            vehicleId = "4010",
+            label = "4010",
+            tripId = null,
+            latitude = 45.0421,
+            speedKmh = 0f,
+            bearing = 180f,
+            directionId = 0,
+        )
+        val busAtOriginB = busAtOriginA.copy(
+            entityId = "eOrigB",
+            vehicleId = "4011",
+            label = "4011",
+            latitude = 45.0422,
+        )
+        val bunchedOriginOut = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(busUpstream, busAtOriginA, busAtOriginB),
+            allLivePool = listOf(busUpstream, busAtOriginA, busAtOriginB),
+            routePatterns = line12Patterns,
+            rawArrivals = listOf(
+                StopArrival("12", "Porta Nuova", nowSec + 1L * 60L, isRealtime = true, vehicleId = "4001", sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 14L * 60L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 19L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+                StopArrival("12", "Porta Nuova", nowSec + 42L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+            ),
+            nowMillis = nowMillis,
+        ).sortedBy { it.arrivalEpochSeconds }
+        assertTrue(
+            "Double physical bus supply at origin capolinea must preserve +19m Stimato",
+            bunchedOriginOut.any { !it.isRealtime && it.arrivalEpochSeconds == nowSec + 19L * 60L },
+        )
+
+        // Case 4: Distinct tripIds OR explicitly delayed unlinked Live (+4 min late) -> +19m Stimato MUST BE KEPT!
+        val distinctTripOut = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(busUpstream),
+            allLivePool = listOf(busUpstream),
+            routePatterns = line12Patterns,
+            rawArrivals = listOf(
+                StopArrival("12", "Porta Nuova", nowSec + 1L * 60L, isRealtime = true, vehicleId = "4001", sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 14L * 60L, isRealtime = true, delaySeconds = 240, vehicleId = null, tripId = "TRIP_A", sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 19L * 60L, isRealtime = false, vehicleId = null, tripId = "TRIP_B", sourceLabel = "Orario GTT"),
+            ),
+            nowMillis = nowMillis,
+        ).sortedBy { it.arrivalEpochSeconds }
+        assertTrue(
+            "Distinct tripId / late unlinked Live must keep following +19m Stimato",
+            distinctTripOut.any { !it.isRealtime && it.arrivalEpochSeconds == nowSec + 19L * 60L },
+        )
+    }
+
+    @Test
+    fun bunchedBackToBackBusesAndHighFrequencyPipelineEndToEndPreservesAllRealVehicles() {
+        val nowMillis = 1_796_048_798_000L // 15:26:38 UTC
+        val nowSec = nowMillis / 1000L
+        val (stop317, line12Patterns) = buildNorthSouthCorridorPatterns()
+
+        // 1. Parse 3 back-to-back bunched star-RT buses ("15:30*", "15:31*", "15:32*") from GTT Palina
+        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Rome")).apply {
+            timeInMillis = nowMillis + 2L * 60_000L
+        }
+        fun fmtOffsetMin(addMin: Int): String {
+            val c = (cal.clone() as java.util.Calendar).apply { add(java.util.Calendar.MINUTE, addMin) }
+            return "%02d:%02d*".format(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
+        }
+        val palinaJson = """
+            [
+              {
+                "Linea": "12",
+                "Direzione": "Porta Nuova",
+                "Passaggi": ["${fmtOffsetMin(0)}", "${fmtOffsetMin(1)}", "${fmtOffsetMin(2)}"]
+              }
+            ]
+        """.trimIndent()
+        val parsed = com.example.data.network.GttStopArrivalsParser.parseGttPalinaJson(palinaJson, nowMillis)
+        assertEquals("Parser must keep all 3 bunched back-to-back star-RT passages", 3, parsed.size)
+
+        // 2. Pre-reconcile deduplicateArrivals must preserve all 3 bunched GTT Palina live rows
+        val preDedup = GttRealtimeRepository.deduplicateArrivals(parsed)
+        assertEquals("Pre-reconcile dedup must not collapse 3 bunched Palina Live buses", 3, preDedup.size)
+
+        // 3. Reconcile against 3 real physical upstream buses 200m / 500m / 850m upstream
+        val bus1 = BusVehicle(
+            entityId = "e6001",
+            vehicleId = "6001",
+            label = "6001",
+            lineCode = "12",
+            rawRouteId = "12U",
+            tripId = "T6001",
+            latitude = 45.0482,
+            longitude = 7.6500,
+            bearing = 0f,
+            speedKmh = 16f,
+            directionId = 1,
+            timestampSeconds = nowSec - 2L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            sourceName = "MaTO Live",
+        )
+        val bus2 = bus1.copy(
+            entityId = "e6002",
+            vehicleId = "6002",
+            label = "6002",
+            tripId = "T6002",
+            latitude = 45.0455,
+        )
+        val bus3 = bus1.copy(
+            entityId = "e6003",
+            vehicleId = "6003",
+            label = "6003",
+            tripId = "T6003",
+            latitude = 45.0424,
+        )
+
+        val reconciled = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(bus1, bus2, bus3),
+            allLivePool = listOf(bus1, bus2, bus3),
+            routePatterns = line12Patterns,
+            rawArrivals = preDedup,
+            nowMillis = nowMillis,
+        )
+
+        // 4. Final post-reconcile deduplicateArrivals must STILL keep all 3 distinct GPS-linked buses!
+        val finalBoard = GttRealtimeRepository.deduplicateArrivals(reconciled)
+        assertEquals("All 3 bunched GPS-linked buses must survive final deduplication", 3, finalBoard.size)
+        assertEquals(setOf("6001", "6002", "6003"), finalBoard.mapNotNull { it.vehicleId }.toSet())
+
+        // 5. Even two bumper-to-bumper buses at the EXACT SAME arrival epoch survive deduplication
+        val bumperToBumper = GttRealtimeRepository.deduplicateArrivals(
+            listOf(
+                StopArrival("12", "Porta Nuova", nowSec + 120L, isRealtime = true, vehicleId = "6001", sourceLabel = "GPS Live"),
+                StopArrival("12", "Porta Nuova", nowSec + 120L, isRealtime = true, vehicleId = "6002", sourceLabel = "GPS Live"),
+            ),
+        )
+        assertEquals("Two distinct vehicles at the exact same minute must both survive", 2, bumperToBumper.size)
+
+        // 6. 5-min headway: GPS-linked bus (+10m) followed 5m later by unlinked Palina Live (+15m) -> KEEP +15m!
+        val fiveMinLive = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(bus3),
+            allLivePool = listOf(bus3),
+            routePatterns = line12Patterns,
+            rawArrivals = listOf(
+                StopArrival("12", "Porta Nuova", nowSec + 10L * 60L, isRealtime = true, vehicleId = "6003", sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 15L * 60L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+            ),
+            nowMillis = nowMillis,
+        )
+        assertEquals("5-min headway unlinked Palina Live must not be dropped near tracked bus", 2, fiveMinLive.size)
+
+        // 7. Ultra-frequent 5-min schedule in deduplicateArrivals must not collapse next Stimato 3m after a late Live bus
+        val ultraFreqSched = GttRealtimeRepository.deduplicateArrivals(
+            listOf(
+                StopArrival("4", "Falchera", nowSec + 12L * 60L, isRealtime = true, sourceLabel = "GTT Palina"),
+                StopArrival("4", "Falchera", nowSec + 15L * 60L, isRealtime = false, sourceLabel = "Orario GTT"),
+                StopArrival("4", "Falchera", nowSec + 20L * 60L, isRealtime = false, sourceLabel = "Orario GTT"),
+            ),
+        )
+        assertEquals("Ultra-frequent 5-min schedule must preserve +15m Stimato", 3, ultraFreqSched.size)
+
+        // 8. findExactBusForArrival normalizes claimedVehicleIds with prefix ("GTT:6001") and selects unclaimed #6002
+        val exactSecond = GttRealtimeRepository.findExactBusForArrival(
+            arrival = StopArrival("12", "Porta Nuova", nowSec + 120L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+            stop = stop317,
+            allLivePool = listOf(bus1, bus2),
+            targetLinePatterns = line12Patterns,
+            claimedVehicleIds = setOf("GTT:6001"),
+            nowMillis = nowMillis,
+        )
+        assertEquals("6002", exactSecond?.vehicleId)
+
+        // 9. High-frequency 5-min line near start of route: GPS-linked Bus 1 (+9m) followed 5m later by
+        //    real Bus 2 (+14m Stimato, with +19m Stimato next) while Bus 2 is still approaching terminus -> KEEP +14m!
+        val highFreqNearTracked = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(bus3),
+            allLivePool = listOf(bus3),
+            routePatterns = line12Patterns,
+            rawArrivals = listOf(
+                StopArrival("12", "Porta Nuova", nowSec + 9L * 60L, isRealtime = true, vehicleId = "6003", sourceLabel = "GTT Palina"),
+                StopArrival("12", "Porta Nuova", nowSec + 14L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+                StopArrival("12", "Porta Nuova", nowSec + 19L * 60L, isRealtime = false, vehicleId = null, sourceLabel = "Orario GTT"),
+            ),
+            nowMillis = nowMillis,
+        )
+        assertTrue(
+            "High-frequency 5m line must keep +14m Stimato 5m after GPS-linked bus",
+            highFreqNearTracked.any { !it.isRealtime && it.arrivalEpochSeconds == nowSec + 14L * 60L },
+        )
+
+        // 10. Stop right near origin capolinea: even if one bus just passed downstream, a 2nd bus waiting at
+        //     origin capolinea makes an imminent +3m Palina Live departure valid (NOT a post-passage ghost)!
+        val busJustPassed = bus1.copy(
+            entityId = "ePassed",
+            vehicleId = "6090",
+            label = "6090",
+            tripId = "TPASSED",
+            latitude = 45.0525, // ~275m past stop317 (45.0500)
+        )
+        val busWaitingAtOrigin = bus1.copy(
+            entityId = "eOrigin",
+            vehicleId = "6091",
+            label = "6091",
+            tripId = null,
+            latitude = 45.0421, // right at Mirafiori origin capolinea (45.0420)
+            speedKmh = 0f,
+            bearing = 180f,
+            directionId = 0,
+        )
+        val nearOriginDeparture = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(busJustPassed, busWaitingAtOrigin),
+            allLivePool = listOf(busJustPassed, busWaitingAtOrigin),
+            routePatterns = line12Patterns,
+            rawArrivals = listOf(
+                StopArrival("12", "Porta Nuova", nowSec + 180L, isRealtime = true, vehicleId = null, sourceLabel = "GTT Palina"),
+            ),
+            nowMillis = nowMillis,
+        )
+        assertEquals("Imminent +3m Palina Live with bus ready at nearby origin capolinea must survive", 1, nearOriginDeparture.size)
+    }
 }

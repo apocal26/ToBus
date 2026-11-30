@@ -202,7 +202,13 @@ internal class StopFocusCoordinator(
 
             stopArrivalsJob?.cancel()
             val currentState = uiState.value
-            val isExternal = currentState.lineVehicles.none { it.vehicleId == matched.vehicleId }
+            val matchedCanonId = GtfsRtProtobufParser.canonicalFleetId(matched.vehicleId).ifBlank { matched.vehicleId }
+            val matchedTrackedBus = currentState.lineVehicles.firstOrNull {
+                val cid = GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId }
+                cid.equals(matchedCanonId, ignoreCase = true)
+            }
+            val isExternal = matchedTrackedBus == null
+            val selectedId = matchedTrackedBus?.vehicleId ?: matched.vehicleId
             val resolvedExtDir = if (isExternal && targetLinePatterns.isNotEmpty()) {
                 GttFleetAnalyzer.resolveDirectionId(matched, targetLinePatterns)
                     ?: matched.directionId
@@ -230,7 +236,7 @@ internal class StopFocusCoordinator(
                     selectedStop = null,
                     stopArrivals = emptyList(),
                     isLoadingStopArrivals = false,
-                    selectedVehicleId = matched.vehicleId,
+                    selectedVehicleId = selectedId,
                     focusedExternalVehicle = if (isExternal) matched else null,
                     focusedExternalTerminus = if (isExternal) cleanHeadsign else null,
                     focusedExternalRoutePatterns = if (isExternal) targetLinePatterns else emptyList(),

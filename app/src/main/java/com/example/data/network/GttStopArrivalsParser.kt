@@ -409,11 +409,11 @@ internal object GttStopArrivalsParser {
                 ?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
                 ?: "Linea $lineCode"
 
-            val rtEpochs = ArrayList<Long>()
+            val rtFromExplicitArray = ArrayList<Long>()
             val rtRawList = (obj["PassaggiRT"] as? List<*>) ?: emptyList<Any?>()
             for (t in rtRawList) {
                 val resolved = resolveClockToEpoch(t?.toString().orEmpty()) ?: continue
-                rtEpochs.add(resolved.first)
+                rtFromExplicitArray.add(resolved.first)
                 out.add(
                     StopArrival(
                         lineCode = lineCode,
@@ -425,15 +425,17 @@ internal object GttStopArrivalsParser {
                 )
             }
 
+            val starRtEpochs = HashSet<Long>()
             val schedRawList = buildList {
                 (obj["Passaggi"] as? List<*>)?.let { addAll(it) }
                 (obj["PassaggiPR"] as? List<*>)?.let { addAll(it) }
             }
             for (t in schedRawList) {
                 val (epoch, isStarRt) = resolveClockToEpoch(t?.toString().orEmpty()) ?: continue
-                if (rtEpochs.any { abs(it - epoch) <= 120L }) continue
                 if (isStarRt) {
-                    rtEpochs.add(epoch)
+                    // Preserve bunched back-to-back star-RT buses (e.g. "15:30*", "15:31*"),
+                    // skipping only PassaggiRT overlap or exact duplicate across Passaggi/PassaggiPR.
+                    if (rtFromExplicitArray.any { abs(it - epoch) <= 120L } || !starRtEpochs.add(epoch)) continue
                     out.add(
                         StopArrival(
                             lineCode = lineCode,
@@ -444,6 +446,9 @@ internal object GttStopArrivalsParser {
                         ),
                     )
                 } else {
+                    if (rtFromExplicitArray.any { abs(it - epoch) <= 120L } ||
+                        starRtEpochs.any { abs(it - epoch) <= 120L }
+                    ) continue
                     out.add(
                         StopArrival(
                             lineCode = lineCode,
@@ -479,6 +484,12 @@ internal object GttStopArrivalsParser {
         for (item in sorted) {
             val itemTrip = GtfsRtProtobufParser.normalizeTripId(item.tripId)
             val itemVeh = GtfsRtProtobufParser.canonicalFleetId(item.vehicleId).ifBlank { null }
+            val scheduledHeadwayIsShort = !item.isRealtime && sorted.any { other ->
+                other !== item &&
+                    !other.isRealtime &&
+                    other.lineCode.equals(item.lineCode, ignoreCase = true) &&
+                    abs(other.arrivalEpochSeconds - item.arrivalEpochSeconds) in 1L..360L
+            }
 
             val existingIdx = out.indexOfFirst { existing ->
                 val sameLine = existing.lineCode.equals(item.lineCode, ignoreCase = true)
@@ -489,17 +500,32 @@ internal object GttStopArrivalsParser {
                     itemTrip.equals(existingTrip, ignoreCase = true)
                 val bothHaveDistinctTrips = itemTrip != null && existingTrip != null &&
                     !itemTrip.equals(existingTrip, ignoreCase = true)
+                val bothHaveDistinctVehicles = itemVeh != null && existingVeh != null &&
+                    !itemVeh.equals(existingVeh, ignoreCase = true)
                 val sameVehicleNearby = sameLine && itemVeh != null && existingVeh != null &&
                     itemVeh.equals(existingVeh, ignoreCase = true) &&
                     abs(existing.arrivalEpochSeconds - item.arrivalEpochSeconds) <= 15L * 60L
+                // Two distinct live rows emitted by the SAME GTT Palina board at different minutes
+                // (e.g. 15:30 and 15:31) represent real bunched buses — never collapse them blindly.
+                val distinctBunchedPalinaLive = sameLine &&
+                    existing.isRealtime &&
+                    item.isRealtime &&
+                    existing.sourceLabel == "GTT Palina" &&
+                    item.sourceLabel == "GTT Palina" &&
+                    existing.arrivalEpochSeconds != item.arrivalEpochSeconds
                 val sameTimeSlot = sameLine &&
+                    !bothHaveDistinctVehicles &&
+                    !bothHaveDistinctTrips &&
+                    !distinctBunchedPalinaLive &&
                     abs(existing.arrivalEpochSeconds - item.arrivalEpochSeconds) <= 120L
-                // Collapse an unlinked scheduled entry into a delayed real-time bus (up to 7 min late or 3 min early)
+                // Collapse an unlinked scheduled entry into a delayed real-time bus (up to 7 min late or 3 min early),
+                // except on ultra-frequent (<= 6 min) schedules where the next slot is a different real bus.
                 val delayedScheduledOfSameLiveBus = sameLine &&
                     existing.isRealtime &&
                     !item.isRealtime &&
                     itemVeh == null &&
                     !bothHaveDistinctTrips &&
+                    !scheduledHeadwayIsShort &&
                     (existing.arrivalEpochSeconds - item.arrivalEpochSeconds) in -180L..420L
 
                 sameTrip || sameVehicleNearby || sameTimeSlot || delayedScheduledOfSameLiveBus
