@@ -564,24 +564,24 @@ fun MapScreen(
                             Text(
                                 text = when {
                                     !uiState.settings.hasSelectedLine ->
-                                        tr("Tocca per scegliere linea o fermata", "Tap to choose line or stop")
+                                        tr("Tocca per scegliere", "Tap to choose line")
                                     isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
-                                        tr("Stazioni e orari · Cambia linea", "Stations & schedule · Switch line")
+                                        tr("Stazioni e orari", "Stations & schedule")
                                     uiState.settings.dataSourceMode.isFixed ->
-                                        tr("Solo ${uiState.settings.dataSourceMode.labelIt} · Cambia linea", "${uiState.settings.dataSourceMode.labelIt} only · Switch line")
+                                        tr("Solo ${uiState.settings.dataSourceMode.labelIt}", "${uiState.settings.dataSourceMode.labelIt} only")
                                     depotCount > 0 && staleOrStuckCount > 0 ->
-                                        tr("$depotCount deposito · $staleOrStuckCount fermo · Cambia", "$depotCount depot · $staleOrStuckCount stalled · Switch")
+                                        tr("$depotCount dep. · $staleOrStuckCount fermi", "$depotCount depot · $staleOrStuckCount stalled")
                                     depotCount > 0 && activeReliableCount > 0 ->
-                                        tr("+$depotCount in deposito · Cambia linea", "+$depotCount in depot · Switch line")
+                                        tr("+$depotCount in deposito", "+$depotCount in depot")
                                     offRouteCount > 0 && activeReliableCount > 0 ->
-                                        tr("+$offRouteCount fuori percorso · Cambia linea", "+$offRouteCount off-route · Switch line")
+                                        tr("+$offRouteCount fuori linea", "+$offRouteCount off-route")
                                     staleOrStuckCount == 1 ->
-                                        tr("1 non aggiornato · Cambia linea", "1 outdated · Switch line")
+                                        tr("1 non aggiornato", "1 outdated")
                                     staleOrStuckCount > 1 ->
-                                        tr("$staleOrStuckCount non aggiornati · Cambia linea", "$staleOrStuckCount outdated · Switch line")
+                                        tr("$staleOrStuckCount non aggiornati", "$staleOrStuckCount outdated")
                                     uiState.onlineSourcesCount > 0 ->
-                                        tr("${uiState.onlineSourcesCount} fonti attive · Linee e fermate", "${uiState.onlineSourcesCount} active feeds · Lines & stops")
-                                    else -> tr("Linee e fermate GTT", "GTT lines & stops")
+                                        tr("${uiState.onlineSourcesCount} fonti live", "${uiState.onlineSourcesCount} live feeds")
+                                    else -> tr("Linee e fermate", "Lines & stops")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (uiState.settings.dataSourceMode.isFixed) primaryAccent else TextSubtitle,

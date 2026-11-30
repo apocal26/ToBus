@@ -437,129 +437,124 @@ internal fun SelectedBusInspectorCard(
             }
             val ageDisplay = ageSeconds?.let(::formatDetailedAge) ?: tr("N/D", "N/A")
 
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FlowRow(
-                    modifier = Modifier.weight(1f),
+                // Signal freshness pill (only pulsing green pill)
+                Row(
+                    modifier = Modifier
+                        .background(freshnessColor.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+                        .border(0.75.dp, freshnessColor.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    // Signal freshness pill (only pulsing green pill)
-                    Row(
-                        modifier = Modifier
-                            .background(freshnessColor.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
-                            .border(0.75.dp, freshnessColor.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Box(
+                        modifier = Modifier.size(11.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier.size(11.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (shouldPulse) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.5.dp)
-                                        .graphicsLayer {
-                                            scaleX = pulseScale
-                                            scaleY = pulseScale
-                                            alpha = pulseAlpha
-                                        }
-                                        .background(freshnessColor, CircleShape),
-                                )
-                            }
+                        if (shouldPulse) {
                             Box(
                                 modifier = Modifier
                                     .size(6.5.dp)
+                                    .graphicsLayer {
+                                        scaleX = pulseScale
+                                        scaleY = pulseScale
+                                        alpha = pulseAlpha
+                                    }
                                     .background(freshnessColor, CircleShape),
                             )
                         }
-                        Text(
-                            text = signalLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = freshnessColor,
-                        )
-                        Text(
-                            text = "·",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextSubtitle,
-                        )
-                        Text(
-                            text = ageDisplay,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextBody,
-                            modifier = Modifier.testTag("selected_bus_age_text"),
-                        )
-                    }
-
-                    // Calm neutral movement tag (avoids green-on-green visual repetition)
-                    if (warningText == null && !health.isAtTerminus) {
-                        val moveDotColor = if (isActuallyStationary) AccentGold else AccentEmerald
-                        val moveLabel = if (isActuallyStationary) {
-                            tr("Fermo · ${formatCompactAge(stationarySeconds)}", "Stopped · ${formatCompactAge(stationarySeconds)}")
-                        } else {
-                            tr("In movimento", "Moving")
-                        }
-                        Row(
-                            modifier = Modifier
-                                .background(Color(0x12FFFFFF), RoundedCornerShape(999.dp))
-                                .border(0.75.dp, Color(0x22FFFFFF), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .background(moveDotColor, CircleShape),
-                            )
-                            Text(
-                                text = moveLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextBody,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-
-                    // Punctuality / Delay chip (shown ONLY when delay info is actually available)
-                    if (delayBadge != null) {
-                        val (delayLabel, delayBadgeColor) = delayBadge
                         Box(
                             modifier = Modifier
-                                .background(delayBadgeColor.copy(alpha = 0.11f), RoundedCornerShape(999.dp))
-                                .border(0.75.dp, delayBadgeColor.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = delayLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = delayBadgeColor,
-                                maxLines = 1,
-                            )
-                        }
+                                .size(6.5.dp)
+                                .background(freshnessColor, CircleShape),
+                        )
+                    }
+                    Text(
+                        text = signalLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = freshnessColor,
+                    )
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSubtitle,
+                    )
+                    Text(
+                        text = ageDisplay,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextBody,
+                        modifier = Modifier.testTag("selected_bus_age_text"),
+                    )
+                }
+
+                // Calm neutral movement tag (avoids green-on-green visual repetition)
+                if (warningText == null && !health.isAtTerminus) {
+                    val moveDotColor = if (isActuallyStationary) AccentGold else AccentEmerald
+                    val moveLabel = if (isActuallyStationary) {
+                        tr("Fermo · ${formatCompactAge(stationarySeconds)}", "Stopped · ${formatCompactAge(stationarySeconds)}")
+                    } else {
+                        tr("In movimento", "Moving")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .background(Color(0x12FFFFFF), RoundedCornerShape(999.dp))
+                            .border(0.75.dp, Color(0x22FFFFFF), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .background(moveDotColor, CircleShape),
+                        )
+                        Text(
+                            text = moveLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextBody,
+                            maxLines = 1,
+                        )
                     }
                 }
 
-                // Quiet trailing source attribution anchored to right edge
-                if (bus.contributingSources.isNotEmpty()) {
-                    Text(
-                        text = bus.contributingSources.joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSubtitle.copy(alpha = 0.52f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                // Punctuality / Delay chip (shown ONLY when delay info is actually available)
+                if (delayBadge != null) {
+                    val (delayLabel, delayBadgeColor) = delayBadge
+                    Box(
                         modifier = Modifier
-                            .widthIn(max = 110.dp)
-                            .testTag("bus_sources_footer"),
-                    )
+                            .background(delayBadgeColor.copy(alpha = 0.11f), RoundedCornerShape(999.dp))
+                            .border(0.75.dp, delayBadgeColor.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = delayLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = delayBadgeColor,
+                            maxLines = 1,
+                        )
+                    }
                 }
+            }
+
+            // Quiet full-width source attribution so multi-feed names never truncate
+            if (bus.contributingSources.isNotEmpty()) {
+                Text(
+                    text = bus.contributingSources.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtitle.copy(alpha = 0.56f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("bus_sources_footer"),
+                )
             }
         }
     }
