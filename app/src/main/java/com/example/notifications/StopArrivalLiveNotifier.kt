@@ -24,6 +24,7 @@ import com.example.R
 import com.example.data.model.ActiveLiveTrackState
 import com.example.data.model.ArrivalScheduleCalculator
 import com.example.data.model.StopArrivalAlertRule
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.data.preferences.ToBusPreferences
@@ -283,6 +284,7 @@ object StopArrivalLiveNotifier {
         val deleteIntent = buildDismissPendingIntent(context, rule.id)
         val palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
 
+        val isTramLine = isTurinTramLine(rule.lineCode)
         return if (Build.VERSION.SDK_INT >= 36) {
             buildApi36PromotedLiveNotification(
                 context = context,
@@ -292,6 +294,7 @@ object StopArrivalLiveNotifier {
                 shortChipText = shortChipText,
                 progress = progress,
                 isArrivingNow = isArrivingNow,
+                isTram = isTramLine,
                 alertSoundNow = alertSoundNow,
                 primaryColorArgb = palette.primaryArgb,
                 secondaryColorArgb = palette.secondaryArgb,
@@ -363,21 +366,43 @@ object StopArrivalLiveNotifier {
         if (!hasNotificationPermission(context)) return
         ensureChannel(context)
 
+        val isTramLine = isTurinTramLine(rule.lineCode)
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
         val title = tr("Linea ${rule.lineCode} in arrivo · $stopLabel", "Line ${rule.lineCode} arriving · $stopLabel")
         val contentText = when {
-            rule.isOneShot -> tr(
-                "Mezzo #$vehicleLabel in arrivo · Avviso rapido concluso",
-                "Bus #$vehicleLabel arriving · Quick alert completed",
-            )
-            rule.notifyAllBusesInWindow -> tr(
-                "Mezzo #$vehicleLabel in arrivo · Prossimi bus nella fascia monitorati",
-                "Bus #$vehicleLabel arriving · Next buses in window monitored",
-            )
-            else -> tr(
-                "Mezzo #$vehicleLabel in arrivo · Nessun altro avviso oggi",
-                "Bus #$vehicleLabel arriving · No more alerts today",
-            )
+            rule.isOneShot -> if (isTramLine) {
+                tr(
+                    "Tram #$vehicleLabel in arrivo · Avviso rapido concluso",
+                    "Tram #$vehicleLabel arriving · Quick alert completed",
+                )
+            } else {
+                tr(
+                    "Mezzo #$vehicleLabel in arrivo · Avviso rapido concluso",
+                    "Bus #$vehicleLabel arriving · Quick alert completed",
+                )
+            }
+            rule.notifyAllBusesInWindow -> if (isTramLine) {
+                tr(
+                    "Tram #$vehicleLabel in arrivo · Prossimi tram nella fascia monitorati",
+                    "Tram #$vehicleLabel arriving · Next trams in window monitored",
+                )
+            } else {
+                tr(
+                    "Mezzo #$vehicleLabel in arrivo · Prossimi bus nella fascia monitorati",
+                    "Bus #$vehicleLabel arriving · Next buses in window monitored",
+                )
+            }
+            else -> if (isTramLine) {
+                tr(
+                    "Tram #$vehicleLabel in arrivo · Nessun altro avviso oggi",
+                    "Tram #$vehicleLabel arriving · No more alerts today",
+                )
+            } else {
+                tr(
+                    "Mezzo #$vehicleLabel in arrivo · Nessun altro avviso oggi",
+                    "Bus #$vehicleLabel arriving · No more alerts today",
+                )
+            }
         }
         val subText = tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
         val contentIntent = buildOpenStopPendingIntent(context, rule, vehicleLabel)
@@ -388,6 +413,7 @@ object StopArrivalLiveNotifier {
                 title = title,
                 contentText = contentText,
                 subText = subText,
+                isTram = isTramLine,
                 contentIntent = contentIntent,
             )
         } else {
@@ -424,22 +450,41 @@ object StopArrivalLiveNotifier {
     ) {
         if (!hasNotificationPermission(context)) return
         ensureChannel(context)
+        val isTramLine = isTurinTramLine(rule.lineCode)
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
         val title = if (reasonEmptyLine) {
-            tr("Nessun bus attivo · Linea ${rule.lineCode}", "No active buses · Line ${rule.lineCode}")
+            if (isTramLine) {
+                tr("Nessun tram attivo · Linea ${rule.lineCode}", "No active trams · Line ${rule.lineCode}")
+            } else {
+                tr("Nessun bus attivo · Linea ${rule.lineCode}", "No active buses · Line ${rule.lineCode}")
+            }
         } else {
             tr("Avviso rapido concluso · Linea ${rule.lineCode}", "Quick alert ended · Line ${rule.lineCode}")
         }
         val contentText = if (reasonEmptyLine) {
-            tr(
-                "Linea senza mezzi in servizio a $stopLabel · controllo fermato per risparmiare batteria",
-                "No buses in service at $stopLabel · stopped automatically to save battery",
-            )
+            if (isTramLine) {
+                tr(
+                    "Linea senza tram in servizio a $stopLabel · controllo fermato per risparmiare batteria",
+                    "No trams in service at $stopLabel · stopped automatically to save battery",
+                )
+            } else {
+                tr(
+                    "Linea senza mezzi in servizio a $stopLabel · controllo fermato per risparmiare batteria",
+                    "No buses in service at $stopLabel · stopped automatically to save battery",
+                )
+            }
         } else {
-            tr(
-                "Nessun bus utile rilevato a $stopLabel entro 45 min · avviso rimosso",
-                "No catchable bus detected at $stopLabel within 45 min · alert removed",
-            )
+            if (isTramLine) {
+                tr(
+                    "Nessun tram utile rilevato a $stopLabel entro 45 min · avviso rimosso",
+                    "No catchable tram detected at $stopLabel within 45 min · alert removed",
+                )
+            } else {
+                tr(
+                    "Nessun bus utile rilevato a $stopLabel entro 45 min · avviso rimosso",
+                    "No catchable bus detected at $stopLabel within 45 min · alert removed",
+                )
+            }
         }
         val contentIntent = buildOpenStopPendingIntent(context, rule, vehicleId = null)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -476,6 +521,7 @@ object StopArrivalLiveNotifier {
         shortChipText: String,
         progress: Int,
         isArrivingNow: Boolean,
+        isTram: Boolean,
         alertSoundNow: Boolean,
         primaryColorArgb: Int,
         secondaryColorArgb: Int,
@@ -486,6 +532,7 @@ object StopArrivalLiveNotifier {
         val clampedProgress = progress.coerceIn(1, ArrivalScheduleCalculator.PROGRESS_MAX)
         val remainingSegment = (ArrivalScheduleCalculator.PROGRESS_MAX - clampedProgress).coerceAtLeast(0)
         val traveledColor = if (isArrivingNow) COLOR_ARRIVED_EMERALD else primaryColorArgb
+        val trackerDrawableRes = if (isTram) R.drawable.ic_live_tram_tracker else R.drawable.ic_live_bus_tracker
 
         val segments = buildList {
             add(Notification.ProgressStyle.Segment(clampedProgress).setColor(traveledColor))
@@ -497,7 +544,7 @@ object StopArrivalLiveNotifier {
         val progressStyle = Notification.ProgressStyle()
             .setStyledByProgress(false)
             .setProgress(clampedProgress)
-            .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_live_bus_tracker))
+            .setProgressTrackerIcon(Icon.createWithResource(context, trackerDrawableRes))
             .setProgressEndIcon(Icon.createWithResource(context, R.drawable.ic_live_stop_end))
             .setProgressSegments(segments)
             .setProgressPoints(
@@ -539,12 +586,14 @@ object StopArrivalLiveNotifier {
         title: String,
         contentText: String,
         subText: String,
+        isTram: Boolean,
         contentIntent: PendingIntent,
     ): Notification {
+        val trackerDrawableRes = if (isTram) R.drawable.ic_live_tram_tracker else R.drawable.ic_live_bus_tracker
         val progressStyle = Notification.ProgressStyle()
             .setStyledByProgress(false)
             .setProgress(ArrivalScheduleCalculator.PROGRESS_MAX)
-            .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_live_bus_tracker))
+            .setProgressTrackerIcon(Icon.createWithResource(context, trackerDrawableRes))
             .setProgressEndIcon(Icon.createWithResource(context, R.drawable.ic_live_stop_end))
             .setProgressSegments(
                 listOf(

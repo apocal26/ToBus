@@ -45,6 +45,7 @@ import com.example.data.model.StopArrival
 import com.example.data.model.StopArrivalAlertRule
 import com.example.data.model.TimeWindow
 import com.example.data.model.TransitStop
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.ui.glass.AccentIconBadge
@@ -219,11 +220,19 @@ internal fun QuickOneShotAlertDialog(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            val isTramLine = isTurinTramLine(lineCode)
             Text(
-                text = tr(
-                    "Si cancella automaticamente dopo il passaggio del bus oppure se la linea risulta ferma.",
-                    "Automatically cleans up after the bus arrives or if the line has no service.",
-                ),
+                text = if (isTramLine) {
+                    tr(
+                        "Si cancella automaticamente dopo il passaggio del tram oppure se la linea risulta ferma.",
+                        "Automatically cleans up after the tram arrives or if the line has no service.",
+                    )
+                } else {
+                    tr(
+                        "Si cancella automaticamente dopo il passaggio del bus oppure se la linea risulta ferma.",
+                        "Automatically cleans up after the bus arrives or if the line has no service.",
+                    )
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = TextTertiary,
             )
@@ -309,8 +318,9 @@ internal fun QuickOneShotAlertDialog(
     }
     val scheduledDayLabel = if (isScheduledTomorrow) tr("Domani", "Tomorrow") else tr("Oggi", "Today")
 
-    // Smart catchable-bus preview matching StopArrivalAlertEngine's exact floor logic
-    val previewInfo = remember(startNow, selectedLeadMinutes, lineArrivals, nowMillis, scheduledTimeStr, scheduledDayLabel) {
+    val isTramLine = isTurinTramLine(lineCode)
+    // Smart catchable-vehicle preview matching StopArrivalAlertEngine's exact floor logic
+    val previewInfo = remember(startNow, selectedLeadMinutes, lineArrivals, nowMillis, scheduledTimeStr, scheduledDayLabel, isTramLine) {
         if (!startNow) {
             Triple(
                 secondaryAccent,
@@ -339,52 +349,55 @@ internal fun QuickOneShotAlertDialog(
                 return if (mins <= 0) tr("meno di 1 min", "< 1 min") else "$mins min"
             }
 
+            val vehWordIt = if (isTramLine) "tram" else "bus"
+            val vehWordEn = if (isTramLine) "tram" else "bus"
+
             when {
                 catchableNow != null && skippedTooClose != null -> Triple(
                     AccentEmerald,
                     tr(
-                        "Salta il bus tra ${formatEtaMins(skippedTooClose.second)} (troppo vicino) · aggancia subito quello tra ${formatEtaMins(catchableNow.second)}.",
-                        "Skips bus in ${formatEtaMins(skippedTooClose.second)} (too close) · locks onto the one in ${formatEtaMins(catchableNow.second)}.",
+                        "Salta il $vehWordIt tra ${formatEtaMins(skippedTooClose.second)} (troppo vicino) · aggancia subito quello tra ${formatEtaMins(catchableNow.second)}.",
+                        "Skips $vehWordEn in ${formatEtaMins(skippedTooClose.second)} (too close) · locks onto the one in ${formatEtaMins(catchableNow.second)}.",
                     ),
                     false,
                 )
                 catchableNow != null -> Triple(
                     AccentEmerald,
                     tr(
-                        "Aggancia subito il bus in arrivo tra ${formatEtaMins(catchableNow.second)}.",
-                        "Locks immediately onto the bus arriving in ${formatEtaMins(catchableNow.second)}.",
+                        "Aggancia subito il $vehWordIt in arrivo tra ${formatEtaMins(catchableNow.second)}.",
+                        "Locks immediately onto the $vehWordEn arriving in ${formatEtaMins(catchableNow.second)}.",
                     ),
                     false,
                 )
                 skippedTooClose != null && nextAfterLead != null -> Triple(
                     AccentGold,
                     tr(
-                        "Salta il bus tra ${formatEtaMins(skippedTooClose.second)} (troppo vicino) · attende il prossimo (~${formatEtaMins(nextAfterLead.second)}).",
-                        "Skips bus in ${formatEtaMins(skippedTooClose.second)} (too close) · waits for the next one (~${formatEtaMins(nextAfterLead.second)}).",
+                        "Salta il $vehWordIt tra ${formatEtaMins(skippedTooClose.second)} (troppo vicino) · attende il prossimo (~${formatEtaMins(nextAfterLead.second)}).",
+                        "Skips $vehWordEn in ${formatEtaMins(skippedTooClose.second)} (too close) · waits for the next one (~${formatEtaMins(nextAfterLead.second)}).",
                     ),
                     false,
                 )
                 skippedTooClose != null -> Triple(
                     AccentGold,
                     tr(
-                        "Salta il bus tra ${formatEtaMins(skippedTooClose.second)} (troppo vicino) · attende il prossimo utile entro $selectedLeadMinutes min.",
-                        "Skips bus in ${formatEtaMins(skippedTooClose.second)} (too close) · waits for the next catchable bus within $selectedLeadMinutes min.",
+                        "Salta il $vehWordIt tra ${formatEtaMins(skippedTooClose.second)} (troppo vicino) · attende il prossimo utile entro $selectedLeadMinutes min.",
+                        "Skips $vehWordEn in ${formatEtaMins(skippedTooClose.second)} (too close) · waits for the next catchable $vehWordEn within $selectedLeadMinutes min.",
                     ),
                     false,
                 )
                 nextAfterLead != null -> Triple(
                     secondaryAccent,
                     tr(
-                        "Ti avviserà quando il prossimo bus (~${formatEtaMins(nextAfterLead.second)}) entra nei $selectedLeadMinutes min.",
-                        "Will alert you when the next bus (~${formatEtaMins(nextAfterLead.second)}) enters $selectedLeadMinutes min.",
+                        "Ti avviserà quando il prossimo $vehWordIt (~${formatEtaMins(nextAfterLead.second)}) entra nei $selectedLeadMinutes min.",
+                        "Will alert you when the next $vehWordEn (~${formatEtaMins(nextAfterLead.second)}) enters $selectedLeadMinutes min.",
                     ),
                     false,
                 )
                 else -> Triple(
                     secondaryAccent,
                     tr(
-                        "Cerca il primo bus GPS utile entro $selectedLeadMinutes min · si spegne da solo se la linea è ferma.",
-                        "Watches for the first catchable live GPS bus within $selectedLeadMinutes min · auto-stops if line is inactive.",
+                        "Cerca il primo $vehWordIt GPS utile entro $selectedLeadMinutes min · si spegne da solo se la linea è ferma.",
+                        "Watches for the first catchable live GPS $vehWordEn within $selectedLeadMinutes min · auto-stops if line is inactive.",
                     ),
                     false,
                 )
@@ -587,7 +600,11 @@ internal fun QuickOneShotAlertDialog(
 
         // Section 2: Lead minutes selector
         Text(
-            text = tr("Avvisami quando manca", "Alert me when bus is within"),
+            text = if (isTramLine) {
+                tr("Avvisami quando manca", "Alert me when tram is within")
+            } else {
+                tr("Avvisami quando manca", "Alert me when bus is within")
+            },
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = TextSubtitle,
         )
@@ -690,7 +707,7 @@ internal fun QuickOneShotAlertDialog(
 
     if (showTimePicker) {
         GlassTimePickerDialog(
-            title = tr("Inizio ricerca bus", "Start watching at"),
+            title = tr("Inizio ricerca", "Start watching at"),
             initialMinuteOfDay = scheduledMinuteOfDay,
             onConfirm = { pickedMinute ->
                 scheduledMinuteOfDay = pickedMinute

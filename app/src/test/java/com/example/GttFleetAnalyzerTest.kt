@@ -6,10 +6,14 @@ import com.example.data.model.GeoPoint
 import com.example.data.model.GttFleetAnalyzer
 import com.example.data.model.RoutePattern
 import com.example.data.model.ServiceAlertInfo
+import com.example.data.model.TransitLineMode
 import com.example.data.model.TransitStop
 import com.example.data.model.VehicleStopStatus
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.shortTurinPlaceName
+import com.example.data.model.transitLineMode
 import com.example.map.WebMercator
+import com.example.ui.icons.ToBusIcons
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -615,6 +619,39 @@ class GttFleetAnalyzerTest {
             "Parked bus in capolinea bay must remain At Terminus",
             GttFleetAnalyzer.assess(parkedInBay, listOf(pattern), now).isAtTerminus,
         )
+    }
+
+    @Test
+    fun identifiesTurinTramLinesFleetNumbersAndIcons() {
+        listOf("3", "4", "04", "4U", "7", "9", "9B", "10", "10/", "13", "15", "16 CS", "16CD").forEach { code ->
+            assertTrue("Expected $code to be classified as tram", isTurinTramLine(code))
+            assertEquals(TransitLineMode.TRAM, transitLineMode(code))
+            assertEquals(ToBusIcons.Tram, ToBusIcons.vehicleForLine(code))
+        }
+
+        listOf("10N", "13+", "13N", "12", "18", "58", "STAR1").forEach { code ->
+            assertFalse("Expected $code NOT to be classified as tram", isTurinTramLine(code))
+            assertEquals(TransitLineMode.BUS, transitLineMode(code))
+            assertEquals(ToBusIcons.DirectionsBus, ToBusIcons.vehicleForLine(code))
+        }
+
+        assertEquals(TransitLineMode.METRO, transitLineMode("M1"))
+        assertEquals(ToBusIcons.Subway, ToBusIcons.vehicleForLine("METRO"))
+
+        assertTrue(GttFleetAnalyzer.isTramFleetNumber("2815"))
+        assertTrue(GttFleetAnalyzer.isTramFleetNumber("5012"))
+        assertTrue(GttFleetAnalyzer.isTramFleetNumber("6033"))
+        assertTrue(GttFleetAnalyzer.isTramFleetNumber("8040"))
+        assertFalse(GttFleetAnalyzer.isTramFleetNumber("2415"))
+        assertFalse(GttFleetAnalyzer.isTramFleetNumber("9065"))
+
+        val tramOnLine4 = sampleBus("6021", 45.063, 7.677, 1_700_000_000L).copy(lineCode = "4")
+        assertTrue(tramOnLine4.isTram())
+        assertEquals(ToBusIcons.Tram, ToBusIcons.forVehicle(tramOnLine4))
+
+        val busOnLine12 = sampleBus("2415", 45.063, 7.677, 1_700_000_000L).copy(lineCode = "12")
+        assertFalse(busOnLine12.isTram())
+        assertEquals(ToBusIcons.DirectionsBus, ToBusIcons.forVehicle(busOnLine12))
     }
 }
 

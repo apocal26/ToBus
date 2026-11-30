@@ -67,6 +67,7 @@ import com.example.data.model.StopArrivalAlertRule
 import com.example.data.model.TimeWindow
 import com.example.data.model.TransitStop
 import com.example.data.model.formatTurinLabel
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.data.network.GtfsRtProtobufParser
@@ -314,7 +315,7 @@ internal fun StopArrivalAlertEditorSheet(
                         color = TextPrimary,
                     )
                     Text(
-                        text = tr("Solo mezzi tracciati Live GPS", "Live GPS buses only"),
+                        text = tr("Solo mezzi tracciati Live GPS", "Live GPS vehicles only"),
                         style = MaterialTheme.typography.bodySmall,
                         color = secondaryAccent,
                     )
@@ -417,7 +418,7 @@ internal fun StopArrivalAlertEditorSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = ToBusIcons.DirectionsBus,
+                            imageVector = ToBusIcons.vehicleForLine(selectedLine),
                             contentDescription = null,
                             tint = primaryAccent,
                             modifier = Modifier.size(20.dp),
@@ -1036,12 +1037,20 @@ internal fun StopArrivalAlertEditorSheet(
                         title = tr("Anticipo e modalità avvisi", "Lead time & alert mode"),
                         accent = primaryAccent,
                     )
+                    val isSelectedTram = isTurinTramLine(selectedLine)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = tr(
-                            "Avvia la Live Update quando il pullman GPS è entro:",
-                            "Start the Live Update when the live GPS bus is within:",
-                        ),
+                        text = if (isSelectedTram) {
+                            tr(
+                                "Avvia la Live Update quando il tram GPS è entro:",
+                                "Start the Live Update when the live GPS tram is within:",
+                            )
+                        } else {
+                            tr(
+                                "Avvia la Live Update quando il pullman GPS è entro:",
+                                "Start the Live Update when the live GPS bus is within:",
+                            )
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSubtitle,
                     )
@@ -1082,22 +1091,40 @@ internal fun StopArrivalAlertEditorSheet(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = tr(
-                            "Quanti pullman vuoi monitorare nella fascia oraria?",
-                            "How many buses should be tracked in the time window?",
-                        ),
+                        text = if (isSelectedTram) {
+                            tr(
+                                "Quanti tram vuoi monitorare nella fascia oraria?",
+                                "How many trams should be tracked in the time window?",
+                            )
+                        } else {
+                            tr(
+                                "Quanti pullman vuoi monitorare nella fascia oraria?",
+                                "How many buses should be tracked in the time window?",
+                            )
+                        },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = TextPrimary,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Option A: First bus only (default)
+                    // Option A: First vehicle only (default)
                     WindowNotifyModeOptionCard(
-                        title = tr("Solo il primo pullman (chiudi fascia all'arrivo)", "First bus only (close window on arrival)"),
-                        description = tr(
-                            "Trova il primo pullman nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
-                            "Finds the first bus in the window matching your lead time, sends its Live Update, and once it arrives at the stop, closes alerts for the rest of the window.",
-                        ),
+                        title = if (isSelectedTram) {
+                            tr("Solo il primo tram (chiudi fascia all'arrivo)", "First tram only (close window on arrival)")
+                        } else {
+                            tr("Solo il primo pullman (chiudi fascia all'arrivo)", "First bus only (close window on arrival)")
+                        },
+                        description = if (isSelectedTram) {
+                            tr(
+                                "Trova il primo tram nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
+                                "Finds the first tram in the window matching your lead time, sends its Live Update, and once it arrives at the stop, closes alerts for the rest of the window.",
+                            )
+                        } else {
+                            tr(
+                                "Trova il primo pullman nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
+                                "Finds the first bus in the window matching your lead time, sends its Live Update, and once it arrives at the stop, closes alerts for the rest of the window.",
+                            )
+                        },
                         selected = !notifyAllBusesInWindow,
                         accentColor = primaryAccent,
                         onAccentColor = onPrimaryAccent,
@@ -1107,13 +1134,24 @@ internal fun StopArrivalAlertEditorSheet(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Option B: All buses passing during the window
+                    // Option B: All vehicles passing during the window
                     WindowNotifyModeOptionCard(
-                        title = tr("Tutti i pullman nella fascia oraria", "All buses in the time window"),
-                        description = tr(
-                            "Traccia tutti i pullman che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 pullman in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
-                            "Tracks every bus matching your criteria during the chosen window: e.g. if 4 buses pass in that window, you receive a Live Update for all 4 until the window ends.",
-                        ),
+                        title = if (isSelectedTram) {
+                            tr("Tutti i tram nella fascia oraria", "All trams in the time window")
+                        } else {
+                            tr("Tutti i pullman nella fascia oraria", "All buses in the time window")
+                        },
+                        description = if (isSelectedTram) {
+                            tr(
+                                "Traccia tutti i tram che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 tram in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
+                                "Tracks every tram matching your criteria during the chosen window: e.g. if 4 trams pass in that window, you receive a Live Update for all 4 until the window ends.",
+                            )
+                        } else {
+                            tr(
+                                "Traccia tutti i pullman che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 pullman in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
+                                "Tracks every bus matching your criteria during the chosen window: e.g. if 4 buses pass in that window, you receive a Live Update for all 4 until the window ends.",
+                            )
+                        },
                         selected = notifyAllBusesInWindow,
                         accentColor = primaryAccent,
                         onAccentColor = onPrimaryAccent,

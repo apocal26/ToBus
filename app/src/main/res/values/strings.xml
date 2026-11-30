@@ -30,7 +30,7 @@
     <string name="widget_error">Offline</string>
     <string name="widget_stop_live_title">Live Stop</string>
     <string name="widget_updating_long">Updating…</string>
-    <string name="widget_stop_empty_prompt">Tap any stop on the ToBus Map and press ★ to see all incoming buses here.</string>
+    <string name="widget_stop_empty_prompt">Tap any stop on the ToBus Map and press ★ to see all incoming departures here.</string>
     <string name="widget_alerts_title">Favorite Alerts</string>
     <string name="widget_alerts_all_clear_title">✓ Regular service</string>
     <string name="widget_alerts_all_clear_body">No active alerts or detours on your favorite lines.</string>

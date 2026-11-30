@@ -78,10 +78,12 @@ import com.example.data.model.MapStyle
 import com.example.data.model.RefreshInterval
 import com.example.data.model.RouteColorPalette
 import com.example.data.model.ServiceAlertCategory
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.StopArrival
 import com.example.data.model.WidgetCameraMode
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
+import com.example.data.network.GtfsRtProtobufParser
 import com.example.ui.components.BugReportDialog
 import com.example.ui.components.HiddenDebugMenuDialog
 import com.example.ui.glass.AccentIconBadge
@@ -611,9 +613,15 @@ private fun LiveWidgetShowcaseBand(
                                 .background(AccentEmerald, CircleShape),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
+                        val isPreviewNonLive = GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine)
+                        val isPreviewTram = isTurinTramLine(uiState.settings.selectedLine)
                         Text(
                             text = when {
-                                isSquare -> "$displayedCount"
+                                isSquare -> if (isPreviewNonLive && displayedCount == 0) "M1" else "$displayedCount"
+                                isPreviewNonLive && displayedCount == 0 -> tr("Orari stimati", "Scheduled")
+                                isPreviewTram && displayedCount == 0 -> tr("Nessun tram", "No trams")
+                                isPreviewTram && displayedCount == 1 -> tr("1 tram", "1 tram")
+                                isPreviewTram -> "$displayedCount ${tr("tram", "trams")}"
                                 displayedCount == 0 -> tr("Nessun mezzo", "No buses")
                                 displayedCount == 1 -> tr("1 mezzo", "1 bus")
                                 else -> "$displayedCount ${tr("mezzi", "buses")}"
@@ -741,7 +749,7 @@ private fun StopsLiveWidgetPreviewCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val lineCountPart = when (groupedLines.size) {
-                    0 -> tr("nessun bus", "no buses")
+                    0 -> tr("nessun arrivo", "no arrivals")
                     1 -> tr("1 linea", "1 line")
                     else -> "${groupedLines.size} ${tr("linee", "lines")}"
                 }

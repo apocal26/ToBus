@@ -64,6 +64,7 @@ import com.example.data.model.RouteColorPalette
 import com.example.data.model.ArrivalScheduleCalculator
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.WidgetCameraMode
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.ui.components.CreditsAndLicensesDialog
@@ -149,7 +150,7 @@ internal fun WidgetControlsColumn(
         // ═══════════════════════════════════════════════════════════════════════
         SettingsSection(
             title = tr("LINEA E PREFERITI", "LINE & FAVORITES"),
-            icon = ToBusIcons.DirectionsBus,
+            icon = ToBusIcons.vehicleForLine(settings.selectedLine),
             accent = primaryAccent,
             trailingBadge = if (uiState.favoriteStops.isNotEmpty()) "${uiState.favoriteStops.size}/6 ${tr("fermate", "stops")}" else null,
         ) {
@@ -168,7 +169,7 @@ internal fun WidgetControlsColumn(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AccentIconBadge(
-                        icon = ToBusIcons.DirectionsBus,
+                        icon = ToBusIcons.vehicleForLine(settings.selectedLine),
                         accent = primaryAccent,
                         size = 44.dp,
                         iconSize = 22.dp,
@@ -196,6 +197,7 @@ internal fun WidgetControlsColumn(
                                 GttFleetAnalyzer.assessWithSpatial(bus, spatial, uiState.nowMillis).isReliableLive
                             }
                         }
+                        val isSelectedTram = isTurinTramLine(settings.selectedLine)
                         Text(
                             text = when {
                                 !settings.hasSelectedLine -> tr("Scegli una linea per iniziare", "Choose a line to get started")
@@ -205,10 +207,13 @@ internal fun WidgetControlsColumn(
                                         "La linea ${settings.selectedLine} non viene tracciata in tempo reale",
                                         "Line ${settings.selectedLine} is not tracked in real time",
                                     )
-                                uiState.lineVehicles.isEmpty() -> tr("Nessun mezzo attivo ora", "No active buses now")
+                                uiState.lineVehicles.isEmpty() ->
+                                    if (isSelectedTram) tr("Nessun tram attivo ora", "No active trams now") else tr("Nessun mezzo attivo ora", "No active buses now")
                                 activeReliableCount == 0 -> "${uiState.lineVehicles.size} ${tr("in deposito o fermi", "in depot or stopped")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
-                                activeReliableCount == 1 -> "${tr("1 pullman attivo", "1 active bus")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
-                                else -> "$activeReliableCount ${tr("pullman attivi", "active buses")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
+                                activeReliableCount == 1 ->
+                                    "${if (isSelectedTram) tr("1 tram attivo", "1 active tram") else tr("1 pullman attivo", "1 active bus")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
+                                else ->
+                                    "$activeReliableCount ${if (isSelectedTram) tr("tram attivi", "active trams") else tr("pullman attivi", "active buses")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSubtitle,
@@ -369,9 +374,9 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = tr("Numero vettura sui pullman", "Fleet numbers on buses"),
+                title = tr("Numero vettura sui mezzi", "Fleet numbers on vehicles"),
                 subtitle = tr("Mostra la matricola GTT sulla mappa interattiva", "Show GTT fleet ID on the interactive map"),
-                icon = ToBusIcons.DirectionsBus,
+                icon = ToBusIcons.vehicleForLine(settings.selectedLine),
                 iconAccent = secondaryAccent,
                 checked = settings.showVehicleLabels,
                 onCheckedChange = onToggleVehicleLabels,
@@ -379,8 +384,8 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = tr("Nascondi mezzi fermi", "Hide inactive buses"),
-                subtitle = tr("Esclude dalla mappa bus in deposito o con GPS vecchio", "Hide buses in depot or with stale GPS from the map"),
+                title = tr("Nascondi mezzi fermi", "Hide inactive vehicles"),
+                subtitle = tr("Esclude dalla mappa mezzi in deposito o con GPS vecchio", "Hide vehicles in depot or with stale GPS from the map"),
                 icon = ToBusIcons.MyLocation,
                 iconAccent = secondaryAccent,
                 checked = settings.hideInactiveOnMap,
@@ -390,7 +395,7 @@ internal fun WidgetControlsColumn(
             SettingsRowDivider()
             GlassToggleRow(
                 title = tr("Schermo sempre acceso", "Keep screen on"),
-                subtitle = tr("Evita lo spegnimento mentre aspetti il pullman", "Prevent screen timeout while waiting for the bus"),
+                subtitle = tr("Evita lo spegnimento mentre aspetti il mezzo", "Prevent screen timeout while waiting"),
                 icon = ToBusIcons.AutoAwesome,
                 iconAccent = secondaryAccent,
                 checked = settings.keepScreenOn,
@@ -545,7 +550,7 @@ internal fun WidgetControlsColumn(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AccentIconBadge(
-                    icon = ToBusIcons.DirectionsBus,
+                    icon = ToBusIcons.vehicleForLine(settings.selectedLine),
                     accent = if (hasLiveTracking) AccentEmerald else secondaryAccent,
                     size = 38.dp,
                     iconSize = 19.dp,
@@ -553,7 +558,7 @@ internal fun WidgetControlsColumn(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = tr("Avvisi di arrivo bus", "Bus arrival alerts"),
+                        text = tr("Avvisi di arrivo", "Arrival alerts"),
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                         maxLines = 1,
@@ -694,8 +699,8 @@ internal fun WidgetControlsColumn(
             )
             SettingsRowDivider()
             GlassToggleRow(
-                title = tr("Nascondi mezzi fermi nel widget", "Hide inactive buses in widget"),
-                subtitle = tr("Esclude dal widget bus in deposito o con GPS vecchio", "Hide buses in depot or with stale GPS from the widget"),
+                title = tr("Nascondi mezzi fermi nel widget", "Hide inactive vehicles in widget"),
+                subtitle = tr("Esclude dal widget mezzi in deposito o con GPS vecchio", "Hide vehicles in depot or with stale GPS from the widget"),
                 icon = ToBusIcons.Widgets,
                 iconAccent = secondaryAccent,
                 checked = settings.hideInactiveInWidget,

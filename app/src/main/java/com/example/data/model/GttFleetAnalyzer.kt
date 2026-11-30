@@ -797,6 +797,18 @@ object GttFleetAnalyzer {
         }
     }
 
+    /**
+     * Returns true when [rawLabel] falls into one of Turin GTT's active or historic tram series
+     * (2800 motrici articolate, 5000, 6000 Alstom Cityway, 8000 Hitachi Rail).
+     */
+    fun isTramFleetNumber(rawLabel: String): Boolean {
+        val num = rawLabel.trim().filter { it.isDigit() }.toIntOrNull() ?: return false
+        return num in 2800..2899 ||
+            num in 5000..5054 ||
+            num in 6000..6054 ||
+            num in 8000..8099
+    }
+
     private const val CURRENT_STOP_PROXIMITY_METERS = 85.0
     private const val DECLARED_STOP_VERIFY_METERS = 135.0
 

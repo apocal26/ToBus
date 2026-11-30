@@ -90,6 +90,7 @@ import com.example.data.model.GttOutageKind
 import com.example.data.model.StopArrival
 import com.example.data.model.TransitStop
 import com.example.data.model.highestAlertCategory
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.ui.components.InteractiveTurinMap
@@ -487,10 +488,14 @@ fun MapScreen(
                     ) {
                         val primaryAccent = ToBusThemeTokens.primaryAccent
                         val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+                        val isSelectedNonLiveLine = com.example.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(
+                            uiState.settings.selectedLine,
+                        )
                         val animatedStatusDotColor by animateColorAsState(
                             targetValue = when {
                                 uiState.errorMessage != null -> AccentRed
                                 !uiState.settings.hasSelectedLine -> primaryAccent
+                                isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() -> ToBusThemeTokens.secondaryAccent
                                 activeReliableCount == 0 -> AccentGold
                                 else -> AccentEmerald
                             },
@@ -531,15 +536,25 @@ fun MapScreen(
                                         ),
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
+                                val isSelectedTramLine = isTurinTramLine(uiState.settings.selectedLine)
                                 HeroEntranceText(
                                     text = when {
                                         !uiState.settings.hasSelectedLine -> tr("Scegli una linea", "Select a line")
                                         uiState.isLoadingFeed -> tr("Connessione…", "Connecting…")
-                                        uiState.lineVehicles.isEmpty() -> tr("Nessun mezzo", "No buses")
+                                        isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
+                                            tr("Orari stimati", "Scheduled")
+                                        uiState.lineVehicles.isEmpty() ->
+                                            if (isSelectedTramLine) tr("Nessun tram", "No trams") else tr("Nessun mezzo", "No buses")
                                         activeReliableCount == 0 && depotCount > 0 -> tr("$depotCount in deposito", "$depotCount in depot")
                                         activeReliableCount == 0 && offRouteCount > 0 -> tr("$offRouteCount fuori linea", "$offRouteCount off-route")
-                                        activeReliableCount == 1 -> tr("1 pullman attivo", "1 active bus")
-                                        else -> tr("$activeReliableCount pullman attivi", "$activeReliableCount active buses")
+                                        activeReliableCount == 1 ->
+                                            if (isSelectedTramLine) tr("1 tram attivo", "1 active tram") else tr("1 pullman attivo", "1 active bus")
+                                        else ->
+                                            if (isSelectedTramLine) {
+                                                tr("$activeReliableCount tram attivi", "$activeReliableCount active trams")
+                                            } else {
+                                                tr("$activeReliableCount pullman attivi", "$activeReliableCount active buses")
+                                            }
                                     },
                                     key = "${uiState.settings.selectedLine}_${activeReliableCount}_${depotCount}_$offRouteCount",
                                     style = MaterialTheme.typography.labelLarge,
@@ -550,6 +565,8 @@ fun MapScreen(
                                 text = when {
                                     !uiState.settings.hasSelectedLine ->
                                         tr("Tocca per scegliere linea o fermata", "Tap to choose line or stop")
+                                    isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
+                                        tr("Stazioni e orari · Cambia linea", "Stations & schedule · Switch line")
                                     uiState.settings.dataSourceMode.isFixed ->
                                         tr("Solo ${uiState.settings.dataSourceMode.labelIt} · Cambia linea", "${uiState.settings.dataSourceMode.labelIt} only · Switch line")
                                     depotCount > 0 && staleOrStuckCount > 0 ->
@@ -1255,12 +1272,13 @@ fun MapScreen(
                             .padding(horizontal = 16.dp)
                             .widthIn(max = if (isWideScreen) 420.dp else 360.dp),
                     ) {
+                        val isSelectedTramLine = isTurinTramLine(uiState.settings.selectedLine)
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = ToBusIcons.DirectionsBus,
+                                imageVector = ToBusIcons.vehicleForLine(uiState.settings.selectedLine),
                                 contentDescription = null,
                                 tint = if (isNonLiveLine) ToBusThemeTokens.secondaryAccent else ToBusThemeTokens.primaryAccent,
                                 modifier = Modifier.size(16.dp),
@@ -1275,20 +1293,41 @@ fun MapScreen(
                                                 "Line ${uiState.settings.selectedLine} has no live tracking",
                                             )
                                         uiState.settings.hideInactiveOnMap && uiState.lineVehicles.isNotEmpty() ->
-                                            tr(
-                                                "${uiState.lineVehicles.size} mezzi in deposito o fermi nascosti",
-                                                "${uiState.lineVehicles.size} depot or stalled buses hidden",
-                                            )
+                                            if (isSelectedTramLine) {
+                                                tr(
+                                                    "${uiState.lineVehicles.size} tram in deposito o fermi nascosti",
+                                                    "${uiState.lineVehicles.size} depot or stalled trams hidden",
+                                                )
+                                            } else {
+                                                tr(
+                                                    "${uiState.lineVehicles.size} mezzi in deposito o fermi nascosti",
+                                                    "${uiState.lineVehicles.size} depot or stalled buses hidden",
+                                                )
+                                            }
                                         isFixedMato ->
-                                            tr(
-                                                "MaTO Live · 0 mezzi sulla linea ${uiState.settings.selectedLine}",
-                                                "MaTO Live · 0 buses on line ${uiState.settings.selectedLine}",
-                                            )
+                                            if (isSelectedTramLine) {
+                                                tr(
+                                                    "MaTO Live · 0 tram sulla linea ${uiState.settings.selectedLine}",
+                                                    "MaTO Live · 0 trams on line ${uiState.settings.selectedLine}",
+                                                )
+                                            } else {
+                                                tr(
+                                                    "MaTO Live · 0 mezzi sulla linea ${uiState.settings.selectedLine}",
+                                                    "MaTO Live · 0 buses on line ${uiState.settings.selectedLine}",
+                                                )
+                                            }
                                         else ->
-                                            tr(
-                                                "Nessun mezzo attivo ora sulla linea ${uiState.settings.selectedLine}",
-                                                "No active buses right now on line ${uiState.settings.selectedLine}",
-                                            )
+                                            if (isSelectedTramLine) {
+                                                tr(
+                                                    "Nessun tram attivo ora sulla linea ${uiState.settings.selectedLine}",
+                                                    "No active trams right now on line ${uiState.settings.selectedLine}",
+                                                )
+                                            } else {
+                                                tr(
+                                                    "Nessun mezzo attivo ora sulla linea ${uiState.settings.selectedLine}",
+                                                    "No active buses right now on line ${uiState.settings.selectedLine}",
+                                                )
+                                            }
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextBody,

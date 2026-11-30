@@ -743,6 +743,12 @@ data class BusVehicle(
             else -> VehicleFreshness.STALE
         }
     }
+
+    /**
+     * True when this vehicle operates on a Turin GTT tramway line or carries a tram fleet serial.
+     */
+    fun isTram(): Boolean =
+        isTurinTramLine(lineCode) || GttFleetAnalyzer.isTramFleetNumber(label)
 }
 
 @Immutable
@@ -884,11 +890,55 @@ fun isGenericDirectionLabel(raw: String?): Boolean {
     return cleaned in GENERIC_DIRECTION_ZONES
 }
 
+enum class TransitLineMode {
+    BUS,
+    TRAM,
+    METRO,
+}
+
+/**
+ * Canonical Turin GTT tramway lines (regular and barrata routes).
+ * Note: night/bus variants like 10N, 13+ and 13N are intentionally excluded because operated by bus.
+ */
+val TURIN_TRAM_LINE_CODES: Set<String> = setOf(
+    "3", "3B",
+    "4", "4B",
+    "7",
+    "9", "9B",
+    "10", "10B",
+    "13", "13B",
+    "15", "15B",
+    "16", "16CS", "16CD",
+)
+
+fun isTurinTramLine(lineCode: String?): Boolean {
+    val raw = lineCode?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    val normalized = com.example.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+    return normalized in TURIN_TRAM_LINE_CODES
+}
+
+fun isTurinMetroLine(lineCode: String?): Boolean {
+    val raw = lineCode?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    return com.example.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw) ==
+        com.example.data.network.GtfsRtProtobufParser.LINE_CODE_METRO
+}
+
+fun transitLineMode(lineCode: String?): TransitLineMode = when {
+    isTurinMetroLine(lineCode) -> TransitLineMode.METRO
+    isTurinTramLine(lineCode) -> TransitLineMode.TRAM
+    else -> TransitLineMode.BUS
+}
+
 /**
  * Formats ALL-CAPS Turin GTT stop/terminus labels into clean readable Title Case
  * while preserving abbreviations like FS, GTT, M1 and already mixed-case names.
  */
-private val TURIN_KEEP_UPPER = setOf("FS", "GTT", "M1", "TO", "II", "III", "IV", "VI", "XX", "XXI")
+private val TURIN_KEEP_UPPER = setOf(
+    "FS", "GTT", "M1", "TO",
+    "II", "III", "IV", "VI", "VII", "VIII", "IX",
+    "XI", "XII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX",
+    "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV",
+)
 private val TURIN_SMALL_WORDS = setOf("di", "da", "del", "della", "delle", "dei", "degli", "dello", "in", "su", "per", "a", "e", "al", "alla", "alle", "ai")
 private val TURIN_ITALIAN_ABBR = mapOf(
     "p.za" to "P.za",
@@ -1104,10 +1154,10 @@ enum class WidgetCameraMode(
 ) {
     AUTO_FIT_BUSES(
         id = "auto_fit",
-        itLabel = "Automatica sui pullman",
-        enLabel = "Auto-fit active buses",
+        itLabel = "Automatica sui mezzi",
+        enLabel = "Auto-fit active vehicles",
         itDescription = "Inquadra sempre tutti i mezzi attivi della linea",
-        enDescription = "Automatically frames all active buses on the line",
+        enDescription = "Automatically frames all active vehicles on the line",
     ),
     FIXED_AREA(
         id = "fixed_area",

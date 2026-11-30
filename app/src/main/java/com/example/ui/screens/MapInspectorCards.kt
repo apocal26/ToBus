@@ -29,9 +29,12 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -87,15 +90,14 @@ import com.example.data.model.TransitStop
 import com.example.data.model.VehicleFreshness
 import com.example.data.model.VehicleHealthAssessment
 import com.example.data.model.isGenericDirectionLabel
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.data.network.GtfsRtProtobufParser
 import com.example.ui.glass.AccentIconBadge
 import com.example.ui.glass.DirectionColorBadge
-import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.LightHapticKind
 import com.example.ui.glass.LiquidGlassOverlaySurface
-import com.example.ui.glass.RecessedMetricPill
 import com.example.ui.glass.glassInteractive
 import com.example.ui.glass.glassSpring
 import com.example.ui.glass.performLightHaptic
@@ -122,6 +124,7 @@ import kotlin.math.abs
  * - [SelectedBusInspectorCard]: vehicle telemetry, health warnings, delay, and source attribution.
  * - [SelectedStopArrivalsCard]: grouped stop arrivals with custom scrollbar, edge fade, and scroll chevron cue.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SelectedBusInspectorCard(
     bus: BusVehicle,
@@ -143,15 +146,13 @@ internal fun SelectedBusInspectorCard(
 ) {
     val freshness = bus.freshness(nowMillis)
     val freshnessColor = when {
-        health.isInDepot || health.isOffRoute -> AccentGold
         health.showBlockedWarningOnMap -> AccentRed
+        health.isInDepot || health.isOffRoute -> AccentGold
         freshness == VehicleFreshness.LIVE -> AccentEmerald
-        freshness == VehicleFreshness.SLOW -> AccentGold
         else -> AccentGold
     }
     val isItalian = com.example.data.model.AppLocale.isItalian()
     val warningText = remember(health, isItalian) { health.warningMessage() }
-    val terminusText = remember(health, isItalian) { health.terminusMessage() }
     val ageSeconds = bus.gpsAgeSeconds(nowMillis)
     val isAltDir = colorByDirection && resolvedDirectionId == 1
     val badgeAccent = when {
@@ -163,66 +164,62 @@ internal fun SelectedBusInspectorCard(
     val shortCurrentStop = remember(currentStopName) {
         currentStopName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
     }
+    val shortTerminusStop = remember(health.terminusStopName) {
+        health.terminusStopName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
+    }
 
     val stationarySeconds = remember(bus.stationarySinceMillis, nowMillis) {
         val since = bus.stationarySinceMillis ?: return@remember 0L
         ((nowMillis - since) / 1000L).coerceAtLeast(0L)
     }
     val isActuallyStationary = stationarySeconds >= 25L
-    val movementText = when {
-        health.isInDepot -> tr("In deposito", "In depot")
-        health.isAtTerminus -> tr("Al capolinea", "At terminus")
-        isActuallyStationary -> tr("Fermo da ${formatCompactAge(stationarySeconds)}", "Stopped ${formatCompactAge(stationarySeconds)}")
-        else -> tr("In movimento", "Moving")
-    }
 
-    val delayText = remember(bus.delaySeconds, isItalian) {
-        val d = bus.delaySeconds ?: return@remember tr("Non disp.", "N/A")
-        val mins = (abs(d) / 60)
+    val delayBadge = remember(bus.delaySeconds, isItalian) {
+        val d = bus.delaySeconds ?: return@remember null
+        val mins = (abs(d) / 60).coerceAtLeast(1)
         when {
-            abs(d) < 45 -> tr("In orario", "On time")
-            d > 0 -> tr("+${mins.coerceAtLeast(1)} min ritardo", "+${mins.coerceAtLeast(1)} min late")
-            else -> tr("-${mins.coerceAtLeast(1)} min anticipo", "${mins.coerceAtLeast(1)} min early")
-        }
-    }
-    val delayColor = remember(bus.delaySeconds) {
-        val d = bus.delaySeconds ?: return@remember TextSubtitle
-        when {
-            abs(d) < 45 -> AccentEmerald
-            d >= 180 -> AccentRed
-            d > 0 -> AccentGold
-            else -> AccentCyan
+            abs(d) < 45 -> tr("In orario", "On time") to AccentEmerald
+            d >= 180 -> tr("+$mins min ritardo", "+$mins min late") to AccentRed
+            d > 0 -> tr("+$mins min ritardo", "+$mins min late") to AccentGold
+            else -> tr("-$mins min anticipo", "$mins min early") to AccentCyan
         }
     }
 
     val busCardContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Header: Line + Fleet + Direction badge + Close
+            // 1. Clean Header: Fleet # + Line + Direction subtitle + Ghost Actions (symmetric visual margin)
+            val isTramVehicle = bus.isTram()
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AccentIconBadge(
-                    icon = ToBusIcons.DirectionsBus,
+                    icon = ToBusIcons.forVehicle(bus),
                     accent = badgeAccent,
-                    size = 44.dp,
-                    iconSize = 22.dp,
+                    size = 40.dp,
+                    iconSize = 20.dp,
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(11.dp))
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         Text(
-                            text = tr("Vettura #${bus.label}", "Bus #${bus.label}"),
-                            style = MaterialTheme.typography.titleLarge,
+                            text = if (isTramVehicle) {
+                                tr("Tram #${bus.label}", "Tram #${bus.label}")
+                            } else {
+                                tr("Vettura #${bus.label}", "Bus #${bus.label}")
+                            },
+                            style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -233,9 +230,9 @@ internal fun SelectedBusInspectorCard(
                             Box(
                                 modifier = Modifier
                                     .glassInteractive(switchInteraction, onClick = onSwitchToLine)
-                                    .background(badgeAccent.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
-                                    .border(1.dp, badgeAccent.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    .background(badgeAccent.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
+                                    .border(0.75.dp, badgeAccent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
                                     .testTag("switch_to_external_line_button"),
                             ) {
                                 Text(
@@ -247,9 +244,9 @@ internal fun SelectedBusInspectorCard(
                         } else {
                             Box(
                                 modifier = Modifier
-                                    .background(badgeAccent.copy(alpha = 0.2f), RoundedCornerShape(999.dp))
-                                    .border(1.dp, badgeAccent.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    .background(badgeAccent.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                                    .border(0.75.dp, badgeAccent.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 7.dp, vertical = 1.dp),
                             ) {
                                 Text(
                                     text = tr("Linea ${bus.lineCode}", "Line ${bus.lineCode}"),
@@ -260,72 +257,72 @@ internal fun SelectedBusInspectorCard(
                         }
                     }
                     if (shortTerminus != null) {
-                        DirectionColorBadge(
-                            label = shortTerminus,
-                            accent = badgeAccent,
-                            prefix = "→",
-                        )
-                    }
-                    if (shortCurrentStop != null) {
                         Row(
-                            modifier = Modifier
-                                .background(GlassRowFill, RoundedCornerShape(999.dp))
-                                .border(1.dp, GlassRowBorder, RoundedCornerShape(999.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                                .testTag("bus_current_stop_pill"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Place,
-                                contentDescription = null,
-                                tint = badgeAccent,
-                                modifier = Modifier.size(12.dp),
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(badgeAccent, CircleShape),
                             )
                             Text(
-                                text = shortCurrentStop,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextPrimary,
+                                text = "→ $shortTerminus",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextBody,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onRecenterBus != null) {
-                        GlassCircleIconButton(
+                        StopHeaderGhostActionButton(
                             icon = ToBusIcons.MyLocation,
                             contentDescription = if (isFollowingBus) {
                                 tr("Telecamera agganciata al mezzo", "Following bus")
                             } else {
                                 tr("Ricentra e segui mezzo", "Recenter and follow bus")
                             },
-                            tint = if (isFollowingBus) badgeAccent else TextSubtitle,
-                            isActive = isFollowingBus,
+                            tint = if (isFollowingBus) badgeAccent else TextSubtitle.copy(alpha = 0.78f),
+                            iconSize = 18.dp,
+                            activeHaloColor = if (isFollowingBus) badgeAccent else Color.Unspecified,
                             onClick = onRecenterBus,
                             modifier = Modifier.testTag("follow_bus_button"),
                         )
                     }
-                    GlassCircleIconButton(
+                    StopHeaderGhostActionButton(
                         icon = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.cd_close),
+                        tint = TextSubtitle.copy(alpha = 0.88f),
+                        iconSize = 16.dp,
+                        showSubtleBackdrop = true,
                         onClick = onClose,
                         modifier = Modifier.testTag("close_bus_card_button"),
                     )
                 }
             }
 
-            // Smart Depot / Stale / Stuck / Off-Route Alert Strip OR calm Capolinea info strip
+            // Hairline separator cleanly dividing header identity from live state
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(0.5.dp)
+                    .background(Color(0x1AFFFFFF)),
+            )
+
+            // 2. Single Contextual Location / Health Strip (no heavy gray empty bar!)
             if (warningText != null) {
                 val warnColor = if (health.showBlockedWarningOnMap) AccentRed else AccentGold
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(warnColor.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
-                        .border(1.dp, warnColor.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                        .padding(horizontal = 16.dp)
+                        .background(warnColor.copy(alpha = 0.13f), RoundedCornerShape(12.dp))
+                        .border(0.75.dp, warnColor.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 11.dp, vertical = 8.dp)
                         .testTag("bus_health_warning"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -334,7 +331,7 @@ internal fun SelectedBusInspectorCard(
                         imageVector = ToBusIcons.WarningAmber,
                         contentDescription = null,
                         tint = warnColor,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                     Text(
                         text = warningText,
@@ -343,43 +340,67 @@ internal fun SelectedBusInspectorCard(
                         modifier = Modifier.weight(1f),
                     )
                 }
-            } else if (terminusText != null) {
+            } else if (health.isAtTerminus) {
+                val terminusLabel = if (shortTerminusStop != null) {
+                    tr("Al capolinea · $shortTerminusStop", "At terminus · $shortTerminusStop")
+                } else {
+                    tr("Al capolinea", "At terminus")
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(badgeAccent.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                        .border(1.dp, badgeAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                        .padding(horizontal = 16.dp)
+                        .background(badgeAccent.copy(alpha = 0.10f), RoundedCornerShape(11.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
                         .testTag("bus_terminus_info"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Place,
                         contentDescription = null,
                         tint = badgeAccent,
-                        modifier = Modifier.size(17.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = terminusText,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = terminusLabel,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
+                    )
+                }
+            } else if (shortCurrentStop != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("bus_current_stop_pill"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Place,
+                        contentDescription = null,
+                        tint = badgeAccent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = tr("Presso $shortCurrentStop", "Near $shortCurrentStop"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            // Compact inline Live GPS indicator: pulsing dot + status + elapsed age
-            val statusShortLabel = when {
-                health.isInDepot -> tr("Deposito", "Depot")
-                health.isOffRoute -> tr("Fuori linea", "Off-route")
-                health.isAtTerminus -> tr("Capolinea", "Terminus")
-                health.showBlockedWarningOnMap -> tr("Segnale bloccato", "Frozen signal")
-                freshness == VehicleFreshness.LIVE -> "Live"
-                freshness == VehicleFreshness.SLOW -> tr("Segnale lento", "Slow signal")
-                else -> tr("Segnale lento", "Slow signal")
-            }
-            val shouldPulse = !health.isInDepot && !health.isOffRoute && !health.showBlockedWarningOnMap && freshness == VehicleFreshness.LIVE
+            // 3. Unified Telemetry Row: Live/GPS + Motion/Delay on left, source cleanly anchored right
+            val shouldPulse = !health.isInDepot &&
+                !health.isOffRoute &&
+                !health.showBlockedWarningOnMap &&
+                freshness == VehicleFreshness.LIVE
             val pulseAlpha: Float
             val pulseScale: Float
             if (shouldPulse) {
@@ -408,98 +429,137 @@ internal fun SelectedBusInspectorCard(
                 pulseAlpha = 0f
                 pulseScale = 1f
             }
-            val ageDisplay = ageSeconds?.let {
-                tr("agg. ${formatDetailedAge(it)}", "upd. ${formatDetailedAge(it)}")
-            } ?: tr("agg. N/D", "upd. N/A")
 
-            Row(
-                modifier = Modifier
-                    .background(freshnessColor.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
-                    .border(1.dp, freshnessColor.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Box(
-                    modifier = Modifier.size(12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (shouldPulse) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .graphicsLayer {
-                                    scaleX = pulseScale
-                                    scaleY = pulseScale
-                                    alpha = pulseAlpha
-                                }
-                                .background(freshnessColor, CircleShape),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .background(freshnessColor, CircleShape),
-                    )
-                }
-                Text(
-                    text = statusShortLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = freshnessColor,
-                )
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSubtitle,
-                )
-                Text(
-                    text = ageDisplay,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextBody,
-                    modifier = Modifier.testTag("selected_bus_age_text"),
-                )
+            val signalLabel = when {
+                warningText != null -> "GPS"
+                freshness == VehicleFreshness.LIVE -> "Live"
+                else -> tr("Segnale lento", "Slow signal")
             }
+            val ageDisplay = ageSeconds?.let(::formatDetailedAge) ?: tr("N/D", "N/A")
 
-            // Clean metrics: Movement & Delay
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                RecessedMetricPill(
-                    label = tr("Posizione", "Status"),
-                    value = movementText,
-                    valueColor = if (isActuallyStationary) AccentGold else AccentEmerald,
-                    modifier = Modifier.weight(1f),
-                )
-                RecessedMetricPill(
-                    label = tr("Ritardo", "Schedule"),
-                    value = delayText,
-                    valueColor = delayColor,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            // Discreet 1-line data sources micro-footer (compact, non-intrusive)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
-                    .testTag("bus_sources_footer"),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .background(ToBusThemeTokens.secondaryAccent.copy(alpha = 0.72f), CircleShape),
-                )
-                Text(
-                    text = tr("Fonti: ", "Feeds: ") + bus.contributingSources.joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSubtitle.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // Signal freshness pill (only pulsing green pill)
+                    Row(
+                        modifier = Modifier
+                            .background(freshnessColor.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+                            .border(0.75.dp, freshnessColor.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.size(11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (shouldPulse) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.5.dp)
+                                        .graphicsLayer {
+                                            scaleX = pulseScale
+                                            scaleY = pulseScale
+                                            alpha = pulseAlpha
+                                        }
+                                        .background(freshnessColor, CircleShape),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(6.5.dp)
+                                    .background(freshnessColor, CircleShape),
+                            )
+                        }
+                        Text(
+                            text = signalLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = freshnessColor,
+                        )
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSubtitle,
+                        )
+                        Text(
+                            text = ageDisplay,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextBody,
+                            modifier = Modifier.testTag("selected_bus_age_text"),
+                        )
+                    }
+
+                    // Calm neutral movement tag (avoids green-on-green visual repetition)
+                    if (warningText == null && !health.isAtTerminus) {
+                        val moveDotColor = if (isActuallyStationary) AccentGold else AccentEmerald
+                        val moveLabel = if (isActuallyStationary) {
+                            tr("Fermo · ${formatCompactAge(stationarySeconds)}", "Stopped · ${formatCompactAge(stationarySeconds)}")
+                        } else {
+                            tr("In movimento", "Moving")
+                        }
+                        Row(
+                            modifier = Modifier
+                                .background(Color(0x12FFFFFF), RoundedCornerShape(999.dp))
+                                .border(0.75.dp, Color(0x22FFFFFF), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .background(moveDotColor, CircleShape),
+                            )
+                            Text(
+                                text = moveLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextBody,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+
+                    // Punctuality / Delay chip (shown ONLY when delay info is actually available)
+                    if (delayBadge != null) {
+                        val (delayLabel, delayBadgeColor) = delayBadge
+                        Box(
+                            modifier = Modifier
+                                .background(delayBadgeColor.copy(alpha = 0.11f), RoundedCornerShape(999.dp))
+                                .border(0.75.dp, delayBadgeColor.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = delayLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = delayBadgeColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                // Quiet trailing source attribution anchored to right edge
+                if (bus.contributingSources.isNotEmpty()) {
+                    Text(
+                        text = bus.contributingSources.joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSubtitle.copy(alpha = 0.52f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = 110.dp)
+                            .testTag("bus_sources_footer"),
+                    )
+                }
             }
         }
     }
@@ -650,7 +710,7 @@ internal fun SelectedStopArrivalsCard(
                                 strokeWidth = 2.dp,
                             )
                             Text(
-                                text = tr("Cerco i pullman in arrivo…", "Searching arriving buses…"),
+                                text = tr("Cerco i passaggi in arrivo…", "Searching upcoming arrivals…"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextBody,
                             )
@@ -1285,9 +1345,14 @@ private fun StopArrivalChipItem(
                 color = if (arrival.isRealtime) AccentEmerald else TextSubtitle,
             )
             if (canLocateLive) {
+                val isTramLine = isTurinTramLine(lineCode)
                 Icon(
                     imageVector = ToBusIcons.MyLocation,
-                    contentDescription = tr("Mostra pullman sulla mappa", "Locate bus on map"),
+                    contentDescription = if (isTramLine) {
+                        tr("Mostra tram sulla mappa", "Locate tram on map")
+                    } else {
+                        tr("Mostra pullman sulla mappa", "Locate bus on map")
+                    },
                     tint = AccentEmerald.copy(alpha = 0.85f),
                     modifier = Modifier.size(11.dp),
                 )

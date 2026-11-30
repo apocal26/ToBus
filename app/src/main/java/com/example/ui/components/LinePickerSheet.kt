@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import com.example.data.model.isTurinTramLine
 import com.example.ui.icons.ToBusIcons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -581,7 +582,7 @@ fun LinePickerSheet(
                                 horizontalArrangement = Arrangement.Center,
                             ) {
                                 Icon(
-                                    imageVector = ToBusIcons.DirectionsBus,
+                                    imageVector = ToBusIcons.vehicleForLine(normalizedLineQuery.ifEmpty { cleanedLineQuery }),
                                     contentDescription = null,
                                     tint = onPrimaryAccent,
                                     modifier = Modifier.size(18.dp),
@@ -1289,7 +1290,7 @@ private fun InactiveLinesSectionHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = tr("Linee senza mezzi ora", "Lines with no buses now"),
+            text = tr("Linee senza mezzi ora", "Lines with no vehicles now"),
             style = MaterialTheme.typography.labelLarge,
             color = TextSubtitle,
             modifier = Modifier.weight(1f),
@@ -1383,8 +1384,12 @@ private fun GlassLineTile(
 ) {
     val isNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(summary.lineCode) &&
         summary.activeVehicleCount == 0
+    val isTramLine = isTurinTramLine(summary.lineCode)
     val countLabel = when {
         isNonLiveLine -> tr("Orari stimati", "Scheduled")
+        isTramLine && summary.activeVehicleCount == 0 -> tr("0 tram", "0 trams")
+        isTramLine && summary.activeVehicleCount == 1 -> tr("1 tram", "1 tram")
+        isTramLine -> "${summary.activeVehicleCount} ${tr("tram", "trams")}"
         summary.activeVehicleCount == 0 -> tr("0 mezzi", "0 buses")
         summary.activeVehicleCount == 1 -> tr("1 mezzo", "1 bus")
         else -> "${summary.activeVehicleCount} ${tr("mezzi", "buses")}"

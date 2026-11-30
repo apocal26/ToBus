@@ -25,9 +25,11 @@ import com.example.data.model.GttFleetAnalyzer
 import com.example.data.model.LiveFeedSnapshot
 import com.example.data.model.RefreshInterval
 import com.example.data.model.RoutePattern
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.tr
 import com.example.data.network.DiagCategory
 import com.example.data.network.DiagSeverity
+import com.example.data.network.GtfsRtProtobufParser
 import com.example.data.network.GttRealtimeRepository
 import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
@@ -1063,10 +1065,16 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             views.setInt(R.id.widget_line_badge, "setBackgroundResource", palette.widgetPrimaryBadgeRes)
             views.setTextColor(R.id.widget_line_badge, palette.onPrimaryArgb)
 
+            val isNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
+            val isTramLine = isTurinTramLine(lineCode)
             val statusLabel = when {
                 lineCode.isEmpty() -> if (compactVisual) "—" else tr("Scegli linea", "Choose line")
                 failed && snapshot == null && !usedDiskCacheFallback -> tr("Offline", "Offline")
-                compactVisual -> "$displayedVehiclesCount"
+                compactVisual -> if (isNonLiveLine && displayedVehiclesCount == 0) "M1" else "$displayedVehiclesCount"
+                isNonLiveLine && displayedVehiclesCount == 0 -> tr("Orari stimati", "Scheduled")
+                isTramLine && displayedVehiclesCount == 0 -> tr("Nessun tram", "No trams")
+                isTramLine && displayedVehiclesCount == 1 -> tr("1 tram", "1 tram")
+                isTramLine -> "$displayedVehiclesCount ${tr("tram", "trams")}"
                 displayedVehiclesCount == 0 -> tr("Nessun mezzo", "No buses")
                 displayedVehiclesCount == 1 -> tr("1 mezzo", "1 bus")
                 else -> "$displayedVehiclesCount ${tr("mezzi", "buses")}"

@@ -332,7 +332,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
 
                 val lineCountPart = when (groupedRows.size) {
-                    0 -> tr("nessun bus", "no buses")
+                    0 -> tr("nessun arrivo", "no arrivals")
                     1 -> tr("1 linea", "1 line")
                     else -> "${groupedRows.size} ${tr("linee", "lines")}"
                 }
@@ -496,8 +496,8 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(
                 R.id.stop_widget_empty_text,
                 tr(
-                    "Tocca una fermata nella Mappa di ToBus e premi ★ per vedere qui tutti i pullman in arrivo.",
-                    "Tap a stop on the ToBus Map and press ★ to see all incoming buses here.",
+                    "Tocca una fermata nella Mappa di ToBus e premi ★ per vedere qui tutti i mezzi in arrivo.",
+                    "Tap a stop on the ToBus Map and press ★ to see all incoming departures here.",
                 ),
             )
 

@@ -65,6 +65,7 @@ import com.example.data.model.LineSummary
 import com.example.data.model.RoutePattern
 import com.example.data.model.StopArrivalAlertRule
 import com.example.data.model.formatTurinLabel
+import com.example.data.model.isTurinTramLine
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.notifications.StopArrivalAlertScheduler
@@ -199,7 +200,7 @@ fun StopArrivalAlertsScreen(
                     Text(
                         text = when {
                             activeLiveRuleIds.isNotEmpty() -> tr("Live Update attiva ora", "Live Update active now")
-                            enabledCount == 0 -> tr("Solo autobus con GPS Live", "Live GPS buses only")
+                            enabledCount == 0 -> tr("Solo mezzi con GPS Live", "Live GPS vehicles only")
                             nextTriggerText != null -> tr(
                                 "$enabledCount attivi · prossimo $nextTriggerText",
                                 "$enabledCount active · next $nextTriggerText",
@@ -314,8 +315,8 @@ fun StopArrivalAlertsScreen(
                     item(key = "footer_hint") {
                         Text(
                             text = tr(
-                                "Fuori dalle fasce impostate l'app non esegue alcun controllo. Quando un bus GPS entra nella soglia, la notifica Live mostra l'avanzamento reale fino alla fermata.",
-                                "Outside configured windows, no checks run. When a live GPS bus enters your lead time, the Live Update tracks real distance until arrival.",
+                                "Fuori dalle fasce impostate l'app non esegue alcun controllo. Quando un mezzo GPS entra nella soglia, la notifica Live mostra l'avanzamento reale fino alla fermata.",
+                                "Outside configured windows, no checks run. When a live GPS vehicle enters your lead time, the Live Update tracks real distance until arrival.",
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextTertiary,
@@ -674,7 +675,7 @@ private fun ArrivalAlertsEmptyState(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = tr(
-                    "Scegli una fermata, i giorni e la fascia oraria: riceverai una Live Update con l'avanzamento GPS reale del bus solo quando ti serve.",
+                    "Scegli una fermata, i giorni e la fascia oraria: riceverai una Live Update con l'avanzamento GPS reale del mezzo solo quando ti serve.",
                     "Pick a stop, weekdays, and time window: get a Live Update showing real GPS progress only when you need it.",
                 ),
                 style = MaterialTheme.typography.bodySmall,
@@ -794,13 +795,24 @@ private fun StopArrivalRuleCard(
                         ?.takeIf { it.isNotBlank() }
                         ?.let { "→ ${shortTurinPlaceName(it)}" }
                         ?: "#${rule.stopCode}"
-                    Text(
-                        text = "$dirLabel · #${rule.stopCode}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSubtitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = ToBusIcons.vehicleForLine(rule.lineCode),
+                            contentDescription = null,
+                            tint = if (rule.enabled) primaryAccent.copy(alpha = 0.85f) else TextSubtitle,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = "$dirLabel · #${rule.stopCode}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSubtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
@@ -832,6 +844,7 @@ private fun StopArrivalRuleCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 val isHighlightedModePill = rule.isOneShot || rule.notifyAllBusesInWindow
+                val isTramRule = isTurinTramLine(rule.lineCode)
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = if (isHighlightedModePill) primaryAccent.copy(alpha = 0.18f) else GlassPillFill,
@@ -843,8 +856,10 @@ private fun StopArrivalRuleCard(
                     Text(
                         text = when {
                             rule.isOneShot -> tr("Una volta", "One-shot")
-                            rule.notifyAllBusesInWindow -> tr("Tutti i bus", "All buses")
-                            else -> tr("Solo 1° bus", "1st bus")
+                            rule.notifyAllBusesInWindow ->
+                                if (isTramRule) tr("Tutti i tram", "All trams") else tr("Tutti i bus", "All buses")
+                            else ->
+                                if (isTramRule) tr("Solo 1° tram", "1st tram") else tr("Solo 1° bus", "1st bus")
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = if (isHighlightedModePill) primaryAccent else TextSubtitle,

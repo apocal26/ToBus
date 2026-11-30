@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import com.example.data.model.BusVehicle
+import com.example.data.model.isTurinMetroLine
+import com.example.data.model.isTurinTramLine
 
 /**
  * Compact built-in Material Rounded/Outlined vector icons for ToBus.
@@ -56,6 +59,116 @@ object ToBusIcons {
                 close()
             }
         }
+    }
+
+    val Tram: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Tram") {
+            path(
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.EvenOdd,
+            ) {
+                moveTo(19f, 16.94f)
+                verticalLineTo(8.5f)
+                curveToRelative(0f, -2.79f, -2.61f, -3.4f, -6.01f, -3.49f)
+                lineToRelative(0.76f, -1.51f)
+                horizontalLineTo(17f)
+                verticalLineTo(2f)
+                horizontalLineTo(7f)
+                verticalLineToRelative(1.5f)
+                horizontalLineToRelative(4.75f)
+                lineToRelative(-0.76f, 1.52f)
+                curveTo(7.86f, 5.11f, 5f, 5.73f, 5f, 8.5f)
+                verticalLineToRelative(8.44f)
+                curveToRelative(0f, 1.45f, 1.19f, 2.66f, 2.59f, 2.97f)
+                lineTo(6f, 21.5f)
+                verticalLineTo(22f)
+                horizontalLineToRelative(2.23f)
+                lineToRelative(2f, -2f)
+                horizontalLineTo(14f)
+                lineToRelative(2f, 2f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(-0.5f)
+                lineTo(16.5f, 20f)
+                horizontalLineToRelative(-0.08f)
+                curveToRelative(1.69f, 0f, 2.58f, -1.37f, 2.58f, -3.06f)
+                close()
+                moveTo(12f, 18.5f)
+                curveToRelative(-0.83f, 0f, -1.5f, -0.67f, -1.5f, -1.5f)
+                reflectiveCurveToRelative(0.67f, -1.5f, 1.5f, -1.5f)
+                reflectiveCurveToRelative(1.5f, 0.67f, 1.5f, 1.5f)
+                reflectiveCurveToRelative(-0.67f, 1.5f, -1.5f, 1.5f)
+                close()
+                moveTo(17f, 14f)
+                horizontalLineTo(7f)
+                verticalLineTo(9f)
+                horizontalLineToRelative(10f)
+                verticalLineToRelative(5f)
+                close()
+            }
+        }
+    }
+
+    val Subway: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Subway") {
+            path(
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.EvenOdd,
+            ) {
+                moveTo(12f, 2f)
+                curveToRelative(-4f, 0f, -8f, 0.5f, -8f, 4f)
+                verticalLineToRelative(9.5f)
+                curveTo(4f, 17.43f, 5.57f, 19f, 7.5f, 19f)
+                lineTo(6f, 20.5f)
+                verticalLineToRelative(0.5f)
+                horizontalLineToRelative(2f)
+                lineToRelative(2f, -2f)
+                horizontalLineToRelative(4f)
+                lineToRelative(2f, 2f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(-0.5f)
+                lineTo(16.5f, 19f)
+                curveToRelative(1.93f, 0f, 3.5f, -1.57f, 3.5f, -3.5f)
+                verticalLineTo(6f)
+                curveToRelative(0f, -3.5f, -3.58f, -4f, -8f, -4f)
+                close()
+                moveTo(7.5f, 17f)
+                curveToRelative(-0.83f, 0f, -1.5f, -0.67f, -1.5f, -1.5f)
+                reflectiveCurveTo(6.67f, 14f, 7.5f, 14f)
+                reflectiveCurveToRelative(1.5f, 0.67f, 1.5f, 1.5f)
+                reflectiveCurveTo(8.33f, 17f, 7.5f, 17f)
+                close()
+                moveTo(16.5f, 17f)
+                curveToRelative(-0.83f, 0f, -1.5f, -0.67f, -1.5f, -1.5f)
+                reflectiveCurveToRelative(0.67f, -1.5f, 1.5f, -1.5f)
+                reflectiveCurveToRelative(1.5f, 0.67f, 1.5f, 1.5f)
+                reflectiveCurveToRelative(-0.67f, 1.5f, -1.5f, 1.5f)
+                close()
+                moveTo(11f, 10f)
+                horizontalLineTo(6f)
+                verticalLineTo(6f)
+                horizontalLineToRelative(5f)
+                verticalLineToRelative(4f)
+                close()
+                moveTo(18f, 10f)
+                horizontalLineToRelative(-5f)
+                verticalLineTo(6f)
+                horizontalLineToRelative(5f)
+                verticalLineToRelative(4f)
+                close()
+            }
+        }
+    }
+
+    fun vehicleForLine(lineCode: String?): ImageVector = when {
+        isTurinMetroLine(lineCode) -> Subway
+        isTurinTramLine(lineCode) -> Tram
+        else -> DirectionsBus
+    }
+
+    fun forVehicle(vehicle: BusVehicle): ImageVector = when {
+        vehicle.isTram() -> Tram
+        isTurinMetroLine(vehicle.lineCode) -> Subway
+        else -> DirectionsBus
     }
 
     val MyLocation: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
