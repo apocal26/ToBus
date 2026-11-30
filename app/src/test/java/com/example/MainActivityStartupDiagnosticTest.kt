@@ -17,6 +17,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 
+import org.robolectric.shadows.ShadowViewGroup
+
 @Implements(MapLibre::class)
 class ShadowMapLibre {
     companion object {
@@ -27,7 +29,7 @@ class ShadowMapLibre {
 }
 
 @Implements(MapView::class)
-class ShadowMapView {
+class ShadowMapView : ShadowViewGroup() {
     @Implementation
     fun __constructor__(context: Context, options: MapLibreMapOptions?) {}
 
