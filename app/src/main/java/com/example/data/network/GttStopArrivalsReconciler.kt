@@ -251,34 +251,46 @@ internal object GttStopArrivalsReconciler {
         return candidates.minByOrNull { it.second }?.first
     }
 
-    private fun isLinkedVehicleInvalidForStop(
+    private enum class LinkedVehicleVerdict {
+        VALID,
+        DETACH_VEHICLE_ONLY,
+        DEFINITELY_INVALID,
+    }
+
+    private fun classifyLinkedVehicleForStop(
         bus: BusVehicle,
         expectedLine: String,
         stop: TransitStop,
         patterns: List<RoutePattern>,
         originPoint: GeoPoint?,
         nowMillis: Long,
-    ): Boolean {
+    ): LinkedVehicleVerdict {
         val matchesExpectedLine = bus.lineCode.equals(expectedLine, ignoreCase = true) ||
             GtfsRtProtobufParser.normalizeGttLineCode(bus.rawRouteId).equals(expectedLine, ignoreCase = true)
-        if (!matchesExpectedLine) return true
+        if (!matchesExpectedLine) return LinkedVehicleVerdict.DEFINITELY_INVALID
 
         val spatial = GttFleetAnalyzer.assessSpatial(bus, patterns)
         val health = GttFleetAnalyzer.assessWithSpatial(bus, spatial, nowMillis)
         if (health.isInDepot ||
-            health.isStaleGps ||
-            health.isOffRoute ||
             GttFleetAnalyzer.isConfirmedMatoPhantomWithSpatial(bus, spatial, patterns.isNotEmpty(), nowMillis)
         ) {
-            return true
+            return LinkedVehicleVerdict.DEFINITELY_INVALID
         }
         val resolvedDir = GttFleetAnalyzer.resolveDirectionId(bus, patterns)
-        if (resolvedDir != null && resolvedDir != stop.directionId) return true
+        if (resolvedDir != null && resolvedDir != stop.directionId) {
+            return LinkedVehicleVerdict.DEFINITELY_INVALID
+        }
 
         val atOriginTerminus = originPoint != null &&
             (bus.speedKmh ?: 0f) < 15f &&
             GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, originPoint.lat, originPoint.lon) <= 320.0
-        if (atOriginTerminus) return false
+        if (atOriginTerminus) return LinkedVehicleVerdict.VALID
+
+        // Lagged GPS or wide detour (>500m) does NOT prove a GTT Palina realtime arrival is false:
+        // keep the arrival on the board and only detach the unreliable vehicle pin.
+        if (health.isStaleGps || health.isOffRoute) {
+            return LinkedVehicleVerdict.DETACH_VEHICLE_ONLY
+        }
 
         val dirPat = patterns
             .filter { it.directionId == stop.directionId && it.points.size >= 2 }
@@ -291,21 +303,24 @@ internal object GttStopArrivalsReconciler {
             ?: patterns.firstOrNull { it.directionId == stop.directionId && it.points.size >= 2 }
         if (dirPat != null) {
             val busProj = GttFleetAnalyzer.projectAlongPolyline(bus.latitude, bus.longitude, dirPat.points)
-                ?: return true
-            if (busProj.perpMeters > 260.0) return true
+                ?: return LinkedVehicleVerdict.DETACH_VEHICLE_ONLY
+            // Strict opposite heading (>= 135 deg) rejects wrong-way buses while tolerating sharp
+            // 105-134 deg Turin intersections, roundabouts, and short roadworks detours (<500m).
             val b = bus.bearing
-            if (b != null && GttFleetAnalyzer.angleDiffDeg(b.toDouble(), busProj.tangentBearingDeg) > 105.0) {
-                return true
+            if (b != null && GttFleetAnalyzer.angleDiffDeg(b.toDouble(), busProj.tangentBearingDeg) >= 135.0) {
+                return LinkedVehicleVerdict.DEFINITELY_INVALID
             }
         } else {
             val b = bus.bearing
             val dist = GttFleetAnalyzer.haversineMeters(bus.latitude, bus.longitude, stop.lat, stop.lon)
             if (b != null && dist > 180.0) {
                 val toStop = GttFleetAnalyzer.initialBearingDeg(bus.latitude, bus.longitude, stop.lat, stop.lon)
-                if (GttFleetAnalyzer.angleDiffDeg(b.toDouble(), toStop) > 105.0) return true
+                if (GttFleetAnalyzer.angleDiffDeg(b.toDouble(), toStop) >= 135.0) {
+                    return LinkedVehicleVerdict.DEFINITELY_INVALID
+                }
             }
         }
-        return false
+        return LinkedVehicleVerdict.VALID
     }
 
     /**
@@ -506,6 +521,7 @@ internal object GttStopArrivalsReconciler {
         )
 
         val coveredVehicleIds = HashSet<String>()
+        val detachedValidArrivals = HashSet<StopArrival>()
         val out = mutableListOf<StopArrival>()
 
         for (arr in orderedRawArrivals) {
@@ -557,21 +573,32 @@ internal object GttStopArrivalsReconciler {
                     val knownBus = prefLineVehicles.firstOrNull {
                         GtfsRtProtobufParser.canonicalFleetId(it.vehicleId) == vid
                     } ?: allLiveById[vid]
-                    if (knownBus != null &&
-                        isLinkedVehicleInvalidForStop(
-                            bus = knownBus,
-                            expectedLine = normPref,
-                            stop = stopForPref,
-                            patterns = routePatterns,
-                            originPoint = prefOriginPoint,
-                            nowMillis = nowMillis,
-                        )
-                    ) {
-                        if (feedEtaSec <= 12L * 60L) {
-                            continue
-                        } else {
-                            out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
-                            continue
+                    if (knownBus != null) {
+                        when (
+                            classifyLinkedVehicleForStop(
+                                bus = knownBus,
+                                expectedLine = normPref,
+                                stop = stopForPref,
+                                patterns = routePatterns,
+                                originPoint = prefOriginPoint,
+                                nowMillis = nowMillis,
+                            )
+                        ) {
+                            LinkedVehicleVerdict.DEFINITELY_INVALID -> {
+                                if (feedEtaSec <= 12L * 60L) {
+                                    continue
+                                } else {
+                                    out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
+                                    continue
+                                }
+                            }
+                            LinkedVehicleVerdict.DETACH_VEHICLE_ONLY -> {
+                                val detached = arr.copy(vehicleId = null)
+                                detachedValidArrivals.add(detached)
+                                out.add(detached)
+                                continue
+                            }
+                            LinkedVehicleVerdict.VALID -> Unit
                         }
                     }
                 }
@@ -612,21 +639,32 @@ internal object GttStopArrivalsReconciler {
                         }
                     } else if (otherCtx != null) {
                         val knownOther = allLiveById[vid]
-                        if (knownOther != null &&
-                            isLinkedVehicleInvalidForStop(
-                                bus = knownOther,
-                                expectedLine = lineKey,
-                                stop = stop.copy(directionId = otherCtx.stopDirectionId),
-                                patterns = otherCtx.patterns,
-                                originPoint = otherCtx.originPoint,
-                                nowMillis = nowMillis,
-                            )
-                        ) {
-                            if (feedEtaSec <= 12L * 60L) {
-                                continue
-                            } else {
-                                out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
-                                continue
+                        if (knownOther != null) {
+                            when (
+                                classifyLinkedVehicleForStop(
+                                    bus = knownOther,
+                                    expectedLine = lineKey,
+                                    stop = stop.copy(directionId = otherCtx.stopDirectionId),
+                                    patterns = otherCtx.patterns,
+                                    originPoint = otherCtx.originPoint,
+                                    nowMillis = nowMillis,
+                                )
+                            ) {
+                                LinkedVehicleVerdict.DEFINITELY_INVALID -> {
+                                    if (feedEtaSec <= 12L * 60L) {
+                                        continue
+                                    } else {
+                                        out.add(arr.copy(isRealtime = false, vehicleId = null, sourceLabel = "Orario"))
+                                        continue
+                                    }
+                                }
+                                LinkedVehicleVerdict.DETACH_VEHICLE_ONLY -> {
+                                    val detached = arr.copy(vehicleId = null)
+                                    detachedValidArrivals.add(detached)
+                                    out.add(detached)
+                                    continue
+                                }
+                                LinkedVehicleVerdict.VALID -> Unit
                             }
                         }
                     } else if (arr.isRealtime) {
@@ -855,7 +893,7 @@ internal object GttStopArrivalsReconciler {
         val hasPrefLiveTelemetry = prefLineVehicles.isNotEmpty() && terminusFloorSec != null
         return out.filter { arr ->
             val vid = arr.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
-            if (vid != null) return@filter true
+            if (vid != null || arr in detachedValidArrivals) return@filter true
 
             val lineKey = arr.lineCode.trim().uppercase()
             val isPref = lineKey.equals(normPref, ignoreCase = true)

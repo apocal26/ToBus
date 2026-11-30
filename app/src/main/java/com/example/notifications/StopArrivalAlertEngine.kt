@@ -587,10 +587,23 @@ object StopArrivalAlertEngine {
                         } else {
                             approach.remainingMeters.coerceAtLeast(0.0)
                         }
-                        val effectiveEta = if (elapsedMs < 35_000L && approach.estimatedEtaSeconds > existingTrack.lastEtaSeconds + 15L) {
-                            existingTrack.lastEtaSeconds
-                        } else {
-                            approach.estimatedEtaSeconds
+                        val distanceCovered = (existingTrack.lastRemainingMeters - clampedMeters).coerceAtLeast(0.0)
+                        val effectiveEta = ArrivalScheduleCalculator.smoothLiveTrackingEtaSeconds(
+                            previousEtaSeconds = existingTrack.lastEtaSeconds,
+                            rawEtaSeconds = approach.estimatedEtaSeconds,
+                            elapsedSeconds = elapsedMs / 1000L,
+                            distanceCoveredMeters = distanceCovered,
+                            remainingMeters = clampedMeters,
+                            speedKmh = approach.bus.speedKmh,
+                            isTrafficPaused = approach.isTrafficPaused,
+                        )
+                        val isDuplicateInstantTick = elapsedMs < 2_500L &&
+                            approach.bus.timestampSeconds <= existingTrack.lastBusTimestampSeconds &&
+                            distanceCovered < 5.0 &&
+                            approach.intermediateStops == existingTrack.lastIntermediateStops &&
+                            effectiveEta == existingTrack.lastEtaSeconds
+                        if (isDuplicateInstantTick) {
+                            return
                         }
                         val nextProgress = ArrivalScheduleCalculator.computeMonotonicProgressPermille(
                             initialRemainingMeters = existingTrack.initialRemainingMeters,
@@ -910,6 +923,11 @@ object StopArrivalAlertEngine {
                 currentRemainingMeters = approach.remainingMeters,
                 previousMaxPermille = existingTrack.maxProgressPermille,
             )
+            val promotedEtaSec = ArrivalScheduleCalculator.computeLiveGpsEtaSeconds(
+                remainingMeters = approach.remainingMeters,
+                intermediateStops = approach.intermediateStops,
+                speedKmh = null,
+            )
             val promoted = existingTrack.copy(
                 lockedVehicleId = approach.bus.vehicleId,
                 vehicleLabel = approach.bus.label,
@@ -918,7 +936,7 @@ object StopArrivalAlertEngine {
                 hasAlertedOnce = true,
                 lastSeenAtMillis = nowMillis,
                 lastRemainingMeters = approach.remainingMeters.coerceAtLeast(0.0),
-                lastEtaSeconds = approach.estimatedEtaSeconds,
+                lastEtaSeconds = promotedEtaSec,
                 lastIntermediateStops = approach.intermediateStops,
                 lastBusTimestampSeconds = approach.bus.timestampSeconds,
                 isPreDepartureCapolinea = false,
@@ -937,7 +955,7 @@ object StopArrivalAlertEngine {
             val gpsAgeSec = ((nowMillis / 1000L) - approach.bus.timestampSeconds).coerceAtLeast(0L)
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.ALERTS,
-                message = "LIVE PROMOTED(capolinea->GPS) L.${rule.lineCode} #${approach.bus.label} @ $stopShort · ${approach.remainingMeters.toInt()}m · ${approach.estimatedEtaSeconds}s",
+                message = "LIVE PROMOTED(capolinea->GPS) L.${rule.lineCode} #${approach.bus.label} @ $stopShort · ${approach.remainingMeters.toInt()}m · ${promotedEtaSec}s",
                 detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s",
                 severity = DiagSeverity.OK,
             )

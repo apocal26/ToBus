@@ -235,9 +235,14 @@ object ArrivalScheduleCalculator {
     private const val ORIGIN_TERMINUS_PROXIMITY_METERS = 260.0
 
     /**
-     * Calibrated, damped Turin urban ETA computed strictly from real along-route GPS distance,
-     * intermediate stops, and live vehicle speed (blended 50/50 with Turin's 5.8 m/s urban cruise
-     * baseline so brief traffic-light stops or bursts never cause jarring ETA jumps).
+     * Calibrated, monotonic Turin urban ETA computed from real along-route GPS distance,
+     * intermediate stops, and live vehicle speed.
+     *
+     * - Strictly monotonic across `0..50 km/h` (eliminates the jump where `<10 km/h` or null speed
+     *   previously fell back to a faster baseline than `12..20 km/h` cruising).
+     * - Distance-adaptive speed weight: instantaneous speed carries higher weight near the stop
+     *   (`<= 800m`: 42%) and gradually yields to Turin's urban cruise baseline on longer stretches
+     *   (`>= 2200m`: 22%) so brief traffic-light stops or green-wave bursts don't whip long ETAs.
      */
     fun computeLiveGpsEtaSeconds(
         remainingMeters: Double,
@@ -245,16 +250,86 @@ object ArrivalScheduleCalculator {
         speedKmh: Float?,
     ): Long {
         if (remainingMeters <= ARRIVAL_THRESHOLD_METERS) return 20L
-        val urbanBaselineMs = 5.8
-        val movingSpeedMs = speedKmh
-            ?.takeIf { it in 10f..50f }
-            ?.let { rawKmh ->
-                val instantMs = (rawKmh / 3.6) * 0.86
-                ((instantMs * 0.50) + (urbanBaselineMs * 0.50)).coerceIn(4.6, 8.2)
-            }
-            ?: urbanBaselineMs
-        val rawSec = (remainingMeters / movingSpeedMs) + (intermediateStops.coerceAtLeast(0) * 11.0)
+        val urbanBaselineMs = 5.4
+        val movingSpeedMs = if (speedKmh != null && speedKmh >= 0f) {
+            val instantMs = ((speedKmh.coerceIn(0f, 50f) / 3.6) * 0.88).coerceIn(3.2, 9.0)
+            val distFrac = ((remainingMeters - 800.0) / 1_400.0).coerceIn(0.0, 1.0)
+            val instantWeight = 0.42 - (distFrac * 0.20)
+            ((instantMs * instantWeight) + (urbanBaselineMs * (1.0 - instantWeight))).coerceIn(3.8, 7.6)
+        } else {
+            urbanBaselineMs
+        }
+        val rawSec = (remainingMeters / movingSpeedMs) + (intermediateStops.coerceAtLeast(0) * 12.0)
         return rawSec.toLong().coerceIn(25L, 48L * 60L)
+    }
+
+    /**
+     * Temporally smooths successive live GPS ETA samples while staying honest about real urban
+     * traffic and long red lights:
+     * - When actively advancing along the route, applies a time-adaptive EMA that prevents upward
+     *   micro-bounces and sudden -60s cliffs from momentary speed spikes or stop boundary crossings.
+     * - When paused at a red light or crawling in heavy traffic, holds the countdown steady rather
+     *   than falsely ticking down and lets ETA drift gently upward as real delay accumulates.
+     * - On final approach (`<= 300m`), converges quickly so arrival notifications remain punctual.
+     */
+    fun smoothLiveTrackingEtaSeconds(
+        previousEtaSeconds: Long,
+        rawEtaSeconds: Long,
+        elapsedSeconds: Long,
+        distanceCoveredMeters: Double,
+        remainingMeters: Double,
+        speedKmh: Float?,
+        isTrafficPaused: Boolean,
+    ): Long {
+        val clampedRaw = rawEtaSeconds.coerceIn(20L, 48L * 60L)
+        if (previousEtaSeconds <= 0L || elapsedSeconds >= 45L) return clampedRaw
+        if (elapsedSeconds <= 0L) return previousEtaSeconds
+
+        val covered = distanceCoveredMeters.coerceAtLeast(0.0)
+        val avgSpeedMs = covered / elapsedSeconds.toDouble()
+        val isPausedOrCrawling = isTrafficPaused ||
+            (covered < 8.0 && (speedKmh == null || speedKmh < 8f)) ||
+            (elapsedSeconds >= 10L && avgSpeedMs < 1.2)
+
+        if (isPausedOrCrawling) {
+            val target = if (isTrafficPaused) {
+                maxOf(clampedRaw, previousEtaSeconds + (elapsedSeconds / 2L).coerceAtLeast(1L))
+            } else {
+                clampedRaw
+            }
+            return if (target > previousEtaSeconds) {
+                val maxUp = maxOf(2L, (elapsedSeconds * 0.45).roundToInt().toLong())
+                val step = ((target - previousEtaSeconds) * 0.35).roundToInt().toLong().coerceIn(1L, maxUp)
+                (previousEtaSeconds + step).coerceAtMost(target)
+            } else {
+                val maxDown = if (remainingMeters <= 300.0) 8L else 3L
+                maxOf(target, previousEtaSeconds - maxDown)
+            }.coerceIn(25L, 48L * 60L)
+        }
+
+        val decayedPrev = (previousEtaSeconds - elapsedSeconds).coerceAtLeast(25L)
+        val tauSec = if (remainingMeters <= 350.0) 10.0 else 22.0
+        val alpha = (1.0 - kotlin.math.exp(-elapsedSeconds.toDouble() / tauSec)).coerceIn(0.14, 0.72)
+        var smoothed = (decayedPrev * (1.0 - alpha) + clampedRaw * alpha).roundToInt().toLong()
+
+        val activelyCruising = covered >= 15.0 && avgSpeedMs >= 2.5
+        if (smoothed > previousEtaSeconds) {
+            if (activelyCruising) {
+                smoothed = if (clampedRaw > previousEtaSeconds + 60L) {
+                    previousEtaSeconds + maxOf(1L, elapsedSeconds / 4L)
+                } else {
+                    previousEtaSeconds
+                }
+            } else {
+                val maxUp = maxOf(3L, (elapsedSeconds * 0.5).roundToInt().toLong())
+                smoothed = minOf(smoothed, previousEtaSeconds + maxUp)
+            }
+        } else if (remainingMeters > 300.0) {
+            val maxDown = elapsedSeconds + maxOf(10L, elapsedSeconds * 2L)
+            smoothed = maxOf(smoothed, previousEtaSeconds - maxDown)
+        }
+
+        return smoothed.coerceIn(25L, 48L * 60L)
     }
 
     fun calendarToIsoDay(calendarDayOfWeek: Int): Int = when (calendarDayOfWeek) {

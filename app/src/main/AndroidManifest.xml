@@ -118,11 +118,8 @@
 
         <receiver
             android:name=".notifications.StopArrivalAlertReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
-                <action android:name="com.example.tobus.ACTION_ARRIVAL_ALERT_TICK" />
-                <action android:name="com.example.tobus.ACTION_STOP_LIVE_ALERT" />
-                <action android:name="com.example.tobus.ACTION_DISMISS_LIVE_ALERT" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

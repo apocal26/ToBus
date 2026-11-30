@@ -1374,4 +1374,84 @@ class StopArrivalsCalendarAndDedupTest {
         assertNull("Wrong-direction vehicleId must be stripped on >12m slots", reconciled.first().vehicleId)
         assertFalse(reconciled.first().isRealtime)
     }
+
+    @Test
+    fun reconcilerPreservesValidRealtimeArrivalsAcrossSharpTurnsDetoursAndLaggedGps() {
+        val nowMillis = 1_796_026_922_000L
+        val nowSec = nowMillis / 1000L
+
+        val stop317 = TransitStop("317", "317", "SANTA RITA", 45.0400, 7.6500, directionId = 0, sequence = 12)
+        val dir0Stops = listOf(
+            TransitStop("120", "120", "ALLAMANO CAP", 45.0100, 7.6500, directionId = 0, sequence = 1),
+            stop317,
+            TransitStop("129", "129", "GIULIO CESARE CAP", 45.0600, 7.6500, directionId = 0, sequence = 20),
+        )
+        val line12Patterns = listOf(
+            RoutePattern(
+                id = "12_dir0",
+                name = "12 to Giulio Cesare",
+                directionId = 0,
+                segments = listOf(dir0Stops.map { GeoPoint(it.lat, it.lon) }),
+                stops = dir0Stops,
+            ),
+        )
+
+        // 1. Bus #9011 rounding a 120° urban intersection on dir 0 -> MUST keep realtime arrival & vehicleId!
+        val busSharpCorner = BusVehicle(
+            entityId = "e9011",
+            vehicleId = "9011",
+            label = "9011",
+            lineCode = "12",
+            rawRouteId = "12U",
+            tripId = "T12_1",
+            latitude = 45.0250,
+            longitude = 7.6500,
+            bearing = 120f, // 120° vs northbound 0°
+            speedKmh = 16f,
+            directionId = 0,
+            timestampSeconds = nowSec - 5L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            sourceName = "GTT Ufficiale",
+        )
+        // 2. Bus #9012 on a 300m temporary roadworks detour (0.0038° lon ≈ 300m east) -> MUST keep realtime arrival!
+        val busRoadworksDetour = busSharpCorner.copy(
+            entityId = "e9012",
+            vehicleId = "9012",
+            label = "9012",
+            longitude = 7.6538,
+            bearing = 5f,
+        )
+        // 3. Bus #9013 with briefly stale GPS (5 min old) while GTT Palina still reports it live ->
+        //    MUST keep realtime arrival on the stop board, detaching only vehicleId = null!
+        val busStaleGps = busSharpCorner.copy(
+            entityId = "e9013",
+            vehicleId = "9013",
+            label = "9013",
+            bearing = 0f,
+            timestampSeconds = nowSec - 300L,
+        )
+
+        val rawArrivals = listOf(
+            StopArrival("12", "Giulio Cesare", nowSec + 5L * 60L, isRealtime = true, vehicleId = "9011", sourceLabel = "GTT Palina"),
+            StopArrival("12", "Giulio Cesare", nowSec + 8L * 60L, isRealtime = true, vehicleId = "9012", sourceLabel = "GTT Palina"),
+            StopArrival("12", "Giulio Cesare", nowSec + 11L * 60L, isRealtime = true, vehicleId = "9013", sourceLabel = "GTT Palina"),
+        )
+
+        val reconciled = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop317,
+            preferredLine = "12",
+            liveVehicles = listOf(busSharpCorner, busRoadworksDetour, busStaleGps),
+            allLivePool = listOf(busSharpCorner, busRoadworksDetour, busStaleGps),
+            routePatterns = line12Patterns,
+            rawArrivals = rawArrivals,
+            nowMillis = nowMillis,
+        ).sortedBy { it.arrivalEpochSeconds }
+
+        assertEquals("All 3 valid GTT Palina realtime arrivals must survive noisy GPS/detour", 3, reconciled.size)
+        assertTrue(reconciled.all { it.isRealtime })
+        assertEquals("9011", reconciled[0].vehicleId)
+        assertEquals("9012", reconciled[1].vehicleId)
+        assertNull("Stale GPS vehicle pin should be detached without dropping the Palina arrival", reconciled[2].vehicleId)
+    }
 }

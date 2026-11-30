@@ -967,5 +967,68 @@ class StopArrivalAlertEngineTest {
         )
         assertNull("Anchored vehicle #9070 must not swap to #9088 mid-track", hijackRejected)
     }
+
+    @Test
+    fun etaModelIsMonotonicAndSmoothAcrossRedLightsAndTraffic() {
+        // 1. Speed monotonicity at 1500m (4 stops): slower speeds must NEVER produce a faster ETA than faster speeds
+        val speeds = listOf(0f, 6f, 9f, 12f, 15f, 20f, 25f, 35f, 45f)
+        val etas = speeds.map { spd ->
+            ArrivalScheduleCalculator.computeLiveGpsEtaSeconds(1500.0, 4, spd)
+        }
+        for (i in 1 until etas.size) {
+            assertTrue(
+                "ETA must be non-increasing with speed: ${speeds[i - 1]}kmh=${etas[i - 1]}s vs ${speeds[i]}kmh=${etas[i]}s",
+                etas[i] <= etas[i - 1],
+            )
+        }
+
+        // 2. Active cruising bus moving closer does NOT bounce upward when raw ETA ticks +10s
+        val cruiseSmoothed = ArrivalScheduleCalculator.smoothLiveTrackingEtaSeconds(
+            previousEtaSeconds = 320L,
+            rawEtaSeconds = 330L,
+            elapsedSeconds = 6L,
+            distanceCoveredMeters = 35.0,
+            remainingMeters = 1490.0,
+            speedKmh = 20f,
+            isTrafficPaused = false,
+        )
+        assertTrue("Cruising bus must not bounce ETA upward (got ${cruiseSmoothed}s)", cruiseSmoothed <= 320L)
+
+        // 3. Sudden 28 km/h green-wave burst + stop boundary crossing glides smoothly (no -68s cliff in 7s)
+        val burstSmoothed = ArrivalScheduleCalculator.smoothLiveTrackingEtaSeconds(
+            previousEtaSeconds = 325L,
+            rawEtaSeconds = 257L,
+            elapsedSeconds = 7L,
+            distanceCoveredMeters = 41.0,
+            remainingMeters = 1399.0,
+            speedKmh = 28f,
+            isTrafficPaused = false,
+        )
+        assertTrue("Burst drop must be damped (expected 300..318s, got ${burstSmoothed}s)", burstSmoothed in 300L..318L)
+
+        // 4. Bus paused at red light (0m covered in 15s, spd=0) holds steady rather than falsely ticking down -15s
+        val redLightEta = ArrivalScheduleCalculator.smoothLiveTrackingEtaSeconds(
+            previousEtaSeconds = 320L,
+            rawEtaSeconds = 322L,
+            elapsedSeconds = 15L,
+            distanceCoveredMeters = 0.0,
+            remainingMeters = 1500.0,
+            speedKmh = 0f,
+            isTrafficPaused = false,
+        )
+        assertTrue("Paused bus at red light must hold steady (expected 317..323s, got ${redLightEta}s)", redLightEta in 317L..323L)
+
+        // 5. Sustained traffic jam (isTrafficPaused=true over 20s) gently drifts ETA upward to reflect real delay
+        val trafficEta = ArrivalScheduleCalculator.smoothLiveTrackingEtaSeconds(
+            previousEtaSeconds = 320L,
+            rawEtaSeconds = 355L,
+            elapsedSeconds = 20L,
+            distanceCoveredMeters = 0.0,
+            remainingMeters = 1500.0,
+            speedKmh = 0f,
+            isTrafficPaused = true,
+        )
+        assertTrue("Sustained traffic pause must drift ETA upward gradually (expected 322..330s, got ${trafficEta}s)", trafficEta in 322L..330L)
+    }
 }
 

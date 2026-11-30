@@ -566,6 +566,56 @@ class GttFleetAnalyzerTest {
         )
         assertEquals(1, GttFleetAnalyzer.resolveDirectionId(bayExitPivot, patterns))
     }
+
+    @Test
+    fun activelyDepartingBusDoesNotFlickerBackToTerminusNearCapolinea() {
+        val now = 1_796_039_256_000L
+        val nowSec = now / 1000L
+        // Terminus stop at (45.0636, 7.6771), route heading west
+        val terminusStop = TransitStop("cap", "cap", "ALLASON CAP", 45.0636, 7.6771, 0)
+        val nextStop = TransitStop("s2", "s2", "VIA ROMA", 45.0636, 7.6671, 0)
+        val pattern = RoutePattern(
+            id = "12_dir0",
+            name = "12",
+            directionId = 0,
+            segments = listOf(listOf(GeoPoint(45.0636, 7.6771), GeoPoint(45.0636, 7.6671))),
+            stops = listOf(terminusStop, nextStop),
+        )
+
+        // 1. Bus actively departing ~55m out of bay, momentary slow speed 8 km/h (e.g. exit turn), moved 4s ago -> Moving (NOT terminus!)
+        val departingSlowTurn = sampleBus("9046", 45.0636, 7.6764, nowSec - 3L).copy(
+            speedKmh = 8f,
+            bearing = 270f,
+            stationarySinceMillis = null,
+            lastMovedAtMillis = now - 4_000L,
+        )
+        assertFalse(
+            "Departing bus 55m out with recent motion must stay Moving instead of flickering to Terminus",
+            GttFleetAnalyzer.assess(departingSlowTurn, listOf(pattern), now).isAtTerminus,
+        )
+
+        // 2. Bus paused briefly (3s) at a crosswalk ~110m from terminus with speed 2 km/h -> still Moving (NOT terminus!)
+        val crosswalkPause = departingSlowTurn.copy(
+            longitude = 7.6757, // ~110m west of terminus
+            speedKmh = 2f,
+            lastMovedAtMillis = now - 6_000L,
+        )
+        assertFalse(
+            "Brief slow-down 110m from terminus must NOT flicker back to Terminus",
+            GttFleetAnalyzer.assess(crosswalkPause, listOf(pattern), now).isAtTerminus,
+        )
+
+        // 3. Bus genuinely parked inside capolinea bay (~10m away, stationary 40s, speed 0) -> Terminus!
+        val parkedInBay = sampleBus("9046", 45.0636, 7.6770, nowSec - 5L, stationarySinceMillis = now - 40_000L).copy(
+            speedKmh = 0f,
+            bearing = 270f,
+            lastMovedAtMillis = now - 45_000L,
+        )
+        assertTrue(
+            "Parked bus in capolinea bay must remain At Terminus",
+            GttFleetAnalyzer.assess(parkedInBay, listOf(pattern), now).isAtTerminus,
+        )
+    }
 }
 
 

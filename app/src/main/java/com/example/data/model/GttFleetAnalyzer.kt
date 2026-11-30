@@ -129,8 +129,10 @@ object GttFleetAnalyzer {
     private const val TERMINUS_NEAR_METERS = 125.0
     private const val TERMINUS_ONROUTE_LOOP_METERS = 190.0
     private const val TERMINUS_PHANTOM_GUARD_METERS = 190.0
+    private const val TERMINUS_CORE_BAY_METERS = 35.0
     private const val TERMINUS_BAY_METERS = 65.0
     private const val TERMINUS_STATIONARY_SECONDS = 20L
+    private const val TERMINUS_ACTIVE_MOTION_WINDOW_SECONDS = 30L
 
     private const val DEPOT_POLYGON_EDGE_MARGIN_METERS = 0.0
     private const val DEPOT_BORDER_STREET_BUFFER_METERS = 28.0
@@ -283,16 +285,18 @@ object GttFleetAnalyzer {
         // never triggers stale/blocked warnings just because GTT's protobuf timestamp lags behind.
         val isStale = ageSec != null && ageSec >= staleThreshold && !hasMovedRecently
         val isMovingFast = bus.speedKmh != null && bus.speedKmh >= 12f
+        val isActivelyDepartingTerminus = spatial.distanceToTerminusMeters > TERMINUS_CORE_BAY_METERS &&
+            bus.hasRecentPhysicalMovement(nowMillis, TERMINUS_ACTIVE_MOTION_WINDOW_SECONDS)
+        val inTerminusBay = spatial.distanceToTerminusMeters <= TERMINUS_BAY_METERS
         val isAtTerminus = spatial.depotName == null &&
             !spatial.isOffRoute &&
             !isStale &&
             spatial.isNearTerminus &&
             !isMovingFast &&
+            !isActivelyDepartingTerminus &&
             (
-                spatial.distanceToTerminusMeters <= TERMINUS_BAY_METERS ||
-                    (statSec != null && statSec >= TERMINUS_STATIONARY_SECONDS) ||
-                    bus.bearing == null ||
-                    (bus.speedKmh != null && bus.speedKmh < 4f)
+                (inTerminusBay && (bus.speedKmh == null || bus.speedKmh < 8f || statSec != null || bus.bearing == null)) ||
+                    (statSec != null && statSec >= TERMINUS_STATIONARY_SECONDS)
                 )
         // Genuinely stuck ONLY outside depots & termini after >= 4 minutes (240s) without real motion.
         val isStuck = spatial.depotName == null &&
