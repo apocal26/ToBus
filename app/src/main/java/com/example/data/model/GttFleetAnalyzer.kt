@@ -1247,10 +1247,22 @@ object GttFleetAnalyzer {
             val hasOppositeDirection = routePatterns.any { it.directionId != stop.directionId && it.points.size >= 2 }
             if (!isLockedTrack && resolvedDir == null && bus.bearing == null && hasOppositeDirection) {
                 val reportedStop = bus.stopId?.trim()?.takeIf { it.isNotEmpty() }
-                val matchesThisDirStop = reportedStop != null && matchingPattern.stops.any {
-                    it.stopId.equals(reportedStop, ignoreCase = true) ||
-                        it.stopCode.equals(reportedStop, ignoreCase = true)
+                val matchedThisStop = reportedStop?.let { rep ->
+                    matchingPattern.stops.firstOrNull {
+                        (it.stopId.equals(rep, ignoreCase = true) ||
+                            it.stopCode.equals(rep, ignoreCase = true)) &&
+                            haversineMeters(bus.latitude, bus.longitude, it.lat, it.lon) <= 1500.0
+                    }
                 }
+                val alsoOnOppositeDir = reportedStop != null && routePatterns
+                    .asSequence()
+                    .filter { it.directionId != stop.directionId }
+                    .flatMap { it.stops.asSequence() }
+                    .any {
+                        it.stopId.equals(reportedStop, ignoreCase = true) ||
+                            it.stopCode.equals(reportedStop, ignoreCase = true)
+                    }
+                val matchesThisDirStop = matchedThisStop != null && !alsoOnOppositeDir
                 if (!matchesThisDirStop) return null
             }
 

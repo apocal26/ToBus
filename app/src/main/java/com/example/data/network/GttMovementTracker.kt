@@ -1,6 +1,7 @@
 package com.example.data.network
 
 import com.example.data.model.BusVehicle
+import com.example.data.model.GttFleetAnalyzer
 import com.example.data.model.TripDelayInfo
 import java.util.concurrent.ConcurrentHashMap
 
@@ -78,50 +79,80 @@ internal class GttMovementTracker(
                     (anchorDistMeters >= 14.0 && prev.lastStepMovedForward && stepDistMeters >= 5.0)
                 )
 
-            val computedBearing = when {
-                bus.bearing != null -> bus.bearing
-                prev != null && confirmedPhysicalMove && anchorDistMeters in 18.0..650.0 ->
+            val observationGapMs = if (prev != null) (nowMillis - prev.lastObservedAtMillis).coerceAtLeast(0L) else 0L
+            val tripChanged = prev != null &&
+                !bus.tripId.isNullOrBlank() &&
+                !prev.tripId.isNullOrBlank() &&
+                !bus.tripId.equals(prev.tripId, ignoreCase = true)
+            val returnedOnNewTripAfterGap = tripChanged && observationGapMs > 8 * 60_000L
+            val staleMovementHistory = prev != null && (
+                tripChanged ||
+                    observationGapMs > 5 * 60_000L ||
+                    anchorDistMeters > 650.0
+                )
+
+            val displacementBearing = when {
+                prev == null || tripChanged || observationGapMs > 5 * 60_000L -> null
+                confirmedPhysicalMove && anchorDistMeters in 18.0..650.0 ->
                     GttVehicleMergeEngine.initialBearingDeg(
                         prev.anchorLat,
                         prev.anchorLon,
                         bus.latitude,
                         bus.longitude,
                     ).toFloat()
-                prev != null && confirmedPhysicalMove && stepDistMeters in 20.0..650.0 ->
+                confirmedPhysicalMove && stepDistMeters in 20.0..650.0 ->
                     GttVehicleMergeEngine.initialBearingDeg(
                         prev.lastLat,
                         prev.lastLon,
                         bus.latitude,
                         bus.longitude,
                     ).toFloat()
-                prev != null && prev.inferredBearing == null && anchorDistMeters in 22.0..650.0 ->
+                prev.inferredBearing == null && anchorDistMeters in 22.0..650.0 ->
                     GttVehicleMergeEngine.initialBearingDeg(
                         prev.anchorLat,
                         prev.anchorLon,
                         bus.latitude,
                         bus.longitude,
                     ).toFloat()
-                prev != null -> prev.inferredBearing
                 else -> null
             }
 
-            val observationGapMs = if (prev != null) (nowMillis - prev.lastObservedAtMillis).coerceAtLeast(0L) else 0L
-            val returnedOnNewTripAfterGap = prev != null &&
-                observationGapMs > 8 * 60_000L &&
-                !bus.tripId.isNullOrBlank() &&
-                !prev.tripId.isNullOrBlank() &&
-                !bus.tripId.equals(prev.tripId, ignoreCase = true)
+            // Override a protobuf default 0.0° bearing when real physical movement or fresh prior heading
+            // on the same trip clearly disagrees (> 65° away from Due North).
+            val zeroBearingContradicted = bus.bearing != null && bus.bearing == 0f && (
+                (displacementBearing != null &&
+                    GttFleetAnalyzer.angleDiffDeg(0.0, displacementBearing.toDouble()) > 65.0) ||
+                    ((bus.speedKmh == null || bus.speedKmh < 3f) &&
+                        !staleMovementHistory &&
+                        prev?.inferredBearing != null &&
+                        GttFleetAnalyzer.angleDiffDeg(0.0, prev.inferredBearing.toDouble()) > 65.0)
+                )
+
+            val computedBearing = when {
+                zeroBearingContradicted -> displacementBearing ?: prev?.inferredBearing
+                bus.bearing != null -> bus.bearing
+                displacementBearing != null -> displacementBearing
+                !staleMovementHistory && prev != null -> prev.inferredBearing
+                else -> null
+            }
 
             val record = when {
-                prev == null || returnedOnNewTripAfterGap -> {
+                prev == null || tripChanged || returnedOnNewTripAfterGap -> {
                     MovementRecord(
                         lineCode = bus.lineCode,
                         anchorLat = bus.latitude,
                         anchorLon = bus.longitude,
                         lastLat = bus.latitude,
                         lastLon = bus.longitude,
-                        lastMovedAtMillis = if (returnedOnNewTripAfterGap) nowMillis else bus.lastMovedAtMillis,
-                        firstSeenAtPositionMillis = if (returnedOnNewTripAfterGap) nowMillis else (bus.stationarySinceMillis ?: nowMillis),
+                        lastMovedAtMillis = when {
+                            returnedOnNewTripAfterGap || confirmedPhysicalMove -> nowMillis
+                            else -> bus.lastMovedAtMillis
+                        },
+                        firstSeenAtPositionMillis = if (returnedOnNewTripAfterGap || tripChanged) {
+                            nowMillis
+                        } else {
+                            bus.stationarySinceMillis ?: nowMillis
+                        },
                         lastObservedAtMillis = nowMillis,
                         inferredBearing = computedBearing,
                         lastAnchorDistMeters = 0.0,
@@ -151,7 +182,7 @@ internal class GttMovementTracker(
                         lastLat = bus.latitude,
                         lastLon = bus.longitude,
                         lastObservedAtMillis = nowMillis,
-                        inferredBearing = computedBearing ?: prev.inferredBearing,
+                        inferredBearing = computedBearing ?: if (!staleMovementHistory) prev.inferredBearing else null,
                         lastAnchorDistMeters = anchorDistMeters,
                         lastStepMovedForward = stepMovedForward,
                         tripId = bus.tripId ?: prev.tripId,
@@ -160,14 +191,14 @@ internal class GttMovementTracker(
             }
             movementTracker[canonVid] = record
 
-            val stationarySince = if (prev != null && !confirmedPhysicalMove && !returnedOnNewTripAfterGap) {
+            val stationarySince = if (prev != null && !confirmedPhysicalMove && !tripChanged && !returnedOnNewTripAfterGap) {
                 record.firstSeenAtPositionMillis
             } else {
                 null
             }
 
             bus.copy(
-                bearing = bus.bearing ?: record.inferredBearing,
+                bearing = if (zeroBearingContradicted) computedBearing else (bus.bearing ?: record.inferredBearing),
                 lastMovedAtMillis = record.lastMovedAtMillis,
                 stationarySinceMillis = stationarySince,
             )

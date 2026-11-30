@@ -70,6 +70,65 @@ class GtfsRtProtobufParserTest {
     }
 
     @Test
+    fun dropsZeroBearingSentinelWhenStoppedOrNoSpeedButPreservesMovingNorthboundZeroBearing() {
+        val stoppedZero = buildVehiclePosition(
+            tripId = "trip_12_south",
+            routeId = "12U",
+            directionId = 0,
+            lat = 45.0396f,
+            lon = 7.6395f,
+            bearing = 0.0f,
+            speedMs = 0.0f,
+            status = 2,
+            timestamp = 1732180000L,
+            vehicleId = "9049",
+            label = "9049",
+        )
+        val movingDueNorth = buildVehiclePosition(
+            tripId = "trip_12_north",
+            routeId = "12U",
+            directionId = 1,
+            lat = 45.0420f,
+            lon = 7.6400f,
+            bearing = 0.0f,
+            speedMs = 6.0f, // 21.6 km/h moving genuinely due north
+            status = 2,
+            timestamp = 1732180005L,
+            vehicleId = "9046",
+            label = "9046",
+        )
+        val stoppedNonZero = buildVehiclePosition(
+            tripId = "trip_12_north2",
+            routeId = "12U",
+            directionId = 1,
+            lat = 45.0430f,
+            lon = 7.6402f,
+            bearing = 7.0f,
+            speedMs = 0.0f,
+            status = 1,
+            timestamp = 1732180008L,
+            vehicleId = "9037",
+            label = "9037",
+        )
+
+        val out = ByteArrayOutputStream()
+        writeLengthDelimited(out, 1, buildFeedHeader(1732180020L))
+        writeLengthDelimited(out, 2, buildFeedEntity("e1", 4, stoppedZero))
+        writeLengthDelimited(out, 2, buildFeedEntity("e2", 4, movingDueNorth))
+        writeLengthDelimited(out, 2, buildFeedEntity("e3", 4, stoppedNonZero))
+
+        val snapshot = GtfsRtProtobufParser.parseFeedMessage(
+            bytes = out.toByteArray(),
+            sourceName = "GTT Ufficiale",
+            fetchedAtMillis = 1732180020_000L,
+        )
+        val byId = snapshot.allVehicles.associateBy { it.vehicleId }
+        assertEquals(null, byId["9049"]?.bearing)
+        assertEquals(0.0f, byId["9046"]?.bearing ?: -1f, 0.01f)
+        assertEquals(7.0f, byId["9037"]?.bearing ?: -1f, 0.01f)
+    }
+
+    @Test
     fun parsesGtfsRtTripUpdatesDelayAndNextStop() {
         val tripOut = ByteArrayOutputStream()
         writeString(tripOut, 1, "trip_4_101")

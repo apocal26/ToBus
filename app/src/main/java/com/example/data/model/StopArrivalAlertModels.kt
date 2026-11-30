@@ -591,6 +591,76 @@ object ArrivalScheduleCalculator {
     }
 
     /**
+     * Returns a non-null diagnostic reason ONLY when a currently locked live vehicle is freshly
+     * observed on the same line, outside terminus turnaround zones, and unambiguously travelling
+     * in the opposite direction to [rule]'s target stop.
+     *
+     * Intentionally conservative: never triggers on stale GPS, red-light pauses (`bearing == null`),
+     * sharp 90°-135° intersections, or capolinea bay loops.
+     */
+    fun detectConfirmedOppositeDirectionLock(
+        rule: StopArrivalAlertRule,
+        lockedBus: BusVehicle,
+        routePatterns: List<RoutePattern>,
+        lastRemainingMeters: Double,
+        nowMillis: Long,
+    ): String? {
+        val matchesLine = lockedBus.lineCode.equals(rule.lineCode, ignoreCase = true) ||
+            lockedBus.rawRouteId.equals(rule.lineCode, ignoreCase = true)
+        if (!matchesLine || routePatterns.isEmpty()) return null
+
+        val gpsAgeSec = lockedBus.gpsAgeSeconds(nowMillis)
+        if (gpsAgeSec == null || gpsAgeSec > 45L) return null
+
+        val spatial = GttFleetAnalyzer.assessSpatial(lockedBus, routePatterns)
+        val health = GttFleetAnalyzer.assessWithSpatial(lockedBus, spatial, nowMillis)
+        if (health.isInDepot || health.isStaleGps || health.isOffRoute) return null
+        if (GttFleetAnalyzer.isConfirmedMatoPhantomWithSpatial(lockedBus, spatial, true, nowMillis)) return null
+        if (spatial.isNearTerminus) return null
+
+        val stop = rule.toTransitStop()
+        val matchingPattern = routePatterns
+            .filter { it.directionId == stop.directionId && it.points.size >= 2 }
+            .firstOrNull { pat ->
+                pat.stops.any {
+                    it.stopId.equals(stop.stopId, ignoreCase = true) ||
+                        it.stopCode.equals(stop.stopCode, ignoreCase = true)
+                }
+            }
+            ?: routePatterns.firstOrNull { it.directionId == stop.directionId && it.points.size >= 2 }
+            ?: return null
+
+        val poly = matchingPattern.points
+        val busProj = GttFleetAnalyzer.projectAlongPolyline(lockedBus.latitude, lockedBus.longitude, poly) ?: return null
+        val stopProj = GttFleetAnalyzer.projectAlongPolyline(stop.lat, stop.lon, poly) ?: return null
+        if (busProj.perpMeters > 280.0 || stopProj.perpMeters > 200.0) return null
+        if (busProj.alongMeters <= 220.0) return null
+
+        val explicitOppDir = lockedBus.directionId != null && lockedBus.directionId != stop.directionId
+        val resolvedDir = GttFleetAnalyzer.resolveDirectionId(
+            bus = lockedBus,
+            routePatterns = routePatterns,
+            previousDirectionId = null,
+        )
+        val tangentDiff = lockedBus.bearing?.let {
+            GttFleetAnalyzer.angleDiffDeg(it.toDouble(), busProj.tangentBearingDeg)
+        }
+        val strictOppositeHeading = tangentDiff != null && tangentDiff >= 145.0
+        val movingSpeed = (lockedBus.speedKmh ?: 0f) >= 8f
+        val currentRemaining = stopProj.alongMeters - busProj.alongMeters
+        val movedAwayMeters = currentRemaining - lastRemainingMeters
+
+        val confirmedOpposite = (explicitOppDir && strictOppositeHeading) ||
+            (strictOppositeHeading && (movingSpeed || movedAwayMeters >= 60.0) &&
+                (resolvedDir == null || resolvedDir != stop.directionId)) ||
+            (explicitOppDir && resolvedDir != null && resolvedDir != stop.directionId &&
+                movingSpeed && (tangentDiff == null || tangentDiff >= 135.0))
+        if (!confirmedOpposite) return null
+
+        return "src=${lockedBus.sourceName},dir=${lockedBus.directionId},brg=${lockedBus.bearing?.roundToInt() ?: -1}°,diff=${tangentDiff?.roundToInt() ?: -1}°,spd=${lockedBus.speedKmh?.roundToInt() ?: -1}kmh"
+    }
+
+    /**
      * Computes along-route distance and baseline urban travel time from the origin capolinea
      * of [stop.directionId] to [stop]. Used to detect stops located close enough to a capolinea
      * that a user's `leadMinutes` window begins before the bus leaves the bay.

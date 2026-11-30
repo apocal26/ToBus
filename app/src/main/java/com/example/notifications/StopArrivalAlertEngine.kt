@@ -152,6 +152,7 @@ object StopArrivalAlertEngine {
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var fallbackLoopJob: Job? = null
     private val lastArrivalBoardByRuleId = ConcurrentHashMap<String, Pair<Long, List<StopArrival>>>()
+    private val oppositeDirStrikeByRuleId = ConcurrentHashMap<String, Pair<String, Int>>()
 
     @Volatile
     private var lastBaselineVehicles: List<BusVehicle> = emptyList()
@@ -437,6 +438,7 @@ object StopArrivalAlertEngine {
         }
         prefs.removeActiveLiveTrackState(ruleId)
         lastArrivalBoardByRuleId.remove(ruleId)
+        oppositeDirStrikeByRuleId.remove(ruleId)
         StopArrivalLiveNotifier.markRuleCancelled(ruleId)
         StopArrivalLiveNotifier.cancelNotification(appContext, ruleId)
         if (existing != null) {
@@ -553,6 +555,7 @@ object StopArrivalAlertEngine {
                     )
                 }
                 is LiveBusMatchResult.Approaching -> {
+                    oppositeDirStrikeByRuleId.remove(rule.id)
                     val approach = match.approach
                     if (match.isArrivingNow) {
                         completeArrivalAndCloseWindow(
@@ -643,12 +646,52 @@ object StopArrivalAlertEngine {
                     }
                 }
                 LiveBusMatchResult.NoLiveBusFound -> {
+                    val rawMatch = liveVehicles.firstOrNull {
+                        (it.lineCode.equals(rule.lineCode, ignoreCase = true) ||
+                            it.rawRouteId.equals(rule.lineCode, ignoreCase = true)) &&
+                            (it.vehicleId.equals(existingTrack.lockedVehicleId, ignoreCase = true) ||
+                                it.label.equals(existingTrack.lockedVehicleId, ignoreCase = true))
+                    }
+                    val missingForMs = nowMillis - existingTrack.lastSeenAtMillis
+                    val oppositeReason = rawMatch?.let {
+                        ArrivalScheduleCalculator.detectConfirmedOppositeDirectionLock(
+                            rule = rule,
+                            lockedBus = it,
+                            routePatterns = routePatterns,
+                            lastRemainingMeters = existingTrack.lastRemainingMeters,
+                            nowMillis = nowMillis,
+                        )
+                    }
+                    if (oppositeReason != null) {
+                        val prevStrike = oppositeDirStrikeByRuleId[rule.id]
+                        val nextCount = if (prevStrike != null &&
+                            prevStrike.first.equals(existingTrack.lockedVehicleId, ignoreCase = true)
+                        ) {
+                            prevStrike.second + 1
+                        } else {
+                            1
+                        }
+                        oppositeDirStrikeByRuleId[rule.id] = existingTrack.lockedVehicleId to nextCount
+                        if (nextCount >= 2 || missingForMs >= 6_000L) {
+                            finishTrackingSilently(
+                                appContext = appContext,
+                                prefs = prefs,
+                                track = existingTrack,
+                                nowMillis = nowMillis,
+                                reason = "opposite_direction($oppositeReason)",
+                                markWindowCompleted = false,
+                            )
+                            return
+                        }
+                    } else {
+                        oppositeDirStrikeByRuleId.remove(rule.id)
+                    }
+
                     val graceMs = if (existingTrack.lastRemainingMeters <= NEAR_STOP_MISSING_THRESHOLD_METERS) {
                         NEAR_STOP_MISSING_GPS_GRACE_MS
                     } else {
                         MISSING_GPS_GRACE_MS
                     }
-                    val missingForMs = nowMillis - existingTrack.lastSeenAtMillis
                     if (missingForMs >= graceMs) {
                         if (existingTrack.lastRemainingMeters <= NEAR_STOP_MISSING_THRESHOLD_METERS) {
                             completeArrivalAndCloseWindow(
@@ -678,12 +721,6 @@ object StopArrivalAlertEngine {
                             )
                         }
                     } else {
-                        val rawMatch = liveVehicles.firstOrNull {
-                            (it.lineCode.equals(rule.lineCode, ignoreCase = true) ||
-                                it.rawRouteId.equals(rule.lineCode, ignoreCase = true)) &&
-                                (it.vehicleId.equals(existingTrack.lockedVehicleId, ignoreCase = true) ||
-                                    it.label.equals(existingTrack.lockedVehicleId, ignoreCase = true))
-                        }
                         val poolInfo = if (rawMatch != null) {
                             val ageSec = rawMatch.gpsAgeSeconds(nowMillis) ?: -1L
                             "inPool=true(src=${rawMatch.sourceName},dir=${rawMatch.directionId},brg=${rawMatch.bearing?.roundToInt() ?: -1},spd=${rawMatch.speedKmh?.roundToInt() ?: -1},age=${ageSec}s)"
@@ -776,7 +813,7 @@ object StopArrivalAlertEngine {
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.ALERTS,
                 message = "LIVE START(sched) L.${rule.lineCode} #${approach.bus.label} @ $stopShort · ${approach.remainingMeters.toInt()}m · ${approach.intermediateStops} ferm · ${approach.estimatedEtaSeconds}s",
-                detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s win=${activeWindow.windowKey} allBuses=${rule.notifyAllBusesInWindow}",
+                detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s dir=${approach.bus.directionId} brg=${approach.bus.bearing?.roundToInt() ?: -1}° spd=${approach.bus.speedKmh?.roundToInt() ?: -1}kmh stop=${approach.bus.stopId ?: "-"} next=${approach.bus.nextStopId ?: "-"} win=${activeWindow.windowKey} allBuses=${rule.notifyAllBusesInWindow}",
                 severity = DiagSeverity.OK,
             )
             return
@@ -1145,6 +1182,7 @@ object StopArrivalAlertEngine {
         }
         prefs.removeActiveLiveTrackState(rule.id)
         lastArrivalBoardByRuleId.remove(rule.id)
+        oppositeDirStrikeByRuleId.remove(rule.id)
         StopArrivalLiveNotifier.postArrivedNotification(appContext, rule, vehicleLabel)
         val stopShort = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName }
         ToBusDiagnosticsLog.record(
@@ -1168,6 +1206,7 @@ object StopArrivalAlertEngine {
         }
         prefs.removeActiveLiveTrackState(track.ruleId)
         lastArrivalBoardByRuleId.remove(track.ruleId)
+        oppositeDirStrikeByRuleId.remove(track.ruleId)
         StopArrivalLiveNotifier.markRuleCancelled(track.ruleId)
         StopArrivalLiveNotifier.cancelNotification(appContext, track.ruleId)
         ToBusDiagnosticsLog.record(

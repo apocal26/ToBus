@@ -1060,5 +1060,279 @@ class StopArrivalAlertEngineTest {
         )
         assertTrue("Sustained traffic pause must drift ETA upward gradually (expected 322..330s, got ${trafficEta}s)", trafficEta in 322L..330L)
     }
+
+    @Test
+    fun beta6OppositeDirection9049AtSantaRitaDoesNotLockAndFastAbortsWhilePreservingValidNorthbound() {
+        val now = epochAt(2026, 11, 30, 16, 45)
+        val nowSec = now / 1000L
+
+        // North-South corridor (~7° northbound dir=1 -> Santa Rita #317, ~187° southbound dir=0 -> Allason Cap)
+        val northPoints = (0..30).map { i -> GeoPoint(45.0320 + i * 0.0008, 7.6386 + i * 0.00012) }
+        val southPoints = northPoints.reversed()
+        val santaRita = TransitStop("317", "317", "Santa Rita", northPoints[19].lat, northPoints[19].lon, 1)
+        val sanMarinoNorth = TransitStop("315", "315", "San Marino N", northPoints[9].lat, northPoints[9].lon, 1)
+        val sanMarinoSouth = TransitStop("316", "316", "San Marino S", northPoints[9].lat, northPoints[9].lon, 0)
+        val patterns = listOf(
+            RoutePattern(
+                id = "12_dir1",
+                name = "Porta Nuova",
+                directionId = 1,
+                segments = listOf(northPoints),
+                stops = listOf(
+                    TransitStop("310", "310", "Allason Cap", northPoints.first().lat, northPoints.first().lon, 1),
+                    sanMarinoNorth,
+                    santaRita,
+                    TransitStop("325", "325", "Porta Nuova", northPoints.last().lat, northPoints.last().lon, 1),
+                ),
+            ),
+            RoutePattern(
+                id = "12_dir0",
+                name = "Allason Cap",
+                directionId = 0,
+                segments = listOf(southPoints),
+                stops = listOf(
+                    TransitStop("326", "326", "Porta Nuova S", southPoints.first().lat, southPoints.first().lon, 0),
+                    sanMarinoSouth,
+                    TransitStop("311", "311", "Allason Cap Arrivo", southPoints.last().lat, southPoints.last().lon, 0),
+                ),
+            ),
+        )
+        val ruleSantaRita = StopArrivalAlertRule(
+            id = "rule_12_santarita",
+            enabled = true,
+            lineCode = "12",
+            stopId = "317",
+            stopCode = "317",
+            stopName = "Santa Rita",
+            directionId = 1,
+            terminusName = "Porta Nuova",
+            lat = santaRita.lat,
+            lon = santaRita.lon,
+            daysOfWeek = setOf(1),
+            defaultWindow = TimeWindow(16 * 60 + 30, 17 * 60),
+            leadMinutes = 10,
+        )
+
+        // 1. Cross-trip TripUpdates bleed protection: stale northbound TU for #9049 must NOT stamp
+        //    nextStopId=#317 onto #9049's new southbound tripId!
+        val gtt9049SouthNewTrip = BusVehicle(
+            entityId = "ent_9049",
+            vehicleId = "9049",
+            label = "9049",
+            rawRouteId = "12U",
+            lineCode = "12",
+            tripId = "trip_12_south_new",
+            directionId = null,
+            latitude = northPoints[9].lat,
+            longitude = northPoints[9].lon,
+            bearing = null,
+            speedKmh = null,
+            timestampSeconds = nowSec - 19L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            sourceName = "GTT Ufficiale",
+            contributingSources = setOf("GTT Ufficiale"),
+        )
+        val staleNorthTripUpdate = com.example.data.model.TripDelayInfo(
+            tripId = "trip_12_north_old",
+            vehicleId = "9049",
+            routeId = "12U",
+            delaySeconds = 60,
+            nextStopId = "317",
+            timestampSeconds = nowSec - 900L,
+        )
+        val enriched9049 = com.example.data.network.GttVehicleMergeEngine.enrichWithTripUpdates(
+            vehicles = listOf(gtt9049SouthNewTrip),
+            activeTripUpdates = listOf(staleNorthTripUpdate),
+        ).first()
+        assertNull("Conflicting-trip TripUpdate must NOT bleed northbound nextStopId onto southbound #9049", enriched9049.nextStopId)
+
+        // 2. Cross-trip merge protection: lagging BusOne on old northbound trip must NOT bleed dir=1 / brg=7°
+        //    onto fresher GTT Ufficiale on new southbound trip!
+        val laggingNorthBusOne = gtt9049SouthNewTrip.copy(
+            tripId = "trip_12_north_old",
+            directionId = 1,
+            bearing = 7f,
+            timestampSeconds = nowSec - 92L,
+            sourceName = "BusOne Proxy",
+            contributingSources = setOf("BusOne Proxy"),
+        )
+        val merged9049 = com.example.data.network.GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(enriched9049),
+            busOneVehicles = listOf(laggingNorthBusOne),
+            nowMillis = now,
+            focusLine = "12",
+        ).first()
+        assertNull("Cross-trip merge must NOT copy old northbound directionId", merged9049.directionId)
+        assertNull("Cross-trip merge must NOT copy old northbound bearing", merged9049.bearing)
+
+        // With unknown direction & unknown bearing on two-way corridor, #9049 MUST NOT falsely trigger LIVE START
+        val discoveryRes = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = ruleSantaRita,
+            liveVehicles = listOf(merged9049),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+        )
+        assertTrue("Ambiguous #9049 must NOT trigger false LIVE START, got $discoveryRes", discoveryRes is LiveBusMatchResult.NoLiveBusFound)
+
+        // 3. Confirmed opposite-direction fast-abort detector (Beta 6 MaTO Live #9049: dir=0, brg=187°, spd=1..19, age=1s)
+        val mato9049Opposite = merged9049.copy(
+            directionId = 0,
+            bearing = 187f,
+            speedKmh = 1f,
+            timestampSeconds = nowSec - 1L,
+            sourceName = "MaTO Live",
+            contributingSources = setOf("MaTO Live"),
+        )
+        val oppReason = ArrivalScheduleCalculator.detectConfirmedOppositeDirectionLock(
+            rule = ruleSantaRita,
+            lockedBus = mato9049Opposite,
+            routePatterns = patterns,
+            lastRemainingMeters = 876.0,
+            nowMillis = now,
+        )
+        assertNotNull("Confirmed opposite-direction #9049 (dir=0, brg=187°) must trigger fast abort", oppReason)
+
+        // 4. Symmetric non-regression checks: valid northbound bus #9046 MUST still lock & NEVER false-abort!
+        val gtt9046Northbound = gtt9049SouthNewTrip.copy(
+            entityId = "ent_9046",
+            vehicleId = "9046",
+            label = "9046",
+            tripId = "trip_12_north_live",
+            directionId = null,
+            bearing = 7f,
+            speedKmh = null,
+            timestampSeconds = nowSec - 15L,
+        )
+        val validMatch = ArrivalScheduleCalculator.selectBestApproachingLiveBus(
+            rule = ruleSantaRita,
+            liveVehicles = listOf(gtt9046Northbound),
+            routePatterns = patterns,
+            lockedVehicleId = null,
+            nowMillis = now,
+        )
+        assertTrue("Valid northbound #9046 from GTT Ufficiale must still lock, got $validMatch", validMatch is LiveBusMatchResult.Approaching)
+
+        // Red-light pause (null bearing, null dir, spd=0) must NEVER trigger opposite-direction abort
+        val paused9046 = gtt9046Northbound.copy(bearing = null, directionId = null, speedKmh = 0f)
+        assertNull(
+            "Paused northbound bus with null bearing must NOT abort",
+            ArrivalScheduleCalculator.detectConfirmedOppositeDirectionLock(
+                rule = ruleSantaRita,
+                lockedBus = paused9046,
+                routePatterns = patterns,
+                lastRemainingMeters = 876.0,
+                nowMillis = now,
+            ),
+        )
+
+        // Sharp 120° urban intersection turn (127° vs 7° north) on valid dir=1 must NEVER trigger opposite-direction abort
+        val turning9046 = gtt9046Northbound.copy(directionId = 1, bearing = 127f, speedKmh = 14f)
+        assertNull(
+            "Valid bus rounding sharp 120° corner must NOT abort",
+            ArrivalScheduleCalculator.detectConfirmedOppositeDirectionLock(
+                rule = ruleSantaRita,
+                lockedBus = turning9046,
+                routePatterns = patterns,
+                lastRemainingMeters = 876.0,
+                nowMillis = now,
+            ),
+        )
+
+        // Bus near origin capolinea turning around (even pointing 187°) must NEVER trigger opposite-direction abort
+        val nearTerminusTurn = mato9049Opposite.copy(
+            latitude = northPoints[0].lat,
+            longitude = northPoints[0].lon,
+        )
+        assertNull(
+            "Bus near capolinea turnaround zone must NOT abort",
+            ArrivalScheduleCalculator.detectConfirmedOppositeDirectionLock(
+                rule = ruleSantaRita,
+                lockedBus = nearTerminusTurn,
+                routePatterns = patterns,
+                lastRemainingMeters = 1700.0,
+                nowMillis = now,
+            ),
+        )
+    }
+
+    @Test
+    fun movementTrackerClearsStaleHeadingAcrossTripsAndOverridesContradictedZeroBearing() {
+        val tmpDir = java.nio.file.Files.createTempDirectory("tobus_mov_test").toFile()
+        try {
+            val diskCache = com.example.data.network.GttRepositoryDiskCache(tmpDir)
+            val depotService = com.example.data.network.GttDepotGeometryService(
+                cacheFileProvider = { java.io.File(tmpDir, "depots.json") },
+                httpClientProvider = { okhttp3.OkHttpClient() },
+                userAgent = "Test",
+                overpassEndpoints = emptyList(),
+            )
+            val tracker = com.example.data.network.GttMovementTracker(diskCache, depotService)
+            val t0 = epochAt(2026, 11, 30, 16, 40)
+
+            // 1. #9049 moves north (~7°) on trip_north -> infers northbound bearing
+            val northStart = BusVehicle(
+                entityId = "e_9049",
+                vehicleId = "9049",
+                label = "9049",
+                rawRouteId = "12U",
+                lineCode = "12",
+                tripId = "trip_north",
+                directionId = null,
+                latitude = 45.0390,
+                longitude = 7.6395,
+                bearing = null,
+                speedKmh = null,
+                timestampSeconds = t0 / 1000L,
+                stopId = null,
+                status = VehicleStopStatus.IN_TRANSIT_TO,
+            )
+            tracker.enrichWithTripUpdatesAndMovement(listOf(northStart), emptyList(), t0)
+            val northMoved = tracker.enrichWithTripUpdatesAndMovement(
+                listOf(northStart.copy(latitude = 45.0410, longitude = 7.6398, timestampSeconds = (t0 + 25_000L) / 1000L)),
+                emptyList(),
+                t0 + 25_000L,
+            ).first()
+            assertNotNull(northMoved.bearing)
+            assertTrue("Expected northbound inferred bearing (~7°), got ${northMoved.bearing}", GttFleetAnalyzer.angleDiffDeg(northMoved.bearing!!.toDouble(), 7.0) < 15.0)
+
+            // 2. #9049 switches to new southbound trip with bearing=null -> MUST NOT carry old northbound bearing!
+            val newSouthTripFirst = northStart.copy(
+                tripId = "trip_south",
+                latitude = 45.04232,
+                longitude = 7.64005,
+                bearing = null,
+                timestampSeconds = (t0 + 180_000L) / 1000L,
+            )
+            val afterTripChange = tracker.enrichWithTripUpdatesAndMovement(
+                listOf(newSouthTripFirst),
+                emptyList(),
+                t0 + 180_000L,
+            ).first()
+            assertNull("New tripId must reset stale northbound inferredBearing", afterTripChange.bearing)
+
+            // 3. #9049 physically moves 285m SOUTH while GTT sends fake bearing=0.0f -> MUST override 0f with ~187°!
+            val southMovedWithFakeZero = newSouthTripFirst.copy(
+                latitude = 45.03978,
+                longitude = 7.63961,
+                bearing = 0.0f,
+                speedKmh = 18f,
+                timestampSeconds = (t0 + 240_000L) / 1000L,
+            )
+            val overridden = tracker.enrichWithTripUpdatesAndMovement(
+                listOf(southMovedWithFakeZero),
+                emptyList(),
+                t0 + 240_000L,
+            ).first()
+            assertNotNull(overridden.bearing)
+            assertTrue("Expected contradicted 0f bearing overridden to ~187° south, got ${overridden.bearing}", GttFleetAnalyzer.angleDiffDeg(overridden.bearing!!.toDouble(), 187.0) < 15.0)
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
 }
+
+
 

@@ -521,6 +521,11 @@ object GtfsRtProtobufParser {
             else -> normalizedTs
         }
 
+        val parsedSpeedKmh = speedMs?.takeIf { !it.isNaN() && it >= 0f }?.let { it * 3.6f }
+        val parsedBearing = bearing
+            ?.takeIf { !it.isNaN() && it in 0f..360f }
+            ?.takeUnless { it == 0f && (parsedSpeedKmh == null || parsedSpeedKmh < 1.5f) }
+
         return BusVehicle(
             entityId = entityId.ifBlank { "${effectiveVehicleId}_${effectiveRoute}" },
             vehicleId = effectiveVehicleId,
@@ -531,8 +536,8 @@ object GtfsRtProtobufParser {
             directionId = directionId,
             latitude = lat,
             longitude = lon,
-            bearing = bearing?.takeIf { !it.isNaN() && it >= 0f },
-            speedKmh = speedMs?.takeIf { !it.isNaN() && it >= 0f }?.let { it * 3.6f },
+            bearing = parsedBearing,
+            speedKmh = parsedSpeedKmh,
             timestampSeconds = clampedTimestamp,
             stopId = stopId,
             status = status,

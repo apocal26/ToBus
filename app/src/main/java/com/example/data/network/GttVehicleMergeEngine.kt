@@ -240,8 +240,14 @@ internal object GttVehicleMergeEngine {
                     GtfsRtProtobufParser.normalizeGttLineCode(tu.routeId).equals(bus.lineCode, ignoreCase = true)
             }
             val vehMatch = (tripByVehicleId[canonVid] ?: tripByVehicleId[bus.vehicleId.trim()])?.takeIf { tu ->
-                tu.routeId.isNullOrBlank() ||
-                    GtfsRtProtobufParser.normalizeGttLineCode(tu.routeId).equals(bus.lineCode, ignoreCase = true)
+                val tuTrip = GtfsRtProtobufParser.normalizeTripId(tu.tripId)
+                val tripConflicts = normTrip != null &&
+                    tuTrip != null &&
+                    !normTrip.equals(tuTrip, ignoreCase = true)
+                !tripConflicts && (
+                    tu.routeId.isNullOrBlank() ||
+                        GtfsRtProtobufParser.normalizeGttLineCode(tu.routeId).equals(bus.lineCode, ignoreCase = true)
+                    )
             }
             val tu = tripMatch ?: vehMatch
             if (tu == null) {
@@ -782,8 +788,21 @@ internal object GttVehicleMergeEngine {
                 (winner.timestampSeconds > 0L && loser.timestampSeconds > 0L &&
                     (winner.timestampSeconds - loser.timestampSeconds) >= MATO_PRECEDENCE_WINDOW_SECONDS)
 
+            val winnerTrip = GtfsRtProtobufParser.normalizeTripId(winner.tripId)
+            val loserTrip = GtfsRtProtobufParser.normalizeTripId(loser.tripId)
+            val sameLineTripConflict = winnerTrip != null &&
+                loserTrip != null &&
+                !winnerTrip.equals(loserTrip, ignoreCase = true)
+
             val mergedBus = if (winner.lineCode.equals(loser.lineCode, ignoreCase = true)) {
-                if (loserStaleDiverged || (loserFromRetained && coordsDiverge)) {
+                if (sameLineTripConflict) {
+                    // Same line, different tripId (e.g. bus reversed at capolinea and lagging feed still
+                    // reports previous run): never bleed old trip's directionId, bearing, or stopIds.
+                    winner.copy(
+                        vehicleId = preferredPhysicalId,
+                        label = preferredLabel,
+                    )
+                } else if (loserStaleDiverged || (loserFromRetained && coordsDiverge)) {
                     val allowTripBorrow = !loserFromRetained && distMeters < 800.0
                     winner.copy(
                         vehicleId = preferredPhysicalId,
@@ -797,12 +816,13 @@ internal object GttVehicleMergeEngine {
                         tripId = winner.tripId ?: if (allowTripBorrow) loser.tripId else null,
                     )
                 } else {
+                    val allowBearingBorrow = !(coordsDiverge && ageDeltaSec >= 60L && distMeters >= 150.0)
                     winner.copy(
                         vehicleId = preferredPhysicalId,
                         label = preferredLabel,
                         contributingSources = winner.contributingSources + loser.contributingSources,
                         directionId = winner.directionId ?: loser.directionId,
-                        bearing = winner.bearing ?: loser.bearing,
+                        bearing = winner.bearing ?: if (allowBearingBorrow) loser.bearing else null,
                         speedKmh = winner.speedKmh ?: loser.speedKmh,
                         stopId = winner.stopId ?: loser.stopId,
                         nextStopId = winner.nextStopId ?: loser.nextStopId,

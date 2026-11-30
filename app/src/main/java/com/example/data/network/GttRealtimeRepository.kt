@@ -182,6 +182,14 @@ class GttRealtimeRepository private constructor(context: Context) {
     @Volatile
     private var lastTripUpdatesFetchMillis: Long = 0L
 
+    private fun freshCachedTripUpdates(nowMillis: Long): List<TripDelayInfo> {
+        val fetchedAt = lastTripUpdatesFetchMillis
+        if (fetchedAt <= 0L || (nowMillis - fetchedAt) > TRIP_UPDATES_CACHE_TTL_MS) {
+            return emptyList()
+        }
+        return lastTripUpdates
+    }
+
     @Volatile
     private var cachedAlerts: List<ServiceAlertInfo> = emptyList()
 
@@ -656,7 +664,11 @@ class GttRealtimeRepository private constructor(context: Context) {
                     timestampMillis = nowMillis,
                 )
             }
-            val enrichedScopeRaw = movementTracker.enrichWithTripUpdatesAndMovement(kinematicallySafeScope, lastTripUpdates, nowMillis)
+            val enrichedScopeRaw = movementTracker.enrichWithTripUpdatesAndMovement(
+                kinematicallySafeScope,
+                freshCachedTripUpdates(nowMillis),
+                nowMillis,
+            )
             val enrichedScope = GttVehicleMergeEngine.applyVerifiedDropoutGrace(
                 freshVehicles = enrichedScopeRaw,
                 graceCache = verifiedDropoutGraceCache,
@@ -1171,7 +1183,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                     }
                 }
 
-                val activeTripUpdates = tripRes?.updates ?: lastTripUpdates
+                val activeTripUpdates = tripRes?.updates ?: freshCachedTripUpdates(nowMillis)
                 val healthyOfficialGtfsOnline = (gttVehicles.isNotEmpty() && !finalGttFrozen) ||
                     (busOneVehicles.isNotEmpty() && !finalBusOneFrozen)
 
@@ -1648,6 +1660,7 @@ class GttRealtimeRepository private constructor(context: Context) {
     companion object {
         private const val USER_AGENT = "ToBusTorino/2.0 (Android Transit Widget)"
         private const val ALERTS_TTL_MS = 3L * 60L * 1000L
+        private const val TRIP_UPDATES_CACHE_TTL_MS = 4L * 60L * 1000L
         internal const val OVERLAY_HTTP_CACHE_TTL_MS = GttVehicleMergeEngine.OVERLAY_HTTP_CACHE_TTL_MS
         private val METRO_LINE_SUMMARY = GttVehicleMergeEngine.METRO_LINE_SUMMARY
 
