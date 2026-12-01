@@ -1,19 +1,46 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +48,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -28,12 +56,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,14 +71,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.ServiceAlertInfo
@@ -58,19 +98,28 @@ import com.example.data.model.ServiceAlertOrganizer
 import com.example.data.model.highestAlertCategory
 import com.example.data.model.tr
 import com.example.ui.glass.AccentIconBadge
-import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.GlassModalDialog
 import com.example.ui.glass.GlassShimmerBox
+import com.example.ui.glass.LightHapticKind
+import com.example.ui.glass.LocalGlassModalDismiss
 import com.example.ui.glass.glassInteractive
+import com.example.ui.glass.glassSpring
+import com.example.ui.glass.glassTactileSpring
+import com.example.ui.glass.performLightHaptic
 import com.example.ui.glass.rememberGlassShimmerBrush
 import com.example.ui.icons.ToBusIcons
+import com.example.ui.theme.GlassPillBorder
+import com.example.ui.theme.GlassPillFill
 import com.example.ui.theme.GlassRowActiveBorder
 import com.example.ui.theme.GlassRowActiveFill
 import com.example.ui.theme.GlassRowBorder
 import com.example.ui.theme.GlassRowFill
+import com.example.ui.theme.GlassSliderBottom
+import com.example.ui.theme.GlassSliderMid
 import com.example.ui.theme.TextBody
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.theme.visualStyle
 import java.util.Locale
@@ -82,10 +131,27 @@ private enum class AlertsScopeFilter {
     NETWORK_WIDE,
 }
 
+private data class AlertsScopeOption(
+    val scope: AlertsScopeFilter,
+    val fullLabel: String,
+    val compactLabel: String,
+    val count: Int,
+    val accent: Color,
+    val testTag: String,
+)
+
+private val AlertItemPlacementSpring = spring<IntOffset>(
+    dampingRatio = 0.82f,
+    stiffness = 420f,
+)
+
 /**
- * Centered Liquid Glass modal displaying deduplicated, intelligently organized GTT service alerts:
- * - Auto-groups into Active Line -> Other Favorite Lines -> Network-wide (Tutte le linee) -> Other Lines.
- * - Provides scope tabs, semantic category filter chips, quick search, and live on-demand refresh.
+ * Optically centered Liquid Glass modal displaying deduplicated GTT service alerts.
+ * Matches the app's design language across inspector cards, sheets, and segmented controls:
+ * - Signature [AccentIconBadge] + ghost action buttons + hairline divider.
+ * - Single elastic sliding Liquid Glass scope control ([AlertsSlidingScopeBar]) using [glassSpring].
+ * - Slim recessed search pill + quiet borderless dot category filters.
+ * - Smooth spring item transitions, subtle edge fade, and accent scrollbar thumb.
  */
 @Composable
 internal fun GttAlertsDialog(
@@ -97,6 +163,8 @@ internal fun GttAlertsDialog(
     onRefresh: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
+    val view = LocalView.current
+
     LaunchedEffect(Unit) {
         if (allAlerts.isEmpty() && !isRefreshing) {
             onRefresh()
@@ -134,7 +202,6 @@ internal fun GttAlertsDialog(
     var selectedCategory by rememberSaveable { mutableStateOf<ServiceAlertCategory?>(null) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    // Keep scope valid if context changes
     val effectiveScope = when {
         scopeFilter == AlertsScopeFilter.ACTIVE_LINE && normalizedSelected.isEmpty() -> AlertsScopeFilter.ALL
         scopeFilter == AlertsScopeFilter.FAVORITES && favoriteSet.isEmpty() -> AlertsScopeFilter.ALL
@@ -205,336 +272,539 @@ internal fun GttAlertsDialog(
     val headerAccent = highestHeaderStyle?.accent ?: secondaryAccent
     val headerSubtitleColor = highestHeaderStyle?.softText ?: TextSubtitle
 
-    GlassModalDialog(
-        onDismissRequest = onDismiss,
-        accentTint = headerAccent,
-        maxWidth = 560.dp,
+    val scopeOptions = remember(
+        deduplicatedAll.size,
+        normalizedSelected,
+        organized.selectedLineAlerts.size,
+        favoriteSet.size,
+        allFavoritesCount,
+        organized.networkWideAlerts.size,
+        primaryAccent,
+        secondaryAccent,
+        highestHeaderStyle,
     ) {
-        // Glass Header with live refresh & close
+        buildList {
+            add(
+                AlertsScopeOption(
+                    scope = AlertsScopeFilter.ALL,
+                    fullLabel = tr("Tutti", "All"),
+                    compactLabel = tr("Tutti", "All"),
+                    count = deduplicatedAll.size,
+                    accent = secondaryAccent,
+                    testTag = "alerts_scope_all",
+                ),
+            )
+            if (normalizedSelected.isNotEmpty()) {
+                add(
+                    AlertsScopeOption(
+                        scope = AlertsScopeFilter.ACTIVE_LINE,
+                        fullLabel = "${tr("Linea", "Line")} $normalizedSelected",
+                        compactLabel = "L. $normalizedSelected",
+                        count = organized.selectedLineAlerts.size,
+                        accent = highestHeaderStyle?.accent ?: primaryAccent,
+                        testTag = "alerts_scope_active_line",
+                    ),
+                )
+            }
+            if (favoriteSet.isNotEmpty()) {
+                add(
+                    AlertsScopeOption(
+                        scope = AlertsScopeFilter.FAVORITES,
+                        fullLabel = tr("Preferite", "Favorites"),
+                        compactLabel = tr("Pref.", "Favs"),
+                        count = allFavoritesCount,
+                        accent = primaryAccent,
+                        testTag = "alerts_scope_favorites",
+                    ),
+                )
+            }
+            if (organized.networkWideAlerts.isNotEmpty()) {
+                add(
+                    AlertsScopeOption(
+                        scope = AlertsScopeFilter.NETWORK_WIDE,
+                        fullLabel = tr("Rete", "Network"),
+                        compactLabel = tr("Rete", "Net"),
+                        count = organized.networkWideAlerts.size,
+                        accent = secondaryAccent,
+                        testTag = "alerts_scope_network",
+                    ),
+                )
+            }
+        }
+    }
+
+    GlassModalDialog(
+        onDismissRequest = {
+            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+            onDismiss()
+        },
+        accentTint = headerAccent,
+        maxWidth = 540.dp,
+        maxHeightFraction = 0.84f,
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        val animatedDismiss = LocalGlassModalDismiss.current ?: {
+            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+            onDismiss()
+        }
+
+        // 1. Cohesive Header matching SelectedBusInspectorCard / SelectedStopArrivalsCard / QuickOneShotAlertDialog
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 8.dp, top = 16.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AccentIconBadge(
-                icon = if (deduplicatedAll.isNotEmpty()) {
-                    ToBusIcons.NotificationsActive
-                } else {
-                    ToBusIcons.NotificationsNone
-                },
+                icon = ToBusIcons.NotificationsActive,
                 accent = headerAccent,
-                size = 42.dp,
-                iconSize = 20.dp,
+                size = 38.dp,
+                iconSize = 19.dp,
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
                     text = tr("Avvisi GTT", "GTT Alerts"),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 val subtitleText = when {
-                    isRefreshing && deduplicatedAll.isEmpty() -> tr("Caricamento avvisi GTT in corso…", "Loading GTT alerts…")
-                    deduplicatedAll.isEmpty() -> tr("Nessun avviso attivo o nei prossimi 7 gg", "No active or upcoming 7-day alerts")
+                    isRefreshing && deduplicatedAll.isEmpty() ->
+                        tr("Aggiornamento avvisi…", "Updating alerts…")
+                    deduplicatedAll.isEmpty() ->
+                        tr("Nessun avviso attivo o nei prossimi 7 gg", "No active or 7-day alerts")
                     else -> buildList {
                         if (organized.selectedLineAlerts.isNotEmpty()) {
-                            add("${organized.selectedLineAlerts.size} ${tr("Linea", "Line")} $normalizedSelected")
+                            add("${organized.selectedLineAlerts.size} ${tr("su Linea", "on Line")} $normalizedSelected")
                         }
                         if (organized.networkWideAlerts.isNotEmpty()) {
                             add("${organized.networkWideAlerts.size} ${tr("rete", "network")}")
                         }
-                        add("${deduplicatedAll.size} ${tr("unici", "total")}")
+                        add("${deduplicatedAll.size} ${tr("attivi", "active")}")
                     }.joinToString(" · ")
                 }
                 Text(
                     text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = headerSubtitleColor,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = headerSubtitleColor.copy(alpha = 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (isRefreshing) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .background(GlassRowFill, CircleShape)
-                        .border(1.dp, GlassRowBorder, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = headerAccent,
-                    )
-                }
-            } else {
-                GlassCircleIconButton(
-                    icon = Icons.Rounded.Refresh,
-                    contentDescription = tr("Aggiorna avvisi GTT", "Refresh GTT alerts"),
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag("refresh_alerts_dialog_button"),
-                )
-            }
-            GlassCircleIconButton(
+
+            AlertsHeaderGhostButton(
+                icon = Icons.Rounded.Refresh,
+                contentDescription = tr("Aggiorna avvisi GTT", "Refresh GTT alerts"),
+                tint = if (isRefreshing) headerAccent else TextSubtitle.copy(alpha = 0.82f),
+                iconSize = 19.dp,
+                spinning = isRefreshing,
+                onClick = {
+                    if (!isRefreshing) {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        onRefresh()
+                    }
+                },
+                modifier = Modifier.testTag("refresh_alerts_dialog_button"),
+            )
+            AlertsHeaderGhostButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.cd_close),
-                onClick = onDismiss,
+                tint = TextSubtitle.copy(alpha = 0.90f),
+                iconSize = 17.dp,
+                showSubtleBackdrop = true,
+                onClick = { animatedDismiss() },
                 modifier = Modifier.testTag("close_alerts_dialog_button"),
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        // Hairline divider separating header identity from controls & content (matches bus inspector)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .height(0.5.dp)
+                .background(Color(0x1AFFFFFF)),
+        )
 
-        if (isRefreshing && deduplicatedAll.isEmpty()) {
-            val shimmer = rememberGlassShimmerBrush()
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                repeat(3) {
-                    GlassShimmerBox(
+        val hasAnyVisible = if (effectiveScope == AlertsScopeFilter.ALL) {
+            filteredSelected.isNotEmpty() ||
+                filteredFavorites.isNotEmpty() ||
+                filteredNetwork.isNotEmpty() ||
+                filteredOther.isNotEmpty()
+        } else {
+            filteredScopedFlat.isNotEmpty()
+        }
+
+        val bodyState = when {
+            isRefreshing && deduplicatedAll.isEmpty() -> "loading"
+            deduplicatedAll.isEmpty() -> "empty_all"
+            else -> "ready"
+        }
+
+        AnimatedContent(
+            targetState = bodyState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+            transitionSpec = {
+                (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 0.98f, animationSpec = tween(200, easing = FastOutSlowInEasing)))
+                    .togetherWith(fadeOut(tween(120)))
+                    .using(SizeTransform(clip = false))
+            },
+            label = "gtt_alerts_root_state",
+        ) { state ->
+            when (state) {
+                "loading" -> {
+                    val shimmer = rememberGlassShimmerBrush()
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(82.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        brush = shimmer,
-                    )
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        repeat(3) {
+                            GlassShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(84.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                brush = shimmer,
+                            )
+                        }
+                    }
                 }
-            }
-        } else if (deduplicatedAll.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(16.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(16.dp))
-                    .padding(14.dp),
-            ) {
-                Text(
-                    text = tr(
-                        "Nessuna deviazione o avviso GTT attivo oggi o previsto nella prossima settimana.",
-                        "No GTT diversions or service alerts active today or scheduled for the next week.",
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextBody,
-                )
-            }
-        } else {
-            // Scope Filter Tabs
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                item {
-                    AlertFilterPill(
-                        label = "${tr("Tutti", "All")} (${deduplicatedAll.size})",
-                        selected = effectiveScope == AlertsScopeFilter.ALL,
-                        accent = secondaryAccent,
-                        onClick = { scopeFilter = AlertsScopeFilter.ALL },
-                        testTag = "alerts_scope_all",
-                    )
-                }
-                if (normalizedSelected.isNotEmpty()) {
-                    item {
-                        AlertFilterPill(
-                            label = "${tr("Linea", "Line")} $normalizedSelected (${organized.selectedLineAlerts.size})",
-                            selected = effectiveScope == AlertsScopeFilter.ACTIVE_LINE,
-                            accent = highestHeaderStyle?.accent ?: primaryAccent,
-                            onClick = { scopeFilter = AlertsScopeFilter.ACTIVE_LINE },
-                            testTag = "alerts_scope_active_line",
+
+                "empty_all" -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                            .background(GlassRowFill, RoundedCornerShape(16.dp))
+                            .border(0.85.dp, GlassRowBorder, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = tr(
+                                "Nessuna deviazione o avviso GTT attivo oggi o previsto nella prossima settimana.",
+                                "No GTT diversions or service alerts active today or scheduled for the next week.",
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextBody,
                         )
                     }
                 }
-                if (favoriteSet.isNotEmpty()) {
-                    item {
-                        AlertFilterPill(
-                            label = "${tr("★ Preferite", "★ Favorites")} ($allFavoritesCount)",
-                            selected = effectiveScope == AlertsScopeFilter.FAVORITES,
-                            accent = primaryAccent,
-                            onClick = { scopeFilter = AlertsScopeFilter.FAVORITES },
-                            testTag = "alerts_scope_favorites",
-                        )
-                    }
-                }
-                if (organized.networkWideAlerts.isNotEmpty()) {
-                    item {
-                        AlertFilterPill(
-                            label = "${tr("Rete GTT", "Network")} (${organized.networkWideAlerts.size})",
-                            selected = effectiveScope == AlertsScopeFilter.NETWORK_WIDE,
-                            accent = secondaryAccent,
-                            onClick = { scopeFilter = AlertsScopeFilter.NETWORK_WIDE },
-                            testTag = "alerts_scope_network",
-                        )
-                    }
-                }
-            }
 
-            // Semantic Category Chips (only if >= 2 categories exist in current scope)
-            if (categoryCounts.size >= 2) {
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    item {
-                        AlertFilterPill(
-                            label = tr("Tutte le tipologie", "All types"),
-                            selected = effectiveCategory == null,
-                            accent = secondaryAccent,
-                            compact = true,
-                            onClick = { selectedCategory = null },
-                            testTag = "alerts_cat_all",
-                        )
-                    }
-                    items(categoryCounts.entries.toList(), key = { it.key.id }) { (category, count) ->
-                        val style = category.visualStyle()
-                        AlertFilterPill(
-                            label = "${category.label} ($count)",
-                            selected = effectiveCategory == category,
-                            accent = style.accent,
-                            compact = true,
-                            onClick = {
-                                selectedCategory = if (effectiveCategory == category) null else category
-                            },
-                            testTag = "alerts_cat_${category.id}",
-                        )
-                    }
-                }
-            }
-
-            // Quick Search Field when many alerts exist
-            if (deduplicatedAll.size >= 6) {
-                Spacer(modifier = Modifier.height(8.dp))
-                AlertsSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val hasAnyVisible = if (effectiveScope == AlertsScopeFilter.ALL) {
-                filteredSelected.isNotEmpty() ||
-                    filteredFavorites.isNotEmpty() ||
-                    filteredNetwork.isNotEmpty() ||
-                    filteredOther.isNotEmpty()
-            } else {
-                filteredScopedFlat.isNotEmpty()
-            }
-
-            if (!hasAnyVisible) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(GlassRowFill, RoundedCornerShape(16.dp))
-                        .border(1.dp, GlassRowBorder, RoundedCornerShape(16.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = if (normalizedQuery.isNotEmpty()) {
-                            tr("Nessun avviso trovato per \"$searchQuery\".", "No alerts found for \"$searchQuery\".")
-                        } else if (effectiveScope == AlertsScopeFilter.ACTIVE_LINE) {
-                            tr("Nessun avviso specifico attivo per la Linea $normalizedSelected.", "No specific active alerts for Line $normalizedSelected.")
-                        } else {
-                            tr("Nessun avviso corrisponde ai filtri selezionati.", "No alerts match the selected filters.")
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextBody,
-                    )
-                    if (effectiveScope != AlertsScopeFilter.ALL || effectiveCategory != null || searchQuery.isNotEmpty()) {
-                        val resetInt = remember { MutableInteractionSource() }
-                        Box(
+                else -> {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // 2. Controls Cluster: Single Elastic Sliding Glass Scope Bar + Slim Search + Quiet Dot Filters
+                        Column(
                             modifier = Modifier
-                                .heightIn(min = 44.dp)
-                                .glassInteractive(resetInt, enableHoverScale = false) {
-                                    scopeFilter = AlertsScopeFilter.ALL
-                                    selectedCategory = null
-                                    searchQuery = ""
-                                }
-                                .background(GlassRowActiveFill, RoundedCornerShape(999.dp))
-                                .border(1.dp, GlassRowActiveBorder, RoundedCornerShape(999.dp))
-                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                                .testTag("alerts_reset_filters_button"),
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp),
                         ) {
-                            Text(
-                                text = tr("Mostra tutti gli avvisi", "Show all alerts"),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
-                            )
+                            if (scopeOptions.size >= 2) {
+                                AlertsSlidingScopeBar(
+                                    options = scopeOptions,
+                                    selectedScope = effectiveScope,
+                                    onSelect = { next ->
+                                        if (scopeFilter != next) {
+                                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                            scopeFilter = next
+                                        }
+                                    },
+                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                )
+                            }
+
+                            if (deduplicatedAll.size >= 6) {
+                                AlertsSearchBar(
+                                    query = searchQuery,
+                                    onQueryChange = { searchQuery = it },
+                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                )
+                            }
+
+                            if (categoryCounts.size >= 2) {
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentPadding = PaddingValues(horizontal = 18.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    item(key = "cat_all") {
+                                        AlertCategoryDotFilter(
+                                            label = tr("Tutte", "All"),
+                                            count = null,
+                                            dotColor = null,
+                                            selected = effectiveCategory == null,
+                                            accent = secondaryAccent,
+                                            onClick = {
+                                                if (selectedCategory != null) {
+                                                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                                    selectedCategory = null
+                                                }
+                                            },
+                                            testTag = "alerts_cat_all",
+                                        )
+                                    }
+                                    items(categoryCounts.entries.toList(), key = { it.key.id }) { (category, count) ->
+                                        val style = category.visualStyle()
+                                        AlertCategoryDotFilter(
+                                            label = category.label,
+                                            count = count,
+                                            dotColor = style.accent,
+                                            selected = effectiveCategory == category,
+                                            accent = style.accent,
+                                            onClick = {
+                                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                                selectedCategory = if (effectiveCategory == category) null else category
+                                            },
+                                            testTag = "alerts_cat_${category.id}",
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 4.dp),
-                ) {
-                    if (effectiveScope == AlertsScopeFilter.ALL) {
-                        if (filteredSelected.isNotEmpty()) {
-                            alertSectionBlock(
-                                sectionKey = "sec_active",
-                                title = "${tr("LINEA", "LINE")} $normalizedSelected",
-                                badge = tr("Linea attiva", "Active line"),
-                                accent = highestHeaderStyle?.accent ?: secondaryAccent,
-                                alerts = filteredSelected,
-                                selectedLine = normalizedSelected,
-                                favoriteSet = favoriteSet,
-                                nowSec = nowSec,
-                                highlightForLine = true,
-                            )
-                        }
-                        if (filteredFavorites.isNotEmpty()) {
-                            alertSectionBlock(
-                                sectionKey = "sec_favorites",
-                                title = tr("LINEE PREFERITE ★", "FAVORITE LINES ★"),
-                                badge = "${filteredFavorites.size}",
-                                accent = primaryAccent,
-                                alerts = filteredFavorites,
-                                selectedLine = normalizedSelected,
-                                favoriteSet = favoriteSet,
-                                nowSec = nowSec,
-                                highlightForLine = false,
-                            )
-                        }
-                        if (filteredNetwork.isNotEmpty()) {
-                            alertSectionBlock(
-                                sectionKey = "sec_network",
-                                title = tr("RETE GTT · TUTTE LE LINEE", "GTT NETWORK · ALL LINES"),
-                                badge = "${filteredNetwork.size}",
-                                accent = secondaryAccent,
-                                alerts = filteredNetwork,
-                                selectedLine = normalizedSelected,
-                                favoriteSet = favoriteSet,
-                                nowSec = nowSec,
-                                highlightForLine = false,
-                            )
-                        }
-                        if (filteredOther.isNotEmpty()) {
-                            alertSectionBlock(
-                                sectionKey = "sec_other",
-                                title = tr("ALTRE LINEE", "OTHER LINES"),
-                                badge = "${filteredOther.size}",
-                                accent = TextSubtitle,
-                                alerts = filteredOther,
-                                selectedLine = normalizedSelected,
-                                favoriteSet = favoriteSet,
-                                nowSec = nowSec,
-                                highlightForLine = false,
-                            )
-                        }
-                    } else {
-                        items(
-                            items = filteredScopedFlat,
-                            key = { "flat_${it.id}_${it.headerText.hashCode()}" },
-                        ) { alert ->
-                            AlertItemCard(
-                                alert = alert,
-                                selectedLine = normalizedSelected,
-                                favoriteSet = favoriteSet,
-                                nowSec = nowSec,
-                                highlightForLine = effectiveScope == AlertsScopeFilter.ACTIVE_LINE,
-                            )
+
+                        // 3. Animated List vs Empty Filtered State
+                        AnimatedContent(
+                            targetState = hasAnyVisible,
+                            transitionSpec = {
+                                fadeIn(tween(165, easing = FastOutSlowInEasing))
+                                    .togetherWith(fadeOut(tween(110)))
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false),
+                            label = "gtt_alerts_filtered_state",
+                        ) { visible ->
+                            if (!visible) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                                        .background(GlassRowFill, RoundedCornerShape(16.dp))
+                                        .border(0.85.dp, GlassRowBorder, RoundedCornerShape(16.dp))
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = if (normalizedQuery.isNotEmpty()) {
+                                            tr("Nessun avviso trovato per \"$searchQuery\".", "No alerts found for \"$searchQuery\".")
+                                        } else if (effectiveScope == AlertsScopeFilter.ACTIVE_LINE) {
+                                            tr("Nessun avviso specifico attivo per la Linea $normalizedSelected.", "No specific active alerts for Line $normalizedSelected.")
+                                        } else {
+                                            tr("Nessun avviso corrisponde ai filtri selezionati.", "No alerts match the selected filters.")
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextBody,
+                                    )
+                                    if (effectiveScope != AlertsScopeFilter.ALL || effectiveCategory != null || searchQuery.isNotEmpty()) {
+                                        val resetInt = remember { MutableInteractionSource() }
+                                        Box(
+                                            modifier = Modifier
+                                                .heightIn(min = 40.dp)
+                                                .glassInteractive(
+                                                    interactionSource = resetInt,
+                                                    enableHoverScale = false,
+                                                    hapticKind = LightHapticKind.TAP_SOFT,
+                                                ) {
+                                                    scopeFilter = AlertsScopeFilter.ALL
+                                                    selectedCategory = null
+                                                    searchQuery = ""
+                                                }
+                                                .background(GlassRowActiveFill, RoundedCornerShape(999.dp))
+                                                .border(0.9.dp, GlassRowActiveBorder, RoundedCornerShape(999.dp))
+                                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                                .testTag("alerts_reset_filters_button"),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = tr("Mostra tutti gli avvisi", "Show all alerts"),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = TextPrimary,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                val listState = rememberLazyListState()
+                                val canScrollUp by remember(listState) {
+                                    derivedStateOf { listState.canScrollBackward }
+                                }
+                                val canScrollDown by remember(listState) {
+                                    derivedStateOf { listState.canScrollForward }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .drawWithContent {
+                                            drawContent()
+                                            val layoutInfo = listState.layoutInfo
+                                            val totalItems = layoutInfo.totalItemsCount
+                                            val visibleCount = layoutInfo.visibleItemsInfo.size
+                                            if (totalItems > visibleCount && visibleCount > 0 && size.height > 40f) {
+                                                val barWidth = 2.5.dp.toPx()
+                                                val vPad = 10.dp.toPx()
+                                                val trackHeight = (size.height - vPad * 2f).coerceAtLeast(24f)
+                                                val thumbFraction = (visibleCount.toFloat() / totalItems.toFloat()).coerceIn(0.16f, 0.78f)
+                                                val thumbHeight = (trackHeight * thumbFraction)
+                                                    .coerceAtLeast(24.dp.toPx())
+                                                    .coerceAtMost(trackHeight)
+                                                val maxFirstIndex = (totalItems - visibleCount).coerceAtLeast(1)
+                                                val progress = (listState.firstVisibleItemIndex.toFloat() / maxFirstIndex.toFloat())
+                                                    .coerceIn(0f, 1f)
+                                                val thumbY = vPad + (trackHeight - thumbHeight) * progress
+                                                val barX = size.width - barWidth - 5.dp.toPx()
+                                                val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                                                drawRoundRect(
+                                                    color = Color.White.copy(alpha = 0.08f),
+                                                    topLeft = Offset(barX, vPad),
+                                                    size = Size(barWidth, trackHeight),
+                                                    cornerRadius = radius,
+                                                )
+                                                drawRoundRect(
+                                                    color = headerAccent.copy(alpha = 0.62f),
+                                                    topLeft = Offset(barX, thumbY),
+                                                    size = Size(barWidth, thumbHeight),
+                                                    cornerRadius = radius,
+                                                )
+                                            }
+                                        },
+                                ) {
+                                    LazyColumn(
+                                        state = listState,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                            .drawWithContent {
+                                                drawContent()
+                                                val topFadePx = 16.dp.toPx().coerceAtMost(size.height * 0.2f)
+                                                val bottomFadePx = 28.dp.toPx().coerceAtMost(size.height * 0.25f)
+                                                if (canScrollUp && topFadePx > 0f) {
+                                                    drawRect(
+                                                        brush = Brush.verticalGradient(
+                                                            colors = listOf(Color.Transparent, Color.Black),
+                                                            startY = 0f,
+                                                            endY = topFadePx,
+                                                        ),
+                                                        topLeft = Offset.Zero,
+                                                        size = Size(size.width, topFadePx),
+                                                        blendMode = BlendMode.DstIn,
+                                                    )
+                                                }
+                                                if (canScrollDown && bottomFadePx > 0f) {
+                                                    drawRect(
+                                                        brush = Brush.verticalGradient(
+                                                            colors = listOf(Color.Black, Color.Transparent),
+                                                            startY = size.height - bottomFadePx,
+                                                            endY = size.height,
+                                                        ),
+                                                        topLeft = Offset(0f, size.height - bottomFadePx),
+                                                        size = Size(size.width, bottomFadePx),
+                                                        blendMode = BlendMode.DstIn,
+                                                    )
+                                                }
+                                            },
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
+                                    ) {
+                                        if (effectiveScope == AlertsScopeFilter.ALL) {
+                                            var isFirstSection = true
+                                            if (filteredSelected.isNotEmpty()) {
+                                                alertSectionBlock(
+                                                    sectionKey = "sec_active",
+                                                    title = "${tr("Linea", "Line")} $normalizedSelected",
+                                                    countLabel = tr("Linea attiva", "Active line"),
+                                                    accent = highestHeaderStyle?.accent ?: secondaryAccent,
+                                                    alerts = filteredSelected,
+                                                    selectedLine = normalizedSelected,
+                                                    favoriteSet = favoriteSet,
+                                                    nowSec = nowSec,
+                                                    highlightForLine = true,
+                                                    showNetworkBadgeOnCards = false,
+                                                    isFirstSection = isFirstSection,
+                                                )
+                                                isFirstSection = false
+                                            }
+                                            if (filteredFavorites.isNotEmpty()) {
+                                                alertSectionBlock(
+                                                    sectionKey = "sec_favorites",
+                                                    title = tr("Linee preferite", "Favorite lines"),
+                                                    countLabel = "${filteredFavorites.size}",
+                                                    accent = primaryAccent,
+                                                    alerts = filteredFavorites,
+                                                    selectedLine = normalizedSelected,
+                                                    favoriteSet = favoriteSet,
+                                                    nowSec = nowSec,
+                                                    highlightForLine = false,
+                                                    showNetworkBadgeOnCards = false,
+                                                    isFirstSection = isFirstSection,
+                                                )
+                                                isFirstSection = false
+                                            }
+                                            if (filteredNetwork.isNotEmpty()) {
+                                                alertSectionBlock(
+                                                    sectionKey = "sec_network",
+                                                    title = tr("Tutta la rete GTT", "Entire GTT network"),
+                                                    countLabel = "${filteredNetwork.size}",
+                                                    accent = secondaryAccent,
+                                                    alerts = filteredNetwork,
+                                                    selectedLine = normalizedSelected,
+                                                    favoriteSet = favoriteSet,
+                                                    nowSec = nowSec,
+                                                    highlightForLine = false,
+                                                    showNetworkBadgeOnCards = false,
+                                                    isFirstSection = isFirstSection,
+                                                )
+                                                isFirstSection = false
+                                            }
+                                            if (filteredOther.isNotEmpty()) {
+                                                alertSectionBlock(
+                                                    sectionKey = "sec_other",
+                                                    title = tr("Altre linee", "Other lines"),
+                                                    countLabel = "${filteredOther.size}",
+                                                    accent = TextSubtitle,
+                                                    alerts = filteredOther,
+                                                    selectedLine = normalizedSelected,
+                                                    favoriteSet = favoriteSet,
+                                                    nowSec = nowSec,
+                                                    highlightForLine = false,
+                                                    showNetworkBadgeOnCards = false,
+                                                    isFirstSection = isFirstSection,
+                                                )
+                                            }
+                                        } else {
+                                            items(
+                                                items = filteredScopedFlat,
+                                                key = { "flat_${it.id}_${it.headerText.hashCode()}" },
+                                            ) { alert ->
+                                                AlertItemCard(
+                                                    alert = alert,
+                                                    selectedLine = normalizedSelected,
+                                                    favoriteSet = favoriteSet,
+                                                    nowSec = nowSec,
+                                                    highlightForLine = effectiveScope == AlertsScopeFilter.ACTIVE_LINE,
+                                                    showNetworkBadge = effectiveScope != AlertsScopeFilter.NETWORK_WIDE,
+                                                    modifier = Modifier.animateItem(
+                                                        fadeInSpec = tween(175),
+                                                        placementSpec = AlertItemPlacementSpring,
+                                                        fadeOutSpec = tween(115),
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -546,19 +816,27 @@ internal fun GttAlertsDialog(
 private fun LazyListScope.alertSectionBlock(
     sectionKey: String,
     title: String,
-    badge: String,
+    countLabel: String,
     accent: Color,
     alerts: List<ServiceAlertInfo>,
     selectedLine: String,
     favoriteSet: Set<String>,
     nowSec: Long,
     highlightForLine: Boolean,
+    showNetworkBadgeOnCards: Boolean,
+    isFirstSection: Boolean,
 ) {
     item(key = "${sectionKey}_header") {
         AlertSectionHeader(
             title = title,
-            badge = badge,
+            countLabel = countLabel,
             accent = accent,
+            topSpacing = if (isFirstSection) 2.dp else 10.dp,
+            modifier = Modifier.animateItem(
+                fadeInSpec = tween(160),
+                placementSpec = AlertItemPlacementSpring,
+                fadeOutSpec = tween(110),
+            ),
         )
     }
     items(
@@ -571,6 +849,12 @@ private fun LazyListScope.alertSectionBlock(
             favoriteSet = favoriteSet,
             nowSec = nowSec,
             highlightForLine = highlightForLine,
+            showNetworkBadge = showNetworkBadgeOnCards,
+            modifier = Modifier.animateItem(
+                fadeInSpec = tween(175),
+                placementSpec = AlertItemPlacementSpring,
+                fadeOutSpec = tween(115),
+            ),
         )
     }
 }
@@ -578,77 +862,239 @@ private fun LazyListScope.alertSectionBlock(
 @Composable
 private fun AlertSectionHeader(
     title: String,
-    badge: String,
+    countLabel: String,
     accent: Color,
+    topSpacing: Dp,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp),
+            .padding(top = topSpacing, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(7.dp)
+                .size(6.dp)
                 .background(accent, CircleShape),
         )
         Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = if (accent == TextSubtitle) TextBody else accent,
+            text = title.uppercase(Locale.ITALIAN),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+            ),
+            color = if (accent == TextSubtitle) TextSubtitle else accent,
         )
+        Text(
+            text = "· $countLabel",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextTertiary,
+        )
+    }
+}
+
+/**
+ * Elastic Sliding Liquid Glass Scope Selector matching [com.example.ui.glass.SlidingGlassSegmentedControl]
+ * and [com.example.ui.components.LinePickerSheet]'s segmented switcher (zero stacked rounded boxes).
+ */
+@Composable
+private fun AlertsSlidingScopeBar(
+    options: List<AlertsScopeOption>,
+    selectedScope: AlertsScopeFilter,
+    onSelect: (AlertsScopeFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (options.isEmpty()) return
+    val selectedIndex = options.indexOfFirst { it.scope == selectedScope }.coerceAtLeast(0)
+    val selectedAccent by animateColorAsState(
+        targetValue = options[selectedIndex].accent,
+        animationSpec = tween(durationMillis = 220),
+        label = "alerts_scope_accent",
+    )
+    val pillShape = RoundedCornerShape(999.dp)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .background(GlassPillFill, pillShape)
+            .border(1.dp, GlassPillBorder, pillShape)
+            .padding(3.5.dp),
+    ) {
+        val slotWidth = maxWidth / options.size
+        val useCompactLabels = slotWidth < 86.dp
+        val indicatorOffset by animateDpAsState(
+            targetValue = slotWidth * selectedIndex,
+            animationSpec = glassSpring(),
+            label = "alerts_scope_indicator_x",
+        )
+
+        // Elastic sliding translucent glass capsule
         Box(
             modifier = Modifier
-                .background(accent.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
-                .border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 7.dp, vertical = 1.dp),
-        ) {
-            Text(
-                text = badge,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (accent == TextSubtitle) TextSubtitle else accent,
-            )
+                .offset(x = indicatorOffset)
+                .width(slotWidth)
+                .fillMaxHeight()
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            selectedAccent.copy(alpha = 0.24f),
+                            GlassSliderMid,
+                            GlassSliderBottom,
+                        ),
+                    ),
+                    shape = pillShape,
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            selectedAccent.copy(alpha = 0.64f),
+                            Color.White.copy(alpha = 0.18f),
+                            selectedAccent.copy(alpha = 0.34f),
+                        ),
+                    ),
+                    shape = pillShape,
+                ),
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            options.forEachIndexed { idx, option ->
+                val isSelected = idx == selectedIndex
+                val interaction = remember(option.testTag) { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val labelScale by animateFloatAsState(
+                    targetValue = when {
+                        pressed -> 0.94f
+                        isSelected -> 1.02f
+                        else -> 1f
+                    },
+                    animationSpec = glassTactileSpring(),
+                    label = "alerts_scope_label_scale",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSelected) TextPrimary else TextSubtitle.copy(alpha = 0.85f),
+                    animationSpec = tween(durationMillis = 160),
+                    label = "alerts_scope_label_color",
+                )
+                val countColor by animateColorAsState(
+                    targetValue = if (isSelected) option.accent else TextTertiary,
+                    animationSpec = tween(durationMillis = 160),
+                    label = "alerts_scope_count_color",
+                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag(option.testTag)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = { onSelect(option.scope) },
+                        )
+                        .padding(horizontal = 4.dp)
+                        .graphicsLayer {
+                            scaleX = labelScale
+                            scaleY = labelScale
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                ) {
+                    Text(
+                        text = if (useCompactLabels) option.compactLabel else option.fullLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            fontSize = if (useCompactLabels) 11.5.sp else 12.sp,
+                        ),
+                        color = labelColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (option.count > 0) {
+                        Text(
+                            text = option.count.toString(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 10.5.sp,
+                            ),
+                            color = countColor,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AlertFilterPill(
+private fun AlertCategoryDotFilter(
     label: String,
+    count: Int?,
+    dotColor: Color?,
     selected: Boolean,
     accent: Color,
-    compact: Boolean = false,
     onClick: () -> Unit,
     testTag: String,
 ) {
     val interaction = remember(testTag) { MutableInteractionSource() }
-    val shape = RoundedCornerShape(999.dp)
-    Box(
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 180),
+        label = "cat_filter_bg",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) TextPrimary else TextSubtitle.copy(alpha = 0.85f),
+        animationSpec = tween(durationMillis = 180),
+        label = "cat_filter_text",
+    )
+    val dotScale by animateFloatAsState(
+        targetValue = if (selected) 1.25f else 1f,
+        animationSpec = glassTactileSpring(),
+        label = "cat_filter_dot_scale",
+    )
+    Row(
         modifier = Modifier
-            .heightIn(min = if (compact) 36.dp else 40.dp)
+            .heightIn(min = 34.dp)
             .glassInteractive(interaction, enableHoverScale = false, onClick = onClick)
-            .background(
-                color = if (selected) accent.copy(alpha = 0.22f) else GlassRowFill,
-                shape = shape,
-            )
-            .border(
-                width = if (selected) 1.2.dp else 1.dp,
-                color = if (selected) accent.copy(alpha = 0.70f) else GlassRowBorder,
-                shape = shape,
-            )
-            .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 8.dp)
+            .background(bgColor, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag(testTag),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (dotColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .graphicsLayer {
+                        scaleX = dotScale
+                        scaleY = dotScale
+                    }
+                    .background(dotColor, CircleShape),
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
-            color = if (selected) TextPrimary else TextSubtitle,
+            color = labelColor,
             maxLines = 1,
         )
+        if (count != null) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) labelColor.copy(alpha = 0.78f) else TextTertiary,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -656,22 +1102,37 @@ private fun AlertFilterPill(
 private fun AlertsSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(999.dp)
+    val focusInteraction = remember { MutableInteractionSource() }
+    val isFocused by focusInteraction.collectIsFocusedAsState()
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) secondaryAccent.copy(alpha = 0.62f) else Color(0x1EFFFFFF),
+        animationSpec = tween(durationMillis = 180),
+        label = "alerts_search_border",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isFocused) secondaryAccent else TextSubtitle.copy(alpha = 0.75f),
+        animationSpec = tween(durationMillis = 180),
+        label = "alerts_search_icon",
+    )
+
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .background(GlassRowFill, shape)
-            .border(1.dp, GlassRowBorder, shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .heightIn(min = 40.dp)
+            .background(Color(0x12FFFFFF), shape)
+            .border(0.9.dp, borderColor, shape)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
-            tint = TextSubtitle,
-            modifier = Modifier.size(17.dp),
+            tint = iconTint,
+            modifier = Modifier.size(16.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Box(modifier = Modifier.weight(1f)) {
@@ -679,26 +1140,33 @@ private fun AlertsSearchBar(
                 Text(
                     text = tr("Cerca linea, via o evento…", "Search line, street or event…"),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
+                    color = TextSubtitle.copy(alpha = 0.72f),
                 )
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
+                interactionSource = focusInteraction,
                 textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
-                cursorBrush = SolidColor(ToBusThemeTokens.secondaryAccent),
+                cursorBrush = SolidColor(secondaryAccent),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("alerts_search_input"),
             )
         }
-        if (query.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = query.isNotEmpty(),
+            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.78f, animationSpec = glassTactileSpring()),
+            exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.78f, animationSpec = tween(110)),
+        ) {
             val clearInt = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .clickable(interactionSource = clearInt, indication = null) { onQueryChange("") }
+                    .glassInteractive(clearInt, enableHoverScale = false, hapticKind = LightHapticKind.TAP_SOFT) {
+                        onQueryChange("")
+                    }
                     .testTag("alerts_search_clear"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -706,13 +1174,14 @@ private fun AlertsSearchBar(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = tr("Cancella ricerca", "Clear search"),
                     tint = TextSubtitle,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlertItemCard(
     alert: ServiceAlertInfo,
@@ -720,12 +1189,15 @@ private fun AlertItemCard(
     favoriteSet: Set<String>,
     nowSec: Long,
     highlightForLine: Boolean,
+    showNetworkBadge: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     val category = remember(alert) { alert.classifyCategory() }
     val style = remember(category) { category.visualStyle() }
     val cardShape = remember { RoundedCornerShape(16.dp) }
-    val bgColor = if (highlightForLine) style.accent.copy(alpha = 0.16f) else GlassRowFill
-    val borderColor = if (highlightForLine) style.accent.copy(alpha = 0.56f) else GlassRowBorder
+    val bgColor = if (highlightForLine) style.accent.copy(alpha = 0.13f) else Color(0x0EFFFFFF)
+    val borderColor = if (highlightForLine) style.accent.copy(alpha = 0.44f) else Color(0x18FFFFFF)
     val isItalian = com.example.data.model.AppLocale.isItalian()
     val validity = remember(alert, nowSec, isItalian) { alert.validityLabel(nowSec) }
     val activeNow = remember(alert, nowSec) { alert.isActiveNow(nowSec) }
@@ -739,96 +1211,115 @@ private fun AlertItemCard(
                 .then(ServiceAlertOrganizer.naturalLineComparator),
         )
     }
-    val visibleLines = remember(sortedLines) { sortedLines.take(7) }
+    val visibleLines = remember(sortedLines) { sortedLines.take(8) }
     val extraLinesCount = (sortedLines.size - visibleLines.size).coerceAtLeast(0)
     val isNetworkWide = remember(alert) { ServiceAlertOrganizer.isNetworkWide(alert) }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
             .background(bgColor, cardShape)
             .drawBehind {
-                val barWidth = (if (highlightForLine) 4.dp else 2.5.dp).toPx()
-                drawRect(
-                    color = style.accent.copy(alpha = if (highlightForLine) 0.95f else 0.72f),
-                    size = Size(width = barWidth, height = size.height),
+                val barWidth = (if (highlightForLine) 3.5.dp else 2.5.dp).toPx()
+                val vInset = 12.dp.toPx().coerceAtMost(size.height * 0.22f)
+                val barHeight = (size.height - vInset * 2f).coerceAtLeast(16.dp.toPx())
+                drawRoundRect(
+                    color = style.accent.copy(alpha = if (highlightForLine) 0.92f else 0.72f),
+                    topLeft = Offset(0f, vInset),
+                    size = Size(width = barWidth, height = barHeight),
+                    cornerRadius = CornerRadius(barWidth, barWidth),
                 )
             }
-            .border(1.dp, borderColor, cardShape)
+            .border(0.85.dp, borderColor, cardShape)
             .then(
                 if (isLongDesc) {
-                    Modifier.clickable { isExpanded = !isExpanded }
+                    Modifier.clickable {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        isExpanded = !isExpanded
+                    }
                 } else {
                     Modifier
                 },
             )
-            .animateContentSize()
-            .padding(start = 15.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f))
+            .padding(start = 15.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Row 1: Semantic category pill + validity status
+        // 1. Quiet typographic metadata line (category + validity — zero competing pill boxes)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .background(
-                        style.accent.copy(alpha = if (highlightForLine) 0.24f else 0.16f),
-                        RoundedCornerShape(999.dp),
-                    )
-                    .border(
-                        1.dp,
-                        style.accent.copy(alpha = if (highlightForLine) 0.58f else 0.42f),
-                        RoundedCornerShape(999.dp),
-                    )
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = style.icon,
-                    contentDescription = null,
-                    tint = style.softText,
-                    modifier = Modifier.size(12.dp),
+            Icon(
+                imageVector = style.icon,
+                contentDescription = null,
+                tint = style.softText,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = category.label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = style.softText,
+                maxLines = 1,
+            )
+            if (validity != null) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextTertiary,
                 )
                 Text(
-                    text = category.label,
+                    text = validity,
                     style = MaterialTheme.typography.labelSmall,
-                    color = style.softText,
+                    color = if (activeNow) TextBody.copy(alpha = 0.86f) else TextSubtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-            }
-
-            if (validity != null) {
-                val vColor = if (activeNow) TextPrimary.copy(alpha = 0.88f) else TextSubtitle
-                Box(
-                    modifier = Modifier
-                        .background(Color(0x1CFFFFFF), RoundedCornerShape(999.dp))
-                        .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = validity,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = vColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
 
-        // Row 2: Affected line chips or "Tutta la rete" badge
+        // 2. Hero Title — immediate visual focus
+        if (alert.headerText.isNotBlank()) {
+            Text(
+                text = alert.headerText,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = TextPrimary,
+            )
+        }
+
+        // 3. Clean body copy
+        if (alert.descriptionText.isNotBlank() && alert.descriptionText != alert.headerText) {
+            Text(
+                text = alert.descriptionText,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextBody.copy(alpha = 0.86f),
+                maxLines = if (isExpanded || !isLongDesc) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isLongDesc) {
+                Text(
+                    text = if (isExpanded) tr("Riduci", "Less") else tr("Leggi tutto", "Read more"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = style.softText,
+                )
+            }
+        }
+
+        // 4. Compact borderless line tags at bottom (only when specific lines apply, or network-wide in flat views)
         val primaryAccent = ToBusThemeTokens.primaryAccent
         val secondaryAccent = ToBusThemeTokens.secondaryAccent
         if (visibleLines.isNotEmpty()) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                items(visibleLines, key = { it }) { line ->
+                visibleLines.forEach { line ->
                     val isSelectedLineChip = highlightForLine && line.equals(selectedLine, ignoreCase = true)
                     val isFavLine = line.uppercase(Locale.ROOT) in favoriteSet
                     Box(
@@ -836,87 +1327,122 @@ private fun AlertItemCard(
                             .background(
                                 color = when {
                                     isSelectedLineChip -> style.accent
-                                    isFavLine -> primaryAccent.copy(alpha = 0.18f)
-                                    else -> Color(0x18FFFFFF)
+                                    isFavLine -> primaryAccent.copy(alpha = 0.16f)
+                                    else -> Color(0x16FFFFFF)
                                 },
-                                shape = RoundedCornerShape(999.dp),
+                                shape = RoundedCornerShape(7.dp),
                             )
-                            .border(
-                                width = 1.dp,
-                                color = when {
-                                    isSelectedLineChip -> style.accent
-                                    isFavLine -> primaryAccent.copy(alpha = 0.48f)
-                                    else -> Color(0x30FFFFFF)
-                                },
-                                shape = RoundedCornerShape(999.dp),
-                            )
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
                         Text(
-                            text = if (isFavLine && !isSelectedLineChip) "★ $line" else tr("Linea $line", "Line $line"),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = if (isFavLine && !isSelectedLineChip) "★ $line" else line,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelectedLineChip || isFavLine) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
                             color = when {
                                 isSelectedLineChip -> style.onAccentInk
                                 isFavLine -> primaryAccent
-                                else -> TextSubtitle
+                                else -> TextBody.copy(alpha = 0.88f)
                             },
                         )
                     }
                 }
                 if (extraLinesCount > 0) {
-                    item(key = "more_lines") {
-                        Box(
-                            modifier = Modifier
-                                .background(Color(0x18FFFFFF), RoundedCornerShape(999.dp))
-                                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = "+$extraLinesCount ${tr("altre", "more")}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSubtitle,
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0x12FFFFFF), RoundedCornerShape(7.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "+$extraLinesCount",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSubtitle,
+                        )
                     }
                 }
             }
-        } else if (isNetworkWide) {
-            Box(
-                modifier = Modifier
-                    .background(secondaryAccent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                    .border(1.dp, secondaryAccent.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = tr("Tutta la rete GTT", "Entire GTT network"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = secondaryAccent,
-                )
-            }
+        } else if (isNetworkWide && showNetworkBadge) {
+            Text(
+                text = tr("Tutta la rete GTT", "Entire GTT network"),
+                style = MaterialTheme.typography.labelSmall,
+                color = secondaryAccent.copy(alpha = 0.86f),
+                modifier = Modifier.padding(top = 1.dp),
+            )
         }
+    }
+}
 
-        if (alert.headerText.isNotBlank()) {
-            Text(
-                text = alert.headerText,
-                style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary,
+/**
+ * Calm, low-profile ghost action button matching [StopHeaderGhostActionButton]
+ * (full 48dp touch target, borderless unless pressed or subtle close disc).
+ */
+@Composable
+private fun AlertsHeaderGhostButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    iconSize: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showSubtleBackdrop: Boolean = false,
+    spinning: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val rotation = if (spinning) {
+        val transition = rememberInfiniteTransition(label = "alerts_header_spin")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "alerts_header_spin_angle",
+        )
+        angle
+    } else {
+        0f
+    }
+
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "alerts_header_tint",
+    )
+    val backdropFill = when {
+        pressed -> Color(0x26FFFFFF)
+        showSubtleBackdrop -> Color(0x14FFFFFF)
+        else -> Color.Transparent
+    }
+    val backdropBorder = when {
+        pressed -> Color(0x36FFFFFF)
+        showSubtleBackdrop -> Color(0x1EFFFFFF)
+        else -> Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .glassInteractive(interactionSource = interactionSource, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(backdropFill, CircleShape)
+                .border(0.75.dp, backdropBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = animatedTint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer { rotationZ = rotation },
             )
-        }
-        if (alert.descriptionText.isNotBlank() && alert.descriptionText != alert.headerText) {
-            Text(
-                text = alert.descriptionText,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextBody,
-                maxLines = if (isExpanded || !isLongDesc) Int.MAX_VALUE else 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (isLongDesc) {
-                Text(
-                    text = if (isExpanded) tr("Riduci", "Less") else tr("Leggi tutto", "Read more"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = style.softText,
-                )
-            }
         }
     }
 }

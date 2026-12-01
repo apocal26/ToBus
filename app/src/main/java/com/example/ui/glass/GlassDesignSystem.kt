@@ -5,8 +5,27 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.Build
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.WindowManager
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.launch
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -43,7 +62,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -723,8 +741,14 @@ fun DirectionColorBadge(
 }
 
 /**
+ * Triggers the enclosing [GlassModalDialog]'s animated exit transition before invoking `onDismissRequest`.
+ */
+val LocalGlassModalDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/**
  * True Dark Translucent Glass modal dialog with top specular border reflection,
- * optional ambient tint wash, and zero opaque Material AlertDialog chrome.
+ * optional ambient tint wash, edge-to-edge physical centering (including cutout displays),
+ * and synchronized spring/scrim enter & exit animations.
  */
 @Composable
 fun GlassModalDialog(
@@ -732,19 +756,85 @@ fun GlassModalDialog(
     accentTint: Color? = null,
     modifier: Modifier = Modifier,
     maxWidth: Dp = 520.dp,
+    maxHeightFraction: Float = 0.86f,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
     dismissOnBackPress: Boolean = true,
     dismissOnClickOutside: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val latestOnDismiss by rememberUpdatedState(onDismissRequest)
+    var isDismissing by remember { mutableStateOf(false) }
+    val entrance = remember { Animatable(0f) }
+    val scrimAlpha = remember { Animatable(0f) }
+
+    val triggerAnimatedDismiss: () -> Unit = remember {
+        {
+            if (!isDismissing) {
+                isDismissing = true
+                scope.launch {
+                    val scrimJob = launch {
+                        scrimAlpha.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing),
+                        )
+                    }
+                    val cardJob = launch {
+                        entrance.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 155, easing = FastOutSlowInEasing),
+                        )
+                    }
+                    scrimJob.join()
+                    cardJob.join()
+                    latestOnDismiss()
+                }
+            }
+        }
+    }
+
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { triggerAnimatedDismiss() },
         properties = DialogProperties(
             dismissOnBackPress = dismissOnBackPress,
-            dismissOnClickOutside = dismissOnClickOutside,
+            dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),
     ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        DisposableEffect(dialogWindow) {
+            dialogWindow?.let { win ->
+                win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+                win.decorView.setPadding(0, 0, 0, 0)
+                win.setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                )
+                win.setGravity(Gravity.CENTER)
+                win.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+                win.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                win.setDimAmount(0f)
+                win.setWindowAnimations(0)
+                @Suppress("DEPRECATION")
+                win.statusBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                win.navigationBarColor = android.graphics.Color.TRANSPARENT
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val attrs = win.attributes
+                    attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    win.attributes = attrs
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val attrs = win.attributes
+                    attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    win.attributes = attrs
+                }
+                WindowCompat.setDecorFitsSystemWindows(win, false)
+            }
+            onDispose {}
+        }
+
         val borderBrush = remember(accentTint) {
             Brush.verticalGradient(
                 colors = listOf(
@@ -765,66 +855,95 @@ fun GlassModalDialog(
         val scrimInteraction = remember { MutableInteractionSource() }
         val cardInteraction = remember { MutableInteractionSource() }
 
-        val entrance = remember { Animatable(0f) }
         LaunchedEffect(Unit) {
-            entrance.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.74f, stiffness = 430f),
-            )
+            launch {
+                scrimAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 185, easing = FastOutSlowInEasing),
+                )
+            }
+            launch {
+                entrance.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f),
+                )
+            }
         }
+
         val density = LocalDensity.current
         val slideOffsetPx = remember(density) { with(density) { 18.dp.toPx() } }
+        // Use permanent system bars + cutout (excluding IME) so vertical margins remain strictly symmetric
+        // and mathematically center the modal on physical screen height, while imePadding() lifts smoothly for keyboard.
+        val barInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+        val symmetricVerticalInset = maxOf(
+            barInsets.calculateTopPadding(),
+            barInsets.calculateBottomPadding(),
+        )
 
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
-                .imePadding()
+                .drawBehind {
+                    drawRect(Color.Black.copy(alpha = (0.72f * scrimAlpha.value).coerceIn(0f, 1f)))
+                }
                 .clickable(
                     interactionSource = scrimInteraction,
                     indication = null,
-                    enabled = dismissOnClickOutside,
-                    onClick = onDismissRequest,
-                )
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            contentAlignment = Alignment.Center,
+                    enabled = dismissOnClickOutside && !isDismissing,
+                    onClick = { triggerAnimatedDismiss() },
+                ),
         ) {
-            val cappedMaxHeight = (this.maxHeight * 0.90f).coerceAtLeast(240.dp)
-
-            Box(
-                modifier = modifier
-                    .widthIn(max = maxWidth)
-                    .fillMaxWidth()
-                    .heightIn(max = cappedMaxHeight)
-                    .graphicsLayer {
-                        val p = entrance.value
-                        alpha = p
-                        val s = 0.94f + 0.06f * p
-                        scaleX = s
-                        scaleY = s
-                        translationY = slideOffsetPx * (1f - p)
-                    }
-                    .background(ModalGlassSurfaceBrush, ModalDialogShape)
-                    .then(
-                        if (accentWashBrush != null) {
-                            Modifier.background(accentWashBrush, ModalDialogShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .border(1.2.dp, borderBrush, ModalDialogShape)
-                    .clickable(
-                        interactionSource = cardInteraction,
-                        indication = null,
-                        onClick = {},
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(
+                        top = symmetricVerticalInset + 16.dp,
+                        bottom = symmetricVerticalInset + 16.dp,
+                        start = 18.dp,
+                        end = 18.dp,
                     ),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    content = content,
-                )
+                val cappedMaxHeight = (this.maxHeight * maxHeightFraction).coerceAtLeast(240.dp)
+
+                CompositionLocalProvider(LocalGlassModalDismiss provides triggerAnimatedDismiss) {
+                    Box(
+                        modifier = modifier
+                            .widthIn(max = maxWidth)
+                            .fillMaxWidth()
+                            .heightIn(max = cappedMaxHeight)
+                            .graphicsLayer {
+                                val p = entrance.value
+                                alpha = p.coerceIn(0f, 1f)
+                                val s = 0.94f + 0.06f * p
+                                scaleX = s
+                                scaleY = s
+                                translationY = slideOffsetPx * (1f - p)
+                            }
+                            .background(ModalGlassSurfaceBrush, ModalDialogShape)
+                            .then(
+                                if (accentWashBrush != null) {
+                                    Modifier.background(accentWashBrush, ModalDialogShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .border(1.2.dp, borderBrush, ModalDialogShape)
+                            .clickable(
+                                interactionSource = cardInteraction,
+                                indication = null,
+                                onClick = {},
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(contentPadding),
+                            content = content,
+                        )
+                    }
+                }
             }
         }
     }
