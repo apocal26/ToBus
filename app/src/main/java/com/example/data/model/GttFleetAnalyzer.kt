@@ -857,6 +857,7 @@ object GttFleetAnalyzer {
         val bearing = bus.bearing
         val declared = bus.directionId?.takeIf { it == 0 || it == 1 }
         val nearTerminus = isNearPatternTerminus(bus, dir0 + dir1, 125.0)
+        val terminusOrigin = if (nearTerminus) outboundOriginInfoAtTerminus(bus, dir0, dir1) else null
 
         if (bearing != null && m0.angleDiffDeg != null && m1.angleDiffDeg != null) {
             val dir0StronglyAligned = m0.angleDiffDeg <= 65.0 && m1.angleDiffDeg >= 115.0 && m0.distMeters <= 180.0
@@ -865,13 +866,23 @@ object GttFleetAnalyzer {
             if (declared != null) {
                 val declaredMatch = if (declared == 0) m0 else m1
                 val oppositeMatch = if (declared == 0) m1 else m0
-                val headingStrictlyInverted = if (nearTerminus) {
-                    // Buses exiting a terminus bay or turning around at a loop temporarily pivot 90–140°.
-                    // Only override an explicit declared direction here if overwhelming evidence points opposite.
-                    (declaredMatch.angleDiffDeg ?: 0.0) >= 135.0 &&
+                val isDeclaredFinishedInboundAndDepartingOutbound =
+                    terminusOrigin != null &&
+                        oppositeMatch.directionId == terminusOrigin.outboundDir &&
+                        (declaredMatch.angleDiffDeg ?: 0.0) >= 135.0 &&
                         (oppositeMatch.angleDiffDeg ?: 180.0) <= 45.0 &&
                         oppositeMatch.distMeters <= 45.0 &&
-                        (declaredMatch.distMeters >= 45.0 || oppositeMatch.distMeters + 18.0 < declaredMatch.distMeters)
+                        (bus.speedKmh ?: 0f) >= 10f
+                val headingStrictlyInverted = if (nearTerminus) {
+                    // Buses exiting a terminus bay or turning around at a loop temporarily pivot 90–140°.
+                    // Only override an explicit declared direction here if overwhelming evidence points opposite
+                    // (or if a stale inbound tripId is already accelerating away along the outbound branch).
+                    isDeclaredFinishedInboundAndDepartingOutbound || (
+                        (declaredMatch.angleDiffDeg ?: 0.0) >= 135.0 &&
+                            (oppositeMatch.angleDiffDeg ?: 180.0) <= 45.0 &&
+                            oppositeMatch.distMeters <= 45.0 &&
+                            (declaredMatch.distMeters >= 45.0 || oppositeMatch.distMeters + 18.0 < declaredMatch.distMeters)
+                        )
                 } else {
                     (declaredMatch.angleDiffDeg ?: 0.0) >= 120.0 &&
                         (oppositeMatch.angleDiffDeg ?: 180.0) <= 60.0 &&
@@ -885,6 +896,40 @@ object GttFleetAnalyzer {
                     oppositeMatch.directionId
                 } else {
                     declared
+                }
+            }
+
+            // Inside a non-circular terminus where one direction ends and the opposite starts,
+            // parked buses retain their arrival bearing and departing buses pivot around the bay/loop.
+            // Never let arrival or bay-turnaround bearings flip the vehicle onto the finished inbound branch.
+            if (terminusOrigin != null) {
+                matchDirectionByStopIds(bus, dir0, dir1)?.let { return it }
+                val outDir = terminusOrigin.outboundDir
+                val inDir = 1 - outDir
+                val outMatch = if (outDir == 0) m0 else m1
+                val inMatch = if (inDir == 0) m0 else m1
+
+                if ((outMatch.angleDiffDeg ?: 180.0) <= 85.0 && outMatch.distMeters <= 180.0) {
+                    return outDir
+                }
+
+                val isGenuinelyArrivingInbound =
+                    validPrevDir != outDir &&
+                        terminusOrigin.inboundEndDistMeters > TERMINUS_BAY_METERS &&
+                        (bus.speedKmh ?: 0f) >= 15f &&
+                        (inMatch.angleDiffDeg ?: 180.0) <= 45.0 &&
+                        (outMatch.angleDiffDeg ?: 0.0) >= 135.0 &&
+                        inMatch.distMeters <= 45.0
+                if (isGenuinelyArrivingInbound) {
+                    return inDir
+                }
+
+                if (terminusOrigin.outboundOriginDistMeters <= 95.0 ||
+                    terminusOrigin.inboundEndDistMeters <= TERMINUS_BAY_METERS ||
+                    validPrevDir == outDir ||
+                    (bus.speedKmh ?: 0f) < 15f
+                ) {
+                    return outDir
                 }
             }
 
@@ -930,7 +975,7 @@ object GttFleetAnalyzer {
 
         // If stationary at a terminus before departure (no bearing & no declared dir),
         // prefer the outbound branch that ORIGINATES here rather than the finished inbound branch.
-        outboundOriginDirectionAtTerminus(bus, dir0, dir1)?.let { return it }
+        (terminusOrigin ?: outboundOriginInfoAtTerminus(bus, dir0, dir1))?.outboundDir?.let { return it }
 
         // Preserve established direction across temporary stops / red lights
         if (validPrevDir != null) {
@@ -971,11 +1016,17 @@ object GttFleetAnalyzer {
         return false
     }
 
-    private fun outboundOriginDirectionAtTerminus(
+    private data class TerminusOriginInfo(
+        val outboundDir: Int,
+        val outboundOriginDistMeters: Double,
+        val inboundEndDistMeters: Double,
+    )
+
+    private fun outboundOriginInfoAtTerminus(
         bus: BusVehicle,
         dir0: List<RoutePattern>,
         dir1: List<RoutePattern>,
-    ): Int? {
+    ): TerminusOriginInfo? {
         fun minOriginDist(patterns: List<RoutePattern>): Double {
             var best = Double.POSITIVE_INFINITY
             for (p in patterns) {
@@ -1010,8 +1061,16 @@ object GttFleetAnalyzer {
         val dir0StartsHere = o0 <= 125.0 && o1 > 200.0 && e1 <= 180.0
         val dir1StartsHere = o1 <= 125.0 && o0 > 200.0 && e0 <= 180.0
         return when {
-            dir0StartsHere && !dir1StartsHere -> 0
-            dir1StartsHere && !dir0StartsHere -> 1
+            dir0StartsHere && !dir1StartsHere -> TerminusOriginInfo(
+                outboundDir = 0,
+                outboundOriginDistMeters = o0,
+                inboundEndDistMeters = e1,
+            )
+            dir1StartsHere && !dir0StartsHere -> TerminusOriginInfo(
+                outboundDir = 1,
+                outboundOriginDistMeters = o1,
+                inboundEndDistMeters = e0,
+            )
             else -> null
         }
     }

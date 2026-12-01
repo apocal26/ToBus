@@ -74,15 +74,15 @@ Dal pannello inferiore puoi cambiare linea al volo o cercare qualsiasi fermata d
 
 ### Avvisi di servizio GTT e notifiche intelligenti
 
-La campanella in alto apre il pannello degli avvisi ufficiali GTT, mentre dalle impostazioni puoi scegliere per quali categorie ricevere notifiche push sulle tue linee preferite:
+La campanella in alto apre il pannello degli avvisi ufficiali GTT, mentre dalle impostazioni puoi scegliere per quali categorie ricevere notifiche push sulle tue linee preferite e sulla rete:
 
 <div align="center">
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/images/service_alerts.jpg" alt="Pannello Avvisi GTT con filtri e ricerca" width="320" />
+      <img src="docs/images/service_alerts.png" alt="Pannello Avvisi GTT con filtri e ricerca" width="320" />
       <br />
-      <sub><b>Avvisi GTT</b>: filtri rapidi per linea attiva, preferite, rete GTT e tipologia (deviazioni, avvisi, info), con ricerca testuale e validità temporale sempre visibile.</sub>
+      <sub><b>Avvisi GTT</b>: filtri rapidi per linea attiva, preferite, rete GTT e tipologia (disservizi, deviazioni, avvisi, info), con ricerca testuale e validità temporale sempre visibile.</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/images/notifications_settings.png" alt="Impostazioni Notifiche e Avvisi" width="320" />
@@ -91,6 +91,16 @@ La campanella in alto apre il pannello degli avvisi ufficiali GTT, mentre dalle 
     </td>
   </tr>
 </table>
+</div>
+
+<br />
+
+<div align="center">
+
+<img src="docs/images/service_alert_notification.png" alt="Notifica push Avviso Rete GTT su sciopero e servizi regolari" width="360" />
+
+<sub><b>Notifiche push GTT in tempo reale</b>: avvisi automatici su scioperi, servizi regolari, deviazioni o disservizi della rete e delle tue linee preferite, consegnati una sola volta senza duplicati.</sub>
+
 </div>
 
 ---

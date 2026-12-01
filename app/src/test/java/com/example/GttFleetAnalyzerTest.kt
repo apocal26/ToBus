@@ -569,6 +569,33 @@ class GttFleetAnalyzerTest {
             bearing = 58f, // 122° from southbound 180°, 58° from northbound 0°
         )
         assertEquals(1, GttFleetAnalyzer.resolveDirectionId(bayExitPivot, patterns))
+
+        // 5. Real-world GTT/MaTO MQTT case (#9035 at capolinea): directionId=null, bus parked in terminus bay (~22m)
+        //    still holding its inbound arrival bearing (0° north) -> MUST resolve to outbound Dir 1, NOT finished Dir 0!
+        val parkedWithArrivalBearing = sampleBus("9035", 45.0648, 7.6451, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 0f,
+            speedKmh = 0f,
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(parkedWithArrivalBearing, patterns))
+
+        // 6. Bus pivoting out of terminus loop (~45m from capolinea) with directionId=null and temporary
+        //    turnaround bearing pointing opposite to outbound (15° north, low speed 10 km/h) -> MUST stay outbound Dir 1!
+        val bayExitNullDirPivot = sampleBus("9035", 45.0646, 7.6451, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 15f,
+            speedKmh = 10f,
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(bayExitNullDirPivot, patterns))
+
+        // 7. Bus genuinely arriving inbound ~95m before North capolinea at cruise speed (22 km/h, bearing 0° north)
+        //    must still classify as inbound Dir 0 until it enters the capolinea bay and slows down.
+        val arrivingInboundAtSpeed = sampleBus("9035", 45.06415, 7.6450, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 0f,
+            speedKmh = 22f,
+        )
+        assertEquals(0, GttFleetAnalyzer.resolveDirectionId(arrivingInboundAtSpeed, patterns, previousDirectionId = 0))
     }
 
     @Test
