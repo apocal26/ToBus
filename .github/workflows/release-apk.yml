@@ -99,54 +99,30 @@ jobs:
           echo "Resolved release version: versionName=${VERSION_CLEAN}, versionCode=${VERSION_CODE}"
           GRADLE_PROPS="-PtobusGithubRepo=${GITHUB_REPO} -PtobusVersionName=${VERSION_CLEAN} -PtobusVersionCode=${VERSION_CODE}"
 
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            SIGN_SOURCE="GitHub Secrets (KEYSTORE_BASE64)"
-            echo "Compiling signed release APK using repository secrets..."
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "${RUNNER_TEMP}/release-upload-key.jks"
-            # Auto-detect the keystore's private key alias and normalize the temporary CI copy to 'upload'
-            # so any user-generated keystore works cleanly with app/build.gradle.kts signingConfigs.release
-            DETECTED_ALIAS="$(keytool -list -keystore "${RUNNER_TEMP}/release-upload-key.jks" -storepass "$STORE_PASSWORD" \
-              | awk -F',' '/PrivateKeyEntry|KeyEntry/ {print $1; exit}')"
-            if [ -z "$DETECTED_ALIAS" ]; then
-              echo "::error::Nessuna chiave privata trovata nel keystore fornito in KEYSTORE_BASE64 (controlla STORE_PASSWORD)."
-              exit 1
-            fi
-            if [ "$DETECTED_ALIAS" != "upload" ]; then
-              echo "Normalizing temporary keystore alias '${DETECTED_ALIAS}' -> 'upload'..."
-              keytool -changealias -keystore "${RUNNER_TEMP}/release-upload-key.jks" \
-                -storepass "$STORE_PASSWORD" -alias "$DETECTED_ALIAS" -destalias upload
-            fi
-            export KEYSTORE_PATH="${RUNNER_TEMP}/release-upload-key.jks"
-            SIGN_PASS="$STORE_PASSWORD"
-            SIGN_KEY_PASS="$KEY_PASSWORD"
-          elif [ -f ".github/signing/tobus-ci-release.b64" ]; then
-            SIGN_SOURCE="Repository persistent CI keystore (.github/signing/tobus-ci-release.b64)"
-            echo "Compiling signed release APK using repository persistent CI keystore (no GitHub Secrets required)..."
-            tr -d '[:space:]' < .github/signing/tobus-ci-release.b64 | base64 -d > "${RUNNER_TEMP}/ci-release.keystore"
-            export KEYSTORE_PATH="${RUNNER_TEMP}/ci-release.keystore"
-            export STORE_PASSWORD="android"
-            export KEY_PASSWORD="android"
-            SIGN_PASS="android"
-            SIGN_KEY_PASS="android"
-          elif [ -f "debug.keystore.base64" ]; then
-            SIGN_SOURCE="Repository debug.keystore.base64 (fallback)"
-            echo "Compiling signed release APK using debug.keystore.base64..."
-            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > "${RUNNER_TEMP}/ci-release.keystore"
-            DETECTED_ALIAS="$(keytool -list -keystore "${RUNNER_TEMP}/ci-release.keystore" -storepass android \
-              | awk -F',' '/PrivateKeyEntry|KeyEntry/ {print $1; exit}')"
-            if [ -n "$DETECTED_ALIAS" ] && [ "$DETECTED_ALIAS" != "upload" ]; then
-              keytool -changealias -keystore "${RUNNER_TEMP}/ci-release.keystore" \
-                -storepass android -alias "$DETECTED_ALIAS" -destalias upload
-            fi
-            export KEYSTORE_PATH="${RUNNER_TEMP}/ci-release.keystore"
-            export STORE_PASSWORD="android"
-            export KEY_PASSWORD="android"
-            SIGN_PASS="android"
-            SIGN_KEY_PASS="android"
-          else
-            echo "::error::Nessun keystore persistente trovato nel repository o nei GitHub Secrets."
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Secret di firma mancanti: configura KEYSTORE_BASE64, STORE_PASSWORD e KEY_PASSWORD nei GitHub Actions Secrets."
             exit 1
           fi
+
+          SIGN_SOURCE="GitHub Secrets (KEYSTORE_BASE64)"
+          echo "Compiling signed release APK using repository secrets..."
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "${RUNNER_TEMP}/release-upload-key.jks"
+          # Auto-detect the keystore's private key alias and normalize the temporary CI copy to 'upload'
+          # so any user-generated keystore works cleanly with app/build.gradle.kts signingConfigs.release
+          DETECTED_ALIAS="$(keytool -list -keystore "${RUNNER_TEMP}/release-upload-key.jks" -storepass "$STORE_PASSWORD" \
+            | awk -F',' '/PrivateKeyEntry|KeyEntry/ {print $1; exit}')"
+          if [ -z "$DETECTED_ALIAS" ]; then
+            echo "::error::Nessuna chiave privata trovata nel keystore fornito in KEYSTORE_BASE64 (controlla STORE_PASSWORD)."
+            exit 1
+          fi
+          if [ "$DETECTED_ALIAS" != "upload" ]; then
+            echo "Normalizing temporary keystore alias '${DETECTED_ALIAS}' -> 'upload'..."
+            keytool -changealias -keystore "${RUNNER_TEMP}/release-upload-key.jks" \
+              -storepass "$STORE_PASSWORD" -alias "$DETECTED_ALIAS" -destalias upload
+          fi
+          export KEYSTORE_PATH="${RUNNER_TEMP}/release-upload-key.jks"
+          SIGN_PASS="$STORE_PASSWORD"
+          SIGN_KEY_PASS="$KEY_PASSWORD"
 
           CERT_SHA256="$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$SIGN_PASS" -alias upload \
             | awk '/SHA256:/ {print $2; exit}')"
