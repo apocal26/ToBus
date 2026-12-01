@@ -8,17 +8,19 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +42,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,6 +73,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -82,15 +86,17 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.example.R
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.ServiceAlertInfo
@@ -140,9 +146,10 @@ private data class AlertsScopeOption(
     val testTag: String,
 )
 
-private val AlertItemPlacementSpring = spring<IntOffset>(
-    dampingRatio = 0.82f,
-    stiffness = 420f,
+private data class AlertsViewportKey(
+    val scope: AlertsScopeFilter,
+    val category: ServiceAlertCategory?,
+    val hasVisible: Boolean,
 )
 
 /**
@@ -151,7 +158,8 @@ private val AlertItemPlacementSpring = spring<IntOffset>(
  * - Signature [AccentIconBadge] + ghost action buttons + hairline divider.
  * - Single elastic sliding Liquid Glass scope control ([AlertsSlidingScopeBar]) using [glassSpring].
  * - Slim recessed search pill + quiet borderless dot category filters.
- * - Smooth spring item transitions, subtle edge fade, and accent scrollbar thumb.
+ * - Locked modal geometry across scope/filter switches, clean crossfade transitions, subtle edge fade,
+ *   and accent scrollbar thumb.
  */
 @Composable
 internal fun GttAlertsDialog(
@@ -164,8 +172,10 @@ internal fun GttAlertsDialog(
     onDismiss: () -> Unit,
 ) {
     val view = LocalView.current
+    val focusManager = LocalFocusManager.current
 
     LaunchedEffect(Unit) {
+        focusManager.clearFocus(force = true)
         if (allAlerts.isEmpty() && !isRefreshing) {
             onRefresh()
         }
@@ -233,8 +243,11 @@ internal fun GttAlertsDialog(
     val normalizedQuery = remember(searchQuery) { ServiceAlertOrganizer.normalizeForMatch(searchQuery) }
     val rawQueryUpper = remember(searchQuery) { searchQuery.trim().uppercase(Locale.ROOT) }
 
-    fun matchesFilters(alert: ServiceAlertInfo): Boolean {
-        if (effectiveCategory != null && alert.classifyCategory() != effectiveCategory) return false
+    fun matchesAlert(
+        alert: ServiceAlertInfo,
+        category: ServiceAlertCategory?,
+    ): Boolean {
+        if (category != null && alert.classifyCategory() != category) return false
         if (normalizedQuery.isEmpty()) return true
         if (alert.affectedLines.any { it.equals(rawQueryUpper, ignoreCase = true) || it.contains(rawQueryUpper, ignoreCase = true) }) {
             return true
@@ -246,20 +259,22 @@ internal fun GttAlertsDialog(
             ServiceAlertOrganizer.normalizeForMatch(alert.descriptionText).contains(normalizedQuery)
     }
 
-    val filteredSelected = remember(organized.selectedLineAlerts, effectiveCategory, normalizedQuery, rawQueryUpper) {
-        organized.selectedLineAlerts.filter(::matchesFilters)
-    }
-    val filteredFavorites = remember(organized.favoriteLineAlerts, effectiveCategory, normalizedQuery, rawQueryUpper) {
-        organized.favoriteLineAlerts.filter(::matchesFilters)
-    }
-    val filteredNetwork = remember(organized.networkWideAlerts, effectiveCategory, normalizedQuery, rawQueryUpper) {
-        organized.networkWideAlerts.filter(::matchesFilters)
-    }
-    val filteredOther = remember(organized.otherLineAlerts, effectiveCategory, normalizedQuery, rawQueryUpper) {
-        organized.otherLineAlerts.filter(::matchesFilters)
-    }
-    val filteredScopedFlat = remember(scopeAlerts, effectiveCategory, normalizedQuery, rawQueryUpper) {
-        scopeAlerts.filter(::matchesFilters)
+    val hasAnyVisible = remember(
+        effectiveScope,
+        effectiveCategory,
+        organized,
+        scopeAlerts,
+        normalizedQuery,
+        rawQueryUpper,
+    ) {
+        if (effectiveScope == AlertsScopeFilter.ALL) {
+            organized.selectedLineAlerts.any { matchesAlert(it, effectiveCategory) } ||
+                organized.favoriteLineAlerts.any { matchesAlert(it, effectiveCategory) } ||
+                organized.networkWideAlerts.any { matchesAlert(it, effectiveCategory) } ||
+                organized.otherLineAlerts.any { matchesAlert(it, effectiveCategory) }
+        } else {
+            scopeAlerts.any { matchesAlert(it, effectiveCategory) }
+        }
     }
 
     val highestHeaderStyle = remember(organized.selectedLineAlerts, organized.networkWideAlerts) {
@@ -333,6 +348,8 @@ internal fun GttAlertsDialog(
         }
     }
 
+    val shouldFillModalHeight = deduplicatedAll.isNotEmpty() || isRefreshing
+
     GlassModalDialog(
         onDismissRequest = {
             performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
@@ -341,6 +358,7 @@ internal fun GttAlertsDialog(
         accentTint = headerAccent,
         maxWidth = 540.dp,
         maxHeightFraction = 0.84f,
+        fillMaxHeight = shouldFillModalHeight,
         contentPadding = PaddingValues(0.dp),
     ) {
         val animatedDismiss = LocalGlassModalDismiss.current ?: {
@@ -431,15 +449,6 @@ internal fun GttAlertsDialog(
                 .background(Color(0x1AFFFFFF)),
         )
 
-        val hasAnyVisible = if (effectiveScope == AlertsScopeFilter.ALL) {
-            filteredSelected.isNotEmpty() ||
-                filteredFavorites.isNotEmpty() ||
-                filteredNetwork.isNotEmpty() ||
-                filteredOther.isNotEmpty()
-        } else {
-            filteredScopedFlat.isNotEmpty()
-        }
-
         val bodyState = when {
             isRefreshing && deduplicatedAll.isEmpty() -> "loading"
             deduplicatedAll.isEmpty() -> "empty_all"
@@ -450,11 +459,11 @@ internal fun GttAlertsDialog(
             targetState = bodyState,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .weight(1f, fill = shouldFillModalHeight),
             transitionSpec = {
                 (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
-                    scaleIn(initialScale = 0.98f, animationSpec = tween(200, easing = FastOutSlowInEasing)))
-                    .togetherWith(fadeOut(tween(120)))
+                    scaleIn(initialScale = 0.985f, animationSpec = tween(200, easing = FastOutSlowInEasing)))
+                    .togetherWith(fadeOut(tween(120, easing = FastOutSlowInEasing)))
                     .using(SizeTransform(clip = false))
             },
             label = "gtt_alerts_root_state",
@@ -501,13 +510,23 @@ internal fun GttAlertsDialog(
                 }
 
                 else -> {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    // Snapshot last multi-category map so collapsing AnimatedVisibility never snaps empty mid-exit
+                    var lastMultiCategoryCounts by remember { mutableStateOf(categoryCounts) }
+                    if (categoryCounts.size >= 2) {
+                        lastMultiCategoryCounts = categoryCounts
+                    }
+                    val displayedCategoryCounts = if (categoryCounts.size >= 2) {
+                        categoryCounts
+                    } else {
+                        lastMultiCategoryCounts
+                    }
+
+                    Column(modifier = Modifier.fillMaxSize()) {
                         // 2. Controls Cluster: Single Elastic Sliding Glass Scope Bar + Slim Search + Quiet Dot Filters
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 12.dp, bottom = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(9.dp),
                         ) {
                             if (scopeOptions.size >= 2) {
                                 AlertsSlidingScopeBar(
@@ -515,6 +534,7 @@ internal fun GttAlertsDialog(
                                     selectedScope = effectiveScope,
                                     onSelect = { next ->
                                         if (scopeFilter != next) {
+                                            focusManager.clearFocus()
                                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
                                             scopeFilter = next
                                         }
@@ -524,6 +544,9 @@ internal fun GttAlertsDialog(
                             }
 
                             if (deduplicatedAll.size >= 6) {
+                                if (scopeOptions.size >= 2) {
+                                    Spacer(modifier = Modifier.height(9.dp))
+                                }
                                 AlertsSearchBar(
                                     query = searchQuery,
                                     onQueryChange = { searchQuery = it },
@@ -531,110 +554,183 @@ internal fun GttAlertsDialog(
                                 )
                             }
 
-                            if (categoryCounts.size >= 2) {
-                                LazyRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(horizontal = 18.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    item(key = "cat_all") {
-                                        AlertCategoryDotFilter(
-                                            label = tr("Tutte", "All"),
-                                            count = null,
-                                            dotColor = null,
-                                            selected = effectiveCategory == null,
-                                            accent = secondaryAccent,
-                                            onClick = {
-                                                if (selectedCategory != null) {
-                                                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                                                    selectedCategory = null
-                                                }
-                                            },
-                                            testTag = "alerts_cat_all",
-                                        )
+                            // Spacer lives inside AnimatedVisibility so vertical collapse glides smoothly down to 0px
+                            AnimatedVisibility(
+                                visible = categoryCounts.size >= 2,
+                                enter = fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                                    expandVertically(
+                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f),
+                                        expandFrom = Alignment.Top,
+                                    ),
+                                exit = fadeOut(tween(115, easing = FastOutSlowInEasing)) +
+                                    shrinkVertically(
+                                        animationSpec = spring(dampingRatio = 0.90f, stiffness = 480f),
+                                        shrinkTowards = Alignment.Top,
+                                    ),
+                                label = "alerts_category_strip_visibility",
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    if (scopeOptions.size >= 2 || deduplicatedAll.size >= 6) {
+                                        Spacer(modifier = Modifier.height(9.dp))
                                     }
-                                    items(categoryCounts.entries.toList(), key = { it.key.id }) { (category, count) ->
-                                        val style = category.visualStyle()
-                                        AlertCategoryDotFilter(
-                                            label = category.label,
-                                            count = count,
-                                            dotColor = style.accent,
-                                            selected = effectiveCategory == category,
-                                            accent = style.accent,
-                                            onClick = {
-                                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                                                selectedCategory = if (effectiveCategory == category) null else category
-                                            },
-                                            testTag = "alerts_cat_${category.id}",
-                                        )
+                                    LazyRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentPadding = PaddingValues(horizontal = 18.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        item(key = "cat_all") {
+                                            AlertCategoryDotFilter(
+                                                label = tr("Tutte", "All"),
+                                                count = null,
+                                                dotColor = null,
+                                                selected = effectiveCategory == null,
+                                                accent = secondaryAccent,
+                                                onClick = {
+                                                    focusManager.clearFocus()
+                                                    if (selectedCategory != null) {
+                                                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                                        selectedCategory = null
+                                                    }
+                                                },
+                                                testTag = "alerts_cat_all",
+                                            )
+                                        }
+                                        items(displayedCategoryCounts.entries.toList(), key = { it.key.id }) { (category, count) ->
+                                            val style = category.visualStyle()
+                                            AlertCategoryDotFilter(
+                                                label = category.label,
+                                                count = count,
+                                                dotColor = style.accent,
+                                                selected = effectiveCategory == category,
+                                                accent = style.accent,
+                                                onClick = {
+                                                    focusManager.clearFocus()
+                                                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                                    selectedCategory = if (effectiveCategory == category) null else category
+                                                },
+                                                testTag = "alerts_cat_${category.id}",
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        // 3. Animated List vs Empty Filtered State
+                        // 3. Steady-Height GPU-Composited Viewport (keyed by scope + category + visibility;
+                        //    NOT keyed by searchQuery so live typing updates in place without crossfading).
+                        val viewportKey = AlertsViewportKey(
+                            scope = effectiveScope,
+                            category = effectiveCategory,
+                            hasVisible = hasAnyVisible,
+                        )
                         AnimatedContent(
-                            targetState = hasAnyVisible,
+                            targetState = viewportKey,
                             transitionSpec = {
-                                fadeIn(tween(165, easing = FastOutSlowInEasing))
-                                    .togetherWith(fadeOut(tween(110)))
+                                (fadeIn(tween(175, easing = FastOutSlowInEasing)) +
+                                    slideInVertically(
+                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f),
+                                        initialOffsetY = { 16 },
+                                    ))
+                                    .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
+                                    .using(SizeTransform(clip = false))
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f, fill = false),
-                            label = "gtt_alerts_filtered_state",
-                        ) { visible ->
-                            if (!visible) {
-                                Column(
+                                .weight(1f),
+                            label = "gtt_alerts_viewport",
+                        ) { target ->
+                            if (!target.hasVisible) {
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 14.dp)
-                                        .background(GlassRowFill, RoundedCornerShape(16.dp))
-                                        .border(0.85.dp, GlassRowBorder, RoundedCornerShape(16.dp))
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        .fillMaxSize()
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(
-                                        text = if (normalizedQuery.isNotEmpty()) {
-                                            tr("Nessun avviso trovato per \"$searchQuery\".", "No alerts found for \"$searchQuery\".")
-                                        } else if (effectiveScope == AlertsScopeFilter.ACTIVE_LINE) {
-                                            tr("Nessun avviso specifico attivo per la Linea $normalizedSelected.", "No specific active alerts for Line $normalizedSelected.")
-                                        } else {
-                                            tr("Nessun avviso corrisponde ai filtri selezionati.", "No alerts match the selected filters.")
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = TextBody,
-                                    )
-                                    if (effectiveScope != AlertsScopeFilter.ALL || effectiveCategory != null || searchQuery.isNotEmpty()) {
-                                        val resetInt = remember { MutableInteractionSource() }
-                                        Box(
-                                            modifier = Modifier
-                                                .heightIn(min = 40.dp)
-                                                .glassInteractive(
-                                                    interactionSource = resetInt,
-                                                    enableHoverScale = false,
-                                                    hapticKind = LightHapticKind.TAP_SOFT,
-                                                ) {
-                                                    scopeFilter = AlertsScopeFilter.ALL
-                                                    selectedCategory = null
-                                                    searchQuery = ""
-                                                }
-                                                .background(GlassRowActiveFill, RoundedCornerShape(999.dp))
-                                                .border(0.9.dp, GlassRowActiveBorder, RoundedCornerShape(999.dp))
-                                                .padding(horizontal = 14.dp, vertical = 8.dp)
-                                                .testTag("alerts_reset_filters_button"),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = tr("Mostra tutti gli avvisi", "Show all alerts"),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = TextPrimary,
-                                            )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(GlassRowFill, RoundedCornerShape(16.dp))
+                                            .border(0.85.dp, GlassRowBorder, RoundedCornerShape(16.dp))
+                                            .padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Text(
+                                            text = if (normalizedQuery.isNotEmpty()) {
+                                                tr("Nessun avviso trovato per \"$searchQuery\".", "No alerts found for \"$searchQuery\".")
+                                            } else if (target.scope == AlertsScopeFilter.ACTIVE_LINE) {
+                                                tr("Nessun avviso specifico attivo per la Linea $normalizedSelected.", "No specific active alerts for Line $normalizedSelected.")
+                                            } else {
+                                                tr("Nessun avviso corrisponde ai filtri selezionati.", "No alerts match the selected filters.")
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextBody,
+                                        )
+                                        if (target.scope != AlertsScopeFilter.ALL || target.category != null || searchQuery.isNotEmpty()) {
+                                            val resetInt = remember { MutableInteractionSource() }
+                                            Box(
+                                                modifier = Modifier
+                                                    .heightIn(min = 40.dp)
+                                                    .glassInteractive(
+                                                        interactionSource = resetInt,
+                                                        enableHoverScale = false,
+                                                        hapticKind = LightHapticKind.TAP_SOFT,
+                                                    ) {
+                                                        focusManager.clearFocus()
+                                                        scopeFilter = AlertsScopeFilter.ALL
+                                                        selectedCategory = null
+                                                        searchQuery = ""
+                                                    }
+                                                    .background(GlassRowActiveFill, RoundedCornerShape(999.dp))
+                                                    .border(0.9.dp, GlassRowActiveBorder, RoundedCornerShape(999.dp))
+                                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                                    .testTag("alerts_reset_filters_button"),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = tr("Mostra tutti gli avvisi", "Show all alerts"),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = TextPrimary,
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             } else {
+                                // Compute lists scoped to `target` so the outgoing pane stays frozen during fade-out
+                                val targetSelected = remember(target.category, organized.selectedLineAlerts, normalizedQuery, rawQueryUpper) {
+                                    organized.selectedLineAlerts.filter { matchesAlert(it, target.category) }
+                                }
+                                val targetFavorites = remember(target.category, organized.favoriteLineAlerts, normalizedQuery, rawQueryUpper) {
+                                    organized.favoriteLineAlerts.filter { matchesAlert(it, target.category) }
+                                }
+                                val targetNetwork = remember(target.category, organized.networkWideAlerts, normalizedQuery, rawQueryUpper) {
+                                    organized.networkWideAlerts.filter { matchesAlert(it, target.category) }
+                                }
+                                val targetOther = remember(target.category, organized.otherLineAlerts, normalizedQuery, rawQueryUpper) {
+                                    organized.otherLineAlerts.filter { matchesAlert(it, target.category) }
+                                }
+                                val targetScopedFlat = remember(
+                                    target.scope,
+                                    target.category,
+                                    organized,
+                                    deduplicatedAll,
+                                    favoriteSet,
+                                    normalizedQuery,
+                                    rawQueryUpper,
+                                ) {
+                                    val base = when (target.scope) {
+                                        AlertsScopeFilter.ALL -> organized.allOrdered
+                                        AlertsScopeFilter.ACTIVE_LINE -> organized.selectedLineAlerts
+                                        AlertsScopeFilter.FAVORITES -> deduplicatedAll.filter { alert ->
+                                            favoriteSet.any { fav -> ServiceAlertOrganizer.matchesLine(alert, fav) }
+                                        }
+                                        AlertsScopeFilter.NETWORK_WIDE -> organized.networkWideAlerts
+                                    }
+                                    base.filter { matchesAlert(it, target.category) }
+                                }
+
+                                // Fresh LazyListState per scope/category guarantees every switch opens cleanly at index 0
                                 val listState = rememberLazyListState()
                                 val canScrollUp by remember(listState) {
                                     derivedStateOf { listState.canScrollBackward }
@@ -645,7 +741,7 @@ internal fun GttAlertsDialog(
 
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
+                                        .fillMaxSize()
                                         .drawWithContent {
                                             drawContent()
                                             val layoutInfo = listState.layoutInfo
@@ -683,7 +779,7 @@ internal fun GttAlertsDialog(
                                     LazyColumn(
                                         state = listState,
                                         modifier = Modifier
-                                            .fillMaxWidth()
+                                            .fillMaxSize()
                                             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                                             .drawWithContent {
                                                 drawContent()
@@ -717,15 +813,15 @@ internal fun GttAlertsDialog(
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
                                     ) {
-                                        if (effectiveScope == AlertsScopeFilter.ALL) {
+                                        if (target.scope == AlertsScopeFilter.ALL) {
                                             var isFirstSection = true
-                                            if (filteredSelected.isNotEmpty()) {
+                                            if (targetSelected.isNotEmpty()) {
                                                 alertSectionBlock(
                                                     sectionKey = "sec_active",
                                                     title = "${tr("Linea", "Line")} $normalizedSelected",
                                                     countLabel = tr("Linea attiva", "Active line"),
                                                     accent = highestHeaderStyle?.accent ?: secondaryAccent,
-                                                    alerts = filteredSelected,
+                                                    alerts = targetSelected,
                                                     selectedLine = normalizedSelected,
                                                     favoriteSet = favoriteSet,
                                                     nowSec = nowSec,
@@ -735,13 +831,13 @@ internal fun GttAlertsDialog(
                                                 )
                                                 isFirstSection = false
                                             }
-                                            if (filteredFavorites.isNotEmpty()) {
+                                            if (targetFavorites.isNotEmpty()) {
                                                 alertSectionBlock(
                                                     sectionKey = "sec_favorites",
                                                     title = tr("Linee preferite", "Favorite lines"),
-                                                    countLabel = "${filteredFavorites.size}",
+                                                    countLabel = "${targetFavorites.size}",
                                                     accent = primaryAccent,
-                                                    alerts = filteredFavorites,
+                                                    alerts = targetFavorites,
                                                     selectedLine = normalizedSelected,
                                                     favoriteSet = favoriteSet,
                                                     nowSec = nowSec,
@@ -751,13 +847,13 @@ internal fun GttAlertsDialog(
                                                 )
                                                 isFirstSection = false
                                             }
-                                            if (filteredNetwork.isNotEmpty()) {
+                                            if (targetNetwork.isNotEmpty()) {
                                                 alertSectionBlock(
                                                     sectionKey = "sec_network",
                                                     title = tr("Tutta la rete GTT", "Entire GTT network"),
-                                                    countLabel = "${filteredNetwork.size}",
+                                                    countLabel = "${targetNetwork.size}",
                                                     accent = secondaryAccent,
-                                                    alerts = filteredNetwork,
+                                                    alerts = targetNetwork,
                                                     selectedLine = normalizedSelected,
                                                     favoriteSet = favoriteSet,
                                                     nowSec = nowSec,
@@ -767,13 +863,13 @@ internal fun GttAlertsDialog(
                                                 )
                                                 isFirstSection = false
                                             }
-                                            if (filteredOther.isNotEmpty()) {
+                                            if (targetOther.isNotEmpty()) {
                                                 alertSectionBlock(
                                                     sectionKey = "sec_other",
                                                     title = tr("Altre linee", "Other lines"),
-                                                    countLabel = "${filteredOther.size}",
+                                                    countLabel = "${targetOther.size}",
                                                     accent = TextSubtitle,
-                                                    alerts = filteredOther,
+                                                    alerts = targetOther,
                                                     selectedLine = normalizedSelected,
                                                     favoriteSet = favoriteSet,
                                                     nowSec = nowSec,
@@ -784,7 +880,7 @@ internal fun GttAlertsDialog(
                                             }
                                         } else {
                                             items(
-                                                items = filteredScopedFlat,
+                                                items = targetScopedFlat,
                                                 key = { "flat_${it.id}_${it.headerText.hashCode()}" },
                                             ) { alert ->
                                                 AlertItemCard(
@@ -792,13 +888,8 @@ internal fun GttAlertsDialog(
                                                     selectedLine = normalizedSelected,
                                                     favoriteSet = favoriteSet,
                                                     nowSec = nowSec,
-                                                    highlightForLine = effectiveScope == AlertsScopeFilter.ACTIVE_LINE,
-                                                    showNetworkBadge = effectiveScope != AlertsScopeFilter.NETWORK_WIDE,
-                                                    modifier = Modifier.animateItem(
-                                                        fadeInSpec = tween(175),
-                                                        placementSpec = AlertItemPlacementSpring,
-                                                        fadeOutSpec = tween(115),
-                                                    ),
+                                                    highlightForLine = target.scope == AlertsScopeFilter.ACTIVE_LINE,
+                                                    showNetworkBadge = target.scope != AlertsScopeFilter.NETWORK_WIDE,
                                                 )
                                             }
                                         }
@@ -832,11 +923,6 @@ private fun LazyListScope.alertSectionBlock(
             countLabel = countLabel,
             accent = accent,
             topSpacing = if (isFirstSection) 2.dp else 10.dp,
-            modifier = Modifier.animateItem(
-                fadeInSpec = tween(160),
-                placementSpec = AlertItemPlacementSpring,
-                fadeOutSpec = tween(110),
-            ),
         )
     }
     items(
@@ -850,11 +936,6 @@ private fun LazyListScope.alertSectionBlock(
             nowSec = nowSec,
             highlightForLine = highlightForLine,
             showNetworkBadge = showNetworkBadgeOnCards,
-            modifier = Modifier.animateItem(
-                fadeInSpec = tween(175),
-                placementSpec = AlertItemPlacementSpring,
-                fadeOutSpec = tween(115),
-            ),
         )
     }
 }
@@ -919,22 +1000,25 @@ private fun AlertsSlidingScopeBar(
         modifier = modifier
             .fillMaxWidth()
             .height(42.dp)
+            .clip(pillShape)
             .background(GlassPillFill, pillShape)
             .border(1.dp, GlassPillBorder, pillShape)
             .padding(3.5.dp),
     ) {
+        val density = LocalDensity.current
         val slotWidth = maxWidth / options.size
+        val slotWidthPx = with(density) { slotWidth.toPx() }
         val useCompactLabels = slotWidth < 86.dp
-        val indicatorOffset by animateDpAsState(
-            targetValue = slotWidth * selectedIndex,
+        val indicatorOffsetPx by animateFloatAsState(
+            targetValue = slotWidthPx * selectedIndex,
             animationSpec = glassSpring(),
             label = "alerts_scope_indicator_x",
         )
 
-        // Elastic sliding translucent glass capsule
+        // Elastic sliding translucent glass capsule driven purely on GPU translationX
         Box(
             modifier = Modifier
-                .offset(x = indicatorOffset)
+                .graphicsLayer { translationX = indicatorOffsetPx }
                 .width(slotWidth)
                 .fillMaxHeight()
                 .background(
@@ -1106,6 +1190,21 @@ private fun AlertsSearchBar(
 ) {
     val shape = RoundedCornerShape(999.dp)
     val focusInteraction = remember { MutableInteractionSource() }
+    val rowInteraction = remember { MutableInteractionSource() }
+    val focusRequester = remember { FocusRequester() }
+    // Prevent Android Dialog's initial window focus traversal from auto-focusing the search field on open
+    var focusArmed by remember { mutableStateOf(false) }
+    var pendingFocusRequest by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(220L)
+        focusArmed = true
+    }
+    LaunchedEffect(focusArmed, pendingFocusRequest) {
+        if (focusArmed && pendingFocusRequest) {
+            pendingFocusRequest = false
+            focusRequester.requestFocus()
+        }
+    }
     val isFocused by focusInteraction.collectIsFocusedAsState()
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val borderColor by animateColorAsState(
@@ -1123,8 +1222,16 @@ private fun AlertsSearchBar(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 40.dp)
+            .clip(shape)
             .background(Color(0x12FFFFFF), shape)
             .border(0.9.dp, borderColor, shape)
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = null,
+            ) {
+                focusArmed = true
+                pendingFocusRequest = true
+            }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1152,6 +1259,8 @@ private fun AlertsSearchBar(
                 cursorBrush = SolidColor(secondaryAccent),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(focusRequester)
+                    .focusProperties { canFocus = focusArmed }
                     .testTag("alerts_search_input"),
             )
         }

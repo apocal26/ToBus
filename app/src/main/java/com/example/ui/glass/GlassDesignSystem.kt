@@ -757,6 +757,7 @@ fun GlassModalDialog(
     modifier: Modifier = Modifier,
     maxWidth: Dp = 520.dp,
     maxHeightFraction: Float = 0.86f,
+    fillMaxHeight: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     dismissOnBackPress: Boolean = true,
     dismissOnClickOutside: Boolean = true,
@@ -912,7 +913,13 @@ fun GlassModalDialog(
                         modifier = modifier
                             .widthIn(max = maxWidth)
                             .fillMaxWidth()
-                            .heightIn(max = cappedMaxHeight)
+                            .then(
+                                if (fillMaxHeight) {
+                                    Modifier.height(cappedMaxHeight)
+                                } else {
+                                    Modifier.heightIn(max = cappedMaxHeight)
+                                },
+                            )
                             .graphicsLayer {
                                 val p = entrance.value
                                 alpha = p.coerceIn(0f, 1f)
@@ -938,7 +945,7 @@ fun GlassModalDialog(
                     ) {
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .then(if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                                 .padding(contentPadding),
                             content = content,
                         )
