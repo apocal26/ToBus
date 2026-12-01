@@ -25,17 +25,13 @@ enum class WidgetPreviewSize(
     val heightDp: Int,
     val isSquare: Boolean,
 ) {
-    SQUARE_2X2(176, 176, true),
-    WIDE_4X2(320, 168, false),
-    TABLET_5X3(380, 224, false),
+    MAP_LIVE(320, 168, false),
     STOPS_LIVE(340, 178, false),
     ALERTS_LIVE(340, 178, false);
 
     val labelIt: String
         get() = when (this) {
-            SQUARE_2X2 -> "2×2"
-            WIDE_4X2 -> "4×2"
-            TABLET_5X3 -> "5×3"
+            MAP_LIVE -> tr("Mappa", "Map")
             STOPS_LIVE -> tr("Fermate", "Stops")
             ALERTS_LIVE -> tr("Avvisi", "Alerts")
         }
@@ -114,7 +110,7 @@ data class ToBusUiState(
     val gttDataOutage: GttDataOutageReport? = null,
     val isGttOutageDismissed: Boolean = false,
     val totalCityVehicles: Int = 0,
-    val previewSize: WidgetPreviewSize = WidgetPreviewSize.SQUARE_2X2,
+    val previewSize: WidgetPreviewSize = WidgetPreviewSize.MAP_LIVE,
     val widgetPreviewBitmap: Bitmap? = null,
     val isRenderingPreview: Boolean = false,
     val statusToast: String? = null,

@@ -555,31 +555,42 @@ internal fun UserLocationGlassButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    val borderColor by animateColorAsState(
-        targetValue = if (isEnabled) secondaryAccent.copy(alpha = 0.85f) else OverlayPillBorder,
-        animationSpec = tween(durationMillis = 240),
-        label = "gps_border_color",
+    val activeAlpha by animateFloatAsState(
+        targetValue = if (isEnabled) 1f else 0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "gps_active_alpha",
     )
     val iconTint by animateColorAsState(
         targetValue = if (isEnabled) secondaryAccent else TextPrimary.copy(alpha = 0.88f),
-        animationSpec = tween(durationMillis = 240),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "gps_icon_tint",
     )
-    val fillBrush = remember(isEnabled, isLightBasemap, secondaryAccent) {
-        val neutralFill = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
-        if (isEnabled) {
+    // Always preserve the high-legibility smoked glass base matching neighboring map pills on both dark and light basemaps
+    val baseFill = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
+    val activeSheenBrush = remember(secondaryAccent, activeAlpha) {
+        if (activeAlpha > 0.01f) {
             Brush.verticalGradient(
                 listOf(
-                    secondaryAccent.copy(alpha = 0.28f),
-                    secondaryAccent.copy(alpha = 0.14f),
+                    secondaryAccent.copy(alpha = 0.22f * activeAlpha),
+                    secondaryAccent.copy(alpha = 0.08f * activeAlpha),
+                    Color.Transparent,
                 ),
             )
         } else {
-            Brush.verticalGradient(listOf(neutralFill, neutralFill))
+            null
         }
     }
     val inactiveRimBrush = remember {
         liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
+    }
+    val activeRimBrush = remember(secondaryAccent) {
+        Brush.verticalGradient(
+            listOf(
+                secondaryAccent.copy(alpha = 0.78f),
+                Color.White.copy(alpha = 0.22f),
+                secondaryAccent.copy(alpha = 0.44f),
+            ),
+        )
     }
 
     val locatingAlpha = if (isLocating) {
@@ -608,14 +619,17 @@ internal fun UserLocationGlassButton(
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .background(fillBrush, CircleShape)
-                .border(
-                    width = if (isEnabled) 1.4.dp else 1.dp,
-                    brush = if (isEnabled) {
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), borderColor))
+                .background(baseFill, CircleShape)
+                .then(
+                    if (activeSheenBrush != null) {
+                        Modifier.background(activeSheenBrush, CircleShape)
                     } else {
-                        inactiveRimBrush
+                        Modifier
                     },
+                )
+                .border(
+                    width = if (isEnabled) 1.35.dp else 1.dp,
+                    brush = if (isEnabled) activeRimBrush else inactiveRimBrush,
                     shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,

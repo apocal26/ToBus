@@ -899,38 +899,64 @@ object GttFleetAnalyzer {
                 }
             }
 
-            // Inside a non-circular terminus where one direction ends and the opposite starts,
-            // parked buses retain their arrival bearing and departing buses pivot around the bay/loop.
-            // Never let arrival or bay-turnaround bearings flip the vehicle onto the finished inbound branch.
+            // Inside a non-circular terminus where one direction ends and the opposite starts:
+            // - Parked buses in the core bay retain their arrival bearing -> prefer outbound.
+            // - Already-outbound buses pivoting around a turnaround loop -> hold outbound.
+            // - Arriving buses still approaching along the inbound branch (even crawling slowly in
+            //   traffic, paused at a red light, or with null speed from GTFS-RT) -> keep inbound
+            //   until they actually enter the bay and stop, preserving the last arrival for riders.
+            // - Uses relative branch comparison (inMatch vs outMatch) so parallel, L-shaped,
+            //   block-loop, and balloon-loop termini all behave consistently.
             if (terminusOrigin != null) {
                 matchDirectionByStopIds(bus, dir0, dir1)?.let { return it }
                 val outDir = terminusOrigin.outboundDir
                 val inDir = 1 - outDir
                 val outMatch = if (outDir == 0) m0 else m1
                 val inMatch = if (inDir == 0) m0 else m1
+                val outAngle = outMatch.angleDiffDeg ?: 180.0
+                val inAngle = inMatch.angleDiffDeg ?: 180.0
 
-                if ((outMatch.angleDiffDeg ?: 180.0) <= 85.0 && outMatch.distMeters <= 180.0) {
+                val clearlyAlignedOutbound =
+                    outMatch.distMeters <= 60.0 &&
+                        outAngle <= 65.0 &&
+                        (outAngle + 25.0 <= inAngle || outMatch.distMeters + 20.0 < inMatch.distMeters)
+                if (clearlyAlignedOutbound) {
                     return outDir
                 }
 
-                val isGenuinelyArrivingInbound =
-                    validPrevDir != outDir &&
-                        terminusOrigin.inboundEndDistMeters > TERMINUS_BAY_METERS &&
-                        (bus.speedKmh ?: 0f) >= 15f &&
-                        (inMatch.angleDiffDeg ?: 180.0) <= 45.0 &&
-                        (outMatch.angleDiffDeg ?: 0.0) >= 135.0 &&
-                        inMatch.distMeters <= 45.0
-                if (isGenuinelyArrivingInbound) {
-                    return inDir
+                // Once committed to outbound inside the terminus turnaround zone, never flicker back
+                // onto the finished inbound branch during a bay-exit pivot or loop maneuver.
+                if (validPrevDir == outDir) {
+                    return outDir
                 }
 
-                if (terminusOrigin.outboundOriginDistMeters <= 95.0 ||
-                    terminusOrigin.inboundEndDistMeters <= TERMINUS_BAY_METERS ||
-                    validPrevDir == outDir ||
-                    (bus.speedKmh ?: 0f) < 15f
+                val inCoreBay =
+                    terminusOrigin.inboundEndDistMeters <= TERMINUS_CORE_BAY_METERS ||
+                        terminusOrigin.outboundOriginDistMeters <= TERMINUS_CORE_BAY_METERS
+                val isAtSeparateOutboundBay =
+                    terminusOrigin.outboundOriginDistMeters <= TERMINUS_CORE_BAY_METERS &&
+                        terminusOrigin.outboundOriginDistMeters + 15.0 < terminusOrigin.inboundEndDistMeters
+                val isStationaryOrStopped =
+                    bus.stationarySinceMillis != null || (bus.speedKmh != null && bus.speedKmh <= 4f)
+                val isActivelyMovingFast = bus.speedKmh != null && bus.speedKmh >= 10f
+
+                if (isAtSeparateOutboundBay ||
+                    (inCoreBay && (isStationaryOrStopped || (validPrevDir != inDir && !isActivelyMovingFast)))
                 ) {
                     return outDir
                 }
+
+                val clearlyAlignedInbound =
+                    inMatch.distMeters <= 50.0 &&
+                        inAngle <= 55.0 &&
+                        (inAngle + 25.0 <= outAngle || inMatch.distMeters + 20.0 < outMatch.distMeters)
+                if (clearlyAlignedInbound) {
+                    return inDir
+                }
+
+                // Ambiguous / sideways turnaround bearing inside the terminus zone (neither aligned
+                // with inbound approach nor yet aligned with outbound departure): prefer outbound.
+                return outDir
             }
 
             if (dir0StronglyAligned) return 0

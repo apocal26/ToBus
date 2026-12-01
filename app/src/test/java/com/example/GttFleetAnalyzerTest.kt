@@ -579,23 +579,133 @@ class GttFleetAnalyzerTest {
         )
         assertEquals(1, GttFleetAnalyzer.resolveDirectionId(parkedWithArrivalBearing, patterns))
 
-        // 6. Bus pivoting out of terminus loop (~45m from capolinea) with directionId=null and temporary
-        //    turnaround bearing pointing opposite to outbound (15° north, low speed 10 km/h) -> MUST stay outbound Dir 1!
+        // 6. Bus pivoting out of terminus loop (~45m from capolinea) after already being outbound at the bay:
+        //    temporary turnaround bearing pointing opposite (15° north, 10 km/h) -> MUST stay outbound Dir 1!
         val bayExitNullDirPivot = sampleBus("9035", 45.0646, 7.6451, 1_700_000_000L).copy(
             directionId = null,
             bearing = 15f,
             speedKmh = 10f,
         )
-        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(bayExitNullDirPivot, patterns))
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(bayExitNullDirPivot, patterns, previousDirectionId = 1))
+
+        // 6b. Cold-start bus mid-turnaround sideways (~45m from capolinea, bearing = 95°) -> prefers outbound Dir 1
+        val coldStartSidewaysPivot = bayExitNullDirPivot.copy(bearing = 95f)
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(coldStartSidewaysPivot, patterns))
 
         // 7. Bus genuinely arriving inbound ~95m before North capolinea at cruise speed (22 km/h, bearing 0° north)
-        //    must still classify as inbound Dir 0 until it enters the capolinea bay and slows down.
+        //    must still classify as inbound Dir 0 until it enters the capolinea bay and stops.
         val arrivingInboundAtSpeed = sampleBus("9035", 45.06415, 7.6450, 1_700_000_000L).copy(
             directionId = null,
             bearing = 0f,
             speedKmh = 22f,
         )
         assertEquals(0, GttFleetAnalyzer.resolveDirectionId(arrivingInboundAtSpeed, patterns, previousDirectionId = 0))
+
+        // 8. Slow arriving bus crawling in traffic (8 km/h), paused at a red light (0 km/h), or from GTFS-RT
+        //    without speed (null) ~65m before North capolinea MUST stay inbound Dir 0 (never drop the last arrival!)
+        val crawlingInboundTraffic = sampleBus("9035", 45.0644, 7.6450, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 0f,
+            speedKmh = 8f,
+        )
+        assertEquals(0, GttFleetAnalyzer.resolveDirectionId(crawlingInboundTraffic, patterns, previousDirectionId = 0))
+        assertEquals(0, GttFleetAnalyzer.resolveDirectionId(crawlingInboundTraffic, patterns, previousDirectionId = null))
+        assertEquals(0, GttFleetAnalyzer.resolveDirectionId(crawlingInboundTraffic.copy(speedKmh = 0f), patterns))
+        assertEquals(0, GttFleetAnalyzer.resolveDirectionId(crawlingInboundTraffic.copy(speedKmh = null), patterns))
+    }
+
+    @Test
+    fun resolvesDirectionAcrossLShapedAndBlockLoopTerminusGeometries() {
+        // A. L-shaped (90°) terminus: Dir 0 arrives North (0°), Dir 1 departs East (90°) from the corner
+        val lDir0 = RoutePattern(
+            id = "L_0",
+            name = "15",
+            directionId = 0,
+            segments = listOf(listOf(GeoPoint(45.0500, 7.6450), GeoPoint(45.0650, 7.6450))),
+            stops = listOf(
+                TransitStop("L_S", "L_S", "SOUTH", 45.0500, 7.6450, 0),
+                TransitStop("L_CAP_IN", "L_CAP_IN", "CORNER CAP IN", 45.0650, 7.6450, 0),
+            ),
+        )
+        val lDir1 = RoutePattern(
+            id = "L_1",
+            name = "15",
+            directionId = 1,
+            segments = listOf(listOf(GeoPoint(45.0650, 7.6452), GeoPoint(45.0650, 7.6600))),
+            stops = listOf(
+                TransitStop("L_CAP_OUT", "L_CAP_OUT", "CORNER CAP OUT", 45.0650, 7.6452, 1),
+                TransitStop("L_E", "L_E", "EAST", 45.0650, 7.6600, 1),
+            ),
+        )
+        val lPatterns = listOf(lDir0, lDir1)
+
+        // Slow arriving bus 70m south of L-shaped terminus (10 km/h, bearing 0°) -> MUST stay inbound Dir 0
+        val lArrivingSlow = sampleBus("6020", 45.06435, 7.6450, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 0f,
+            speedKmh = 10f,
+        )
+        assertEquals(0, GttFleetAnalyzer.resolveDirectionId(lArrivingSlow, lPatterns))
+
+        // Bus parked in the corner bay (15m away, speed 0, stale arrival bearing 0°) -> MUST resolve outbound Dir 1
+        val lParkedInBay = lArrivingSlow.copy(latitude = 45.06488, speedKmh = 0f)
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(lParkedInBay, lPatterns))
+
+        // Bus turning East along outbound branch (25m east of corner, bearing 85°) -> MUST resolve outbound Dir 1
+        val lDepartingEast = sampleBus("6020", 45.0650, 7.6455, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 85f,
+            speedKmh = 12f,
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(lDepartingEast, lPatterns))
+
+        // B. Block-loop piazza terminus: Dir 0 ends on North side heading East (90°),
+        //    Dir 1 starts ~88m South on opposite side of the piazza heading West (270°).
+        val bDir0 = RoutePattern(
+            id = "B_0",
+            name = "12",
+            directionId = 0,
+            segments = listOf(listOf(GeoPoint(45.0650, 7.6300), GeoPoint(45.0650, 7.6450))),
+            stops = listOf(
+                TransitStop("B_W0", "B_W0", "WEST START", 45.0650, 7.6300, 0),
+                TransitStop("B_IN", "B_IN", "PIAZZA ARRIVI", 45.0650, 7.6450, 0),
+            ),
+        )
+        val bDir1 = RoutePattern(
+            id = "B_1",
+            name = "12",
+            directionId = 1,
+            segments = listOf(listOf(GeoPoint(45.0642, 7.6450), GeoPoint(45.0642, 7.6300))),
+            stops = listOf(
+                TransitStop("B_OUT", "B_OUT", "PIAZZA PARTENZE", 45.0642, 7.6450, 1),
+                TransitStop("B_W1", "B_W1", "WEST END", 45.0642, 7.6300, 1),
+            ),
+        )
+        val bPatterns = listOf(bDir0, bDir1)
+
+        // Slow arriving bus 55m West of arrival stop (9 km/h, bearing 90° East) -> MUST stay inbound Dir 0
+        val bArrivingSlow = sampleBus("9050", 45.0650, 7.6443, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 90f,
+            speedKmh = 9f,
+        )
+        assertEquals(0, GttFleetAnalyzer.resolveDirectionId(bArrivingSlow, bPatterns))
+
+        // Bus pulling into the separate outbound departure bay on South side (~10m away, even with stale East bearing) -> Dir 1
+        val bAtSeparateOutboundBay = sampleBus("9050", 45.0642, 7.6449, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 90f,
+            speedKmh = 8f,
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(bAtSeparateOutboundBay, bPatterns))
+
+        // Bus curving South across the East side of the piazza between arrival & departure bays (bearing 180°) -> Dir 1
+        val bLoopingAcrossPiazza = sampleBus("9050", 45.0646, 7.6450, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 180f,
+            speedKmh = 11f,
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(bLoopingAcrossPiazza, bPatterns))
     }
 
     @Test

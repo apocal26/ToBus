@@ -1,17 +1,23 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,25 +37,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import com.example.ui.icons.ToBusIcons
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,11 +62,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.DataSourceMode
 import com.example.data.model.FavoriteStop
@@ -86,27 +84,17 @@ import com.example.data.model.tr
 import com.example.data.network.GtfsRtProtobufParser
 import com.example.ui.components.BugReportDialog
 import com.example.ui.components.HiddenDebugMenuDialog
-import com.example.ui.glass.AccentIconBadge
-import com.example.ui.glass.DirectionColorBadge
 import com.example.ui.glass.GlassBand
-import com.example.ui.glass.GlassCard
-import com.example.ui.glass.GlassCircleIconButton
-import com.example.ui.glass.GlassModalDialog
 import com.example.ui.glass.GlassShimmerBox
 import com.example.ui.glass.HeroEntranceText
-import com.example.ui.glass.LiquidGlassSwitch
+import com.example.ui.glass.LightHapticKind
 import com.example.ui.glass.SlidingGlassSegmentedControl
 import com.example.ui.glass.glassInteractive
 import com.example.ui.glass.rememberGlassShimmerBrush
 import com.example.ui.theme.AccentEmerald
-import com.example.ui.theme.AccentRed
 import com.example.ui.theme.ToBusThemeTokens
 import com.example.ui.theme.visualStyle
 import com.example.ui.theme.GlassBandBorder
-import com.example.ui.theme.GlassPillBorder
-import com.example.ui.theme.GlassPillFill
-import com.example.ui.theme.GlassRowActiveBorder
-import com.example.ui.theme.GlassRowActiveFill
 import com.example.ui.theme.GlassRowBorder
 import com.example.ui.theme.GlassRowFill
 import com.example.ui.theme.OverlayPillBorder
@@ -165,7 +153,6 @@ fun WidgetStudioScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var showManualGuideDialog by remember { mutableStateOf(false) }
     var showHiddenDebugDialog by remember { mutableStateOf(false) }
     var showBugReportDialog by remember { mutableStateOf(false) }
 
@@ -191,70 +178,34 @@ fun WidgetStudioScreen(
         }
     }
 
-    if (showManualGuideDialog) {
-        val secondaryAccent = ToBusThemeTokens.secondaryAccent
-        GlassModalDialog(
-            onDismissRequest = { showManualGuideDialog = false },
-            accentTint = secondaryAccent,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AccentIconBadge(
-                    icon = ToBusIcons.AddToHomeScreen,
-                    accent = secondaryAccent,
-                )
-                Text(
-                    text = tr("Aggiungi sulla Home", "Add to Home Screen"),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TextHero,
-                    modifier = Modifier.weight(1f),
-                )
-                GlassCircleIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.cd_close),
-                    onClick = { showManualGuideDialog = false },
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = tr(
-                    "1. Torna alla schermata Home del telefono o tablet.\n" +
-                        "2. Tieni premuto su uno spazio vuoto dello sfondo.\n" +
-                        "3. Apri \"Widget\" e cerca \"ToBus\".\n" +
-                        "4. Scegli \"Mappa 2×2\", \"Mappa 4×2\", \"Fermate Live\" oppure \"Avvisi Preferite\".\n" +
-                        "5. Per i widget Mappa, scegli la linea fissa da tracciare: resterà indipendente dall'app.",
-                    "1. Return to your phone or tablet Home Screen.\n" +
-                        "2. Long-press on an empty area of the wallpaper.\n" +
-                        "3. Tap \"Widgets\" and look for \"ToBus\".\n" +
-                        "4. Choose \"2×2 Map\", \"4×2 Map\", \"Live Stops\" or \"Favorite Alerts\".\n" +
-                        "5. For Map widgets, choose the fixed line to track: it stays independent from the app.",
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextBody,
-            )
-        }
+    val notifyPinUnsupported = {
+        Toast.makeText(
+            context,
+            tr(
+                "Aggiungi il widget ToBus tenendo premuto sulla schermata Home.",
+                "Add the ToBus widget by long-pressing your Home screen.",
+            ),
+            Toast.LENGTH_LONG,
+        ).show()
     }
 
     val pinSelectedWidget = {
         when (uiState.previewSize) {
             WidgetPreviewSize.STOPS_LIVE -> {
                 if (!StopArrivalsWidgetProvider.requestPinWidget(context)) {
-                    showManualGuideDialog = true
+                    notifyPinUnsupported()
                 }
             }
             WidgetPreviewSize.ALERTS_LIVE -> {
                 if (!FavoriteAlertsWidgetProvider.requestPinWidget(context)) {
-                    showManualGuideDialog = true
+                    notifyPinUnsupported()
                 }
             }
-            else -> {
+            WidgetPreviewSize.MAP_LIVE -> {
                 if (BusMapWidgetProvider.isPinWidgetSupported(context)) {
                     onRequestPinMapWidget(uiState.previewSize)
                 } else {
-                    showManualGuideDialog = true
+                    notifyPinUnsupported()
                 }
             }
         }
@@ -284,10 +235,7 @@ fun WidgetStudioScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    StudioTopBar(
-                        lineCode = uiState.settings.selectedLine,
-                        onShowGuide = { showManualGuideDialog = true },
-                    )
+                    StudioTopBar(lineCode = uiState.settings.selectedLine)
                     LiveWidgetShowcaseBand(
                         uiState = uiState,
                         onSelectPreviewSize = onSelectPreviewSize,
@@ -358,10 +306,7 @@ fun WidgetStudioScreen(
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    StudioTopBar(
-                        lineCode = uiState.settings.selectedLine,
-                        onShowGuide = { showManualGuideDialog = true },
-                    )
+                    StudioTopBar(lineCode = uiState.settings.selectedLine)
                     LiveWidgetShowcaseBand(
                         uiState = uiState,
                         onSelectPreviewSize = onSelectPreviewSize,
@@ -414,40 +359,13 @@ fun WidgetStudioScreen(
 @Composable
 private fun StudioTopBar(
     lineCode: String,
-    onShowGuide: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            HeroEntranceText(
-                text = tr("Impostazioni", "Settings"),
-                key = "studio_$lineCode",
-                style = MaterialTheme.typography.headlineLarge,
-                color = TextHero,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = if (lineCode.isNotBlank()) {
-                    tr("Linea $lineCode · Widget Home e mappa", "Line $lineCode · Home widgets & map")
-                } else {
-                    tr("Widget Home e mappa Torino", "Turin Home widgets & map")
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSubtitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        GlassCircleIconButton(
-            icon = Icons.Rounded.Info,
-            contentDescription = tr("Guida Home", "Home Guide"),
-            onClick = onShowGuide,
-            modifier = Modifier.testTag("widget_guide_button"),
-        )
-    }
+    HeroEntranceText(
+        text = tr("Impostazioni", "Settings"),
+        key = "studio_$lineCode",
+        style = MaterialTheme.typography.headlineLarge,
+        color = TextHero,
+    )
 }
 
 @Composable
@@ -471,7 +389,7 @@ private fun LiveWidgetShowcaseBand(
         modifier = Modifier.testTag("widget_live_preview_card"),
         contentPadding = 14.dp,
     ) {
-        // Simulated dark home screen backdrop
+        // Simulated dark home screen backdrop with smooth crossfade between widget types
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -480,193 +398,203 @@ private fun LiveWidgetShowcaseBand(
                 .padding(horizontal = 16.dp, vertical = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (uiState.previewSize == WidgetPreviewSize.STOPS_LIVE) {
-                StopsLiveWidgetPreviewCard(
-                    uiState = uiState,
-                    timeLabel = timeLabel,
-                    onRefreshPreview = onRefreshPreview,
-                )
-            } else if (uiState.previewSize == WidgetPreviewSize.ALERTS_LIVE) {
-                FavoriteAlertsWidgetPreviewCard(
-                    uiState = uiState,
-                    timeLabel = timeLabel,
-                    onRefreshPreview = onRefreshPreview,
-                )
-            } else {
-                val spatialById = remember(uiState.lineVehicles, uiState.routePatterns) {
-                    uiState.lineVehicles.associate { bus ->
-                        bus.vehicleId to GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
+            AnimatedContent(
+                targetState = uiState.previewSize,
+                transitionSpec = {
+                    (fadeIn(tween(175, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.97f, animationSpec = tween(190, easing = FastOutSlowInEasing)))
+                        .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
+                        .using(SizeTransform(clip = false))
+                },
+                contentAlignment = Alignment.Center,
+                label = "widget_preview_stage",
+            ) { targetPreview ->
+                when (targetPreview) {
+                    WidgetPreviewSize.STOPS_LIVE -> {
+                        StopsLiveWidgetPreviewCard(
+                            uiState = uiState,
+                            timeLabel = timeLabel,
+                            onRefreshPreview = onRefreshPreview,
+                        )
                     }
-                }
-                val displayedCount = remember(
-                    uiState.lineVehicles,
-                    spatialById,
-                    uiState.settings.hideInactiveInWidget,
-                    uiState.nowMillis,
-                ) {
-                    if (uiState.settings.hideInactiveInWidget) {
-                        uiState.lineVehicles.count { bus ->
-                            val spatial = spatialById[bus.vehicleId]
-                                ?: GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
-                            val health = GttFleetAnalyzer.assessWithSpatial(bus, spatial, uiState.nowMillis)
-                            !health.isInDepot && !health.showBlockedWarningOnMap
-                        }
-                    } else {
-                        uiState.lineVehicles.size
-                    }
-                }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(
-                            when (uiState.previewSize) {
-                                WidgetPreviewSize.SQUARE_2X2 -> 0.56f
-                                WidgetPreviewSize.WIDE_4X2 -> 0.96f
-                                WidgetPreviewSize.TABLET_5X3 -> 1.0f
-                                WidgetPreviewSize.STOPS_LIVE -> 0.96f
-                                WidgetPreviewSize.ALERTS_LIVE -> 0.96f
-                            },
+                    WidgetPreviewSize.ALERTS_LIVE -> {
+                        FavoriteAlertsWidgetPreviewCard(
+                            uiState = uiState,
+                            timeLabel = timeLabel,
+                            onRefreshPreview = onRefreshPreview,
                         )
-                        .aspectRatio(aspectRatio)
-                        .shadow(elevation = 16.dp, shape = RoundedCornerShape(26.dp))
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0xFF12151C))
-                        .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(26.dp)),
-                ) {
-                    val bmp = uiState.widgetPreviewBitmap
-                    if (bmp != null && !bmp.isRecycled) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = stringResource(R.string.widget_description),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        if (uiState.isRefreshing) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(rememberGlassShimmerBrush()),
-                            )
+                    }
+
+                    WidgetPreviewSize.MAP_LIVE -> {
+                        val spatialById = remember(uiState.lineVehicles, uiState.routePatterns) {
+                            uiState.lineVehicles.associate { bus ->
+                                bus.vehicleId to GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
+                            }
                         }
-                    } else {
-                        val shimmerBrush = rememberGlassShimmerBrush()
+                        val displayedCount = remember(
+                            uiState.lineVehicles,
+                            spatialById,
+                            uiState.settings.hideInactiveInWidget,
+                            uiState.nowMillis,
+                        ) {
+                            if (uiState.settings.hideInactiveInWidget) {
+                                uiState.lineVehicles.count { bus ->
+                                    val spatial = spatialById[bus.vehicleId]
+                                        ?: GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
+                                    val health = GttFleetAnalyzer.assessWithSpatial(bus, spatial, uiState.nowMillis)
+                                    !health.isInDepot && !health.showBlockedWarningOnMap
+                                }
+                            } else {
+                                uiState.lineVehicles.size
+                            }
+                        }
+
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .background(shimmerBrush)
-                                .padding(14.dp),
+                                .fillMaxWidth(0.96f)
+                                .aspectRatio(aspectRatio)
+                                .shadow(elevation = 16.dp, shape = RoundedCornerShape(26.dp))
+                                .clip(RoundedCornerShape(26.dp))
+                                .background(Color(0xFF12151C))
+                                .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(26.dp)),
                         ) {
-                            Column(
-                                modifier = Modifier.align(Alignment.Center),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                GlassShimmerBox(
-                                    modifier = Modifier
-                                        .width(96.dp)
-                                        .height(14.dp),
-                                    shape = RoundedCornerShape(999.dp),
-                                    brush = shimmerBrush,
+                            val bmp = uiState.widgetPreviewBitmap
+                            if (bmp != null && !bmp.isRecycled) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = stringResource(R.string.widget_description),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
-                                GlassShimmerBox(
+                                if (uiState.isRefreshing) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(rememberGlassShimmerBrush()),
+                                    )
+                                }
+                            } else {
+                                val shimmerBrush = rememberGlassShimmerBrush()
+                                Box(
                                     modifier = Modifier
-                                        .width(64.dp)
-                                        .height(10.dp),
-                                    shape = RoundedCornerShape(999.dp),
-                                    brush = shimmerBrush,
+                                        .fillMaxSize()
+                                        .background(shimmerBrush)
+                                        .padding(14.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.align(Alignment.Center),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        GlassShimmerBox(
+                                            modifier = Modifier
+                                                .width(96.dp)
+                                                .height(14.dp),
+                                            shape = RoundedCornerShape(999.dp),
+                                            brush = shimmerBrush,
+                                        )
+                                        GlassShimmerBox(
+                                            modifier = Modifier
+                                                .width(64.dp)
+                                                .height(10.dp),
+                                            shape = RoundedCornerShape(999.dp),
+                                            brush = shimmerBrush,
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Top-left Smoked Glass pill (matches actual RemoteViews)
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(if (isSquare) 8.dp else 10.dp)
+                                    .background(OverlayPillFill, RoundedCornerShape(999.dp))
+                                    .border(1.dp, OverlayPillBorder, RoundedCornerShape(999.dp))
+                                    .padding(
+                                        start = if (isSquare) 3.dp else 4.dp,
+                                        top = if (isSquare) 3.dp else 4.dp,
+                                        end = if (isSquare) 8.dp else 10.dp,
+                                        bottom = if (isSquare) 3.dp else 4.dp,
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(ToBusThemeTokens.primaryAccent, RoundedCornerShape(999.dp))
+                                        .padding(horizontal = if (isSquare) 6.dp else 8.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = uiState.settings.selectedLine.ifBlank { "—" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ToBusThemeTokens.onPrimaryAccent,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(if (isSquare) 6.dp else 8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isSquare) 6.dp else 7.dp)
+                                        .background(AccentEmerald, CircleShape),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                val isPreviewNonLive = GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine)
+                                val isPreviewTram = isTurinTramLine(uiState.settings.selectedLine)
+                                Text(
+                                    text = when {
+                                        isSquare -> if (isPreviewNonLive && displayedCount == 0) "M1" else "$displayedCount"
+                                        isPreviewNonLive && displayedCount == 0 -> tr("Orari stimati", "Scheduled")
+                                        isPreviewTram && displayedCount == 0 -> tr("Nessun tram", "No trams")
+                                        isPreviewTram && displayedCount == 1 -> tr("1 tram", "1 tram")
+                                        isPreviewTram -> "$displayedCount ${tr("tram", "trams")}"
+                                        displayedCount == 0 -> tr("Nessun mezzo", "No buses")
+                                        displayedCount == 1 -> tr("1 mezzo", "1 bus")
+                                        else -> "$displayedCount ${tr("mezzi", "buses")}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            // Top-right refresh circle
+                            val refreshInt = remember { MutableInteractionSource() }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(if (isSquare) 8.dp else 10.dp)
+                                    .size(if (isSquare) 30.dp else 34.dp)
+                                    .glassInteractive(refreshInt, onClick = onRefreshPreview)
+                                    .background(OverlayPillFill, CircleShape)
+                                    .border(1.dp, OverlayPillBorder, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = stringResource(R.string.widget_tap_to_refresh),
+                                    tint = TextPrimary,
+                                    modifier = Modifier.size(if (isSquare) 15.dp else 17.dp),
+                                )
+                            }
+
+                            // Bottom-left timestamp pill
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(if (isSquare) 8.dp else 10.dp)
+                                    .background(OverlayPillFill, RoundedCornerShape(999.dp))
+                                    .border(1.dp, OverlayPillBorder, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = timeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSubtitle,
                                 )
                             }
                         }
-                    }
-
-                    // Top-left Smoked Glass pill (matches actual 2x2 & 4x2 RemoteViews)
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(if (isSquare) 8.dp else 10.dp)
-                            .background(OverlayPillFill, RoundedCornerShape(999.dp))
-                            .border(1.dp, OverlayPillBorder, RoundedCornerShape(999.dp))
-                            .padding(
-                                start = if (isSquare) 3.dp else 4.dp,
-                                top = if (isSquare) 3.dp else 4.dp,
-                                end = if (isSquare) 8.dp else 10.dp,
-                                bottom = if (isSquare) 3.dp else 4.dp,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .background(ToBusThemeTokens.primaryAccent, RoundedCornerShape(999.dp))
-                                .padding(horizontal = if (isSquare) 6.dp else 8.dp, vertical = 2.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = uiState.settings.selectedLine.ifBlank { "—" },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ToBusThemeTokens.onPrimaryAccent,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(if (isSquare) 6.dp else 8.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(if (isSquare) 6.dp else 7.dp)
-                                .background(AccentEmerald, CircleShape),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        val isPreviewNonLive = GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine)
-                        val isPreviewTram = isTurinTramLine(uiState.settings.selectedLine)
-                        Text(
-                            text = when {
-                                isSquare -> if (isPreviewNonLive && displayedCount == 0) "M1" else "$displayedCount"
-                                isPreviewNonLive && displayedCount == 0 -> tr("Orari stimati", "Scheduled")
-                                isPreviewTram && displayedCount == 0 -> tr("Nessun tram", "No trams")
-                                isPreviewTram && displayedCount == 1 -> tr("1 tram", "1 tram")
-                                isPreviewTram -> "$displayedCount ${tr("tram", "trams")}"
-                                displayedCount == 0 -> tr("Nessun mezzo", "No buses")
-                                displayedCount == 1 -> tr("1 mezzo", "1 bus")
-                                else -> "$displayedCount ${tr("mezzi", "buses")}"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    // Top-right refresh circle
-                    val refreshInt = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(if (isSquare) 8.dp else 10.dp)
-                            .size(if (isSquare) 30.dp else 34.dp)
-                            .glassInteractive(refreshInt, onClick = onRefreshPreview)
-                            .background(OverlayPillFill, CircleShape)
-                            .border(1.dp, OverlayPillBorder, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.widget_tap_to_refresh),
-                            tint = TextPrimary,
-                            modifier = Modifier.size(if (isSquare) 15.dp else 17.dp),
-                        )
-                    }
-
-                    // Bottom-left timestamp pill
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(if (isSquare) 8.dp else 10.dp)
-                            .background(OverlayPillFill, RoundedCornerShape(999.dp))
-                            .border(1.dp, OverlayPillBorder, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = timeLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSubtitle,
-                        )
                     }
                 }
             }
@@ -674,7 +602,7 @@ private fun LiveWidgetShowcaseBand(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Spring Sliding Glass Segmented Control for 2x2 / 4x2 / 5x3 / Fermate preview
+        // Clean 3-tab Sliding Glass Segmented Control: Mappa · Fermate · Avvisi
         val presets = WidgetPreviewSize.entries
         SlidingGlassSegmentedControl(
             items = presets,
@@ -1376,63 +1304,105 @@ private fun PinWidgetActionButton(
     previewSize: WidgetPreviewSize,
     onPin: () -> Unit,
 ) {
-    val isSquare = previewSize.isSquare
-    val isStops = previewSize == WidgetPreviewSize.STOPS_LIVE
-    val isAlerts = previewSize == WidgetPreviewSize.ALERTS_LIVE
-    val label = when (previewSize) {
-        WidgetPreviewSize.SQUARE_2X2 -> tr("Aggiungi widget 2×2 alla Home", "Add 2×2 widget to Home")
-        WidgetPreviewSize.WIDE_4X2 -> tr("Aggiungi widget 4×2 alla Home", "Add 4×2 widget to Home")
-        WidgetPreviewSize.TABLET_5X3 -> tr("Aggiungi widget 5×3 alla Home", "Add 5×3 widget to Home")
-        WidgetPreviewSize.STOPS_LIVE -> tr("Aggiungi widget Fermate alla Home", "Add Stops widget to Home")
-        WidgetPreviewSize.ALERTS_LIVE -> tr("Aggiungi widget Avvisi alla Home", "Add Alerts widget to Home")
-    }
+    val isMap = previewSize == WidgetPreviewSize.MAP_LIVE
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val accent = ToBusThemeTokens.primaryAccent
+    val pillShape = RoundedCornerShape(999.dp)
+
+    val glassSheenBrush = remember(accent, pressed) {
+        Brush.verticalGradient(
+            colors = listOf(
+                accent.copy(alpha = if (pressed) 0.34f else 0.24f),
+                accent.copy(alpha = if (pressed) 0.16f else 0.10f),
+                Color.Transparent,
+            ),
+        )
+    }
+    val specularRimBrush = remember(accent, pressed) {
+        Brush.verticalGradient(
+            colors = listOf(
+                accent.copy(alpha = if (pressed) 0.86f else 0.68f),
+                Color.White.copy(alpha = if (pressed) 0.28f else 0.18f),
+                accent.copy(alpha = if (pressed) 0.50f else 0.34f),
+            ),
+        )
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val buttonBg = if (isStops || isAlerts) ToBusThemeTokens.primaryAccent else ToBusThemeTokens.secondaryAccent
-        val buttonInk = if (isStops || isAlerts) ToBusThemeTokens.onPrimaryAccent else ToBusThemeTokens.onSecondaryAccent
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp)
-                .glassInteractive(interaction, onClick = onPin)
+                .glassInteractive(
+                    interactionSource = interaction,
+                    hapticKind = LightHapticKind.TAP_SOFT,
+                    onClick = onPin,
+                )
+                .clip(pillShape)
+                .background(Color(0xD9101520), pillShape)
+                .background(glassSheenBrush, pillShape)
+                .border(1.15.dp, specularRimBrush, pillShape)
                 .testTag("pin_widget_button"),
-            shape = RoundedCornerShape(999.dp),
-            color = buttonBg,
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = when {
-                        isAlerts -> Icons.Rounded.Notifications
-                        isStops -> Icons.Rounded.Star
-                        isSquare -> ToBusIcons.GridView
-                        else -> ToBusIcons.Widgets
-                    },
-                    contentDescription = stringResource(R.string.cd_pin_widget),
-                    tint = buttonInk,
-                    modifier = Modifier.size(19.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = buttonInk,
-                    maxLines = 1,
-                )
+            AnimatedContent(
+                targetState = previewSize,
+                transitionSpec = {
+                    fadeIn(tween(150, easing = FastOutSlowInEasing))
+                        .togetherWith(fadeOut(tween(95, easing = FastOutSlowInEasing)))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "pin_widget_cta_content",
+            ) { target ->
+                val targetLabel = when (target) {
+                    WidgetPreviewSize.MAP_LIVE -> tr("Aggiungi widget Mappa alla Home", "Add Map widget to Home")
+                    WidgetPreviewSize.STOPS_LIVE -> tr("Aggiungi widget Fermate alla Home", "Add Stops widget to Home")
+                    WidgetPreviewSize.ALERTS_LIVE -> tr("Aggiungi widget Avvisi alla Home", "Add Alerts widget to Home")
+                }
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .background(accent.copy(alpha = 0.18f), CircleShape)
+                            .border(0.85.dp, accent.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = when (target) {
+                                WidgetPreviewSize.ALERTS_LIVE -> Icons.Rounded.Notifications
+                                WidgetPreviewSize.STOPS_LIVE -> Icons.Rounded.Star
+                                WidgetPreviewSize.MAP_LIVE -> ToBusIcons.Widgets
+                            },
+                            contentDescription = stringResource(R.string.cd_pin_widget),
+                            tint = accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = targetLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
-        if (!isStops && !isAlerts) {
+        if (isMap) {
             Text(
                 text = tr(
-                    "Ogni widget mappa resta fisso sulla linea che scegli alla creazione.",
-                    "Each map widget stays fixed on the line you choose when adding it.",
+                    "Ridimensionabile sulla Home · resta fisso sulla linea che scegli.",
+                    "Resizable on Home · stays fixed on the line you choose.",
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,

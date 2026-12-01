@@ -79,6 +79,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -489,13 +490,16 @@ fun <T> SlidingGlassSegmentedControl(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
+            .clip(PillShape)
             .background(GlassPillFill, PillShape)
             .border(1.dp, GlassPillBorder, PillShape)
             .padding(4.dp),
     ) {
+        val density = LocalDensity.current
         val slotWidth = maxWidth / items.size
-        val indicatorOffset by animateDpAsState(
-            targetValue = slotWidth * clampedIndex,
+        val slotWidthPx = with(density) { slotWidth.toPx() }
+        val indicatorOffsetPx by animateFloatAsState(
+            targetValue = slotWidthPx * clampedIndex,
             animationSpec = glassSpring(),
             label = "segment_indicator_x",
         )
@@ -504,7 +508,7 @@ fun <T> SlidingGlassSegmentedControl(
         // Sliding translucent glass indicator with vertical specular reflection + theme accent tint
         Box(
             modifier = Modifier
-                .offset(x = indicatorOffset)
+                .graphicsLayer { translationX = indicatorOffsetPx }
                 .width(slotWidth)
                 .fillMaxHeight()
                 .background(

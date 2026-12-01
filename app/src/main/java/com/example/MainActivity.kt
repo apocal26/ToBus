@@ -1049,11 +1049,7 @@ private fun WidgetLinePickerHost(
     onDismiss: () -> Unit,
 ) {
     val pickerState by viewModel.linePickerState.collectAsStateWithLifecycle()
-    val badge = when (previewSize) {
-        WidgetPreviewSize.SQUARE_2X2 -> tr("Widget Mappa 2×2", "2×2 Map Widget")
-        WidgetPreviewSize.TABLET_5X3 -> tr("Widget Mappa 5×3", "5×3 Map Widget")
-        else -> tr("Widget Mappa 4×2", "4×2 Map Widget")
-    }
+    val badge = tr("Widget Mappa", "Map Widget")
     WidgetLinePickerSheet(
         widgetSizeBadge = badge,
         appSelectedLine = pickerState.selectedLine,
