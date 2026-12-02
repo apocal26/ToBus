@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,52 +20,32 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Settings
-import com.tobus.ui.icons.ToBusIcons
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -79,11 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,64 +67,27 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.tobus.data.model.MapStyle
 import com.tobus.data.model.VehicleFreshness
-import com.tobus.data.network.AppUpdateChecker
-import com.tobus.data.network.AppUpdateDownloader
-import com.tobus.data.network.UpdateInstallState
-import com.tobus.ui.components.LinePickerSheet
-import com.tobus.ui.components.UpdateAvailableDialog
-import java.io.File
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.MapOverlayGlassPill
-import com.tobus.ui.glass.glassSpring
-import com.tobus.ui.glass.glassTactileSpring
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.screens.MapScreen
 import com.tobus.ui.screens.WidgetStudioScreen
-import com.tobus.ui.theme.AccentCyan
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
-import com.tobus.ui.theme.GlassSliderBorder
-import com.tobus.ui.theme.GlassSliderBottom
-import com.tobus.ui.theme.GlassSliderMid
-import com.tobus.ui.theme.GlassSliderTop
-import com.tobus.ui.theme.SmokedGlassBorder
-import com.tobus.ui.theme.SmokedGlassFill
 import com.tobus.ui.theme.TextPrimary
-import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusViewModel
-
-import com.tobus.data.model.ArrivalScheduleCalculator
-import com.tobus.data.model.tr
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.StopArrivalLiveNotifier
-import com.tobus.ui.components.WidgetLinePickerSheet
 import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
-import com.tobus.ui.screens.QuickOneShotAlertDialog
 import com.tobus.ui.screens.QuickOneShotAlertRequest
-import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.viewmodel.WidgetPreviewSize
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
-
-private enum class AppDestination(
-    val route: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-) {
-    MAP("map_screen", ToBusIcons.MapRounded, ToBusIcons.MapOutlined),
-    WIDGET("widget_studio_screen", Icons.Rounded.Settings, Icons.Outlined.Settings);
-
-    fun localizedLabel(): String = when (this) {
-        MAP -> tr("Mappa", "Map")
-        WIDGET -> tr("Impostazioni", "Settings")
-    }
-}
 
 private data class PendingArrivalAlertDeepLink(
     val lineCode: String,
@@ -818,479 +756,20 @@ private fun ToBusApp(
             }
         }
 
-        AnimatedVisibility(
-            visible = showLinePicker,
-            enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
-                scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
-                slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 4 },
-            exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
-                scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
-                slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            LinePickerHost(
-                viewModel = viewModel,
-                isInitialSetup = !uiState.settings.hasSelectedLine,
-                onSelectStop = selectSearchedStop,
-                onDismiss = closeLinePicker,
-            )
-        }
-
-        AnimatedVisibility(
-            visible = pendingPinMapPreviewSize != null,
-            enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
-                scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
-                slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 4 },
-            exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
-                scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
-                slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            val pinSize = pendingPinMapPreviewSize
-            if (pinSize != null) {
-                WidgetLinePickerHost(
-                    viewModel = viewModel,
-                    previewSize = pinSize,
-                    favoriteStops = uiState.favoriteStops,
-                    defaultSettings = uiState.settings,
-                    onConfirmConfig = { chosenConfig ->
-                        pendingPinMapPreviewSize = null
-                        BusMapWidgetProvider.requestPinWidget(
-                            context = appContext,
-                            square = pinSize.isSquare,
-                            config = chosenConfig,
-                        )
-                    },
-                    onDismiss = { pendingPinMapPreviewSize = null },
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showArrivalAlertsScreen,
-            enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
-                scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
-                slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 5 },
-            exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
-                scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
-                slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 5 },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            StopArrivalAlertsScreen(
-                rules = uiState.stopArrivalAlertRules,
-                activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
-                allLines = uiState.allActiveLines,
-                favoriteLines = uiState.favoriteLines,
-                favoriteStops = uiState.favoriteStops,
-                isLoadingLines = uiState.isLoadingLines,
-                onEnsureLinesLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
-                onLoadRoutePatternsForLine = viewModel::loadRoutePatternsForAlertEditor,
-                onSaveRule = { rule ->
-                    if (rule.enabled) {
-                        ensureNotificationPermissionThen { viewModel.saveStopArrivalAlertRule(rule) }
-                    } else {
-                        viewModel.saveStopArrivalAlertRule(rule)
-                    }
-                },
-                onToggleRule = { ruleId, enabled ->
-                    if (enabled) {
-                        ensureNotificationPermissionThen { viewModel.toggleStopArrivalAlertRule(ruleId, true) }
-                    } else {
-                        viewModel.toggleStopArrivalAlertRule(ruleId, false)
-                    }
-                },
-                onDeleteRule = viewModel::deleteStopArrivalAlertRule,
-                onStopLiveTracking = viewModel::stopLiveAlertTracking,
-                onDismiss = { showArrivalAlertsScreen = false },
-            )
-        }
-
-        val pendingUpdate = uiState.availableUpdate
-        if (pendingUpdate != null) {
-            val ctx = LocalContext.current
-            val installState = uiState.updateInstallState
-            val installPermLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.StartActivityForResult(),
-            ) {
-                viewModel.onInstallPermissionReturned()
-            }
-
-            var lastLaunchedInstallSeq by rememberSaveable { mutableLongStateOf(0L) }
-
-            // Automatically trigger Android's system package installer confirmation dialog
-            // once per downloaded/retriggered launchSeq (never re-triggering on rotation).
-            LaunchedEffect(installState) {
-                if (installState is UpdateInstallState.ReadyToInstall &&
-                    installState.launchSeq != lastLaunchedInstallSeq
-                ) {
-                    val apkFile = File(installState.apkFilePath)
-                    if (apkFile.exists()) {
-                        lastLaunchedInstallSeq = installState.launchSeq
-                        runCatching {
-                            ctx.startActivity(AppUpdateDownloader.buildInstallApkIntent(ctx, apkFile))
-                        }
-                    }
-                }
-            }
-
-            UpdateAvailableDialog(
-                update = pendingUpdate,
-                installState = installState,
-                onDownloadClick = {
-                    if (pendingUpdate.apkDownloadUrl != null) {
-                        viewModel.startInAppUpdateDownload()
-                    } else {
-                        val url = pendingUpdate.preferredOpenUrl
-                        if (AppUpdateChecker.isTrustedGithubUrl(url)) {
-                            runCatching {
-                                ctx.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    },
-                                )
-                            }
-                        }
-                        viewModel.dismissUpdateDialog()
-                    }
-                },
-                onCancelDownload = viewModel::cancelUpdateDownload,
-                onOpenInstallPermission = {
-                    runCatching {
-                        installPermLauncher.launch(AppUpdateDownloader.buildUnknownSourcesSettingsIntent(ctx))
-                    }
-                },
-                onInstallNow = viewModel::retriggerReadyApkInstall,
-                onOpenBrowserFallback = {
-                    val url = pendingUpdate.preferredOpenUrl
-                    if (AppUpdateChecker.isTrustedGithubUrl(url)) {
-                        runCatching {
-                            ctx.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                },
-                            )
-                        }
-                    }
-                    viewModel.dismissUpdateDialog()
-                },
-                onDismissLater = viewModel::dismissUpdateDialog,
-                onIgnoreVersion = viewModel::ignoreCurrentUpdateVersion,
-            )
-        }
-
-        quickAlertRequest?.let { req ->
-            val existingRule = uiState.stopArrivalAlertRules.firstOrNull { rule ->
-                rule.enabled &&
-                    rule.isOneShot &&
-                    !ArrivalScheduleCalculator.isOneShotRuleExpired(rule, uiState.nowMillis) &&
-                    rule.lineCode.equals(req.lineCode, ignoreCase = true) &&
-                    (rule.stopId.equals(req.stop.stopId, ignoreCase = true) ||
-                        rule.stopCode.equals(req.stop.displayCode, ignoreCase = true))
-            }
-            val liveArrivalsForLine = remember(uiState.stopArrivals, req.lineCode, req.lineArrivals) {
-                uiState.stopArrivals
-                    .filter { it.lineCode.equals(req.lineCode, ignoreCase = true) }
-                    .ifEmpty { req.lineArrivals }
-            }
-            QuickOneShotAlertDialog(
-                stop = req.stop,
-                lineCode = req.lineCode,
-                headsign = req.headsign,
-                lineArrivals = liveArrivalsForLine,
-                existingOneShotRule = existingRule,
-                isLiveActive = existingRule != null && existingRule.id in uiState.activeLiveAlertRuleIds,
-                nowMillis = uiState.nowMillis,
-                onStartOneShot = { startNow, startMinuteOfDay, leadMinutes ->
-                    ensureNotificationPermissionThen {
-                        viewModel.createQuickOneShotAlert(
-                            stop = req.stop,
-                            lineCode = req.lineCode,
-                            headsign = req.headsign,
-                            startNow = startNow,
-                            startMinuteOfDay = startMinuteOfDay,
-                            leadMinutes = leadMinutes,
-                        )
-                    }
-                },
-                onCancelExisting = viewModel::cancelQuickOneShotAlert,
-                onDismiss = { quickAlertRequest = null },
-            )
-        }
-    }
-    }
-}
-
-@Composable
-private fun LinePickerHost(
-    viewModel: ToBusViewModel,
-    isInitialSetup: Boolean,
-    onSelectStop: (com.tobus.data.model.StopSearchEntry) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val pickerState by viewModel.linePickerState.collectAsStateWithLifecycle()
-    LinePickerSheet(
-        selectedLine = pickerState.selectedLine,
-        activeLines = pickerState.activeLines,
-        favoriteLines = pickerState.favoriteLines,
-        stopSearchResults = pickerState.stopSearchResults,
-        isLoadingStopIndex = pickerState.isLoadingStopIndex,
-        isLoadingLines = pickerState.isLoadingLines,
-        lineCatalogError = pickerState.lineCatalogError,
-        userLocation = pickerState.userLocation,
-        onSelectLine = viewModel::selectLine,
-        onToggleFavoriteLine = viewModel::toggleFavoriteLine,
-        onSearchStops = viewModel::searchStops,
-        onSelectStop = onSelectStop,
-        onRetryLoadLines = { viewModel.ensureLineCatalogLoaded(force = true) },
-        onDismiss = onDismiss,
-        isInitialSetup = isInitialSetup,
-    )
-}
-
-@Composable
-private fun WidgetLinePickerHost(
-    viewModel: ToBusViewModel,
-    previewSize: WidgetPreviewSize,
-    favoriteStops: List<com.tobus.data.model.FavoriteStop>,
-    defaultSettings: com.tobus.data.model.UserWidgetSettings,
-    onConfirmConfig: (com.tobus.data.model.WidgetMapConfig) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val pickerState by viewModel.linePickerState.collectAsStateWithLifecycle()
-    val badge = if (previewSize.isSquare) {
-        tr("Widget Mappa 2×2", "2×2 Map Widget")
-    } else {
-        tr("Widget Mappa", "Map Widget")
-    }
-    WidgetLinePickerSheet(
-        widgetSizeBadge = badge,
-        appSelectedLine = pickerState.selectedLine,
-        activeLines = pickerState.activeLines,
-        favoriteLines = pickerState.favoriteLines,
-        favoriteStops = favoriteStops,
-        defaultSettings = defaultSettings,
-        isLoadingLines = pickerState.isLoadingLines,
-        lineCatalogError = pickerState.lineCatalogError,
-        onConfirmConfig = onConfirmConfig,
-        onRetryLoadLines = { viewModel.ensureLineCatalogLoaded(force = true) },
-        onDismiss = onDismiss,
-    )
-}
-
-private val NavSliderShape = RoundedCornerShape(999.dp)
-private val NavRailShape = RoundedCornerShape(28.dp)
-private val NavRailSliderShape = RoundedCornerShape(20.dp)
-private val NavSliderBrush = Brush.verticalGradient(
-    colors = listOf(GlassSliderTop, GlassSliderMid, GlassSliderBottom),
-)
-private val NavGlassRimBrush = com.tobus.ui.glass.liquidGlassRimBrush(
-    topAlpha = 0.45f,
-    midAlpha = 0.16f,
-    bottomAlpha = 0.25f,
-)
-
-@Composable
-private fun FloatingGlassBottomBarContent(
-    selected: AppDestination,
-    onSelect: (AppDestination) -> Unit,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier,
-) {
-    val entries = AppDestination.entries
-    val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-
-    BoxWithConstraints(
-        modifier = modifier
-            .width(284.dp)
-            .height(60.dp)
-            .padding(5.dp),
-    ) {
-        val slotW = maxWidth / entries.size
-        val indicatorX by animateDpAsState(
-            targetValue = slotW * selectedIdx,
-            animationSpec = glassSpring(),
-            label = "bottom_nav_slider_x",
+        ToBusAppOverlays(
+            uiState = uiState,
+            viewModel = viewModel,
+            showLinePicker = showLinePicker,
+            pendingPinMapPreviewSize = pendingPinMapPreviewSize,
+            onDismissPinMapWidget = { pendingPinMapPreviewSize = null },
+            showArrivalAlertsScreen = showArrivalAlertsScreen,
+            onDismissArrivalAlertsScreen = { showArrivalAlertsScreen = false },
+            quickAlertRequest = quickAlertRequest,
+            onDismissQuickAlert = { quickAlertRequest = null },
+            ensureNotificationPermissionThen = ensureNotificationPermissionThen,
+            onSelectSearchedStop = selectSearchedStop,
+            onCloseLinePicker = closeLinePicker,
         )
-
-        // Sliding Glass Pill with vertical reflection & active theme accent border
-        Box(
-            modifier = Modifier
-                .offset(x = indicatorX)
-                .width(slotW)
-                .fillMaxHeight()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            primaryAccent.copy(alpha = 0.22f),
-                            GlassSliderMid,
-                            GlassSliderBottom,
-                        ),
-                    ),
-                    NavSliderShape,
-                )
-                .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape),
-        )
-
-        val view = LocalView.current
-        Row(modifier = Modifier.fillMaxSize()) {
-            entries.forEach { dest ->
-                val isSelected = dest == selected
-                val label = dest.localizedLabel()
-                val interaction = remember { MutableInteractionSource() }
-                val pressed by interaction.collectIsPressedAsState()
-                val itemScale by animateFloatAsState(
-                    targetValue = when {
-                        pressed -> 0.93f
-                        isSelected -> 1.03f
-                        else -> 1f
-                    },
-                    animationSpec = glassTactileSpring(),
-                    label = "bottom_nav_item_scale",
-                )
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            scaleX = itemScale
-                            scaleY = itemScale
-                        }
-                        .testTag("nav_${dest.route}")
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = null,
-                            enabled = enabled,
-                        ) {
-                            if (dest != selected) {
-                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                            }
-                            onSelect(dest)
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
-                        contentDescription = label,
-                        tint = if (isSelected) primaryAccent else TextSubtitle,
-                        modifier = Modifier.size(19.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = label,
-                        style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) TextPrimary else TextSubtitle,
-                    )
-                }
-            }
-        }
     }
-}
-
-@Composable
-private fun GlassNavigationRail(
-    selected: AppDestination,
-    onSelect: (AppDestination) -> Unit,
-    isLightMapVisible: Boolean = false,
-    modifier: Modifier = Modifier,
-) {
-    val view = LocalView.current
-    val entries = AppDestination.entries
-    val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
-    val itemHeight = 62.dp
-    val itemSpacing = 8.dp
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val indicatorY by animateDpAsState(
-        targetValue = (itemHeight + itemSpacing) * selectedIdx,
-        animationSpec = glassSpring(),
-        label = "rail_slider_y",
-    )
-
-    Box(
-        modifier = modifier
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(start = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            modifier = Modifier.width(88.dp),
-            shape = NavRailShape,
-            color = if (isLightMapVisible) com.tobus.ui.theme.OverlayPillLightMapFill else SmokedGlassFill,
-            border = BorderStroke(1.2.dp, NavGlassRimBrush),
-        ) {
-            Box(modifier = Modifier.padding(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .offset(y = indicatorY)
-                        .fillMaxWidth()
-                        .height(itemHeight)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    primaryAccent.copy(alpha = 0.22f),
-                                    GlassSliderMid,
-                                    GlassSliderBottom,
-                                ),
-                            ),
-                            NavRailSliderShape,
-                        )
-                        .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavRailSliderShape),
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
-                    entries.forEach { dest ->
-                        val isSelected = dest == selected
-                        val label = dest.localizedLabel()
-                        val interaction = remember { MutableInteractionSource() }
-                        val pressed by interaction.collectIsPressedAsState()
-                        val itemScale by animateFloatAsState(
-                            targetValue = when {
-                                pressed -> 0.93f
-                                isSelected -> 1.03f
-                                else -> 1f
-                            },
-                            animationSpec = glassTactileSpring(),
-                            label = "rail_nav_item_scale",
-                        )
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(itemHeight)
-                                .graphicsLayer {
-                                    scaleX = itemScale
-                                    scaleY = itemScale
-                                }
-                                .testTag("nav_rail_${dest.route}")
-                                .clickable(
-                                    interactionSource = interaction,
-                                    indication = null,
-                                ) {
-                                    if (dest != selected) {
-                                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                                    }
-                                    onSelect(dest)
-                                },
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
-                                contentDescription = label,
-                                tint = if (isSelected) primaryAccent else TextSubtitle,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) TextPrimary else TextSubtitle,
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }

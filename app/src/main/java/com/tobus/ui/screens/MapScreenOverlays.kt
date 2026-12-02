@@ -1,0 +1,591 @@
+package com.tobus.ui.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.DataSourceMode
+import com.tobus.data.model.GttDataOutageReport
+import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.GttOutageKind
+import com.tobus.data.model.StopArrival
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.tr
+import com.tobus.ui.glass.DynamicIslandMorphContainer
+import com.tobus.ui.glass.GlassCircleIconButton
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassOverlaySurface
+import com.tobus.ui.glass.MapOverlayGlassPill
+import com.tobus.ui.glass.glassSpring
+import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.theme.AccentEmerald
+import com.tobus.ui.theme.AccentGold
+import com.tobus.ui.theme.AccentOrange
+import com.tobus.ui.theme.AccentRed
+import com.tobus.ui.theme.TextBody
+import com.tobus.ui.theme.TextHero
+import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.data.model.VehicleHealthAssessment
+
+@Composable
+internal fun MapOutageBanner(
+    visibleOutage: GttDataOutageReport?,
+    isWideScreen: Boolean,
+    isLightBasemap: Boolean,
+    onDismissGttOutage: () -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+AnimatedVisibility(
+    visible = visibleOutage != null,
+    enter = if (isWideScreen) {
+        fadeIn() + slideInHorizontally(animationSpec = glassSpring()) { it / 2 }
+    } else {
+        fadeIn() + slideInVertically { it / 2 }
+    },
+    exit = if (isWideScreen) {
+        fadeOut() + slideOutHorizontally { it / 2 }
+    } else {
+        fadeOut() + slideOutVertically { it / 2 }
+    },
+) {
+    val report = visibleOutage ?: return@AnimatedVisibility
+    val accent = when (report.kind) {
+        GttOutageKind.SERVERS_UNREACHABLE -> AccentRed
+        GttOutageKind.CITYWIDE_FROZEN_FLEET -> AccentOrange
+        GttOutageKind.CITYWIDE_STALE_FEED -> AccentGold
+    }
+    LiquidGlassOverlaySurface(
+        isLightBasemap = isLightBasemap,
+        accentTint = accent,
+        shape = RoundedCornerShape(20.dp),
+        modifier = modifier.testTag("gtt_outage_banner"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = ToBusIcons.WarningAmber,
+                    contentDescription = tr("Avviso disservizio dati GTT", "GTT data outage warning"),
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = report.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextHero,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (report.isSimulated) {
+                    Box(
+                        modifier = Modifier
+                            .background(AccentGold.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "TEST",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AccentGold,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                GlassCircleIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = tr("Nascondi avviso disservizio GTT", "Dismiss GTT outage alert"),
+                    onClick = onDismissGttOutage,
+                    modifier = Modifier.testTag("dismiss_gtt_outage_button"),
+                )
+            }
+            Text(
+                text = report.detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextBody,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = tr(
+                        "Rete dispositivo verificata · problema lato server GTT",
+                        "Device network verified · GTT server-side issue",
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = onRefresh,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("retry_gtt_outage_button"),
+                ) {
+                    Text(tr("Riprova", "Retry"), color = ToBusThemeTokens.secondaryAccent)
+                }
+            }
+        }
+    }
+}
+}
+
+@Composable
+internal fun MapErrorBanner(
+    errorMessage: String?,
+    hasVisibleOutage: Boolean,
+    isWideScreen: Boolean,
+    isLightBasemap: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+AnimatedVisibility(
+    visible = errorMessage != null && !hasVisibleOutage,
+    enter = if (isWideScreen) {
+        fadeIn() + slideInHorizontally(animationSpec = glassSpring()) { it / 2 }
+    } else {
+        fadeIn() + slideInVertically { it / 2 }
+    },
+    exit = if (isWideScreen) {
+        fadeOut() + slideOutHorizontally { it / 2 }
+    } else {
+        fadeOut() + slideOutVertically { it / 2 }
+    },
+) {
+    LiquidGlassOverlaySurface(
+        isLightBasemap = isLightBasemap,
+        accentTint = AccentRed,
+        shape = RoundedCornerShape(20.dp),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = ToBusIcons.WarningAmber,
+                contentDescription = null,
+                tint = AccentRed,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = errorMessage.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextBody,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRefresh) {
+                Text(tr("Riprova", "Retry"), color = ToBusThemeTokens.secondaryAccent)
+            }
+        }
+    }
+}
+}
+
+@Composable
+internal fun WideInspectorCardSlot(
+    wideInspectorTarget: MapInspectorTarget,
+    uiState: ToBusUiState,
+    isLightBasemap: Boolean,
+    maxViewportHeight: Dp,
+    isFollowingSelectedBus: Boolean,
+    onSelectLine: (String) -> Unit,
+    onSelectVehicle: (BusVehicle?) -> Unit,
+    onSelectStop: (TransitStop?) -> Unit,
+    onToggleFavoriteStop: (TransitStop) -> Unit,
+    onRefreshStopArrivals: () -> Unit,
+    onFocusArrivalBus: (StopArrival, Int) -> Unit,
+    onOpenQuickAlert: (QuickOneShotAlertRequest) -> Unit,
+) {
+    val view = LocalView.current
+var wideRenderedTarget by remember { mutableStateOf<MapInspectorTarget>(MapInspectorTarget.None) }
+if (wideInspectorTarget !is MapInspectorTarget.None) {
+    wideRenderedTarget = wideInspectorTarget
+}
+val isWideExpanded = wideInspectorTarget !is MapInspectorTarget.None
+
+if (wideRenderedTarget !is MapInspectorTarget.None) {
+    val palette = uiState.settings.routeColorPalette
+    val colorByDir = uiState.settings.colorByDirection
+    val wideAccent: Color? = when (val t = wideRenderedTarget) {
+        MapInspectorTarget.None -> null
+        is MapInspectorTarget.Bus -> when {
+            t.isExternal -> AccentEmerald
+            colorByDir && t.resolvedDirectionId == 1 -> Color(palette.secondaryArgb)
+            else -> Color(palette.primaryArgb)
+        }
+        is MapInspectorTarget.Stop -> {
+            if (colorByDir && t.stop.directionId == 1) {
+                Color(palette.secondaryArgb)
+            } else {
+                Color(palette.primaryArgb)
+            }
+        }
+    }
+    val wideScrollMax = (maxViewportHeight * 0.45f).coerceIn(220.dp, 356.dp)
+
+    DynamicIslandMorphContainer(
+        isExpanded = isWideExpanded,
+        keepExpandedContentMounted = true,
+        accentTint = wideAccent,
+        isLightBasemap = isLightBasemap,
+        maxAvailableHeight = maxViewportHeight,
+        onCollapseSettled = {
+            if (wideInspectorTarget is MapInspectorTarget.None) {
+                wideRenderedTarget = MapInspectorTarget.None
+            }
+        },
+        dockWidth = 136.dp,
+        dockHeight = 46.dp,
+        dockCornerRadius = 26.dp,
+        expandedCornerRadius = 24.dp,
+        expandedHorizontalPadding = 0.dp,
+        expandedMaxWidth = 408.dp,
+        horizontalAnchor = Alignment.End,
+        hideShellWhenCollapsed = true,
+        animateInitialExpand = true,
+        dockContent = null,
+        expandedContent = {
+            AnimatedContent(
+                targetState = wideRenderedTarget,
+                contentAlignment = Alignment.TopCenter,
+                contentKey = { target ->
+                    when (target) {
+                        MapInspectorTarget.None -> "none"
+                        is MapInspectorTarget.Bus -> "bus_${target.vehicle.vehicleId}"
+                        is MapInspectorTarget.Stop -> "stop_${target.stop.stopId}"
+                    }
+                },
+                transitionSpec = {
+                    if (initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        val enterAnim = fadeIn(tween(170, delayMillis = 25, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.965f, animationSpec = tween(190, easing = FastOutSlowInEasing))
+                        val exitAnim = fadeOut(tween(95))
+                        enterAnim.togetherWith(exitAnim).using(
+                            SizeTransform(clip = false) { _, _ -> snap() },
+                        )
+                    }
+                },
+                label = "wide_inspector_card_transition",
+            ) { target ->
+                when (target) {
+                    MapInspectorTarget.None -> Unit
+
+                    is MapInspectorTarget.Bus -> {
+                        val bus = target.vehicle
+                        SelectedBusInspectorCard(
+                            bus = bus,
+                            isExternal = target.isExternal,
+                            isLightBasemap = isLightBasemap,
+                            resolvedDirectionId = target.resolvedDirectionId,
+                            health = target.health,
+                            terminusName = target.terminusName,
+                            currentStopName = target.currentStopName,
+                            nowMillis = uiState.nowMillis,
+                            colorByDirection = colorByDir,
+                            routeColorPalette = palette,
+                            onSwitchToLine = if (target.isExternal) {
+                                { onSelectLine(bus.lineCode) }
+                            } else {
+                                null
+                            },
+                            isFollowingBus = isFollowingSelectedBus,
+                            onRecenterBus = { onSelectVehicle(bus) },
+                            onClose = {
+                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                onSelectVehicle(null)
+                            },
+                            drawContainerSurface = false,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    is MapInspectorTarget.Stop -> {
+                        val stop = target.stop
+                        val oneShotRules = remember(uiState.stopArrivalAlertRules) {
+                            uiState.stopArrivalAlertRules.filter { it.isOneShot }
+                        }
+                        SelectedStopArrivalsCard(
+                            stop = stop,
+                            terminusName = target.terminusName,
+                            selectedLine = uiState.settings.selectedLine,
+                            arrivals = target.arrivals,
+                            isLoading = target.isLoading,
+                            isFavorite = target.isFavorite,
+                            isLightBasemap = isLightBasemap,
+                            nowMillis = uiState.nowMillis,
+                            colorByDirection = colorByDir,
+                            routeColorPalette = palette,
+                            maxScrollHeight = wideScrollMax,
+                            oneShotRules = oneShotRules,
+                            activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
+                            onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
+                                onOpenQuickAlert(
+                                    QuickOneShotAlertRequest(
+                                        stop = stop,
+                                        lineCode = lineCode,
+                                        headsign = headsign,
+                                        lineArrivals = lineArrivals,
+                                    ),
+                                )
+                            },
+                            onToggleFavorite = {
+                                val willBeFav = !target.isFavorite
+                                performLightHaptic(
+                                    view,
+                                    if (willBeFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                                )
+                                onToggleFavoriteStop(stop)
+                            },
+                            onRefresh = {
+                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                onRefreshStopArrivals()
+                            },
+                            onArrivalTap = onFocusArrivalBus,
+                            onClose = {
+                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                onSelectStop(null)
+                            },
+                            drawContainerSurface = false,
+                            animateBodySize = false,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+}
+
+@Composable
+internal fun ActiveBusChipsBar(
+    sortedVehicles: List<BusVehicle>,
+    uiState: ToBusUiState,
+    healthByVehicleId: Map<String, VehicleHealthAssessment>,
+    resolvedDirectionById: Map<String, Int?>,
+    isWideScreen: Boolean,
+    isLightBasemap: Boolean,
+    onSelectVehicle: (BusVehicle) -> Unit,
+    onSelectDataSourceMode: (DataSourceMode) -> Unit,
+) {
+if (sortedVehicles.isNotEmpty()) {
+    val palettePrimary = Color(uiState.settings.routeColorPalette.primaryArgb)
+    val paletteSecondary = Color(uiState.settings.routeColorPalette.secondaryArgb)
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(sortedVehicles, key = { "${it.vehicleId}_${it.lineCode}" }) { bus ->
+            val isSelected = bus.vehicleId == uiState.selectedVehicleId
+            val health = healthByVehicleId[bus.vehicleId]
+                ?: GttFleetAnalyzer.assess(bus, uiState.routePatterns, uiState.nowMillis)
+            val resolvedDir = resolvedDirectionById[bus.vehicleId]
+            val directionAccent = when {
+                health.isInDepot || health.isOffRoute -> null
+                uiState.settings.colorByDirection && resolvedDir == 1 -> paletteSecondary
+                else -> palettePrimary
+            }
+            ActiveBusDirectionGlassPill(
+                bus = bus,
+                health = health,
+                nowMillis = uiState.nowMillis,
+                directionAccent = directionAccent,
+                isSelected = isSelected,
+                isLightBasemap = isLightBasemap,
+                onClick = { onSelectVehicle(bus) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+    }
+} else if (uiState.settings.hasSelectedLine && !uiState.isLoadingFeed && uiState.errorMessage == null) {
+    val isNonLiveLine = com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(
+        uiState.settings.selectedLine,
+    )
+    val isFixedMato = !isNonLiveLine && uiState.settings.dataSourceMode == DataSourceMode.MATO_LIVE
+    val matoStatusDetail = if (isFixedMato) {
+        uiState.sourceStatuses.firstOrNull { it.id == "mato_live" }?.detail
+    } else {
+        null
+    }
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = if (isWideScreen) Alignment.CenterStart else Alignment.Center,
+    ) {
+        MapOverlayGlassPill(
+            isLightBasemap = isLightBasemap,
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .widthIn(max = if (isWideScreen) 420.dp else 360.dp),
+        ) {
+            val isSelectedTramLine = isTurinTramLine(uiState.settings.selectedLine)
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = ToBusIcons.vehicleForLine(uiState.settings.selectedLine),
+                    contentDescription = null,
+                    tint = if (isNonLiveLine) ToBusThemeTokens.secondaryAccent else ToBusThemeTokens.primaryAccent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = when {
+                            isNonLiveLine ->
+                                tr(
+                                    "Linea ${uiState.settings.selectedLine} non tracciata dal vivo",
+                                    "Line ${uiState.settings.selectedLine} has no live tracking",
+                                )
+                            uiState.settings.hideInactiveOnMap && uiState.lineVehicles.isNotEmpty() ->
+                                if (isSelectedTramLine) {
+                                    tr(
+                                        "${uiState.lineVehicles.size} tram in deposito o fermi nascosti",
+                                        "${uiState.lineVehicles.size} depot or stalled trams hidden",
+                                    )
+                                } else {
+                                    tr(
+                                        "${uiState.lineVehicles.size} mezzi in deposito o fermi nascosti",
+                                        "${uiState.lineVehicles.size} depot or stalled buses hidden",
+                                    )
+                                }
+                            isFixedMato ->
+                                if (isSelectedTramLine) {
+                                    tr(
+                                        "MaTO Live · 0 tram sulla linea ${uiState.settings.selectedLine}",
+                                        "MaTO Live · 0 trams on line ${uiState.settings.selectedLine}",
+                                    )
+                                } else {
+                                    tr(
+                                        "MaTO Live · 0 mezzi sulla linea ${uiState.settings.selectedLine}",
+                                        "MaTO Live · 0 buses on line ${uiState.settings.selectedLine}",
+                                    )
+                                }
+                            else ->
+                                if (isSelectedTramLine) {
+                                    tr(
+                                        "Nessun tram attivo ora sulla linea ${uiState.settings.selectedLine}",
+                                        "No active trams right now on line ${uiState.settings.selectedLine}",
+                                    )
+                                } else {
+                                    tr(
+                                        "Nessun mezzo attivo ora sulla linea ${uiState.settings.selectedLine}",
+                                        "No active buses right now on line ${uiState.settings.selectedLine}",
+                                    )
+                                }
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextBody,
+                    )
+                    val secondaryLine = when {
+                        isNonLiveLine -> tr(
+                            "Fermate, arrivi stimati e avvisi GTT disponibili",
+                            "Stops, scheduled arrivals & GTT alerts",
+                        )
+                        !matoStatusDetail.isNullOrBlank() -> matoStatusDetail
+                        else -> null
+                    }
+                    if (secondaryLine != null) {
+                        Text(
+                            text = secondaryLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextBody.copy(alpha = 0.72f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (isFixedMato) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TextButton(
+                        onClick = { onSelectDataSourceMode(DataSourceMode.AUTO) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .testTag("switch_to_auto_source_button"),
+                    ) {
+                        Text(
+                            text = tr("Usa Auto", "Use Auto"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ToBusThemeTokens.secondaryAccent,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+}

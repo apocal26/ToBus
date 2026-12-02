@@ -1,0 +1,431 @@
+package com.tobus.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.tobus.data.model.StopArrivalAlertRule
+import com.tobus.data.model.TimeWindow
+import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.tr
+import com.tobus.ui.glass.GlassBand
+import com.tobus.ui.glass.LiquidGlassSwitch
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.glassSpring
+import com.tobus.ui.theme.GlassRowBorder
+import com.tobus.ui.theme.GlassRowFill
+import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.TextSubtitle
+
+internal data class ActiveTimePickerRequest(
+    val title: String,
+    val initialMinute: Int,
+    val onApply: (Int) -> Unit,
+)
+
+@Composable
+internal fun AlertScheduleAndLeadSections(
+    selectedLine: String,
+    selectedDays: Set<Int>,
+    onSelectDays: (Set<Int>) -> Unit,
+    defaultWindow: TimeWindow,
+    onUpdateDefaultWindow: (TimeWindow) -> Unit,
+    usePerDayWindows: Boolean,
+    onToggleUsePerDayWindows: (Boolean) -> Unit,
+    perDayWindows: MutableMap<Int, TimeWindow>,
+    leadMinutes: Int,
+    onSelectLeadMinutes: (Int) -> Unit,
+    notifyAllBusesInWindow: Boolean,
+    onSelectNotifyAllBusesInWindow: (Boolean) -> Unit,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    onPrimaryAccent: Color,
+    onRequestTimePicker: (ActiveTimePickerRequest) -> Unit,
+    onClearValidationError: () -> Unit,
+) {
+    // ═════════════════════════════════════════════════════════════════
+    // BLOCCO 2: GIORNI E FASCE ORARIE
+    // ═════════════════════════════════════════════════════════════════
+    GlassBand(contentPadding = 16.dp) {
+        SectionStepHeader(
+            stepNumber = "2",
+            title = tr("Giorni e fascia oraria", "Days & time window"),
+            accent = secondaryAccent,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Animated circular weekday chips (L M M G V S D)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            StopArrivalAlertRule.ALL_ISO_DAYS.forEach { isoDay ->
+                val isActive = isoDay in selectedDays
+                val scale by animateFloatAsState(
+                    targetValue = if (isActive) 1.04f else 0.96f,
+                    animationSpec = glassSpring(),
+                    label = "day_chip_scale",
+                )
+                val fill by animateColorAsState(
+                    targetValue = if (isActive) secondaryAccent.copy(alpha = 0.28f) else GlassRowFill,
+                    animationSpec = tween(180),
+                    label = "day_chip_fill",
+                )
+                val border by animateColorAsState(
+                    targetValue = if (isActive) secondaryAccent else GlassRowBorder,
+                    animationSpec = tween(180),
+                    label = "day_chip_border",
+                )
+                val dayInt = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .glassInteractive(dayInt) {
+                            val nextDays = if (isActive) {
+                                selectedDays - isoDay
+                            } else {
+                                if (usePerDayWindows && isoDay !in perDayWindows) {
+                                    perDayWindows[isoDay] = defaultWindow
+                                }
+                                selectedDays + isoDay
+                            }
+                            onSelectDays(nextDays)
+                            onClearValidationError()
+                        }
+                        .background(fill, CircleShape)
+                        .border(1.2.dp, border, CircleShape)
+                        .testTag("editor_day_$isoDay"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = StopArrivalAlertRule.isoDayInitial(isoDay),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = if (isActive) TextPrimary else TextSubtitle,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Quick weekday presets
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickPillChip(
+                label = tr("Lun – Ven", "Mon – Fri"),
+                selected = selectedDays == setOf(1, 2, 3, 4, 5),
+                accentColor = secondaryAccent,
+                onClick = { onSelectDays(setOf(1, 2, 3, 4, 5)) },
+                testTag = "editor_days_weekdays",
+            )
+            QuickPillChip(
+                label = tr("Tutti i giorni", "Every day"),
+                selected = selectedDays.size == 7,
+                accentColor = secondaryAccent,
+                onClick = { onSelectDays(setOf(1, 2, 3, 4, 5, 6, 7)) },
+                testTag = "editor_days_all",
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Default (quick single) time range pills
+        if (!usePerDayWindows) {
+            TimeWindowRangeRow(
+                window = defaultWindow,
+                accentColor = primaryAccent,
+                onPickStart = {
+                    onRequestTimePicker(ActiveTimePickerRequest(
+                        title = tr("Inizio fascia", "Window start"),
+                        initialMinute = defaultWindow.startMinuteOfDay,
+                    ) { newStart ->
+                        val dur = defaultWindow.durationMinutes().coerceAtLeast(15)
+                        val nextEnd = (newStart + dur).coerceAtMost(1439)
+                        onUpdateDefaultWindow(TimeWindow(newStart, nextEnd.coerceAtLeast(newStart + 5)))
+                    })
+                },
+                onPickEnd = {
+                    onRequestTimePicker(ActiveTimePickerRequest(
+                        title = tr("Fine fascia", "Window end"),
+                        initialMinute = defaultWindow.endMinuteOfDay,
+                    ) { newEnd ->
+                        onUpdateDefaultWindow(defaultWindow.copy(endMinuteOfDay = newEnd))
+                    })
+                },
+                tagPrefix = "editor_default_time",
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            // Quick duration presets (15m / 20m / 30m)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15, 20, 30).forEach { durMin ->
+                    QuickPillChip(
+                        label = "$durMin min",
+                        selected = defaultWindow.durationMinutes() == durMin,
+                        accentColor = secondaryAccent,
+                        onClick = {
+                            val end = (defaultWindow.startMinuteOfDay + durMin).coerceAtMost(1439)
+                            onUpdateDefaultWindow(defaultWindow.copy(endMinuteOfDay = end))
+                        },
+                        testTag = "editor_duration_$durMin",
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Optional toggle: "Orari diversi per giorno"
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(GlassRowFill, RoundedCornerShape(14.dp))
+                .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tr("Orari diversi per giorno", "Different hours per day"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                )
+                Text(
+                    text = tr(
+                        "Imposta una fascia dedicata per ciascun giorno selezionato",
+                        "Set a custom time range for each selected weekday",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            LiquidGlassSwitch(
+                checked = usePerDayWindows,
+                onCheckedChange = { enabled ->
+                    onToggleUsePerDayWindows(enabled)
+                    if (enabled) {
+                        selectedDays.forEach { d ->
+                            if (d !in perDayWindows) perDayWindows[d] = defaultWindow
+                        }
+                    }
+                },
+                accentColor = secondaryAccent,
+                modifier = Modifier.testTag("editor_per_day_switch"),
+            )
+        }
+
+        AnimatedVisibility(visible = usePerDayWindows && selectedDays.isNotEmpty()) {
+            Column(
+                modifier = Modifier.padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                selectedDays.sorted().forEach { isoDay ->
+                    val dayWin = perDayWindows[isoDay] ?: defaultWindow
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(GlassRowFill, RoundedCornerShape(14.dp))
+                            .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = StopArrivalAlertRule.isoDayFullLabel(isoDay),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = secondaryAccent,
+                        )
+                        TimeWindowRangeRow(
+                            window = dayWin,
+                            accentColor = primaryAccent,
+                            onPickStart = {
+                                onRequestTimePicker(ActiveTimePickerRequest(
+                                    title = "${StopArrivalAlertRule.isoDayFullLabel(isoDay)} · ${tr("Dalle", "From")}",
+                                    initialMinute = dayWin.startMinuteOfDay,
+                                ) { newStart ->
+                                    val dur = dayWin.durationMinutes().coerceAtLeast(15)
+                                    val nextEnd = (newStart + dur).coerceAtMost(1439)
+                                    perDayWindows[isoDay] = TimeWindow(newStart, nextEnd.coerceAtLeast(newStart + 5))
+                                })
+                            },
+                            onPickEnd = {
+                                onRequestTimePicker(ActiveTimePickerRequest(
+                                    title = "${StopArrivalAlertRule.isoDayFullLabel(isoDay)} · ${tr("Alle", "Until")}",
+                                    initialMinute = dayWin.endMinuteOfDay,
+                                ) { newEnd ->
+                                    perDayWindows[isoDay] = dayWin.copy(endMinuteOfDay = newEnd)
+                                })
+                            },
+                            tagPrefix = "editor_day_${isoDay}_time",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // ═════════════════════════════════════════════════════════════════
+    // BLOCCO 3: SOGLIA DI ANTICIPO E MODALITÀ NELLA FASCIA
+    // ═════════════════════════════════════════════════════════════════
+    GlassBand(contentPadding = 16.dp) {
+        SectionStepHeader(
+            stepNumber = "3",
+            title = tr("Anticipo e modalità avvisi", "Lead time & alert mode"),
+            accent = primaryAccent,
+        )
+        val isSelectedTram = isTurinTramLine(selectedLine)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = if (isSelectedTram) {
+                tr(
+                    "Avvia la Live Update quando il tram GPS è entro:",
+                    "Start the Live Update when the live GPS tram is within:",
+                )
+            } else {
+                tr(
+                    "Avvia la Live Update quando il pullman GPS è entro:",
+                    "Start the Live Update when the live GPS bus is within:",
+                )
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSubtitle,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StopArrivalAlertRule.LEAD_MINUTE_OPTIONS.forEach { mins ->
+                val isSelected = leadMinutes == mins
+                val chipInt = remember { MutableInteractionSource() }
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .glassInteractive(chipInt) { onSelectLeadMinutes(mins) }
+                        .testTag("editor_lead_$mins"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) primaryAccent else GlassRowFill,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) primaryAccent else GlassRowBorder,
+                    ),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "$mins min",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (isSelected) onPrimaryAccent else TextPrimary,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = if (isSelectedTram) {
+                tr(
+                    "Quanti tram vuoi monitorare nella fascia oraria?",
+                    "How many trams should be tracked in the time window?",
+                )
+            } else {
+                tr(
+                    "Quanti pullman vuoi monitorare nella fascia oraria?",
+                    "How many buses should be tracked in the time window?",
+                )
+            },
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = TextPrimary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Option A: First vehicle only (default)
+        WindowNotifyModeOptionCard(
+            title = if (isSelectedTram) {
+                tr("Solo il primo tram (chiudi fascia all'arrivo)", "First tram only (close window on arrival)")
+            } else {
+                tr("Solo il primo pullman (chiudi fascia all'arrivo)", "First bus only (close window on arrival)")
+            },
+            description = if (isSelectedTram) {
+                tr(
+                    "Trova il primo tram nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
+                    "Finds the first tram in the window matching your lead time, sends its Live Update, and once it arrives at the stop, closes alerts for the rest of the window.",
+                )
+            } else {
+                tr(
+                    "Trova il primo pullman nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
+                    "Finds the first bus in the window matching your lead time, sends its Live Update, and once it arrives at the stop, closes alerts for the rest of the window.",
+                )
+            },
+            selected = !notifyAllBusesInWindow,
+            accentColor = primaryAccent,
+            onAccentColor = onPrimaryAccent,
+            onClick = { onSelectNotifyAllBusesInWindow(false) },
+            testTag = "editor_mode_first_bus",
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Option B: All vehicles passing during the window
+        WindowNotifyModeOptionCard(
+            title = if (isSelectedTram) {
+                tr("Tutti i tram nella fascia oraria", "All trams in the time window")
+            } else {
+                tr("Tutti i pullman nella fascia oraria", "All buses in the time window")
+            },
+            description = if (isSelectedTram) {
+                tr(
+                    "Traccia tutti i tram che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 tram in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
+                    "Tracks every tram matching your criteria during the chosen window: e.g. if 4 trams pass in that window, you receive a Live Update for all 4 until the window ends.",
+                )
+            } else {
+                tr(
+                    "Traccia tutti i pullman che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 pullman in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
+                    "Tracks every bus matching your criteria during the chosen window: e.g. if 4 buses pass in that window, you receive a Live Update for all 4 until the window ends.",
+                )
+            },
+            selected = notifyAllBusesInWindow,
+            accentColor = primaryAccent,
+            onAccentColor = onPrimaryAccent,
+            onClick = { onSelectNotifyAllBusesInWindow(true) },
+            testTag = "editor_mode_all_buses",
+        )
+    }
+}
