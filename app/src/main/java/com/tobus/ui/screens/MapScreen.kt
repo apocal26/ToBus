@@ -54,6 +54,7 @@ import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.shortTurinPlaceName
+import com.tobus.ui.components.CreditsAndLicensesDialog
 import com.tobus.ui.components.InteractiveTurinMap
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.performLightHaptic
@@ -103,6 +104,7 @@ fun MapScreen(
     val context = LocalContext.current
     val view = LocalView.current
     var showAlertsDialog by rememberSaveable { mutableStateOf(false) }
+    var showCreditsDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(openAlertsRequestSeq) {
         if (openAlertsRequestSeq > 0L) {
@@ -558,7 +560,7 @@ fun MapScreen(
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(bottom = 14.dp),
+                    .padding(bottom = 30.dp),
             ) {
                 ActiveBusChipsBar(
                     sortedVehicles = sortedVehicles,
@@ -569,6 +571,21 @@ fun MapScreen(
                     isLightBasemap = isLightBasemap,
                     onSelectVehicle = { handleSelectVehicle(it) },
                     onSelectDataSourceMode = onSelectDataSourceMode,
+                )
+            }
+
+            AnimatedVisibility(
+                visible = isForegroundActive && !showStartupOverlay,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(110)),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 8.dp, bottom = 7.dp),
+            ) {
+                MapAttributionBadge(
+                    mapStyle = uiState.settings.mapStyle,
+                    onClick = { showCreditsDialog = true },
                 )
             }
         } else {
@@ -635,6 +652,24 @@ fun MapScreen(
                     )
                 }
             }
+
+            AnimatedVisibility(
+                visible = !isInspectingCard && isForegroundActive && !showStartupOverlay,
+                enter = fadeIn(tween(180, delayMillis = 105)),
+                exit = fadeOut(tween(100)),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(
+                        start = 6.dp,
+                        bottom = (bottomNavClearance - 11.dp).coerceAtLeast(7.dp),
+                    ),
+            ) {
+                MapAttributionBadge(
+                    mapStyle = uiState.settings.mapStyle,
+                    onClick = { showCreditsDialog = true },
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -663,6 +698,13 @@ fun MapScreen(
             isRefreshing = uiState.isRefreshingAlerts,
             onRefresh = onRefreshAlerts,
             onDismiss = { showAlertsDialog = false },
+        )
+    }
+
+    if (showCreditsDialog) {
+        CreditsAndLicensesDialog(
+            githubRepoSlug = uiState.githubRepoSlug,
+            onDismiss = { showCreditsDialog = false },
         )
     }
 }

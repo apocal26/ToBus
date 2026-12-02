@@ -17,6 +17,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,15 +51,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.GttDataOutageReport
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.GttOutageKind
+import com.tobus.data.model.MapStyle
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isTurinTramLine
@@ -588,4 +597,70 @@ if (sortedVehicles.isNotEmpty()) {
         }
     }
 }
+}
+
+@Composable
+internal fun MapAttributionBadge(
+    mapStyle: MapStyle,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val isLightBasemap = !mapStyle.isDark
+    val contentColor = if (isLightBasemap) {
+        Color(0xFF0F172A).copy(alpha = 0.48f)
+    } else {
+        Color.White.copy(alpha = 0.52f)
+    }
+    val containerColor = if (isLightBasemap) {
+        Color.White.copy(alpha = 0.32f)
+    } else {
+        Color.Black.copy(alpha = 0.18f)
+    }
+    val label = if (mapStyle == MapStyle.SATELLITE) "© Esri · OSM" else "© OSM"
+    val description = tr("Crediti mappa e fonti dati", "Map credits and data sources")
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .testTag("map_attribution_badge")
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+                role = Role.Button
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClickLabel = description,
+            ) {
+                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                onClick()
+            }
+            .padding(horizontal = 4.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .background(containerColor, RoundedCornerShape(6.dp))
+                .padding(horizontal = 5.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(10.dp),
+            )
+            Text(
+                text = label,
+                color = contentColor,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
 }
