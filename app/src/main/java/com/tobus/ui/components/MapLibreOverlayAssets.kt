@@ -469,15 +469,89 @@ internal fun installTransitLayers(
 
     val isStopSelected = Expression.eq(Expression.get("isSelected"), Expression.literal(true))
     val isStopFav = Expression.eq(Expression.get("isFav"), Expression.literal(true))
+    val isStopTerminus = Expression.eq(Expression.get("isTerminus"), Expression.literal(true))
     val isStopDimmed = Expression.eq(Expression.get("dimmed"), Expression.literal(true))
-    val stopDotOpacityExpr = Expression.switchCase(
-        isStopSelected,
-        Expression.literal(1.0f),
-        isStopFav,
-        Expression.literal(1.0f),
-        isStopDimmed,
-        Expression.literal(0.24f),
-        Expression.literal(1.0f),
+    val stopDotOpacityExpr = Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(
+            9.8,
+            stopDotOpacityAtZoom(
+                isStopSelected = isStopSelected,
+                isStopFav = isStopFav,
+                isStopTerminus = isStopTerminus,
+                isStopDimmed = isStopDimmed,
+                terminusOpacity = 0.90f,
+                terminusDimmedOpacity = 0.22f,
+                normalOpacity = 0.0f,
+                normalDimmedOpacity = 0.0f,
+            ),
+        ),
+        Expression.stop(
+            10.5,
+            stopDotOpacityAtZoom(
+                isStopSelected = isStopSelected,
+                isStopFav = isStopFav,
+                isStopTerminus = isStopTerminus,
+                isStopDimmed = isStopDimmed,
+                terminusOpacity = 0.90f,
+                terminusDimmedOpacity = 0.22f,
+                normalOpacity = 0.36f,
+                normalDimmedOpacity = 0.14f,
+            ),
+        ),
+        Expression.stop(
+            11.6,
+            stopDotOpacityAtZoom(
+                isStopSelected = isStopSelected,
+                isStopFav = isStopFav,
+                isStopTerminus = isStopTerminus,
+                isStopDimmed = isStopDimmed,
+                terminusOpacity = 0.97f,
+                terminusDimmedOpacity = 0.24f,
+                normalOpacity = 0.52f,
+                normalDimmedOpacity = 0.18f,
+            ),
+        ),
+        Expression.stop(
+            12.0,
+            stopDotOpacityAtZoom(
+                isStopSelected = isStopSelected,
+                isStopFav = isStopFav,
+                isStopTerminus = isStopTerminus,
+                isStopDimmed = isStopDimmed,
+                terminusOpacity = 1.0f,
+                terminusDimmedOpacity = 0.24f,
+                normalOpacity = 0.61f,
+                normalDimmedOpacity = 0.20f,
+            ),
+        ),
+        Expression.stop(
+            12.8,
+            stopDotOpacityAtZoom(
+                isStopSelected = isStopSelected,
+                isStopFav = isStopFav,
+                isStopTerminus = isStopTerminus,
+                isStopDimmed = isStopDimmed,
+                terminusOpacity = 1.0f,
+                terminusDimmedOpacity = 0.24f,
+                normalOpacity = 0.80f,
+                normalDimmedOpacity = 0.22f,
+            ),
+        ),
+        Expression.stop(
+            13.8,
+            stopDotOpacityAtZoom(
+                isStopSelected = isStopSelected,
+                isStopFav = isStopFav,
+                isStopTerminus = isStopTerminus,
+                isStopDimmed = isStopDimmed,
+                terminusOpacity = 1.0f,
+                terminusDimmedOpacity = 0.24f,
+                normalOpacity = 1.0f,
+                normalDimmedOpacity = 0.24f,
+            ),
+        ),
     )
     val stopStrokeColor = Expression.match(
         Expression.get("dir"),
@@ -515,9 +589,7 @@ internal fun installTransitLayers(
                         Expression.literal(0f),
                     ),
                 ),
-            ).apply {
-                minZoom = MapLibreTransitIds.STOPS_MIN_ML_ZOOM
-            },
+            ),
         )
     }
 
@@ -547,29 +619,27 @@ internal fun installTransitLayers(
                     ),
                 ),
                 PropertyFactory.circleStrokeWidth(
-                    Expression.switchCase(
-                        Expression.all(isStopSelected, isStopFav),
-                        Expression.literal(2.8f),
-                        isStopSelected,
-                        Expression.literal(2.6f),
-                        isStopFav,
-                        Expression.literal(2.2f),
-                        Expression.literal(1.9f),
+                    Expression.interpolate(
+                        Expression.linear(),
+                        Expression.zoom(),
+                        Expression.stop(10.4, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 0.85f)),
+                        Expression.stop(11.6, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 1.15f)),
+                        Expression.stop(13.5, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 1.6f)),
+                        Expression.stop(16.5, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 1.95f)),
                     ),
                 ),
                 PropertyFactory.circleRadius(
                     Expression.interpolate(
                         Expression.linear(),
                         Expression.zoom(),
-                        Expression.stop(10.8, stopDotRadiusAtZoom(isStopSelected, isStopFav, 2.3f)),
-                        Expression.stop(11.4, stopDotRadiusAtZoom(isStopSelected, isStopFav, 2.9f)),
-                        Expression.stop(14.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, 4.1f)),
-                        Expression.stop(17.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, 5.2f)),
+                        Expression.stop(10.4, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 3.2f, 1.45f)),
+                        Expression.stop(11.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 3.55f, 1.95f)),
+                        Expression.stop(12.8, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 4.0f, 2.75f)),
+                        Expression.stop(14.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 4.6f, 3.9f)),
+                        Expression.stop(17.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 5.5f, 5.1f)),
                     ),
                 ),
-            ).apply {
-                minZoom = MapLibreTransitIds.STOPS_MIN_ML_ZOOM
-            },
+            ),
         )
     }
 
@@ -588,18 +658,8 @@ internal fun installTransitLayers(
                     ),
                     PropertyFactory.iconAllowOverlap(true),
                     PropertyFactory.iconIgnorePlacement(true),
-                    PropertyFactory.iconOpacity(
-                        Expression.switchCase(
-                            isStopSelected,
-                            Expression.literal(1.0f),
-                            isStopDimmed,
-                            Expression.literal(0.88f),
-                            Expression.literal(1.0f),
-                        ),
-                    ),
-                ).apply {
-                    minZoom = MapLibreTransitIds.STOPS_MIN_ML_ZOOM
-                },
+                    PropertyFactory.iconOpacity(Expression.literal(1.0f)),
+                ),
         )
     }
 
@@ -624,9 +684,7 @@ internal fun installTransitLayers(
                     PropertyFactory.textHaloWidth(2.0f),
                     PropertyFactory.textAllowOverlap(true),
                     PropertyFactory.textIgnorePlacement(true),
-                ).apply {
-                    minZoom = MapLibreTransitIds.STOPS_MIN_ML_ZOOM
-                },
+                ),
         )
     }
 
@@ -768,10 +826,52 @@ internal fun installTransitLayers(
     }
 }
 
+private fun stopDotOpacityAtZoom(
+    isStopSelected: Expression,
+    isStopFav: Expression,
+    isStopTerminus: Expression,
+    isStopDimmed: Expression,
+    terminusOpacity: Float,
+    terminusDimmedOpacity: Float,
+    normalOpacity: Float,
+    normalDimmedOpacity: Float,
+): Expression = Expression.switchCase(
+    isStopSelected,
+    Expression.literal(1.0f),
+    isStopFav,
+    Expression.literal(1.0f),
+    Expression.all(isStopTerminus, isStopDimmed),
+    Expression.literal(terminusDimmedOpacity),
+    isStopTerminus,
+    Expression.literal(terminusOpacity),
+    isStopDimmed,
+    Expression.literal(normalDimmedOpacity),
+    Expression.literal(normalOpacity),
+)
+
+private fun stopDotStrokeWidthAtZoom(
+    isStopSelected: Expression,
+    isStopFav: Expression,
+    isStopTerminus: Expression,
+    normalStrokeWidth: Float,
+): Expression = Expression.switchCase(
+    Expression.all(isStopSelected, isStopFav),
+    Expression.literal(2.8f),
+    isStopSelected,
+    Expression.literal(2.6f),
+    isStopFav,
+    Expression.literal(2.2f),
+    isStopTerminus,
+    Expression.literal(2.0f),
+    Expression.literal(normalStrokeWidth),
+)
+
 private fun stopDotRadiusAtZoom(
     isStopSelected: Expression,
     isStopFav: Expression,
-    baseRadius: Float,
+    isStopTerminus: Expression,
+    terminusRadius: Float,
+    normalRadius: Float,
 ): Expression = Expression.switchCase(
     Expression.all(isStopSelected, isStopFav),
     Expression.literal(8.4f),
@@ -779,5 +879,7 @@ private fun stopDotRadiusAtZoom(
     Expression.literal(7.2f),
     isStopSelected,
     Expression.literal(6.4f),
-    Expression.literal(baseRadius),
+    isStopTerminus,
+    Expression.literal(terminusRadius),
+    Expression.literal(normalRadius),
 )

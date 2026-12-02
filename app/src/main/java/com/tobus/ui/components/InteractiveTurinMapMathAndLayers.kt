@@ -423,7 +423,7 @@ internal fun MapLayerAndBusMotionEffects(
                 dimAll = hasExternalRouteFocus,
             ),
         )
-        val vis = if ((showRouteLine && showStopsOnMap) || selectedStopId != null) {
+        val vis = if (showStopsOnMap || selectedStopId != null) {
             Property.VISIBLE
         } else {
             Property.NONE

@@ -130,6 +130,16 @@ fun InteractiveTurinMap(
             baseVisibleStops
         }
     }
+    val terminusStopIds = remember(routePatterns) {
+        routePatterns
+            .flatMap { pattern ->
+                listOfNotNull(
+                    pattern.stops.firstOrNull()?.stopId,
+                    pattern.stops.lastOrNull()?.stopId,
+                )
+            }
+            .toSet()
+    }
 
     val spatialById = remember(vehicles, routePatterns, precomputedHealthById) {
         if (precomputedHealthById != null) {
@@ -257,6 +267,7 @@ fun InteractiveTurinMap(
     val latestShowDepotsOnMap by rememberUpdatedState(showDepotsOnMap)
     val latestFocusedDirectionFilter by rememberUpdatedState(focusedDirectionFilter)
     val latestVisibleStops by rememberUpdatedState(visibleStops)
+    val latestTerminusStopIds by rememberUpdatedState(terminusStopIds)
     val latestOnCameraChange by rememberUpdatedState(onCameraChange)
     val latestOnCameraFlyConsumed by rememberUpdatedState(onCameraFlyConsumed)
     val latestOnMapReadyChanged by rememberUpdatedState(onMapReadyChanged)
@@ -492,7 +503,6 @@ fun InteractiveTurinMap(
             map.addOnMapClickListener { tapLatLng ->
                 val tapScreen = map.projection.toScreenLocation(tapLatLng)
                 val busHitPx = 44f * density
-                val stopHitPx = 36f * density
 
                 // 1. Prioritize focused external bus tap first, then tracked line buses (44dp touch target)
                 var closestBus: BusVehicle? = null
@@ -520,16 +530,38 @@ fun InteractiveTurinMap(
                     return@addOnMapClickListener true
                 }
 
-                // 2. Otherwise check route stops (36dp touch target) only while stop markers are visible
-                if (latestShowRouteLine && map.cameraPosition.zoom >= MapLibreTransitIds.STOPS_MIN_ML_ZOOM.toDouble()) {
+                // 2. Adaptive stop hit-test: favorites, selected stop, and termini are always tappable;
+                //    intermediate stops become tappable from mlZoom >= 10.4 with a tighter radius when zoomed out.
+                if (latestVisibleStops.isNotEmpty()) {
+                    val currentZoom = map.cameraPosition.zoom
+                    val intermediateEligible = currentZoom >= 10.4
+                    val normalStopHitPx = (if (currentZoom < 12.0) 24f else 36f) * density
+                    val priorityStopHitPx = 36f * density
+                    val favPriorityBonusPx = 10f * density
+
                     var closestStop: TransitStop? = null
-                    var closestStopDist = Float.MAX_VALUE
+                    var bestEffectiveScore = Float.MAX_VALUE
+                    var bestRawDist = Float.MAX_VALUE
                     for (stop in latestVisibleStops) {
+                        val isFav = latestFavoriteStopIds.contains(stop.stopId)
+                        val isSelected = stop.stopId == latestSelectedStopId
+                        val isTerminus = latestTerminusStopIds.contains(stop.stopId)
+                        val isPriorityStop = isFav || isSelected || isTerminus
+                        if (!isPriorityStop && !intermediateEligible) continue
+
+                        val hitRadiusPx = if (isPriorityStop) priorityStopHitPx else normalStopHitPx
                         val pt = map.projection.toScreenLocation(LatLng(stop.lat, stop.lon))
                         val d = hypot(pt.x - tapScreen.x, pt.y - tapScreen.y)
-                        if (d <= stopHitPx && d < closestStopDist) {
-                            closestStopDist = d
-                            closestStop = stop
+                        if (d <= hitRadiusPx) {
+                            val effectiveScore = if (isFav) d - favPriorityBonusPx else d
+                            if (
+                                effectiveScore < bestEffectiveScore ||
+                                (effectiveScore == bestEffectiveScore && d < bestRawDist)
+                            ) {
+                                bestEffectiveScore = effectiveScore
+                                bestRawDist = d
+                                closestStop = stop
+                            }
                         }
                     }
                     if (closestStop != null) {
@@ -616,7 +648,7 @@ fun InteractiveTurinMap(
                         dimAll = latestHasExternalRouteFocus,
                     ),
                 )
-                val stopsVis = if ((latestShowRouteLine && latestShowStopsOnMap) || selStopId != null) {
+                val stopsVis = if (latestShowStopsOnMap || selStopId != null) {
                     Property.VISIBLE
                 } else {
                     Property.NONE

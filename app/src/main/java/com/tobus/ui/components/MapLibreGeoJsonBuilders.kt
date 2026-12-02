@@ -124,12 +124,18 @@ internal fun buildStopsFeatureCollection(
 ): FeatureCollection {
     if (stops.isEmpty()) return FeatureCollection.fromFeatures(emptyArray())
     val terminusIds = routePatterns
-        .mapNotNull { it.stops.lastOrNull()?.stopId }
+        .flatMap { pattern ->
+            listOfNotNull(
+                pattern.stops.firstOrNull()?.stopId,
+                pattern.stops.lastOrNull()?.stopId,
+            )
+        }
         .toSet()
 
     val orderedStops = stops.sortedWith(
         compareBy<TransitStop> { it.stopId == selectedStopId }
             .thenBy { favoriteStopIds.contains(it.stopId) }
+            .thenBy { terminusIds.contains(it.stopId) }
             .thenBy { !(dimAll || (highlightedDirectionId != null && it.directionId != highlightedDirectionId)) },
     )
 

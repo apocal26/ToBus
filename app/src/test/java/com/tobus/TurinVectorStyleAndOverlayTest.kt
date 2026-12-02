@@ -207,5 +207,139 @@ class TurinVectorStyleAndOverlayTest {
         assertEquals("Gorizia", f100.getStringProperty("label"))
         assertTrue(f100.getBooleanProperty("isFav"))
         assertFalse(f3428.getBooleanProperty("isFav"))
+        assertTrue(f100.getBooleanProperty("isTerminus"))
+        assertTrue(f3428.getBooleanProperty("isTerminus"))
+    }
+
+    @Test
+    fun buildStopsMarksBothStartAndEndTerminiAndPreservesRenderHierarchyOrder() {
+        val stopStart = com.tobus.data.model.TransitStop(
+            stopId = "10",
+            stopCode = "10",
+            name = "CAPOLINEA PARTENZA",
+            lat = 45.0500,
+            lon = 7.6400,
+            directionId = 0,
+            sequence = 1,
+        )
+        val stopMidNormal = com.tobus.data.model.TransitStop(
+            stopId = "20",
+            stopCode = "20",
+            name = "FERMATA INTERMEDIA",
+            lat = 45.0540,
+            lon = 7.6440,
+            directionId = 0,
+            sequence = 2,
+        )
+        val stopMidFav = com.tobus.data.model.TransitStop(
+            stopId = "30",
+            stopCode = "30",
+            name = "FERMATA PREFERITA",
+            lat = 45.0580,
+            lon = 7.6480,
+            directionId = 0,
+            sequence = 3,
+        )
+        val stopMidSelected = com.tobus.data.model.TransitStop(
+            stopId = "40",
+            stopCode = "40",
+            name = "FERMATA SELEZIONATA",
+            lat = 45.0620,
+            lon = 7.6520,
+            directionId = 0,
+            sequence = 4,
+        )
+        val stopEnd = com.tobus.data.model.TransitStop(
+            stopId = "50",
+            stopCode = "50",
+            name = "CAPOLINEA ARRIVO",
+            lat = 45.0660,
+            lon = 7.6560,
+            directionId = 0,
+            sequence = 5,
+        )
+        val stopOtherDirNormal = com.tobus.data.model.TransitStop(
+            stopId = "60",
+            stopCode = "60",
+            name = "FERMATA RITORNO",
+            lat = 45.0550,
+            lon = 7.6450,
+            directionId = 1,
+            sequence = 2,
+        )
+        val patternDir0 = com.tobus.data.model.RoutePattern(
+            id = "p0",
+            name = "Andata",
+            directionId = 0,
+            segments = listOf(
+                listOf(
+                    com.tobus.data.model.GeoPoint(45.0500, 7.6400),
+                    com.tobus.data.model.GeoPoint(45.0660, 7.6560),
+                ),
+            ),
+            stops = listOf(stopStart, stopMidNormal, stopMidFav, stopMidSelected, stopEnd),
+        )
+        val patternDir1 = com.tobus.data.model.RoutePattern(
+            id = "p1",
+            name = "Ritorno",
+            directionId = 1,
+            segments = listOf(
+                listOf(
+                    com.tobus.data.model.GeoPoint(45.0660, 7.6560),
+                    com.tobus.data.model.GeoPoint(45.0500, 7.6400),
+                ),
+            ),
+            stops = listOf(
+                stopEnd.copy(stopId = "51", stopCode = "51", directionId = 1, sequence = 1),
+                stopOtherDirNormal,
+                stopStart.copy(stopId = "11", stopCode = "11", directionId = 1, sequence = 3),
+            ),
+        )
+
+        // Pass stops in deliberately scrambled order to ensure explicit sorting governs output order
+        val fc = com.tobus.ui.components.buildStopsFeatureCollection(
+            stops = listOf(
+                stopMidSelected,
+                stopEnd,
+                stopMidFav,
+                stopStart,
+                stopMidNormal,
+                stopOtherDirNormal,
+            ),
+            routePatterns = listOf(patternDir0, patternDir1),
+            favoriteStopIds = setOf("30"),
+            selectedStopId = "40",
+            colorByDirection = true,
+            highlightedDirectionId = 0,
+        )
+
+        val features = fc.features().orEmpty()
+        assertEquals(6, features.size)
+
+        val byId = features.associateBy { it.getStringProperty("stopId") }
+        // Both first (10) and last (50) stops of patternDir0 are flagged as termini
+        assertTrue(byId.getValue("10").getBooleanProperty("isTerminus"))
+        assertTrue(byId.getValue("50").getBooleanProperty("isTerminus"))
+        // Intermediate stops are NOT termini
+        assertFalse(byId.getValue("20").getBooleanProperty("isTerminus"))
+        assertFalse(byId.getValue("30").getBooleanProperty("isTerminus"))
+        assertFalse(byId.getValue("40").getBooleanProperty("isTerminus"))
+        assertFalse(byId.getValue("60").getBooleanProperty("isTerminus"))
+
+        // Render order: dimmed normal (60) < active normal (20) < termini (10, 50) < favorite (30) < selected (40)
+        val orderedIds = features.map { it.getStringProperty("stopId") }
+        val idxDimmedNormal = orderedIds.indexOf("60")
+        val idxNormal = orderedIds.indexOf("20")
+        val idxStartTerminus = orderedIds.indexOf("10")
+        val idxEndTerminus = orderedIds.indexOf("50")
+        val idxFav = orderedIds.indexOf("30")
+        val idxSelected = orderedIds.indexOf("40")
+
+        assertTrue(idxDimmedNormal < idxNormal)
+        assertTrue(idxNormal < idxStartTerminus)
+        assertTrue(idxNormal < idxEndTerminus)
+        assertTrue(idxStartTerminus < idxFav)
+        assertTrue(idxEndTerminus < idxFav)
+        assertTrue(idxFav < idxSelected)
     }
 }
