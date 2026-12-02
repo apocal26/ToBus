@@ -7,7 +7,7 @@
 App Android per seguire in tempo reale autobus e tram **GTT a Torino**, con mappa live, widget per la schermata Home e avvisi di arrivo in diretta.
 
 [![Ultima Release](https://img.shields.io/github/v/release/apocal26/ToBus?label=Release&color=FBBF24&style=flat-square)](https://github.com/apocal26/ToBus/releases/latest)
-[![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--37)-10B981?style=flat-square)](https://github.com/apocal26/ToBus/releases)
+[![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--36)-10B981?style=flat-square)](https://github.com/apocal26/ToBus/releases)
 [![Lingue](https://img.shields.io/badge/Lingue-IT%20%7C%20EN-38BDF8?style=flat-square)](#dettagli-tecnici)
 [![Licenza](https://img.shields.io/badge/Licenza-MIT-94A3B8?style=flat-square)](LICENSE)
 
@@ -197,7 +197,7 @@ ToBus include **quattro widget Android nativi** (`Mappa 2×2`, `Mappa 4×2`, `Fe
 ## Aggiornamenti e Installazione
 
 1. Scarica l'APK più recente dalla pagina [**GitHub Releases**](https://github.com/apocal26/ToBus/releases/latest) (variante `arm64-v8a` per la maggior parte degli smartphone moderni, oppure `universal`).
-2. Installa il file su Android (`Android 7.0+`, API 24–37; Live Updates nativi su Android 16+).
+2. Installa il file su Android (`Android 7.0+`, API 24–36; Live Updates nativi su Android 16+).
 3. Le versioni successive possono essere verificate e scaricate direttamente dall'app: ToBus seleziona automaticamente il pacchetto ottimizzato per l'architettura del telefono, lo scarica in background, apre il normale prompt di conferma di Android e lo rimuove automaticamente al termine.
 
 ---
