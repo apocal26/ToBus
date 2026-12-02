@@ -1,0 +1,673 @@
+package com.tobus.ui.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.tobus.R
+import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopArrivalAlertRule
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.shortTurinPlaceName
+import com.tobus.data.model.tr
+import com.tobus.ui.glass.AccentIconBadge
+import com.tobus.ui.glass.DirectionColorBadge
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassOverlaySurface
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.glassSpring
+import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.theme.GlassRowBorder
+import com.tobus.ui.theme.GlassRowFill
+import com.tobus.ui.theme.TextBody
+import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.TextSubtitle
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+@Composable
+internal fun SelectedStopArrivalsCard(
+    stop: TransitStop,
+    terminusName: String?,
+    selectedLine: String,
+    arrivals: List<StopArrival>,
+    isLoading: Boolean,
+    isFavorite: Boolean,
+    isLightBasemap: Boolean,
+    nowMillis: Long,
+    colorByDirection: Boolean,
+    routeColorPalette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
+    maxScrollHeight: Dp = 246.dp,
+    oneShotRules: List<StopArrivalAlertRule> = emptyList(),
+    activeLiveRuleIds: Set<String> = emptySet(),
+    onQuickAlertLineClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit = { _, _, _ -> },
+    onToggleFavorite: () -> Unit,
+    onRefresh: () -> Unit,
+    onArrivalTap: (StopArrival, Int) -> Unit,
+    onClose: () -> Unit,
+    drawContainerSurface: Boolean = true,
+    animateBodySize: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val isAltDir = colorByDirection && stop.directionId == 1
+    val badgeAccent = if (isAltDir) {
+        Color(routeColorPalette.secondaryArgb)
+    } else {
+        Color(routeColorPalette.primaryArgb)
+    }
+    val onBadgeAccent = if (isAltDir) {
+        Color(routeColorPalette.onSecondaryArgb)
+    } else {
+        Color(routeColorPalette.onPrimaryArgb)
+    }
+    val context = LocalContext.current
+    val view = LocalView.current
+    val clockFormat = remember { SimpleDateFormat("HH:mm", Locale.ITALY) }
+    val displayStopName = remember(stop.name) { shortTurinPlaceName(stop.name) }
+    val shortTerminus = remember(terminusName) { terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName) }
+    val canOpenInMaps = remember(stop.lat, stop.lon) { hasValidStopCoordinates(stop.lat, stop.lon) }
+
+    // Group arrivals cleanly by line (tracked line first, then by earliest arrival)
+    val groupedLines = remember(arrivals, selectedLine) {
+        arrivals
+            .groupBy { it.lineCode.trim().uppercase() }
+            .entries
+            .map { (line, list) -> line to list.sortedBy { it.arrivalEpochSeconds }.take(4) }
+            .sortedWith(
+                compareByDescending<Pair<String, List<StopArrival>>> {
+                    it.first.equals(selectedLine, ignoreCase = true)
+                }.thenBy { it.second.firstOrNull()?.arrivalEpochSeconds ?: Long.MAX_VALUE },
+            )
+    }
+
+    val stopCardContent: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.padding(start = 15.dp, end = 12.dp, top = 6.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            StopArrivalsCardHeader(
+                displayStopName = displayStopName,
+                displayCode = stop.displayCode,
+                shortTerminus = shortTerminus,
+                badgeAccent = badgeAccent,
+                favoriteAccent = Color(routeColorPalette.primaryArgb),
+                isFavorite = isFavorite,
+                isLoading = isLoading,
+                canOpenInMaps = canOpenInMaps,
+                onOpenInMaps = {
+                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    openStopInGoogleMaps(context, stop, displayStopName)
+                },
+                onToggleFavorite = onToggleFavorite,
+                onRefresh = onRefresh,
+                onClose = onClose,
+            )
+            if (!canOpenInMaps) {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            // Grouped arrivals content (one crisp card per line with time + minutes + Live/Stimato)
+            val stopContentState = when {
+                isLoading && groupedLines.isEmpty() -> "loading"
+                groupedLines.isEmpty() -> "empty"
+                else -> "list"
+            }
+            AnimatedContent(
+                targetState = stopContentState,
+                transitionSpec = {
+                    fadeIn(tween(180, easing = FastOutSlowInEasing))
+                        .togetherWith(fadeOut(tween(110)))
+                        .using(
+                            if (animateBodySize) {
+                                SizeTransform(clip = true) { _, _ ->
+                                    tween(durationMillis = 210, easing = FastOutSlowInEasing)
+                                }
+                            } else {
+                                SizeTransform(clip = false) { _, _ -> snap() }
+                            },
+                        )
+                },
+                label = "stop_arrivals_body_transition",
+            ) { bodyState ->
+                when (bodyState) {
+                    "loading" -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(GlassRowFill, RoundedCornerShape(14.dp))
+                                .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = badgeAccent,
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = tr("Cerco i passaggi in arrivo…", "Searching upcoming arrivals…"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextBody,
+                            )
+                        }
+                    }
+
+                    "empty" -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(GlassRowFill, RoundedCornerShape(14.dp))
+                                .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                        ) {
+                            Text(
+                                text = tr(
+                                    "Nessun passaggio imminente rilevato per questa fermata.",
+                                    "No upcoming arrivals found for this stop.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSubtitle,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        val scrollState = rememberScrollState()
+                        val scrollScope = rememberCoroutineScope()
+                        LaunchedEffect(stop.displayCode) {
+                            scrollState.scrollTo(0)
+                        }
+                        val canScrollDown by remember(scrollState) {
+                            derivedStateOf { scrollState.canScrollForward }
+                        }
+                        val canScrollUp by remember(scrollState) {
+                            derivedStateOf { scrollState.canScrollBackward }
+                        }
+                        val chevronTransition = rememberInfiniteTransition(label = "stop_scroll_chevron")
+                        val chevronBobDp by chevronTransition.animateFloat(
+                            initialValue = -1.2f,
+                            targetValue = 1.6f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Reverse,
+                            ),
+                            label = "stop_scroll_chevron_bob",
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = maxScrollHeight)
+                                .drawWithContent {
+                                    drawContent()
+                                    val maxScroll = scrollState.maxValue
+                                    if (maxScroll > 0 && size.height > 24f) {
+                                        val barWidth = 2.75.dp.toPx()
+                                        val vPad = 6.dp.toPx()
+                                        val trackHeight = (size.height - vPad * 2f).coerceAtLeast(16f)
+                                        val totalContentHeight = size.height + maxScroll.toFloat()
+                                        val thumbFraction = (size.height / totalContentHeight).coerceIn(0.18f, 0.82f)
+                                        val thumbHeight = (trackHeight * thumbFraction)
+                                            .coerceAtLeast(24.dp.toPx())
+                                            .coerceAtMost(trackHeight)
+                                        val progress = (scrollState.value.toFloat() / maxScroll.toFloat()).coerceIn(0f, 1f)
+                                        val thumbY = vPad + (trackHeight - thumbHeight) * progress
+                                        val barX = size.width - barWidth
+                                        val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                                        drawRoundRect(
+                                            color = Color.White.copy(alpha = 0.10f),
+                                            topLeft = Offset(barX, vPad),
+                                            size = Size(barWidth, trackHeight),
+                                            cornerRadius = radius,
+                                        )
+                                        drawRoundRect(
+                                            color = badgeAccent.copy(alpha = 0.72f),
+                                            topLeft = Offset(barX, thumbY),
+                                            size = Size(barWidth, thumbHeight),
+                                            cornerRadius = radius,
+                                        )
+                                    }
+                                },
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                    .drawWithContent {
+                                        drawContent()
+                                        val topFadePx = 18.dp.toPx().coerceAtMost(size.height * 0.25f)
+                                        val bottomFadePx = 38.dp.toPx().coerceAtMost(size.height * 0.35f)
+                                        if (canScrollUp && topFadePx > 0f) {
+                                            drawRect(
+                                                brush = Brush.verticalGradient(
+                                                    colors = listOf(Color.Transparent, Color.Black),
+                                                    startY = 0f,
+                                                    endY = topFadePx,
+                                                ),
+                                                topLeft = Offset.Zero,
+                                                size = Size(size.width, topFadePx),
+                                                blendMode = BlendMode.DstIn,
+                                            )
+                                        }
+                                        if (canScrollDown && bottomFadePx > 0f) {
+                                            drawRect(
+                                                brush = Brush.verticalGradient(
+                                                    colors = listOf(Color.Black, Color.Transparent),
+                                                    startY = size.height - bottomFadePx,
+                                                    endY = size.height,
+                                                ),
+                                                topLeft = Offset(0f, size.height - bottomFadePx),
+                                                size = Size(size.width, bottomFadePx),
+                                                blendMode = BlendMode.DstIn,
+                                            )
+                                        }
+                                    }
+                                    .verticalScroll(scrollState)
+                                    .padding(
+                                        end = 8.dp,
+                                        bottom = if (groupedLines.size >= 2) 22.dp else 0.dp,
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                groupedLines.forEach { (lineCode, lineArrivals) ->
+                                    StopArrivalLineCard(
+                                        stop = stop,
+                                        lineCode = lineCode,
+                                        lineArrivals = lineArrivals,
+                                        selectedLine = selectedLine,
+                                        shortTerminus = shortTerminus,
+                                        badgeAccent = badgeAccent,
+                                        onBadgeAccent = onBadgeAccent,
+                                        nowMillis = nowMillis,
+                                        clockFormat = clockFormat,
+                                        oneShotRules = oneShotRules,
+                                        activeLiveRuleIds = activeLiveRuleIds,
+                                        onQuickAlertLineClick = onQuickAlertLineClick,
+                                        onArrivalTap = onArrivalTap,
+                                    )
+                                }
+                            }
+
+                            // Minimal floating frosted chevron micro-pill (zero text; auto-hides at bottom)
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = canScrollDown,
+                                enter = fadeIn(tween(180)),
+                                exit = fadeOut(tween(150)),
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            ) {
+                                val scrollMoreInteraction = remember { MutableInteractionSource() }
+                                val view = LocalView.current
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 56.dp, height = 48.dp)
+                                        .clickable(
+                                            interactionSource = scrollMoreInteraction,
+                                            indication = null,
+                                        ) {
+                                            performLightHaptic(view, LightHapticKind.SWITCH_STOP)
+                                            scrollScope.launch {
+                                                val nextTarget = (scrollState.value + 240)
+                                                    .coerceAtMost(scrollState.maxValue)
+                                                scrollState.animateScrollTo(nextTarget)
+                                            }
+                                        }
+                                        .testTag("stop_arrivals_scroll_more_hint"),
+                                    contentAlignment = Alignment.BottomCenter,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 32.dp, height = 17.dp)
+                                            .background(Color(0xD8141A26), CircleShape)
+                                            .border(1.dp, badgeAccent.copy(alpha = 0.45f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = stringResource(R.string.cd_scroll_more_lines),
+                                            tint = badgeAccent,
+                                            modifier = Modifier
+                                                .size(15.dp)
+                                                .graphicsLayer {
+                                                    translationY = chevronBobDp.dp.toPx()
+                                                },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (drawContainerSurface) {
+        LiquidGlassOverlaySurface(
+            isLightBasemap = isLightBasemap,
+            accentTint = badgeAccent,
+            shape = RoundedCornerShape(24.dp),
+            modifier = modifier.testTag("selected_stop_card"),
+        ) {
+            stopCardContent()
+        }
+    } else {
+        Box(modifier = modifier.testTag("selected_stop_card")) {
+            stopCardContent()
+        }
+    }
+}
+
+@Composable
+private fun StopArrivalsCardHeader(
+    displayStopName: String,
+    displayCode: String,
+    shortTerminus: String?,
+    badgeAccent: Color,
+    favoriteAccent: Color,
+    isFavorite: Boolean,
+    isLoading: Boolean,
+    canOpenInMaps: Boolean,
+    onOpenInMaps: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onRefresh: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.padding(bottom = if (canOpenInMaps) 4.dp else 0.dp)) {
+            AccentIconBadge(
+                icon = Icons.Rounded.Place,
+                accent = badgeAccent,
+                size = 38.dp,
+                iconSize = 19.dp,
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            // Line 1: Single-line stop name + ergonomic 40x40dp utility actions (Star / Refresh / Close)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = displayStopName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 4.dp),
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StopHeaderGhostActionButton(
+                        icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
+                        contentDescription = stringResource(R.string.cd_favorite_stop),
+                        tint = if (isFavorite) favoriteAccent else TextSubtitle.copy(alpha = 0.78f),
+                        iconSize = 19.dp,
+                        buttonSize = 40.dp,
+                        activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
+                        onClick = onToggleFavorite,
+                        modifier = Modifier.testTag("favorite_stop_button"),
+                    )
+                    StopHeaderGhostActionButton(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.cd_refresh_map),
+                        tint = if (isLoading) badgeAccent else TextSubtitle.copy(alpha = 0.78f),
+                        iconSize = 18.dp,
+                        buttonSize = 40.dp,
+                        spinning = isLoading,
+                        onClick = onRefresh,
+                        modifier = Modifier.testTag("refresh_stop_arrivals_button"),
+                    )
+                    StopHeaderGhostActionButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_close),
+                        tint = TextSubtitle.copy(alpha = 0.88f),
+                        iconSize = 16.dp,
+                        buttonSize = 40.dp,
+                        showSubtleBackdrop = true,
+                        onClick = onClose,
+                        modifier = Modifier.testTag("close_stop_card_button"),
+                    )
+                }
+            }
+
+            // Line 2: Stop code + direction badge + discreet inline Maps pill with enlarged 44x38dp hit area
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(top = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "#$displayCode",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    if (shortTerminus != null) {
+                        DirectionColorBadge(
+                            label = shortTerminus,
+                            accent = badgeAccent,
+                            prefix = "→",
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
+                if (canOpenInMaps) {
+                    StopMapsPillButton(
+                        onClick = onOpenInMaps,
+                        modifier = Modifier.testTag("open_stop_in_maps_button"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopMapsPillButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val fill = if (pressed) Color(0x2CFFFFFF) else Color(0x16FFFFFF)
+    val border = if (pressed) Color(0x48FFFFFF) else Color(0x28FFFFFF)
+
+    // Generous 44x38dp touch target around the compact 32x24dp visual pill (zero visual bloat)
+    Box(
+        modifier = modifier
+            .size(width = 44.dp, height = 38.dp)
+            .glassInteractive(interactionSource = interactionSource, onClick = onClick),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 3.dp)
+                .background(fill, RoundedCornerShape(999.dp))
+                .border(1.dp, border, RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ToBusIcons.Directions,
+                contentDescription = stringResource(R.string.cd_open_stop_in_maps),
+                tint = TextPrimary.copy(alpha = 0.86f),
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Low-profile, visually calm header icon button with a full 48dp accessibility touch target.
+ * Keeps utility actions (Star, Refresh) borderless unless active/pressed, and renders the
+ * Close button as a smaller, understated frosted disc so header titles keep maximum room.
+ */
+@Composable
+internal fun StopHeaderGhostActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    iconSize: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 48.dp,
+    showSubtleBackdrop: Boolean = false,
+    activeHaloColor: Color = Color.Unspecified,
+    spinning: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val rotation = if (spinning) {
+        val transition = rememberInfiniteTransition(label = "stop_header_spin")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "stop_header_spin_angle",
+        )
+        angle
+    } else {
+        0f
+    }
+
+    val hasActiveHalo = activeHaloColor != Color.Unspecified
+    val activeScale by animateFloatAsState(
+        targetValue = if (hasActiveHalo) 1.08f else 1f,
+        animationSpec = glassSpring(),
+        label = "stop_header_active_scale",
+    )
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = tween(durationMillis = 180),
+        label = "stop_header_tint",
+    )
+    val backdropFill = when {
+        pressed -> Color(0x26FFFFFF)
+        hasActiveHalo -> activeHaloColor.copy(alpha = 0.16f)
+        showSubtleBackdrop -> Color(0x14FFFFFF)
+        else -> Color.Transparent
+    }
+    val backdropBorder = when {
+        pressed -> Color(0x38FFFFFF)
+        hasActiveHalo -> activeHaloColor.copy(alpha = 0.34f)
+        showSubtleBackdrop -> Color(0x1EFFFFFF)
+        else -> Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .size(buttonSize)
+            .glassInteractive(interactionSource = interactionSource, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .graphicsLayer {
+                    scaleX = activeScale
+                    scaleY = activeScale
+                }
+                .background(backdropFill, CircleShape)
+                .border(0.75.dp, backdropBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = animatedTint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer { rotationZ = rotation },
+            )
+        }
+    }
+}

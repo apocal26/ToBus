@@ -1,0 +1,521 @@
+package com.tobus.ui.screens
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tobus.data.model.ArrivalScheduleCalculator
+import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopArrivalAlertRule
+import com.tobus.data.model.TimeWindow
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.isGenericDirectionLabel
+import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.shortTurinPlaceName
+import com.tobus.data.model.tr
+import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.theme.AccentEmerald
+import com.tobus.ui.theme.TextBody
+import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.ToBusThemeTokens
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+@Composable
+internal fun StopArrivalLineCard(
+    stop: TransitStop,
+    lineCode: String,
+    lineArrivals: List<StopArrival>,
+    selectedLine: String,
+    shortTerminus: String?,
+    badgeAccent: Color,
+    onBadgeAccent: Color,
+    nowMillis: Long,
+    clockFormat: SimpleDateFormat,
+    oneShotRules: List<StopArrivalAlertRule>,
+    activeLiveRuleIds: Set<String>,
+    onQuickAlertLineClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit,
+    onArrivalTap: (StopArrival, Int) -> Unit,
+) {
+    val isTrackedLine = lineCode.equals(selectedLine, ignoreCase = true)
+    val headsign = lineArrivals
+        .firstOrNull { !isGenericDirectionLabel(it.headsign) }
+        ?.headsign
+        ?.let(::shortTurinPlaceName)
+        ?: (if (isTrackedLine) shortTerminus else null)
+        ?: lineArrivals
+            .firstOrNull { it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", true) }
+            ?.headsign
+            ?.let(::shortTurinPlaceName)
+
+    val lineCardBaseBrush = remember(isTrackedLine) {
+        Brush.verticalGradient(
+            colors = if (isTrackedLine) {
+                listOf(Color(0xBA181F2E), Color(0xCE10141F))
+            } else {
+                listOf(Color(0xA3121722), Color(0xBA0B0E16))
+            },
+        )
+    }
+    val lineCardTintBrush = remember(isTrackedLine, badgeAccent) {
+        if (isTrackedLine) {
+            Brush.verticalGradient(
+                colors = listOf(badgeAccent.copy(alpha = 0.12f), Color.Transparent),
+                endY = 140f,
+            )
+        } else {
+            null
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(lineCardBaseBrush, RoundedCornerShape(16.dp))
+            .then(
+                if (lineCardTintBrush != null) {
+                    Modifier.background(lineCardTintBrush, RoundedCornerShape(16.dp))
+                } else {
+                    Modifier
+                },
+            )
+            .border(
+                width = 1.dp,
+                color = if (isTrackedLine) badgeAccent.copy(alpha = 0.46f) else Color(0x28FFFFFF),
+                shape = RoundedCornerShape(16.dp),
+            )
+            .padding(start = 12.dp, end = 6.dp, top = 2.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        val supportsLiveQuickAlert = !GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
+        val activeOneShot = if (supportsLiveQuickAlert) {
+            oneShotRules.firstOrNull { rule ->
+                rule.enabled &&
+                    rule.isOneShot &&
+                    !ArrivalScheduleCalculator.isOneShotRuleExpired(rule, nowMillis) &&
+                    rule.lineCode.equals(lineCode, ignoreCase = true) &&
+                    (rule.stopId.equals(stop.stopId, ignoreCase = true) ||
+                        rule.stopCode.equals(stop.displayCode, ignoreCase = true))
+            }
+        } else {
+            null
+        }
+        val isOneShotLive = activeOneShot != null && activeOneShot.id in activeLiveRuleIds
+
+        // Line header row + quick one-shot alert bell
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(
+                        color = if (isTrackedLine) badgeAccent else Color(0x28FFFFFF),
+                        shape = RoundedCornerShape(999.dp),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = lineCode,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isTrackedLine) onBadgeAccent else TextPrimary,
+                )
+            }
+            if (!headsign.isNullOrBlank()) {
+                Text(
+                    text = "→ $headsign",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextBody,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            if (supportsLiveQuickAlert) {
+                val primaryAccent = ToBusThemeTokens.primaryAccent
+                val bellAccent by animateColorAsState(
+                    targetValue = when {
+                        isOneShotLive -> AccentEmerald
+                        activeOneShot != null -> primaryAccent
+                        else -> TextSubtitle
+                    },
+                    animationSpec = tween(durationMillis = 200),
+                    label = "quick_bell_accent",
+                )
+                val bellStatusText = when {
+                    isOneShotLive -> "Live"
+                    activeOneShot != null -> {
+                        if (nowMillis < activeOneShot.oneShotStartEpochMillis) {
+                            val cal = Calendar.getInstance().apply {
+                                timeInMillis = activeOneShot.oneShotStartEpochMillis
+                            }
+                            TimeWindow.formatMinuteOfDay(
+                                cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE),
+                            )
+                        } else {
+                            tr("Attivo", "Active")
+                        }
+                    }
+                    else -> null
+                }
+                val bellInteraction = remember(lineCode, stop.stopId) {
+                    MutableInteractionSource()
+                }
+                val bellContentDescription = if (activeOneShot != null) {
+                    tr(
+                        "Gestisci avviso rapido linea $lineCode",
+                        "Manage quick alert for line $lineCode",
+                    )
+                } else {
+                    tr(
+                        "Avviso rapido per linea $lineCode",
+                        "Quick alert for line $lineCode",
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .glassInteractive(bellInteraction) {
+                            onQuickAlertLineClick(lineCode, headsign, lineArrivals)
+                        }
+                        .testTag("quick_alert_line_${lineCode}_button"),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    AnimatedContent(
+                        targetState = activeOneShot != null,
+                        transitionSpec = {
+                            (fadeIn(tween(160)) + scaleIn(initialScale = 0.90f, animationSpec = tween(180)))
+                                .togetherWith(fadeOut(tween(110)))
+                        },
+                        label = "quick_bell_state",
+                    ) { isBellActive ->
+                        if (isBellActive) {
+                            Row(
+                                modifier = Modifier
+                                    .background(
+                                        color = bellAccent.copy(alpha = 0.18f),
+                                        shape = RoundedCornerShape(999.dp),
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = bellAccent.copy(alpha = 0.58f),
+                                        shape = RoundedCornerShape(999.dp),
+                                    )
+                                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = ToBusIcons.NotificationsActive,
+                                    contentDescription = bellContentDescription,
+                                    tint = bellAccent,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                if (bellStatusText != null) {
+                                    Text(
+                                        text = bellStatusText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = bellAccent,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier.padding(end = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = ToBusIcons.NotificationsNone,
+                                    contentDescription = bellContentDescription,
+                                    tint = TextSubtitle.copy(alpha = 0.68f),
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Horizontal clickable chips: Minutes + Exact Clock + Live / Stimato -> tap to locate bus!
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            lineArrivals.forEachIndexed { indexInLine, arrival ->
+                StopArrivalChipItem(
+                    lineCode = lineCode,
+                    indexInLine = indexInLine,
+                    arrival = arrival,
+                    nowMillis = nowMillis,
+                    clockFormat = clockFormat,
+                    onClick = { onArrivalTap(arrival, indexInLine) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopArrivalChipItem(
+    lineCode: String,
+    indexInLine: Int,
+    arrival: StopArrival,
+    nowMillis: Long,
+    clockFormat: SimpleDateFormat,
+    onClick: () -> Unit,
+) {
+    val mins = arrival.minutesUntil(nowMillis).coerceAtLeast(0)
+    val countdownText = when {
+        mins <= 0 -> tr("Ora", "Now")
+        mins == 1 -> "1 min"
+        else -> "$mins min"
+    }
+    val clockText = remember(arrival.arrivalEpochSeconds, clockFormat) {
+        clockFormat.format(Date(arrival.arrivalEpochSeconds * 1000L))
+    }
+    val chipBg = if (arrival.isRealtime) {
+        Color(0xB80E221E)
+    } else {
+        Color(0xA8141A26)
+    }
+    val chipBorder = if (arrival.isRealtime) {
+        AccentEmerald.copy(alpha = 0.54f)
+    } else {
+        Color(0x2CFFFFFF)
+    }
+    val countdownColor by animateColorAsState(
+        targetValue = if (mins <= 2) AccentEmerald else TextPrimary,
+        animationSpec = tween(durationMillis = 200),
+        label = "arrival_countdown_color",
+    )
+    val chipInteraction = remember { MutableInteractionSource() }
+
+    Column(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .glassInteractive(chipInteraction, onClick = onClick)
+            .background(chipBg, RoundedCornerShape(12.dp))
+            .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .testTag("arrival_chip_${lineCode}_$indexInLine"),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            AnimatedContent(
+                targetState = countdownText,
+                transitionSpec = {
+                    (fadeIn(tween(160)) + slideInVertically(tween(180)) { -it / 3 })
+                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(140)) { it / 3 })
+                        .using(SizeTransform(clip = false))
+                },
+                label = "arrival_countdown_tick",
+            ) { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = countdownColor,
+                )
+            }
+            Text(
+                text = clockText,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSubtitle,
+            )
+        }
+        val linkedVid = arrival.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
+        val canLocateLive = arrival.isRealtime && linkedVid != null
+        val statusLabel = when {
+            arrival.isRealtime && linkedVid != null -> "Live · #$linkedVid"
+            arrival.isRealtime -> "Live"
+            else -> tr("Stimato", "Sched.")
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .background(
+                        color = if (arrival.isRealtime) AccentEmerald else TextSubtitle,
+                        shape = CircleShape,
+                    ),
+            )
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (arrival.isRealtime) AccentEmerald else TextSubtitle,
+            )
+            if (canLocateLive) {
+                val isTramLine = isTurinTramLine(lineCode)
+                Icon(
+                    imageVector = ToBusIcons.MyLocation,
+                    contentDescription = if (isTramLine) {
+                        tr("Mostra tram sulla mappa", "Locate tram on map")
+                    } else {
+                        tr("Mostra pullman sulla mappa", "Locate bus on map")
+                    },
+                    tint = AccentEmerald.copy(alpha = 0.85f),
+                    modifier = Modifier.size(11.dp),
+                )
+            }
+        }
+    }
+}
+
+internal fun hasValidStopCoordinates(lat: Double, lon: Double): Boolean =
+    lat.isFinite() &&
+        lon.isFinite() &&
+        lat in -90.0..90.0 &&
+        lon in -180.0..180.0 &&
+        (abs(lat) > 0.0001 || abs(lon) > 0.0001)
+
+/**
+ * Builds an exact-coordinate `geo:` URI (`geo:lat,lon?q=lat,lon(Label)`) so Google Maps pins
+ * the exact pole/sidewalk of this GTFS stop without running a fuzzy text search that could
+ * snap to the opposite direction or another similarly named stop.
+ */
+internal fun buildExactStopMapsGeoUriString(
+    stop: TransitStop,
+    displayStopName: String = shortTurinPlaceName(stop.name),
+): String? {
+    if (!hasValidStopCoordinates(stop.lat, stop.lon)) return null
+    val latStr = String.format(Locale.US, "%.6f", stop.lat)
+    val lonStr = String.format(Locale.US, "%.6f", stop.lon)
+    val cleanName = displayStopName
+        .replace('(', ' ')
+        .replace(')', ' ')
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    val code = stop.displayCode
+        .replace('(', ' ')
+        .replace(')', ' ')
+        .trim()
+    val rawLabel = when {
+        cleanName.isNotEmpty() && code.isNotEmpty() -> "$cleanName #$code"
+        cleanName.isNotEmpty() -> cleanName
+        code.isNotEmpty() -> "Fermata #$code"
+        else -> ""
+    }
+    if (rawLabel.isEmpty()) {
+        return "geo:$latStr,$lonStr?q=$latStr,$lonStr"
+    }
+    val encodedLabel = URLEncoder.encode(rawLabel, "UTF-8").replace("+", "%20")
+    return "geo:$latStr,$lonStr?q=$latStr,$lonStr($encodedLabel)"
+}
+
+/**
+ * Exact-coordinate Google Maps web fallback URL when no native maps app is installed.
+ */
+internal fun buildExactStopMapsWebUrl(stop: TransitStop): String? {
+    if (!hasValidStopCoordinates(stop.lat, stop.lon)) return null
+    val latStr = String.format(Locale.US, "%.6f", stop.lat)
+    val lonStr = String.format(Locale.US, "%.6f", stop.lon)
+    return "https://www.google.com/maps/search/?api=1&query=$latStr,$lonStr"
+}
+
+internal fun openStopInGoogleMaps(
+    context: Context,
+    stop: TransitStop,
+    displayStopName: String = shortTurinPlaceName(stop.name),
+): Boolean {
+    val geoUriString = buildExactStopMapsGeoUriString(stop, displayStopName) ?: return false
+    val geoUri = Uri.parse(geoUriString)
+    val extraFlags = if (context !is Activity) Intent.FLAG_ACTIVITY_NEW_TASK else 0
+
+    // 1. Prefer Google Maps directly for immediate exact-pin + Directions access
+    val googleMapsIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        setPackage("com.google.android.apps.maps")
+        if (extraFlags != 0) addFlags(extraFlags)
+    }
+    try {
+        context.startActivity(googleMapsIntent)
+        return true
+    } catch (_: ActivityNotFoundException) {
+        // Google Maps not installed; try any registered geo: handler
+    }
+
+    // 2. Fallback to any installed map app supporting geo: URIs
+    val genericGeoIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        if (extraFlags != 0) addFlags(extraFlags)
+    }
+    try {
+        context.startActivity(genericGeoIntent)
+        return true
+    } catch (_: ActivityNotFoundException) {
+        // No map app installed; fall back to exact-coordinate Google Maps web URL
+    }
+
+    // 3. Final browser fallback using exact coordinates (never text search)
+    val webUrl = buildExactStopMapsWebUrl(stop) ?: return false
+    val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)).apply {
+        if (extraFlags != 0) addFlags(extraFlags)
+    }
+    return try {
+        context.startActivity(webIntent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
+}

@@ -1,0 +1,752 @@
+package com.tobus.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tobus.data.model.AppLocale
+import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.ServiceAlertOrganizer
+import com.tobus.data.model.tr
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.glassSpring
+import com.tobus.ui.glass.glassTactileSpring
+import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.theme.GlassPillBorder
+import com.tobus.ui.theme.GlassPillFill
+import com.tobus.ui.theme.GlassSliderBottom
+import com.tobus.ui.theme.GlassSliderMid
+import com.tobus.ui.theme.TextBody
+import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.TextTertiary
+import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.theme.visualStyle
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+internal fun LazyListScope.alertSectionBlock(
+    sectionKey: String,
+    title: String,
+    countLabel: String,
+    accent: Color,
+    alerts: List<ServiceAlertInfo>,
+    selectedLine: String,
+    favoriteSet: Set<String>,
+    nowSec: Long,
+    highlightForLine: Boolean,
+    showNetworkBadgeOnCards: Boolean,
+    isFirstSection: Boolean,
+) {
+    item(key = "${sectionKey}_header") {
+        AlertSectionHeader(
+            title = title,
+            countLabel = countLabel,
+            accent = accent,
+            topSpacing = if (isFirstSection) 2.dp else 10.dp,
+        )
+    }
+    items(
+        items = alerts,
+        key = { "${sectionKey}_${it.id}_${it.headerText.hashCode()}" },
+    ) { alert ->
+        AlertItemCard(
+            alert = alert,
+            selectedLine = selectedLine,
+            favoriteSet = favoriteSet,
+            nowSec = nowSec,
+            highlightForLine = highlightForLine,
+            showNetworkBadge = showNetworkBadgeOnCards,
+        )
+    }
+}
+
+@Composable
+private fun AlertSectionHeader(
+    title: String,
+    countLabel: String,
+    accent: Color,
+    topSpacing: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = topSpacing, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .background(accent, CircleShape),
+        )
+        Text(
+            text = title.uppercase(Locale.ITALIAN),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+            ),
+            color = if (accent == TextSubtitle) TextSubtitle else accent,
+        )
+        Text(
+            text = "· $countLabel",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextTertiary,
+        )
+    }
+}
+
+/**
+ * Elastic Sliding Liquid Glass Scope Selector matching [com.tobus.ui.glass.SlidingGlassSegmentedControl]
+ * and [com.tobus.ui.components.LinePickerSheet]'s segmented switcher (zero stacked rounded boxes).
+ */
+@Composable
+internal fun AlertsSlidingScopeBar(
+    options: List<AlertsScopeOption>,
+    selectedScope: AlertsScopeFilter,
+    onSelect: (AlertsScopeFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (options.isEmpty()) return
+    val selectedIndex = options.indexOfFirst { it.scope == selectedScope }.coerceAtLeast(0)
+    val selectedAccent by animateColorAsState(
+        targetValue = options[selectedIndex].accent,
+        animationSpec = tween(durationMillis = 220),
+        label = "alerts_scope_accent",
+    )
+    val pillShape = RoundedCornerShape(999.dp)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 42.dp, max = 42.dp)
+            .clip(pillShape)
+            .background(GlassPillFill, pillShape)
+            .border(1.dp, GlassPillBorder, pillShape)
+            .padding(3.5.dp),
+    ) {
+        val density = LocalDensity.current
+        val slotWidth = maxWidth / options.size
+        val slotWidthPx = with(density) { slotWidth.toPx() }
+        val useCompactLabels = slotWidth < 86.dp
+        val indicatorOffsetPx by animateFloatAsState(
+            targetValue = slotWidthPx * selectedIndex,
+            animationSpec = glassSpring(),
+            label = "alerts_scope_indicator_x",
+        )
+
+        // Elastic sliding translucent glass capsule driven purely on GPU translationX
+        Box(
+            modifier = Modifier
+                .graphicsLayer { translationX = indicatorOffsetPx }
+                .width(slotWidth)
+                .fillMaxHeight()
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            selectedAccent.copy(alpha = 0.24f),
+                            GlassSliderMid,
+                            GlassSliderBottom,
+                        ),
+                    ),
+                    shape = pillShape,
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            selectedAccent.copy(alpha = 0.64f),
+                            Color.White.copy(alpha = 0.18f),
+                            selectedAccent.copy(alpha = 0.34f),
+                        ),
+                    ),
+                    shape = pillShape,
+                ),
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            options.forEachIndexed { idx, option ->
+                val isSelected = idx == selectedIndex
+                val interaction = remember(option.testTag) { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val labelScale by animateFloatAsState(
+                    targetValue = when {
+                        pressed -> 0.94f
+                        isSelected -> 1.02f
+                        else -> 1f
+                    },
+                    animationSpec = glassTactileSpring(),
+                    label = "alerts_scope_label_scale",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSelected) TextPrimary else TextSubtitle.copy(alpha = 0.85f),
+                    animationSpec = tween(durationMillis = 160),
+                    label = "alerts_scope_label_color",
+                )
+                val countColor by animateColorAsState(
+                    targetValue = if (isSelected) option.accent else TextTertiary,
+                    animationSpec = tween(durationMillis = 160),
+                    label = "alerts_scope_count_color",
+                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag(option.testTag)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = { onSelect(option.scope) },
+                        )
+                        .padding(horizontal = 4.dp)
+                        .graphicsLayer {
+                            scaleX = labelScale
+                            scaleY = labelScale
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                ) {
+                    Text(
+                        text = if (useCompactLabels) option.compactLabel else option.fullLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            fontSize = if (useCompactLabels) 11.5.sp else 12.sp,
+                        ),
+                        color = labelColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (option.count > 0) {
+                        Text(
+                            text = option.count.toString(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 10.5.sp,
+                            ),
+                            color = countColor,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AlertCategoryDotFilter(
+    label: String,
+    count: Int?,
+    dotColor: Color?,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val interaction = remember(testTag) { MutableInteractionSource() }
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 180),
+        label = "cat_filter_bg",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) TextPrimary else TextSubtitle.copy(alpha = 0.85f),
+        animationSpec = tween(durationMillis = 180),
+        label = "cat_filter_text",
+    )
+    val dotScale by animateFloatAsState(
+        targetValue = if (selected) 1.25f else 1f,
+        animationSpec = glassTactileSpring(),
+        label = "cat_filter_dot_scale",
+    )
+    Row(
+        modifier = Modifier
+            .heightIn(min = 34.dp)
+            .glassInteractive(interaction, enableHoverScale = false, onClick = onClick)
+            .background(bgColor, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (dotColor != null) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .graphicsLayer {
+                        scaleX = dotScale
+                        scaleY = dotScale
+                    }
+                    .background(dotColor, CircleShape),
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = labelColor,
+            maxLines = 1,
+        )
+        if (count != null) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) labelColor.copy(alpha = 0.78f) else TextTertiary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AlertsSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    val focusInteraction = remember { MutableInteractionSource() }
+    val rowInteraction = remember { MutableInteractionSource() }
+    val focusRequester = remember { FocusRequester() }
+    // Prevent Android Dialog's initial window focus traversal from auto-focusing the search field on open
+    var focusArmed by remember { mutableStateOf(false) }
+    var pendingFocusRequest by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(220L)
+        focusArmed = true
+    }
+    LaunchedEffect(focusArmed, pendingFocusRequest) {
+        if (focusArmed && pendingFocusRequest) {
+            pendingFocusRequest = false
+            focusRequester.requestFocus()
+        }
+    }
+    val isFocused by focusInteraction.collectIsFocusedAsState()
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) secondaryAccent.copy(alpha = 0.62f) else Color(0x1EFFFFFF),
+        animationSpec = tween(durationMillis = 180),
+        label = "alerts_search_border",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isFocused) secondaryAccent else TextSubtitle.copy(alpha = 0.75f),
+        animationSpec = tween(durationMillis = 180),
+        label = "alerts_search_icon",
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .clip(shape)
+            .background(Color(0x12FFFFFF), shape)
+            .border(0.9.dp, borderColor, shape)
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = null,
+            ) {
+                focusArmed = true
+                pendingFocusRequest = true
+            }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(
+                    text = tr("Cerca linea, via o evento…", "Search line, street or event…"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle.copy(alpha = 0.72f),
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                interactionSource = focusInteraction,
+                textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
+                cursorBrush = SolidColor(secondaryAccent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+                    .focusProperties { canFocus = focusArmed }
+                    .testTag("alerts_search_input"),
+            )
+        }
+        AnimatedVisibility(
+            visible = query.isNotEmpty(),
+            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.78f, animationSpec = glassTactileSpring()),
+            exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.78f, animationSpec = tween(110)),
+        ) {
+            val clearInt = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .glassInteractive(clearInt, enableHoverScale = false, hapticKind = LightHapticKind.TAP_SOFT) {
+                        onQueryChange("")
+                    }
+                    .testTag("alerts_search_clear"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = tr("Cancella ricerca", "Clear search"),
+                    tint = TextSubtitle,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AlertItemCard(
+    alert: ServiceAlertInfo,
+    selectedLine: String,
+    favoriteSet: Set<String>,
+    nowSec: Long,
+    highlightForLine: Boolean,
+    showNetworkBadge: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val category = remember(alert) { alert.classifyCategory() }
+    val style = remember(category) { category.visualStyle() }
+    val cardShape = remember { RoundedCornerShape(16.dp) }
+    val bgColor = if (highlightForLine) style.accent.copy(alpha = 0.13f) else Color(0x0EFFFFFF)
+    val borderColor = if (highlightForLine) style.accent.copy(alpha = 0.44f) else Color(0x18FFFFFF)
+    val isItalian = AppLocale.isItalian()
+    val validity = remember(alert, nowSec, isItalian) { alert.validityLabel(nowSec) }
+    val activeNow = remember(alert, nowSec) { alert.isActiveNow(nowSec) }
+    val isLongDesc = alert.descriptionText.length > 170
+    var isExpanded by remember(alert.id, alert.headerText) { mutableStateOf(false) }
+
+    val sortedLines = remember(alert.affectedLines, selectedLine, favoriteSet) {
+        alert.affectedLines.sortedWith(
+            compareByDescending<String> { it.equals(selectedLine, ignoreCase = true) }
+                .thenByDescending { it.uppercase(Locale.ROOT) in favoriteSet }
+                .then(ServiceAlertOrganizer.naturalLineComparator),
+        )
+    }
+    val visibleLines = remember(sortedLines) { sortedLines.take(8) }
+    val extraLinesCount = (sortedLines.size - visibleLines.size).coerceAtLeast(0)
+    val isNetworkWide = remember(alert) { ServiceAlertOrganizer.isNetworkWide(alert) }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(bgColor, cardShape)
+            .drawBehind {
+                val barWidth = (if (highlightForLine) 3.5.dp else 2.5.dp).toPx()
+                val vInset = 12.dp.toPx().coerceAtMost(size.height * 0.22f)
+                val barHeight = (size.height - vInset * 2f).coerceAtLeast(16.dp.toPx())
+                drawRoundRect(
+                    color = style.accent.copy(alpha = if (highlightForLine) 0.92f else 0.72f),
+                    topLeft = Offset(0f, vInset),
+                    size = Size(width = barWidth, height = barHeight),
+                    cornerRadius = CornerRadius(barWidth, barWidth),
+                )
+            }
+            .border(0.85.dp, borderColor, cardShape)
+            .then(
+                if (isLongDesc) {
+                    Modifier.clickable {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        isExpanded = !isExpanded
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f))
+            .padding(start = 15.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // 1. Quiet typographic metadata line (category + validity — zero competing pill boxes)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = style.icon,
+                contentDescription = null,
+                tint = style.softText,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = category.label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = style.softText,
+                maxLines = 1,
+            )
+            if (validity != null) {
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextTertiary,
+                )
+                Text(
+                    text = validity,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (activeNow) TextBody.copy(alpha = 0.86f) else TextSubtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
+
+        // 2. Hero Title — immediate visual focus
+        if (alert.headerText.isNotBlank()) {
+            Text(
+                text = alert.headerText,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = TextPrimary,
+            )
+        }
+
+        // 3. Clean body copy
+        if (alert.descriptionText.isNotBlank() && alert.descriptionText != alert.headerText) {
+            Text(
+                text = alert.descriptionText,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextBody.copy(alpha = 0.86f),
+                maxLines = if (isExpanded || !isLongDesc) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isLongDesc) {
+                Text(
+                    text = if (isExpanded) tr("Riduci", "Less") else tr("Leggi tutto", "Read more"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = style.softText,
+                )
+            }
+        }
+
+        // 4. Compact borderless line tags at bottom (only when specific lines apply, or network-wide in flat views)
+        val primaryAccent = ToBusThemeTokens.primaryAccent
+        val secondaryAccent = ToBusThemeTokens.secondaryAccent
+        if (visibleLines.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                visibleLines.forEach { line ->
+                    val isSelectedLineChip = highlightForLine && line.equals(selectedLine, ignoreCase = true)
+                    val isFavLine = line.uppercase(Locale.ROOT) in favoriteSet
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = when {
+                                    isSelectedLineChip -> style.accent
+                                    isFavLine -> primaryAccent.copy(alpha = 0.16f)
+                                    else -> Color(0x16FFFFFF)
+                                },
+                                shape = RoundedCornerShape(7.dp),
+                            )
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = if (isFavLine && !isSelectedLineChip) "★ $line" else line,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelectedLineChip || isFavLine) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = when {
+                                isSelectedLineChip -> style.onAccentInk
+                                isFavLine -> primaryAccent
+                                else -> TextBody.copy(alpha = 0.88f)
+                            },
+                        )
+                    }
+                }
+                if (extraLinesCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0x12FFFFFF), RoundedCornerShape(7.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "+$extraLinesCount",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSubtitle,
+                        )
+                    }
+                }
+            }
+        } else if (isNetworkWide && showNetworkBadge) {
+            Text(
+                text = tr("Tutta la rete GTT", "Entire GTT network"),
+                style = MaterialTheme.typography.labelSmall,
+                color = secondaryAccent.copy(alpha = 0.86f),
+                modifier = Modifier.padding(top = 1.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Calm, low-profile ghost action button matching [StopHeaderGhostActionButton]
+ * (full 48dp touch target, borderless unless pressed or subtle close disc).
+ */
+@Composable
+internal fun AlertsHeaderGhostButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    iconSize: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showSubtleBackdrop: Boolean = false,
+    spinning: Boolean = false,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val rotation = if (spinning) {
+        val transition = rememberInfiniteTransition(label = "alerts_header_spin")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "alerts_header_spin_angle",
+        )
+        angle
+    } else {
+        0f
+    }
+
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "alerts_header_tint",
+    )
+    val backdropFill = when {
+        pressed -> Color(0x26FFFFFF)
+        showSubtleBackdrop -> Color(0x14FFFFFF)
+        else -> Color.Transparent
+    }
+    val backdropBorder = when {
+        pressed -> Color(0x36FFFFFF)
+        showSubtleBackdrop -> Color(0x1EFFFFFF)
+        else -> Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .glassInteractive(interactionSource = interactionSource, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(backdropFill, CircleShape)
+                .border(0.75.dp, backdropBorder, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = animatedTint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer { rotationZ = rotation },
+            )
+        }
+    }
+}
