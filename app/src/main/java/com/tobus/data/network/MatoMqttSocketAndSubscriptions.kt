@@ -471,21 +471,6 @@ internal fun MatoMqttLiveClient.scheduleSilentTopicFallbackImpl(
             detail = "raw=${rawPublishCount.get()} parsed=${parsedVehicleCount.get()}",
             severity = DiagSeverity.INFO,
         )
-
-        delay(3_000L)
-        if (!isActive || connectionGen.get() != myGen || !isMqttConnected.get()) return@launch
-        if (!focusedLine.equals(lineCode, ignoreCase = true)) return@launch
-        if (lastParsedVehicleAtMillis.get() >= onlyIfNoParsedSince) return@launch
-        if (rootWildcardDisallowed) return@launch
-
-        rootWildcardSentAtMillis = System.currentTimeMillis()
-        ToBusDiagnosticsLog.record(
-            category = DiagCategory.MQTT,
-            message = "Escalation topic L.$lineCode: wildcard /# (+7s silenzio)",
-            detail = "raw=${rawPublishCount.get()} parsed=${parsedVehicleCount.get()}",
-            severity = DiagSeverity.WARN,
-        )
-        sendRootWildcardSubscriptionsImpl(webSocket)
     }
 }
 

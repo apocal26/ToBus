@@ -119,6 +119,12 @@ object ToBusConfigBackupCodec {
                     tr("Il file non è un JSON valido.", "The file is not valid JSON."),
                 ),
             )
+        } catch (_: StackOverflowError) {
+            return Result.failure(
+                IllegalArgumentException(
+                    tr("Il file JSON è troppo complesso o danneggiato.", "The JSON file is too deeply nested or corrupted."),
+                ),
+            )
         }
 
         val appName = root.optString("app", "").trim()

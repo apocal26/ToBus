@@ -617,7 +617,7 @@ internal fun MapAttributionBadge(
     } else {
         Color.Black.copy(alpha = 0.18f)
     }
-    val label = if (mapStyle == MapStyle.SATELLITE) "© Esri · OSM" else "© OSM"
+    val label = if (mapStyle == MapStyle.SATELLITE) "© Esri · OSM" else "© OpenMapTiles · © OSM"
     val description = tr("Crediti mappa e fonti dati", "Map credits and data sources")
     val interactionSource = remember { MutableInteractionSource() }
 

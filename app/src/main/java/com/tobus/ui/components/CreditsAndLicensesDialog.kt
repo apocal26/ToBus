@@ -137,7 +137,7 @@ fun CreditsAndLicensesDialog(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
                 CreditLinkItem(
-                    title = "GTT S.p.A. — Gruppo Torinese Trasporti",
+                    title = "Data source: GTT S.p.A. – Gruppo Torinese Trasporti",
                     subtitle = tr(
                         "Dati orari e feed GTFS-RT pubblici (uso non commerciale).",
                         "Public timetables and GTFS-RT feeds (non-commercial use).",
@@ -155,10 +155,10 @@ fun CreditsAndLicensesDialog(
                 )
                 CreditsDivider()
                 CreditLinkItem(
-                    title = "BusOne Proxy",
+                    title = "BusOne (https://busone.app)",
                     subtitle = tr(
-                        "Feed GTFS e GTFS-RT normalizzati (uso non commerciale · busone.app).",
-                        "Normalized GTFS and GTFS-RT feeds (non-commercial use · busone.app).",
+                        "Proxy GTFS e GTFS-RT normalizzati · fonte originale GTT (uso non commerciale).",
+                        "Normalized GTFS and GTFS-RT proxy · original source GTT (non-commercial use).",
                     ),
                     onClick = { openUrl("https://busone.app") },
                 )

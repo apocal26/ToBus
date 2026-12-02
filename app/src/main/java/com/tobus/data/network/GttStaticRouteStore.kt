@@ -551,8 +551,8 @@ class GttStaticRouteStore(context: Context) {
         private const val GTFS_TTL_MS = 7L * 24L * 60L * 60L * 1000L
 
         private val GTFS_ZIP_URLS = listOf(
-            "https://proxy.busone.app/gtt/gtfs.zip",
             "https://www.gtt.to.it/open_data/gtt_gtfs.zip",
+            "https://proxy.busone.app/gtt/gtfs.zip",
         )
 
         internal fun extractPatternsFromZip(

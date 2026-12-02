@@ -197,8 +197,8 @@ ToBus include **quattro widget Android nativi** (`Mappa 2×2`, `Mappa 4×2`, `Fe
 ## Aggiornamenti e Installazione
 
 1. Scarica l'APK più recente dalla pagina [**GitHub Releases**](https://github.com/apocal26/ToBus/releases/latest) (variante `arm64-v8a` per la maggior parte degli smartphone moderni, oppure `universal`).
-2. Installa il file su Android (`Android 7.0+`, API 24–36; Live Updates nativi su Android 16+).
-3. Le versioni successive possono essere verificate e scaricate direttamente dall'app: ToBus seleziona automaticamente il pacchetto ottimizzato per l'architettura del telefono, lo scarica in background, apre il normale prompt di conferma di Android e lo rimuove automaticamente al termine.
+2. Installa il file su Android (`Android 7.0+`, API 24–36; Live Updates nativi su Android 16+). Poiché l'APK è distribuito fuori dal Play Store (sideload), Android o Play Protect possono mostrare il normale avviso di sicurezza per le app da fonti sconosciute.
+3. Le versioni successive possono essere verificate e scaricate direttamente dall'app: ToBus seleziona automaticamente il pacchetto ottimizzato per l'architettura del telefono, lo scarica in background, verifica package e integrità, apre il normale prompt di conferma di Android e lo rimuove automaticamente al termine.
 
 ---
 
@@ -237,8 +237,9 @@ Il workflow GitHub Actions esegue i test unitari, compila automaticamente gli AP
 
 ToBus è un'app **gratuita, senza pubblicità e senza tracciamento**, realizzata per uso personale senza alcuno scopo di lucro.
 
-- **Dati TPL e orari:** fonte dati **GTT S.p.A.** ([gtt.to.it](https://www.gtt.to.it), uso non commerciale) integrata con endpoint pubblici di **5T / Muoversi a Torino (MaTO)** e [**BusOne Proxy**](https://busone.app) (uso non commerciale) senza affiliazione ufficiale.
+- **Dati TPL e orari:** fonte dati **GTT S.p.A.** ([gtt.to.it](https://www.gtt.to.it), uso non commerciale) integrata con endpoint pubblici di **5T / Muoversi a Torino (MaTO)** e [**BusOne Proxy**](https://busone.app) (uso non commerciale · fonte originale GTT) senza affiliazione ufficiale.
 - **Mappe e geodati:** **© OpenStreetMap contributors** (licenza [ODbL](https://www.openstreetmap.org/copyright)), tile vettoriali e glyph via [**OpenFreeMap**](https://openfreemap.org) / [**OpenMapTiles**](https://openmaptiles.org), immagini satellitari **Tiles © Esri**.
+- **Privacy e rete:** l'app non usa SDK di analytics, pubblicità o Gemini API (`metadata.json` e `.env.example` sono solo file residui del template AI Studio). Preferiti, alert e posizione restano in locale; le sole richieste di rete dirette (che espongono l'IP di connessione) sono verso GTT, BusOne, 5T/MaTO, OpenFreeMap/OSM, Esri, Overpass e GitHub Releases (per il controllo aggiornamenti).
 - **Librerie e font:** **MapLibre Native Android** (BSD-2-Clause), **OkHttp**, **Kotlin / Coroutines / Jetpack Compose** (Apache-2.0), font **Outfit**, **Plus Jakarta Sans**, **Space Grotesk** e **JetBrains Mono** (SIL OFL 1.1).
 - **Dettaglio tecnico completo degli endpoint:** vedi [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) e la checklist di verifica sul campo in [`docs/MANUAL_TEST.md`](docs/MANUAL_TEST.md).
 

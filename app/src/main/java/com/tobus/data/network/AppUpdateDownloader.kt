@@ -2,6 +2,7 @@ package com.tobus.data.network
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -145,6 +146,19 @@ object AppUpdateDownloader {
         }.getOrDefault(false)
     }
 
+    internal fun matchesExpectedPackageName(context: Context, apkFile: File): Boolean {
+        val pm = context.applicationContext.packageManager
+        val archiveInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            }
+        }.getOrNull() ?: return false
+        return archiveInfo.packageName == context.packageName
+    }
+
     suspend fun downloadApk(
         context: Context,
         update: AppUpdateInfo,
@@ -219,6 +233,10 @@ object AppUpdateDownloader {
                 if (partFile.length() < MIN_VALID_APK_BYTES || !hasValidApkHeader(partFile)) {
                     partFile.delete()
                     return@withContext Result.failure(IOException("File APK non valido o danneggiato"))
+                }
+                if (!matchesExpectedPackageName(context, partFile)) {
+                    partFile.delete()
+                    return@withContext Result.failure(IOException("L'APK scaricato non corrisponde a questa app"))
                 }
 
                 if (finalFile.exists()) finalFile.delete()
