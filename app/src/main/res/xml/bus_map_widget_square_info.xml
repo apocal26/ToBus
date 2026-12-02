@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:configure="com.example.widget.BusMapWidgetConfigureActivity"
+    android:configure="com.tobus.widget.BusMapWidgetConfigureActivity"
     android:description="@string/widget_description_square"
     android:initialLayout="@layout/widget_bus_map_square"
     android:minWidth="110dp"

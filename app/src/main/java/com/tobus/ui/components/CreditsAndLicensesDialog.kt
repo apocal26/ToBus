@@ -1,0 +1,299 @@
+package com.tobus.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.tobus.BuildConfig
+import com.tobus.R
+import com.tobus.data.model.tr
+import com.tobus.data.network.AppUpdateChecker
+import com.tobus.ui.glass.AccentIconBadge
+import com.tobus.ui.glass.GlassCircleIconButton
+import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.theme.GlassBandBorder
+import com.tobus.ui.theme.GlassRowBorder
+import com.tobus.ui.theme.GlassRowFill
+import com.tobus.ui.theme.TextBody
+import com.tobus.ui.theme.TextHero
+import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.ToBusThemeTokens
+
+@Composable
+fun CreditsAndLicensesDialog(
+    githubRepoSlug: String,
+    onDismiss: () -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val normalizedSlug = remember(githubRepoSlug) {
+        AppUpdateChecker.normalizeRepoSlug(githubRepoSlug) ?: BuildConfig.GITHUB_REPO
+    }
+    val openUrl: (String) -> Unit = remember(uriHandler) {
+        { url -> runCatching { uriHandler.openUri(url) } }
+    }
+
+    GlassModalDialog(
+        onDismissRequest = onDismiss,
+        accentTint = primaryAccent,
+        maxWidth = 480.dp,
+        modifier = Modifier.testTag("credits_licenses_dialog"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AccentIconBadge(
+                    icon = Icons.Rounded.Info,
+                    accent = primaryAccent,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Crediti e licenze", "Credits & licenses"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextHero,
+                    )
+                    Text(
+                        text = "ToBus v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                    )
+                }
+                GlassCircleIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.cd_close),
+                    onClick = onDismiss,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(GlassRowFill, RoundedCornerShape(14.dp))
+                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = tr("Progetto indipendente e gratuito", "Independent & free project"),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                )
+                Text(
+                    text = tr(
+                        "ToBus è un'app personale senza pubblicità, senza tracciamento e senza scopo di lucro. Non è un'app ufficiale e non è affiliata a GTT S.p.A., 5T o Muoversi a Torino (MaTO).",
+                        "ToBus is a personal app with no ads, no tracking, and no commercial purpose. It is an unofficial app and is not affiliated with GTT S.p.A., 5T, or Muoversi a Torino (MaTO).",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextBody,
+                )
+            }
+
+            CreditsSectionTitle(tr("FONTI DATI E MAPPE", "DATA SOURCES & MAPS"))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(GlassRowFill, RoundedCornerShape(14.dp))
+                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                CreditLinkItem(
+                    title = "GTT S.p.A. — Gruppo Torinese Trasporti",
+                    subtitle = tr(
+                        "Dati orari e feed GTFS-RT pubblici (uso non commerciale).",
+                        "Public timetables and GTFS-RT feeds (non-commercial use).",
+                    ),
+                    onClick = { openUrl("https://www.gtt.to.it") },
+                )
+                CreditsDivider()
+                CreditLinkItem(
+                    title = "5T / Muoversi a Torino (MaTO) & BusOne Proxy",
+                    subtitle = tr(
+                        "Fonti di terze parti per passaggi, tracciati e stato live.",
+                        "Third-party sources for arrivals, routes and live vehicle status.",
+                    ),
+                    onClick = { openUrl("https://mato.muoversiatorino.it") },
+                )
+                CreditsDivider()
+                CreditLinkItem(
+                    title = "© OpenStreetMap contributors",
+                    subtitle = tr(
+                        "Dati cartografici rilasciati sotto licenza Open Database License (ODbL).",
+                        "Map data licensed under the Open Database License (ODbL).",
+                    ),
+                    onClick = { openUrl("https://www.openstreetmap.org/copyright") },
+                )
+                CreditsDivider()
+                CreditLinkItem(
+                    title = "© OpenFreeMap · © OpenMapTiles",
+                    subtitle = tr(
+                        "Tile vettoriali e font cartografici per la mappa interattiva.",
+                        "Vector tiles and map glyphs powering the interactive map.",
+                    ),
+                    onClick = { openUrl("https://openfreemap.org") },
+                )
+                CreditsDivider()
+                CreditLinkItem(
+                    title = "Tiles © Esri",
+                    subtitle = "Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community.",
+                    onClick = { openUrl("https://www.esri.com") },
+                )
+            }
+
+            CreditsSectionTitle(tr("LIBRERIE E FONT OPEN SOURCE", "OPEN SOURCE LIBRARIES & FONTS"))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(GlassRowFill, RoundedCornerShape(14.dp))
+                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                CreditStaticItem(
+                    title = "MapLibre Native Android",
+                    subtitle = "BSD 2-Clause License · © MapLibre contributors",
+                )
+                CreditsDivider()
+                CreditStaticItem(
+                    title = "OkHttp · Kotlin · Coroutines · Jetpack Compose",
+                    subtitle = "Apache License 2.0",
+                )
+                CreditsDivider()
+                CreditStaticItem(
+                    title = "Outfit · Plus Jakarta Sans · Space Grotesk · JetBrains Mono",
+                    subtitle = "SIL Open Font License 1.1 (OFL-1.1)",
+                )
+                CreditsDivider()
+                CreditLinkItem(
+                    title = tr("ToBus · Licenza MIT", "ToBus · MIT License"),
+                    subtitle = "github.com/$normalizedSlug",
+                    onClick = { openUrl("https://github.com/$normalizedSlug") },
+                )
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+    }
+}
+
+@Composable
+private fun CreditsSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+        color = TextSubtitle,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+}
+
+@Composable
+private fun CreditsDivider() {
+    HorizontalDivider(color = GlassBandBorder)
+}
+
+@Composable
+private fun CreditLinkItem(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = TextPrimary,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = TextSubtitle,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun CreditStaticItem(
+    title: String,
+    subtitle: String,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = TextPrimary,
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSubtitle,
+        )
+    }
+}

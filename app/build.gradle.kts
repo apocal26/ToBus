@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.tobus"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   val ciVersionName = (project.findProperty("tobusVersionName") as? String)

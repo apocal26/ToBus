@@ -1,0 +1,339 @@
+package com.tobus.ui.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.StopArrival
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.VehicleHealthAssessment
+import com.tobus.ui.glass.DynamicIslandMorphContainer
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.theme.AccentEmerald
+import com.tobus.ui.viewmodel.ToBusUiState
+
+data class QuickOneShotAlertRequest(
+    val stop: TransitStop,
+    val lineCode: String,
+    val headsign: String?,
+    val lineArrivals: List<StopArrival>,
+)
+
+internal sealed interface MapInspectorTarget {
+    data object None : MapInspectorTarget
+    data class Bus(
+        val vehicle: BusVehicle,
+        val isExternal: Boolean,
+        val resolvedDirectionId: Int?,
+        val health: VehicleHealthAssessment,
+        val terminusName: String?,
+        val currentStopName: String?,
+    ) : MapInspectorTarget
+
+    data class Stop(
+        val stop: TransitStop,
+        val terminusName: String?,
+        val arrivals: List<StopArrival>,
+        val isLoading: Boolean,
+        val isFavorite: Boolean,
+    ) : MapInspectorTarget
+}
+
+/**
+ * Compact smartphone host unifying the floating bottom dock ("Mappa | Impostazioni")
+ * and the map bus/stop inspector pop-up into a single Dynamic Island–style morphing glass shell.
+ */
+@Composable
+fun CompactDynamicIslandDockAndInspector(
+    uiState: ToBusUiState,
+    isMapTabActive: Boolean,
+    isLightBasemap: Boolean,
+    isFollowingSelectedBus: Boolean,
+    maxAvailableHeight: Dp,
+    onRecenterBus: (BusVehicle) -> Unit,
+    onCloseBus: () -> Unit,
+    onSwitchToLine: (String) -> Unit,
+    onToggleFavoriteStop: (TransitStop) -> Unit,
+    onRefreshStopArrivals: () -> Unit,
+    onFocusArrivalBus: (StopArrival, Int) -> Unit,
+    onQuickAlertLineClick: (QuickOneShotAlertRequest) -> Unit,
+    onCloseStop: () -> Unit,
+    dockContent: @Composable (isInteractive: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val stickyBusDirRef = remember {
+        object {
+            var vehicleId: String? = null
+            var lineCode: String? = null
+            var tripId: String? = null
+            var directionId: Int? = null
+        }
+    }
+
+    val selBus = if (isMapTabActive) uiState.selectedVehicle else null
+    val selStop = if (isMapTabActive) uiState.selectedStop else null
+    val isExpanded = selBus != null || selStop != null
+
+    val liveTarget: MapInspectorTarget = when {
+        selBus != null -> {
+            val isExternal = uiState.focusedExternalVehicle?.vehicleId == selBus.vehicleId &&
+                uiState.lineVehicles.none { it.vehicleId == selBus.vehicleId }
+            val activePatterns = if (isExternal) uiState.focusedExternalRoutePatterns else uiState.routePatterns
+            val tripKey = selBus.tripId?.trim()?.takeIf { it.isNotEmpty() }
+            val prevDir = if (
+                stickyBusDirRef.vehicleId == selBus.vehicleId &&
+                stickyBusDirRef.lineCode.equals(selBus.lineCode, ignoreCase = true) &&
+                (tripKey == null || stickyBusDirRef.tripId == null || stickyBusDirRef.tripId == tripKey)
+            ) {
+                stickyBusDirRef.directionId
+            } else {
+                null
+            }
+            val resolvedDirectionId = GttFleetAnalyzer.resolveDirectionId(
+                bus = selBus,
+                routePatterns = activePatterns,
+                previousDirectionId = prevDir,
+            ) ?: selBus.directionId
+            stickyBusDirRef.vehicleId = selBus.vehicleId
+            stickyBusDirRef.lineCode = selBus.lineCode
+            stickyBusDirRef.tripId = tripKey
+            stickyBusDirRef.directionId = resolvedDirectionId
+
+            val currentStop = remember(selBus, activePatterns, resolvedDirectionId) {
+                GttFleetAnalyzer.findCurrentStop(selBus, activePatterns, resolvedDirectionId)
+            }
+            val health = remember(selBus, activePatterns, uiState.nowMillis) {
+                GttFleetAnalyzer.assess(selBus, activePatterns, uiState.nowMillis)
+            }
+            val terminusName = if (isExternal) {
+                uiState.focusedExternalTerminus
+                    ?: activePatterns.firstOrNull { it.directionId == resolvedDirectionId }?.terminusName()
+            } else {
+                uiState.terminusForDirection(resolvedDirectionId)
+            }
+            MapInspectorTarget.Bus(
+                vehicle = selBus,
+                isExternal = isExternal,
+                resolvedDirectionId = resolvedDirectionId,
+                health = health,
+                terminusName = terminusName,
+                currentStopName = currentStop?.name,
+            )
+        }
+
+        selStop != null -> {
+            val isStopOnTrackedLine = remember(selStop.stopId, selStop.stopCode, uiState.routePatterns) {
+                uiState.routePatterns.any { pat ->
+                    pat.stops.any {
+                        it.stopId.equals(selStop.stopId, ignoreCase = true) ||
+                            it.stopCode.equals(selStop.stopCode, ignoreCase = true)
+                    }
+                }
+            }
+            val stopTerminusName = if (isStopOnTrackedLine) {
+                uiState.terminusForDirection(selStop.directionId)
+            } else {
+                uiState.stopArrivals.firstOrNull {
+                    it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true)
+                }?.headsign
+            }
+            MapInspectorTarget.Stop(
+                stop = selStop,
+                terminusName = stopTerminusName,
+                arrivals = uiState.stopArrivals,
+                isLoading = uiState.isLoadingStopArrivals,
+                isFavorite = uiState.isFavoriteStop(selStop.stopId),
+            )
+        }
+
+        else -> MapInspectorTarget.None
+    }
+
+    var renderedTarget by remember { mutableStateOf<MapInspectorTarget>(MapInspectorTarget.None) }
+    if (liveTarget !is MapInspectorTarget.None) {
+        renderedTarget = liveTarget
+    }
+
+    val palette = uiState.settings.routeColorPalette
+    val colorByDir = uiState.settings.colorByDirection
+    val activeAccent: Color? = when (val t = renderedTarget) {
+        MapInspectorTarget.None -> null
+        is MapInspectorTarget.Bus -> when {
+            t.isExternal -> AccentEmerald
+            colorByDir && t.resolvedDirectionId == 1 -> Color(palette.secondaryArgb)
+            else -> Color(palette.primaryArgb)
+        }
+        is MapInspectorTarget.Stop -> {
+            if (colorByDir && t.stop.directionId == 1) {
+                Color(palette.secondaryArgb)
+            } else {
+                Color(palette.primaryArgb)
+            }
+        }
+    }
+
+    val maxCardScrollHeight = (maxAvailableHeight * 0.43f).coerceIn(190.dp, 332.dp)
+    val oneShotRules = remember(uiState.stopArrivalAlertRules) {
+        uiState.stopArrivalAlertRules.filter { it.isOneShot }
+    }
+
+    DynamicIslandMorphContainer(
+        isExpanded = isExpanded,
+        keepExpandedContentMounted = renderedTarget !is MapInspectorTarget.None,
+        accentTint = activeAccent,
+        isLightBasemap = isLightBasemap,
+        maxAvailableHeight = maxAvailableHeight,
+        onCollapseSettled = {
+            if (!isExpanded) {
+                renderedTarget = MapInspectorTarget.None
+            }
+        },
+        dockContent = dockContent,
+        expandedContent = {
+            AnimatedContent(
+                targetState = renderedTarget,
+                contentAlignment = Alignment.TopCenter,
+                contentKey = { target ->
+                    when (target) {
+                        MapInspectorTarget.None -> "none"
+                        is MapInspectorTarget.Bus -> "bus_${target.vehicle.vehicleId}"
+                        is MapInspectorTarget.Stop -> "stop_${target.stop.stopId}"
+                    }
+                },
+                transitionSpec = {
+                    if (initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        val enterAnim = fadeIn(tween(150, delayMillis = 15, easing = FastOutSlowInEasing)) +
+                            scaleIn(
+                                initialScale = 0.94f,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+                            )
+                        val exitAnim = fadeOut(tween(90))
+                        enterAnim.togetherWith(exitAnim).using(
+                            SizeTransform(clip = false) { _, _ -> snap() },
+                        )
+                    }
+                },
+                label = "dynamic_island_inspector_switch",
+            ) { target ->
+                when (target) {
+                    MapInspectorTarget.None -> Unit
+
+                    is MapInspectorTarget.Bus -> {
+                        val bus = target.vehicle
+                        SelectedBusInspectorCard(
+                            bus = bus,
+                            isExternal = target.isExternal,
+                            isLightBasemap = isLightBasemap,
+                            resolvedDirectionId = target.resolvedDirectionId,
+                            health = target.health,
+                            terminusName = target.terminusName,
+                            currentStopName = target.currentStopName,
+                            nowMillis = uiState.nowMillis,
+                            colorByDirection = colorByDir,
+                            routeColorPalette = palette,
+                            onSwitchToLine = if (target.isExternal) {
+                                { onSwitchToLine(bus.lineCode) }
+                            } else {
+                                null
+                            },
+                            isFollowingBus = isFollowingSelectedBus,
+                            onRecenterBus = {
+                                performLightHaptic(view, LightHapticKind.SELECT_BUS)
+                                onRecenterBus(bus)
+                            },
+                            onClose = {
+                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                onCloseBus()
+                            },
+                            drawContainerSurface = false,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    is MapInspectorTarget.Stop -> {
+                        val stop = target.stop
+                        SelectedStopArrivalsCard(
+                            stop = stop,
+                            terminusName = target.terminusName,
+                            selectedLine = uiState.settings.selectedLine,
+                            arrivals = target.arrivals,
+                            isLoading = target.isLoading,
+                            isFavorite = target.isFavorite,
+                            isLightBasemap = isLightBasemap,
+                            nowMillis = uiState.nowMillis,
+                            colorByDirection = colorByDir,
+                            routeColorPalette = palette,
+                            maxScrollHeight = maxCardScrollHeight,
+                            oneShotRules = oneShotRules,
+                            activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
+                            onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
+                                onQuickAlertLineClick(
+                                    QuickOneShotAlertRequest(
+                                        stop = stop,
+                                        lineCode = lineCode,
+                                        headsign = headsign,
+                                        lineArrivals = lineArrivals,
+                                    ),
+                                )
+                            },
+                            onToggleFavorite = {
+                                val willBeFav = !target.isFavorite
+                                performLightHaptic(
+                                    view,
+                                    if (willBeFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                                )
+                                onToggleFavoriteStop(stop)
+                            },
+                            onRefresh = {
+                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                onRefreshStopArrivals()
+                            },
+                            onArrivalTap = { arrival, indexInLine ->
+                                val hasLiveTarget = arrival.isRealtime &&
+                                    (!arrival.vehicleId.isNullOrBlank() || !arrival.tripId.isNullOrBlank())
+                                if (hasLiveTarget) {
+                                    performLightHaptic(view, LightHapticKind.SELECT_BUS)
+                                }
+                                onFocusArrivalBus(arrival, indexInLine)
+                            },
+                            onClose = {
+                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                onCloseStop()
+                            },
+                            drawContainerSurface = false,
+                            animateBodySize = false,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        },
+        modifier = modifier,
+    )
+}

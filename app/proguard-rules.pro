@@ -3,11 +3,11 @@
 -renamesourcefileattribute SourceFile
 
 # App metadata & updater FileProvider
--keep class com.example.BuildConfig { *; }
+-keep class com.tobus.BuildConfig { *; }
 -keep class androidx.core.content.FileProvider { *; }
 
 # Android AppWidget providers & RemoteViewsService
--keep public class com.example.widget.** { *; }
+-keep public class com.tobus.widget.** { *; }
 
 # MapLibre Native / JNI callbacks & reflection hooks
 -keep class org.maplibre.android.** { *; }

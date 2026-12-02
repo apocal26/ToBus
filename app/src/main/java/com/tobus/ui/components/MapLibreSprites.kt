@@ -1,0 +1,569 @@
+package com.tobus.ui.components
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
+import android.graphics.Paint
+import android.graphics.Path as AndroidPath
+import android.graphics.RectF
+import com.tobus.data.model.RouteColorPalette
+import org.maplibre.android.maps.Style
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
+
+private val landmarkSpriteCache = ConcurrentHashMap<String, Map<String, Bitmap>>()
+private val transitSpriteCache = ConcurrentHashMap<String, Map<String, Bitmap>>()
+
+/**
+ * Generates and caches landmark dot bitmaps off the main thread so MapLibre style setup
+ * never stalls UI frames on low-end devices.
+ */
+internal fun getOrCreateLandmarkDotSprites(isDark: Boolean, density: Float): Map<String, Bitmap> {
+    val dpi = (density * 160f).roundToInt().coerceAtLeast(160)
+    val cacheKey = "${dpi}_${if (isDark) 1 else 0}"
+    landmarkSpriteCache[cacheKey]?.let { return it }
+
+    val rim = if (isDark) AndroidColor.parseColor("#111722") else AndroidColor.WHITE
+    val out = LinkedHashMap<String, Bitmap>(7)
+
+    fun addDot(id: String, hex: String, diamond: Boolean = false) {
+        val fill = AndroidColor.parseColor(hex)
+        val sizePx = (14f * density).roundToInt().coerceAtLeast(20)
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        bmp.density = dpi
+        val canvas = Canvas(bmp)
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        if (diamond) {
+            val rOuter = 4.6f * density
+            val rInner = 3.2f * density
+            val outerPath = AndroidPath().apply {
+                moveTo(cx, cy - rOuter)
+                lineTo(cx + rOuter, cy)
+                lineTo(cx, cy + rOuter)
+                lineTo(cx - rOuter, cy)
+                close()
+            }
+            val innerPath = AndroidPath().apply {
+                moveTo(cx, cy - rInner)
+                lineTo(cx + rInner, cy)
+                lineTo(cx, cy + rInner)
+                lineTo(cx - rInner, cy)
+                close()
+            }
+            paint.style = Paint.Style.FILL
+            paint.color = rim
+            paint.alpha = 245
+            canvas.drawPath(outerPath, paint)
+
+            paint.color = fill
+            paint.alpha = 250
+            canvas.drawPath(innerPath, paint)
+        } else {
+            paint.style = Paint.Style.FILL
+            paint.color = fill
+            paint.alpha = if (isDark) 76 else 54
+            canvas.drawCircle(cx, cy, 5.8f * density, paint)
+
+            paint.color = rim
+            paint.alpha = 245
+            canvas.drawCircle(cx, cy, 4.0f * density, paint)
+
+            paint.color = fill
+            paint.alpha = 250
+            canvas.drawCircle(cx, cy, 2.9f * density, paint)
+        }
+
+        out[id] = bmp
+    }
+
+    addDot(MapLibreTransitIds.LM_PARK, if (isDark) "#6CD6A2" else "#2B7A4F")
+    addDot(MapLibreTransitIds.LM_RAIL, if (isDark) "#62BCFA" else "#25639B")
+    addDot(MapLibreTransitIds.LM_CULTURE, if (isDark) "#EAC772" else "#A96E18")
+    addDot(MapLibreTransitIds.LM_PIAZZA, if (isDark) "#F3DC9C" else "#8A5E14", diamond = true)
+    addDot(MapLibreTransitIds.LM_HOSPITAL, if (isDark) "#F0828C" else "#C23242")
+    addDot(MapLibreTransitIds.LM_STADIUM, if (isDark) "#9AAEF8" else "#5056B8")
+    addDot(MapLibreTransitIds.LM_DEFAULT, if (isDark) "#BFD0E4" else "#475569")
+
+    landmarkSpriteCache[cacheKey] = out
+    return out
+}
+
+internal fun registerLandmarkDotSprites(
+    style: Style,
+    isDark: Boolean,
+    density: Float,
+    preRendered: Map<String, Bitmap>? = null,
+) {
+    val sprites = preRendered ?: getOrCreateLandmarkDotSprites(isDark, density)
+    for ((id, bmp) in sprites) {
+        style.addImage(id, bmp, false)
+    }
+}
+
+/**
+ * Generates and caches all bus/status/chevron/star marker bitmaps off the main thread.
+ */
+internal fun getOrCreateTransitSprites(
+    density: Float,
+    palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
+): Map<String, Bitmap> {
+    val dpi = (density * 160f).roundToInt().coerceAtLeast(160)
+    val cacheKey = "${dpi}_${palette.id}"
+    transitSpriteCache[cacheKey]?.let { return it }
+
+    val primary = palette.primaryArgb
+    val secondary = palette.secondaryArgb
+    val emerald = AndroidColor.parseColor("#10B981")
+    val darkInk = AndroidColor.parseColor("#0B0F17")
+    val out = LinkedHashMap<String, Bitmap>(20)
+
+    fun add(id: String, fill: Int, hasArrow: Boolean, selected: Boolean) {
+        out[id] = createBusMarkerBitmap(
+            fillArgb = fill,
+            inkArgb = darkInk,
+            hasArrow = hasArrow,
+            selected = selected,
+            density = density,
+        )
+    }
+
+    add(MapLibreTransitIds.ICON_GOLD, primary, hasArrow = true, selected = false)
+    add(MapLibreTransitIds.ICON_GOLD_SEL, primary, hasArrow = true, selected = true)
+    add(MapLibreTransitIds.ICON_GOLD_NODIR, primary, hasArrow = false, selected = false)
+    add(MapLibreTransitIds.ICON_GOLD_NODIR_SEL, primary, hasArrow = false, selected = true)
+
+    add(MapLibreTransitIds.ICON_CYAN, secondary, hasArrow = true, selected = false)
+    add(MapLibreTransitIds.ICON_CYAN_SEL, secondary, hasArrow = true, selected = true)
+    add(MapLibreTransitIds.ICON_CYAN_NODIR, secondary, hasArrow = false, selected = false)
+    add(MapLibreTransitIds.ICON_CYAN_NODIR_SEL, secondary, hasArrow = false, selected = true)
+
+    add(MapLibreTransitIds.ICON_EXT_ARROW, emerald, hasArrow = true, selected = true)
+    add(MapLibreTransitIds.ICON_EXT_NODIR, emerald, hasArrow = false, selected = true)
+
+    out[MapLibreTransitIds.ICON_TERMINUS_GOLD] = createTerminusMarkerBitmap(primary, selected = false, density = density)
+    out[MapLibreTransitIds.ICON_TERMINUS_GOLD_SEL] = createTerminusMarkerBitmap(primary, selected = true, density = density)
+    out[MapLibreTransitIds.ICON_TERMINUS_CYAN] = createTerminusMarkerBitmap(secondary, selected = false, density = density)
+    out[MapLibreTransitIds.ICON_TERMINUS_CYAN_SEL] = createTerminusMarkerBitmap(secondary, selected = true, density = density)
+
+    out[MapLibreTransitIds.ICON_DEPOT] = createDepotMarkerBitmap(selected = false, density = density)
+    out[MapLibreTransitIds.ICON_DEPOT_SEL] = createDepotMarkerBitmap(selected = true, density = density)
+
+    out[MapLibreTransitIds.ICON_STALE] = createStaleAlertMarkerBitmap(selected = false, density = density)
+    out[MapLibreTransitIds.ICON_STALE_SEL] = createStaleAlertMarkerBitmap(selected = true, density = density)
+
+    out[MapLibreTransitIds.ICON_ROUTE_CHEVRON] = createRouteChevronBitmap(density = density)
+    out[MapLibreTransitIds.ICON_FAV_STOP_STAR] = createFavoriteStarBitmap(density = density)
+
+    transitSpriteCache[cacheKey] = out
+    return out
+}
+
+internal fun registerTransitSprites(
+    style: Style,
+    density: Float,
+    palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
+    preRendered: Map<String, Bitmap>? = null,
+) {
+    val sprites = preRendered ?: getOrCreateTransitSprites(density, palette)
+    for ((id, bmp) in sprites) {
+        style.addImage(id, bmp, false)
+    }
+}
+
+private fun createFavoriteStarBitmap(density: Float): Bitmap {
+    val sizePx = (13f * density).roundToInt().coerceAtLeast(18)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    bitmap.density = (density * 160f).roundToInt().coerceAtLeast(160)
+    val canvas = Canvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+    val outerR = sizePx * 0.42f
+    val innerR = outerR * 0.44f
+
+    val path = AndroidPath()
+    for (i in 0 until 10) {
+        val r = if (i % 2 == 0) outerR else innerR
+        val angleRad = Math.toRadians(-90.0 + i * 36.0)
+        val x = cx + (r * kotlin.math.cos(angleRad)).toFloat()
+        val y = cy + (r * kotlin.math.sin(angleRad)).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+
+    val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+        strokeJoin = Paint.Join.ROUND
+        color = AndroidColor.argb(145, 131, 24, 67)
+    }
+    canvas.drawPath(path, edgePaint)
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = AndroidColor.WHITE
+    }
+    canvas.drawPath(path, fillPaint)
+
+    return bitmap
+}
+
+private fun createRouteChevronBitmap(density: Float): Bitmap {
+    val sizePx = (14f * density).roundToInt().coerceAtLeast(18)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    bitmap.density = (density * 160f).roundToInt().coerceAtLeast(160)
+    val canvas = Canvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+    val arm = sizePx * 0.25f
+
+    val path = AndroidPath().apply {
+        moveTo(cx - arm * 0.65f, cy - arm)
+        lineTo(cx + arm * 0.65f, cy)
+        lineTo(cx - arm * 0.65f, cy + arm)
+    }
+
+    val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = 3.2f * density
+        color = AndroidColor.argb(190, 8, 12, 20)
+    }
+    canvas.drawPath(path, outlinePaint)
+
+    val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = 1.75f * density
+        color = AndroidColor.WHITE
+    }
+    canvas.drawPath(path, corePaint)
+
+    return bitmap
+}
+
+private fun createBusMarkerBitmap(
+    fillArgb: Int,
+    inkArgb: Int,
+    hasArrow: Boolean,
+    selected: Boolean,
+    density: Float,
+): Bitmap {
+    val sizeDp = if (selected) 56f else 44f
+    val sizePx = (sizeDp * density).roundToInt().coerceAtLeast(48)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    bitmap.density = (density * 160f).roundToInt().coerceAtLeast(160)
+    val canvas = Canvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val baseRadius = (if (selected) 15.8f else 12.8f) * density
+
+    paint.style = Paint.Style.FILL
+    paint.color = fillArgb
+    paint.alpha = if (selected) 125 else 68
+    canvas.drawCircle(cx, cy, baseRadius + (if (selected) 9.8f else 5.8f) * density, paint)
+
+    if (selected) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.4f * density
+        paint.color = AndroidColor.WHITE
+        paint.alpha = 248
+        canvas.drawCircle(cx, cy, baseRadius + 4.6f * density, paint)
+    }
+
+    paint.style = Paint.Style.FILL
+    paint.color = inkArgb
+    paint.alpha = 250
+    canvas.drawCircle(cx, cy, baseRadius + 2.2f * density, paint)
+
+    paint.color = fillArgb
+    paint.alpha = 255
+    canvas.drawCircle(cx, cy, baseRadius, paint)
+
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1.2f * density
+    paint.color = AndroidColor.WHITE
+    paint.alpha = 135
+    canvas.drawCircle(cx, cy, baseRadius - 0.8f * density, paint)
+
+    if (hasArrow) {
+        val arrowR = baseRadius * 0.66f
+        val path = AndroidPath().apply {
+            moveTo(cx, cy - arrowR)
+            lineTo(cx + arrowR * 0.72f, cy + arrowR * 0.68f)
+            lineTo(cx, cy + arrowR * 0.24f)
+            lineTo(cx - arrowR * 0.72f, cy + arrowR * 0.68f)
+            close()
+        }
+        paint.style = Paint.Style.FILL
+        paint.color = inkArgb
+        paint.alpha = 255
+        canvas.drawPath(path, paint)
+    } else {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.0f * density
+        paint.color = inkArgb
+        paint.alpha = 230
+        canvas.drawCircle(cx, cy, baseRadius * 0.48f, paint)
+
+        paint.style = Paint.Style.FILL
+        paint.alpha = 255
+        canvas.drawCircle(cx, cy, baseRadius * 0.22f, paint)
+    }
+
+    return bitmap
+}
+
+/**
+ * Always-upright badge for a live service bus waiting at its terminus ("Al capolinea").
+ */
+private fun createTerminusMarkerBitmap(
+    directionAccentArgb: Int,
+    selected: Boolean,
+    density: Float,
+): Bitmap {
+    val sizeDp = if (selected) 56f else 44f
+    val sizePx = (sizeDp * density).roundToInt().coerceAtLeast(48)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    bitmap.density = (density * 160f).roundToInt().coerceAtLeast(160)
+    val canvas = Canvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val baseRadius = (if (selected) 15.6f else 12.6f) * density
+
+    paint.style = Paint.Style.FILL
+    paint.color = directionAccentArgb
+    paint.alpha = if (selected) 118 else 64
+    canvas.drawCircle(cx, cy, baseRadius + (if (selected) 9.4f else 5.4f) * density, paint)
+
+    if (selected) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.4f * density
+        paint.color = AndroidColor.WHITE
+        paint.alpha = 248
+        canvas.drawCircle(cx, cy, baseRadius + 4.4f * density, paint)
+    }
+
+    paint.style = Paint.Style.FILL
+    paint.color = AndroidColor.parseColor("#0B0F17")
+    paint.alpha = 252
+    canvas.drawCircle(cx, cy, baseRadius + 2.0f * density, paint)
+
+    paint.color = directionAccentArgb
+    paint.alpha = 255
+    canvas.drawCircle(cx, cy, baseRadius, paint)
+
+    paint.color = AndroidColor.parseColor("#111726")
+    canvas.drawCircle(cx, cy, baseRadius - 2.9f * density, paint)
+
+    val barW = baseRadius * 0.22f
+    val barH = baseRadius * 0.78f
+    val barGap = baseRadius * 0.16f
+    val barCorner = barW * 0.45f
+    paint.style = Paint.Style.FILL
+    paint.color = directionAccentArgb
+    paint.alpha = 255
+    canvas.drawRoundRect(
+        RectF(cx - barGap - barW, cy - barH / 2f, cx - barGap, cy + barH / 2f),
+        barCorner,
+        barCorner,
+        paint,
+    )
+    canvas.drawRoundRect(
+        RectF(cx + barGap, cy - barH / 2f, cx + barGap + barW, cy + barH / 2f),
+        barCorner,
+        barCorner,
+        paint,
+    )
+
+    return bitmap
+}
+
+/**
+ * Always-upright badge for a bus inside a GTT depot or returning off-route toward a depot.
+ */
+private fun createDepotMarkerBitmap(
+    selected: Boolean,
+    density: Float,
+): Bitmap {
+    val sizeDp = if (selected) 56f else 44f
+    val sizePx = (sizeDp * density).roundToInt().coerceAtLeast(48)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    bitmap.density = (density * 160f).roundToInt().coerceAtLeast(160)
+    val canvas = Canvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+
+    val amberRim = AndroidColor.parseColor("#F59E0B")
+    val slateFill = AndroidColor.parseColor("#1E293B")
+    val glyphColor = AndroidColor.parseColor("#FEF3C7")
+
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val baseRadius = (if (selected) 15.2f else 12.2f) * density
+
+    paint.style = Paint.Style.FILL
+    paint.color = amberRim
+    paint.alpha = if (selected) 96 else 44
+    canvas.drawCircle(cx, cy, baseRadius + (if (selected) 8.6f else 4.8f) * density, paint)
+
+    if (selected) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.2f * density
+        paint.color = AndroidColor.WHITE
+        paint.alpha = 245
+        canvas.drawCircle(cx, cy, baseRadius + 4.2f * density, paint)
+    }
+
+    paint.style = Paint.Style.FILL
+    paint.color = AndroidColor.parseColor("#0B0F17")
+    paint.alpha = 245
+    canvas.drawCircle(cx, cy, baseRadius + 2.0f * density, paint)
+
+    paint.color = slateFill
+    paint.alpha = 250
+    canvas.drawCircle(cx, cy, baseRadius, paint)
+
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 2.3f * density
+    paint.color = amberRim
+    paint.alpha = 250
+    canvas.drawCircle(cx, cy, baseRadius - 1.15f * density, paint)
+
+    val roofHalfW = baseRadius * 0.54f
+    val roofPeakY = cy - baseRadius * 0.50f
+    val roofEaveY = cy - baseRadius * 0.14f
+    val roofPath = AndroidPath().apply {
+        moveTo(cx - roofHalfW, roofEaveY)
+        lineTo(cx, roofPeakY)
+        lineTo(cx + roofHalfW, roofEaveY)
+    }
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 2.0f * density
+    paint.strokeCap = Paint.Cap.ROUND
+    paint.strokeJoin = Paint.Join.ROUND
+    paint.color = amberRim
+    paint.alpha = 255
+    canvas.drawPath(roofPath, paint)
+
+    val dTop = cy - baseRadius * 0.04f
+    val dBot = cy + baseRadius * 0.46f
+    val dLeft = cx - baseRadius * 0.24f
+    val dMidX = cx + baseRadius * 0.02f
+    val dRight = cx + baseRadius * 0.28f
+    val dPath = AndroidPath().apply {
+        moveTo(dLeft, dTop)
+        lineTo(dLeft, dBot)
+        lineTo(dMidX, dBot)
+        quadTo(dRight, dBot, dRight, (dTop + dBot) * 0.5f)
+        quadTo(dRight, dTop, dMidX, dTop)
+        close()
+    }
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1.95f * density
+    paint.color = glyphColor
+    canvas.drawPath(dPath, paint)
+
+    return bitmap
+}
+
+/**
+ * Always-upright alert badge for stale GPS or mid-route stalled bus.
+ */
+private fun createStaleAlertMarkerBitmap(
+    selected: Boolean,
+    density: Float,
+): Bitmap {
+    val sizeDp = if (selected) 56f else 44f
+    val sizePx = (sizeDp * density).roundToInt().coerceAtLeast(48)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    bitmap.density = (density * 160f).roundToInt().coerceAtLeast(160)
+    val canvas = Canvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+
+    val coralRim = AndroidColor.parseColor("#F87171")
+    val darkCore = AndroidColor.parseColor("#2A151D")
+    val glyphColor = AndroidColor.parseColor("#FEE2E2")
+
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val baseRadius = (if (selected) 15.2f else 12.2f) * density
+
+    paint.style = Paint.Style.FILL
+    paint.color = coralRim
+    paint.alpha = if (selected) 96 else 44
+    canvas.drawCircle(cx, cy, baseRadius + (if (selected) 8.6f else 4.8f) * density, paint)
+
+    if (selected) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.2f * density
+        paint.color = AndroidColor.WHITE
+        paint.alpha = 245
+        canvas.drawCircle(cx, cy, baseRadius + 4.2f * density, paint)
+    }
+
+    paint.style = Paint.Style.FILL
+    paint.color = AndroidColor.parseColor("#0B0F17")
+    paint.alpha = 245
+    canvas.drawCircle(cx, cy, baseRadius + 2.0f * density, paint)
+
+    paint.color = darkCore
+    paint.alpha = 250
+    canvas.drawCircle(cx, cy, baseRadius, paint)
+
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 2.3f * density
+    paint.color = coralRim
+    paint.alpha = 250
+    canvas.drawCircle(cx, cy, baseRadius - 1.15f * density, paint)
+
+    val stemW = baseRadius * 0.22f
+    val stemTop = cy - baseRadius * 0.48f
+    val stemBot = cy + baseRadius * 0.12f
+    paint.style = Paint.Style.FILL
+    paint.color = glyphColor
+    paint.alpha = 255
+    canvas.drawRoundRect(
+        RectF(cx - stemW / 2f, stemTop, cx + stemW / 2f, stemBot),
+        stemW * 0.5f,
+        stemW * 0.5f,
+        paint,
+    )
+    canvas.drawCircle(cx, cy + baseRadius * 0.36f, stemW * 0.58f, paint)
+
+    return bitmap
+}
+
+/**
+ * Creates a seamless, tileable 14dp diagonal 45° architectural micro-hatch tile for depot zones.
+ */
+internal fun createDepotHatchPatternBitmap(
+    isDarkBasemap: Boolean,
+    density: Float,
+): Bitmap {
+    val tilePx = 32
+    val bitmap = Bitmap.createBitmap(tilePx, tilePx, Bitmap.Config.ARGB_8888)
+    bitmap.density = (density * 160f).roundToInt().coerceAtLeast(160)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (1.15f * density).coerceIn(1.2f, 2.8f)
+        color = if (isDarkBasemap) {
+            AndroidColor.argb(72, 245, 158, 11)
+        } else {
+            AndroidColor.argb(68, 180, 83, 9)
+        }
+    }
+    val s = tilePx.toFloat()
+    canvas.drawLine(-s, s, s, -s, paint)
+    canvas.drawLine(0f, s, s, 0f, paint)
+    canvas.drawLine(0f, 2f * s, 2f * s, 0f, paint)
+    return bitmap
+}

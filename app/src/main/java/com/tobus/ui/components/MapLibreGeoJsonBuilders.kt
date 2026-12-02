@@ -1,0 +1,254 @@
+package com.tobus.ui.components
+
+import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.GttDepot
+import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.VehicleHealthAssessment
+import com.tobus.data.model.shortTurinPlaceName
+import com.tobus.data.model.tr
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+import org.maplibre.geojson.Polygon
+
+/**
+ * Emits exact closed OpenStreetMap footprint polygons for Turin GTT bus & tram depots.
+ * Safety invariant: ONLY depots with a real, verified OSM polygon ([GttDepot.hasVerifiedPolygon])
+ * are rendered on the map — NEVER approximate guessed circles that could spill onto homes.
+ */
+internal fun buildGttDepotsPolygonCollection(
+    depots: List<GttDepot> = GttFleetAnalyzer.TURIN_DEPOTS,
+): FeatureCollection {
+    val features = depots.mapNotNull { depot ->
+        if (!depot.hasVerifiedPolygon) return@mapNotNull null
+        val ring = ArrayList<Point>(depot.polygon.size + 1)
+        for (pt in depot.polygon) {
+            ring.add(Point.fromLngLat(pt.lon, pt.lat))
+        }
+        if (ring.size < 4) return@mapNotNull null
+        val first = ring.first()
+        val last = ring.last()
+        if (first.latitude() != last.latitude() || first.longitude() != last.longitude()) {
+            ring.add(first)
+        }
+        Feature.fromGeometry(Polygon.fromLngLats(listOf(ring))).apply {
+            addStringProperty("name", depot.name)
+        }
+    }
+    return FeatureCollection.fromFeatures(features)
+}
+
+/**
+ * Centroid point features for discreet zoom-gated GTT depot labels.
+ * Emitted strictly for depots with verified real OSM polygons.
+ */
+internal fun buildGttDepotsLabelCollection(
+    depots: List<GttDepot> = GttFleetAnalyzer.TURIN_DEPOTS,
+): FeatureCollection {
+    val features = depots.mapNotNull { depot ->
+        if (!depot.hasVerifiedPolygon) return@mapNotNull null
+        Feature.fromGeometry(Point.fromLngLat(depot.lon, depot.lat)).apply {
+            addStringProperty("name", depot.name)
+        }
+    }
+    return FeatureCollection.fromFeatures(features)
+}
+
+internal fun buildRoutesFeatureCollection(
+    routePatterns: List<RoutePattern>,
+    colorByDirection: Boolean,
+    highlightedDirectionId: Int? = null,
+    dimAll: Boolean = false,
+): FeatureCollection {
+    if (routePatterns.isEmpty()) return FeatureCollection.fromFeatures(emptyArray())
+    val hasBothDirs = routePatterns.map { it.directionId }.distinct().size > 1
+    val orderedPatterns = routePatterns.sortedByDescending { pat ->
+        dimAll || (highlightedDirectionId != null && pat.directionId != highlightedDirectionId)
+    }
+    val features = orderedPatterns.mapNotNull { pattern ->
+        if (pattern.points.size < 2) return@mapNotNull null
+        val coords = pattern.points.map { Point.fromLngLat(it.lon, it.lat) }
+        val feature = Feature.fromGeometry(LineString.fromLngLats(coords))
+        val dir = if (colorByDirection) pattern.directionId else 0
+        val dimmed = dimAll || (highlightedDirectionId != null && pattern.directionId != highlightedDirectionId)
+        val highlighted = !dimAll && highlightedDirectionId != null && pattern.directionId == highlightedDirectionId
+        val offsetSign = when {
+            !hasBothDirs || highlighted -> 0
+            pattern.directionId == 1 -> 1
+            else -> -1
+        }
+        feature.addNumberProperty("dir", dir)
+        feature.addNumberProperty("offsetSign", offsetSign)
+        feature.addBooleanProperty("dimmed", dimmed)
+        feature.addBooleanProperty("highlighted", highlighted)
+        feature
+    }
+    return FeatureCollection.fromFeatures(features)
+}
+
+internal fun buildExternalRouteFeatureCollection(
+    externalBus: BusVehicle?,
+    externalRoutePatterns: List<RoutePattern>,
+): FeatureCollection {
+    if (externalBus == null || externalRoutePatterns.isEmpty()) {
+        return FeatureCollection.fromFeatures(emptyArray())
+    }
+    val resolvedDir = GttFleetAnalyzer.resolveDirectionId(
+        bus = externalBus,
+        routePatterns = externalRoutePatterns,
+    ) ?: externalBus.directionId
+    val selectedPatterns = if (resolvedDir != null) {
+        externalRoutePatterns.filter { it.directionId == resolvedDir }.ifEmpty { externalRoutePatterns }
+    } else {
+        externalRoutePatterns
+    }
+    val features = selectedPatterns.mapNotNull { pattern ->
+        if (pattern.points.size < 2) return@mapNotNull null
+        val coords = pattern.points.map { Point.fromLngLat(it.lon, it.lat) }
+        Feature.fromGeometry(LineString.fromLngLats(coords))
+    }
+    return FeatureCollection.fromFeatures(features)
+}
+
+internal fun buildStopsFeatureCollection(
+    stops: List<TransitStop>,
+    routePatterns: List<RoutePattern> = emptyList(),
+    favoriteStopIds: Set<String>,
+    selectedStopId: String?,
+    colorByDirection: Boolean,
+    highlightedDirectionId: Int? = null,
+    dimAll: Boolean = false,
+): FeatureCollection {
+    if (stops.isEmpty()) return FeatureCollection.fromFeatures(emptyArray())
+    val terminusIds = routePatterns
+        .mapNotNull { it.stops.lastOrNull()?.stopId }
+        .toSet()
+
+    val orderedStops = stops.sortedWith(
+        compareBy<TransitStop> { it.stopId == selectedStopId }
+            .thenBy { favoriteStopIds.contains(it.stopId) }
+            .thenBy { !(dimAll || (highlightedDirectionId != null && it.directionId != highlightedDirectionId)) },
+    )
+
+    val features = orderedStops.map { stop ->
+        val feature = Feature.fromGeometry(Point.fromLngLat(stop.lon, stop.lat))
+        val dir = if (colorByDirection) stop.directionId else 0
+        val isFav = favoriteStopIds.contains(stop.stopId)
+        val isSelected = stop.stopId == selectedStopId
+        val isTerminus = terminusIds.contains(stop.stopId)
+        val dimmed = !isSelected && (dimAll || (highlightedDirectionId != null && stop.directionId != highlightedDirectionId))
+        feature.addStringProperty("stopId", stop.stopId)
+        feature.addNumberProperty("dir", dir)
+        feature.addBooleanProperty("isFav", isFav)
+        feature.addBooleanProperty("isSelected", isSelected)
+        feature.addBooleanProperty("isTerminus", isTerminus)
+        feature.addBooleanProperty("dimmed", dimmed)
+        feature.addStringProperty("label", shortTurinPlaceName(stop.name))
+        feature
+    }
+    return FeatureCollection.fromFeatures(features)
+}
+
+internal fun buildBusesFeatureCollection(
+    vehicles: List<BusVehicle>,
+    poseForBus: (BusVehicle) -> Triple<Double, Double, Float?>,
+    selectedVehicleId: String?,
+    busHealthById: Map<String, VehicleHealthAssessment>,
+    resolvedDirectionById: Map<String, Int?>,
+    colorByDirection: Boolean,
+    showVehicleLabels: Boolean,
+): FeatureCollection {
+    if (vehicles.isEmpty()) return FeatureCollection.fromFeatures(emptyArray())
+    val features = vehicles.mapNotNull { bus ->
+        val (lat, lon, rawBearing) = poseForBus(bus)
+        if (!lat.isFinite() || !lon.isFinite()) return@mapNotNull null
+        val bearing = rawBearing?.takeIf { it.isFinite() }
+        val isSelected = bus.vehicleId == selectedVehicleId
+        val health = busHealthById[bus.vehicleId]
+        val isDepotOrOffRoute = health != null && (health.isInDepot || health.isOffRoute)
+        val isBlockedWarning = health != null && !isDepotOrOffRoute && health.showBlockedWarningOnMap
+        val isAtTerminus = health != null && !isDepotOrOffRoute && !isBlockedWarning && health.isAtTerminus
+        val resolvedDir = resolvedDirectionById[bus.vehicleId] ?: bus.directionId
+        val isCyan = colorByDirection && resolvedDir == 1
+        val isMovingArrow = bearing != null && !isDepotOrOffRoute && !isBlockedWarning && !isAtTerminus
+
+        val iconId = when {
+            isDepotOrOffRoute -> if (isSelected) MapLibreTransitIds.ICON_DEPOT_SEL else MapLibreTransitIds.ICON_DEPOT
+            isBlockedWarning -> if (isSelected) MapLibreTransitIds.ICON_STALE_SEL else MapLibreTransitIds.ICON_STALE
+            isAtTerminus -> when {
+                isCyan && isSelected -> MapLibreTransitIds.ICON_TERMINUS_CYAN_SEL
+                isCyan -> MapLibreTransitIds.ICON_TERMINUS_CYAN
+                isSelected -> MapLibreTransitIds.ICON_TERMINUS_GOLD_SEL
+                else -> MapLibreTransitIds.ICON_TERMINUS_GOLD
+            }
+            isCyan -> when {
+                isMovingArrow && isSelected -> MapLibreTransitIds.ICON_CYAN_SEL
+                isMovingArrow -> MapLibreTransitIds.ICON_CYAN
+                isSelected -> MapLibreTransitIds.ICON_CYAN_NODIR_SEL
+                else -> MapLibreTransitIds.ICON_CYAN_NODIR
+            }
+            else -> when {
+                isMovingArrow && isSelected -> MapLibreTransitIds.ICON_GOLD_SEL
+                isMovingArrow -> MapLibreTransitIds.ICON_GOLD
+                isSelected -> MapLibreTransitIds.ICON_GOLD_NODIR_SEL
+                else -> MapLibreTransitIds.ICON_GOLD_NODIR
+            }
+        }
+
+        val markerOpacity = when {
+            isSelected && (isBlockedWarning || isDepotOrOffRoute) -> 0.92
+            isSelected -> 1.0
+            isBlockedWarning -> 0.68
+            isDepotOrOffRoute -> 0.62
+            else -> 1.0
+        }
+
+        val displayId = bus.label.ifBlank { bus.vehicleId }
+        val label = if (showVehicleLabels) "#$displayId" else ""
+        val sortKey = when {
+            isSelected -> 100
+            isDepotOrOffRoute || isBlockedWarning -> 1
+            isAtTerminus -> 6
+            else -> 10
+        }
+
+        val feature = Feature.fromGeometry(Point.fromLngLat(lon, lat))
+        feature.addStringProperty("id", bus.vehicleId)
+        feature.addStringProperty("icon", iconId)
+        feature.addNumberProperty("bearing", if (isMovingArrow) (bearing ?: 0f).toDouble() else 0.0)
+        feature.addStringProperty("label", label)
+        feature.addNumberProperty("sortKey", sortKey)
+        feature.addNumberProperty("opacity", markerOpacity)
+        feature.addBooleanProperty("isSelected", isSelected)
+        feature
+    }
+    return FeatureCollection.fromFeatures(features)
+}
+
+internal fun buildExternalBusFeatureCollection(
+    bus: BusVehicle?,
+    pose: Triple<Double, Double, Float?>? = null,
+): FeatureCollection {
+    if (bus == null) return FeatureCollection.fromFeatures(emptyArray())
+    val lat = pose?.first ?: bus.latitude
+    val lon = pose?.second ?: bus.longitude
+    val rawBearing = pose?.third ?: bus.bearing
+    if (!lat.isFinite() || !lon.isFinite()) return FeatureCollection.fromFeatures(emptyArray())
+
+    val bearing = rawBearing?.takeIf { it.isFinite() }
+    val hasArrow = bearing != null
+    val iconId = if (hasArrow) {
+        MapLibreTransitIds.ICON_EXT_ARROW
+    } else {
+        MapLibreTransitIds.ICON_EXT_NODIR
+    }
+    val feature = Feature.fromGeometry(Point.fromLngLat(lon, lat))
+    feature.addStringProperty("id", bus.vehicleId)
+    feature.addStringProperty("icon", iconId)
+    feature.addNumberProperty("bearing", if (hasArrow) (bearing ?: 0f).toDouble() else 0.0)
+    feature.addStringProperty("label", "${tr("Linea", "Line")} ${bus.lineCode} · #${bus.label}")
+    return FeatureCollection.fromFeature(feature)
+}

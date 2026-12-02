@@ -1,0 +1,684 @@
+package com.tobus.map
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.CameraState
+import com.tobus.data.model.FavoriteStop
+import com.tobus.data.model.GeoPoint
+import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.MapStyle
+import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.UserWidgetSettings
+import com.tobus.data.model.WidgetCameraMode
+import com.tobus.data.model.WidgetMapConfig
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Renders ultra-clean, uncluttered Dark Translucent Glass map bitmaps for Home Screen Widgets:
+ * - Uses keyless Esri Dark/Light Gray Canvas (ZERO giant neighborhood/district names)
+ * - Frames the ENTIRE route geometry cleanly so the line is never clipped
+ * - Clean directional bus markers WITHOUT noisy fleet number pills
+ * - Automatically hides or dims depot/stale ghost buses
+ * - Marks user's favorite stops on the line with subtle golden stars
+ */
+object TransitMapBitmapRenderer {
+
+    private const val COLOR_GOLD = 0xFFFBBF24.toInt()
+    private const val COLOR_CYAN = 0xFF38BDF8.toInt()
+    private const val COLOR_RED_STALE = 0xFFEF4444.toInt()
+    private const val COLOR_INK_DARK = 0xFF0D0D12.toInt()
+    private const val COLOR_WHITE = 0xFFFFFFFF.toInt()
+    private const val COLOR_DARK_RING = 0xFF14161F.toInt()
+
+    suspend fun renderWidgetMap(
+        context: Context,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+        settings: UserWidgetSettings,
+        vehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern>,
+        favoriteStops: List<FavoriteStop> = emptyList(),
+        isCompactSquare: Boolean = false,
+        cornerRadiusDp: Float = 26f,
+        widgetConfig: WidgetMapConfig? = null,
+        userLocation: GeoPoint? = null,
+    ): Bitmap {
+        val safeW = widthPx.coerceIn(280, 1280)
+        val safeH = heightPx.coerceIn(220, 1080)
+        val scale = density.coerceIn(1.5f, 3.0f)
+        val nowMillis = System.currentTimeMillis()
+
+        val effectiveDirection = widgetConfig?.directionFilter ?: settings.widgetDirectionFilter
+        val effectiveCameraMode = widgetConfig?.cameraMode ?: settings.cameraMode
+        val effectiveRadius = widgetConfig?.framingRadius ?: settings.widgetFramingRadius
+        val effectiveAnchorStopId = widgetConfig?.anchorStopId ?: settings.widgetAnchorStopId
+
+        val visibleVehicles = WidgetMapCameraAndScale.filterVehiclesForWidget(
+            vehicles = vehicles,
+            routePatterns = routePatterns,
+            hideInactive = settings.hideInactiveInWidget,
+            directionFilter = effectiveDirection,
+            nowMillis = nowMillis,
+        )
+        val visiblePatterns = WidgetMapCameraAndScale.filterRoutePatternsForWidget(
+            patterns = routePatterns,
+            directionFilter = effectiveDirection,
+        )
+
+        val anchorFavoriteStop = if (effectiveCameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) {
+            WidgetMapCameraAndScale.resolveAnchorFavoriteStop(
+                lineCode = settings.selectedLine,
+                preferredStopId = effectiveAnchorStopId,
+                favoriteStops = favoriteStops,
+                directionFilter = effectiveDirection,
+            )?.takeIf { fav ->
+                WidgetMapCameraAndScale.isAnchorNearRouteOrTurin(fav.lat, fav.lon, routePatterns)
+            }
+        } else {
+            null
+        }
+
+        val validUserAnchor = if (effectiveCameraMode == WidgetCameraMode.AROUND_ME && userLocation != null) {
+            userLocation.takeIf { loc ->
+                WidgetMapCameraAndScale.isAnchorNearRouteOrTurin(loc.lat, loc.lon, routePatterns)
+            }
+        } else {
+            null
+        }
+
+        // Frame route/anchor cleanly inside the safe area between top & bottom glass pills
+        val camera = when {
+            effectiveCameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP && anchorFavoriteStop != null -> {
+                WidgetMapCameraAndScale.computeAnchorFramedCamera(
+                    anchorLat = anchorFavoriteStop.lat,
+                    anchorLon = anchorFavoriteStop.lon,
+                    radiusMeters = effectiveRadius.radiusMeters,
+                    patterns = visiblePatterns,
+                    directionIdHint = effectiveDirection.directionId ?: anchorFavoriteStop.directionId,
+                    viewportWidthPx = safeW,
+                    viewportHeightPx = safeH,
+                    isCompactSquare = isCompactSquare,
+                )
+            }
+
+            effectiveCameraMode == WidgetCameraMode.AROUND_ME && validUserAnchor != null -> {
+                WidgetMapCameraAndScale.computeAnchorFramedCamera(
+                    anchorLat = validUserAnchor.lat,
+                    anchorLon = validUserAnchor.lon,
+                    radiusMeters = effectiveRadius.radiusMeters,
+                    patterns = visiblePatterns,
+                    directionIdHint = effectiveDirection.directionId,
+                    viewportWidthPx = safeW,
+                    viewportHeightPx = safeH,
+                    isCompactSquare = isCompactSquare,
+                )
+            }
+
+            effectiveCameraMode == WidgetCameraMode.FIXED_AREA -> settings.fixedCamera
+
+            else -> WebMercator.computeAutoFitCamera(
+                vehicles = visibleVehicles,
+                patterns = if (settings.showRouteInWidget) visiblePatterns else emptyList(),
+                viewportWidthPx = safeW,
+                viewportHeightPx = safeH,
+                paddingFraction = if (isCompactSquare) 0.18 else 0.14,
+                maxZoom = if (isCompactSquare) 13.6 else 14.2,
+                topPaddingFraction = if (isCompactSquare) 0.27 else 0.24,
+                bottomPaddingFraction = if (isCompactSquare) 0.19 else 0.17,
+            )
+        }
+
+        // Pre-project on-screen vehicles once so dynamic density/zoom scaling & drawing share exact coordinates
+        val projectedVehicles = visibleVehicles.mapNotNull { bus ->
+            val (sx, sy) = WebMercator.latLonToScreenOffset(
+                bus.latitude,
+                bus.longitude,
+                camera,
+                safeW.toFloat(),
+                safeH.toFloat(),
+            )
+            if (sx < -24f * scale || sx > safeW + 24f * scale ||
+                sy < -24f * scale || sy > safeH + 24f * scale
+            ) {
+                null
+            } else {
+                Triple(bus, sx, sy)
+            }
+        }
+
+        val markerMetrics = WidgetMapCameraAndScale.computeDynamicMarkerMetrics(
+            zoom = camera.zoom,
+            projectedPointsPx = projectedVehicles.map { it.second to it.third },
+            densityScale = scale,
+            isCompactSquare = isCompactSquare,
+        )
+
+        val bitmap = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val clipPath = Path().apply {
+            val r = cornerRadiusDp * scale
+            addRoundRect(RectF(0f, 0f, safeW.toFloat(), safeH.toFloat()), r, r, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        // 1. Minimalist base background
+        drawBaseCanvas(canvas, safeW, safeH, settings.mapStyle)
+
+        // 2. Clean label-free architectural tiles
+        drawCleanMapTiles(context, canvas, safeW, safeH, camera, settings.mapStyle)
+
+        val palette = settings.routeColorPalette
+
+        // 3. Crisp glowing route polylines (narrowed to active direction when filtered)
+        if (settings.showRouteInWidget && visiblePatterns.isNotEmpty()) {
+            drawRoutePolylines(
+                canvas = canvas,
+                widthPx = safeW,
+                heightPx = safeH,
+                camera = camera,
+                patterns = visiblePatterns,
+                isDark = settings.mapStyle.isDark,
+                colorByDirection = settings.colorByDirection,
+                primaryArgb = palette.primaryArgb,
+                secondaryArgb = palette.secondaryArgb,
+                routeGlowAlpha = markerMetrics.routeGlowAlpha,
+                scale = scale,
+            )
+        }
+
+        // 4. Subtle favorite stop markers on the current line (plus emphasized anchor ring if framing on a stop)
+        val lineFavs = if (settings.showFavoriteStopsInWidget) {
+            favoriteStops.filter { fav ->
+                fav.lineCode.equals(settings.selectedLine, ignoreCase = true) &&
+                    (effectiveDirection.directionId == null || fav.directionId == effectiveDirection.directionId ||
+                        fav.stopId.equals(anchorFavoriteStop?.stopId, ignoreCase = true))
+            }
+        } else {
+            emptyList()
+        }
+        val favsToDraw = if (anchorFavoriteStop != null && lineFavs.none { it.stopId == anchorFavoriteStop.stopId }) {
+            lineFavs + anchorFavoriteStop
+        } else {
+            lineFavs
+        }
+        if (favsToDraw.isNotEmpty()) {
+            drawFavoriteStops(
+                canvas = canvas,
+                widthPx = safeW,
+                heightPx = safeH,
+                camera = camera,
+                favorites = favsToDraw,
+                anchorStopId = anchorFavoriteStop?.stopId,
+                accentArgb = palette.primaryArgb,
+                secondaryAccentArgb = palette.secondaryArgb,
+                colorByDirection = settings.colorByDirection,
+                scale = scale,
+            )
+        }
+
+        // 4b. Crisp user position beacon when "Around me" framing is active
+        if (validUserAnchor != null) {
+            drawUserLocationBeacon(
+                canvas = canvas,
+                widthPx = safeW,
+                heightPx = safeH,
+                camera = camera,
+                location = validUserAnchor,
+                scale = scale,
+            )
+        }
+
+        // 5. Dynamically scaled directional bus markers (ZERO fleet label clutter on widget!)
+        drawBusMarkers(
+            canvas = canvas,
+            projectedVehicles = projectedVehicles,
+            routePatterns = routePatterns,
+            settings = settings,
+            nowMillis = nowMillis,
+            isCompactSquare = isCompactSquare,
+            metrics = markerMetrics,
+            scale = scale,
+        )
+
+        // 6. Subtle top & bottom Smoked Glass scrims so floating pills always stay legible
+        drawEdgeScrims(canvas, safeW, safeH, scale)
+
+        canvas.restore()
+        return bitmap
+    }
+
+    private fun drawBaseCanvas(
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        style: MapStyle,
+    ) {
+        val bg = when (style) {
+            MapStyle.DARK -> 0xFF0E1117.toInt()
+            MapStyle.POSITRON -> 0xFFECEFF3.toInt()
+            MapStyle.VOYAGER -> 0xFFF2EFE9.toInt()
+            MapStyle.SATELLITE -> 0xFF0B1218.toInt()
+        }
+        canvas.drawColor(bg)
+    }
+
+    private suspend fun drawCleanMapTiles(
+        context: Context,
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        camera: CameraState,
+        style: MapStyle,
+    ) {
+        val tileManager = MapTileManager.getInstance(context)
+        // Pick higher tile zoom so 256px tiles are downsampled (razor-sharp HiDPI) instead of upscaled/blurry
+        val tileZoom = (camera.zoom + 0.65).roundToInt().coerceIn(11, 16)
+        val zoomScale = 2.0.pow(camera.zoom - tileZoom)
+        val drawnTileSize = WebMercator.TILE_SIZE * zoomScale
+
+        val (centerWorldX, centerWorldY) = WebMercator.latLonToWorldPixel(
+            camera.centerLat,
+            camera.centerLon,
+            camera.zoom,
+        )
+        val topLeftWorldX = centerWorldX - widthPx / 2.0
+        val topLeftWorldY = centerWorldY - heightPx / 2.0
+
+        val minTileX = floor(topLeftWorldX / drawnTileSize).toInt()
+        val maxTileX = ceil((topLeftWorldX + widthPx) / drawnTileSize).toInt()
+        val minTileY = floor(topLeftWorldY / drawnTileSize).toInt()
+        val maxTileY = ceil((topLeftWorldY + heightPx) / drawnTileSize).toInt()
+
+        val coords = mutableListOf<Pair<Int, Int>>()
+        for (ty in minTileY..maxTileY) {
+            for (tx in minTileX..maxTileX) {
+                coords.add(tx to ty)
+            }
+        }
+
+        val tiles = coroutineScope {
+            coords.map { (tx, ty) ->
+                async {
+                    val loaded = withTimeoutOrNull(1_800L) {
+                        tileManager.loadCleanWidgetTile(tileZoom, tx, ty, style)
+                    }
+                    QuadTile(tx, ty, loaded?.first, loaded?.second ?: false)
+                }
+            }.awaitAll()
+        }
+
+        val nativePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
+            alpha = if (style.isDark) 215 else 245
+        }
+        val filteredPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply {
+            alpha = if (style.isDark) 195 else 235
+            MapTileManager.colorMatrixForStyle(style)?.let { matrix ->
+                colorFilter = ColorMatrixColorFilter(matrix)
+            }
+        }
+
+        for (t in tiles) {
+            val bmp = t.bitmap
+            if (bmp == null || bmp.isRecycled) continue
+            val left = (t.tx * drawnTileSize - topLeftWorldX).toFloat()
+            val top = (t.ty * drawnTileSize - topLeftWorldY).toFloat()
+            val dst = RectF(
+                left - 0.5f,
+                top - 0.5f,
+                (left + drawnTileSize).toFloat() + 0.5f,
+                (top + drawnTileSize).toFloat() + 0.5f,
+            )
+            canvas.drawBitmap(bmp, null, dst, if (t.needsFilter) filteredPaint else nativePaint)
+        }
+    }
+
+    private data class QuadTile(
+        val tx: Int,
+        val ty: Int,
+        val bitmap: Bitmap?,
+        val needsFilter: Boolean,
+    )
+
+    private fun drawRoutePolylines(
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        camera: CameraState,
+        patterns: List<RoutePattern>,
+        isDark: Boolean,
+        colorByDirection: Boolean,
+        primaryArgb: Int,
+        secondaryArgb: Int,
+        routeGlowAlpha: Int,
+        scale: Float,
+    ) {
+        val casingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 4.5f * scale
+            color = if (isDark) 0xCC06080E.toInt() else 0xD9FFFFFF.toInt()
+        }
+
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 2.35f * scale
+        }
+
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 7.4f * scale
+        }
+
+        val primaryRoute = (primaryArgb and 0x00FFFFFF) or 0xE6000000.toInt()
+        val secondaryRoute = (secondaryArgb and 0x00FFFFFF) or 0xE6000000.toInt()
+        val glowAlphaBits = (routeGlowAlpha.coerceIn(0, 255) shl 24)
+
+        for (pattern in patterns) {
+            val baseColor = when {
+                !colorByDirection -> primaryRoute
+                pattern.directionId == 1 -> secondaryRoute
+                else -> primaryRoute
+            }
+            strokePaint.color = baseColor
+            glowPaint.color = (baseColor and 0x00FFFFFF) or glowAlphaBits
+
+            for (segment in pattern.segments) {
+                if (segment.size < 2) continue
+                val path = Path()
+                segment.forEachIndexed { idx, pt ->
+                    val (sx, sy) = WebMercator.latLonToScreenOffset(
+                        pt.lat,
+                        pt.lon,
+                        camera,
+                        widthPx.toFloat(),
+                        heightPx.toFloat(),
+                    )
+                    if (idx == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
+                }
+                if (isDark) canvas.drawPath(path, glowPaint)
+                canvas.drawPath(path, casingPaint)
+                canvas.drawPath(path, strokePaint)
+            }
+        }
+    }
+
+    private fun drawFavoriteStops(
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        camera: CameraState,
+        favorites: List<FavoriteStop>,
+        anchorStopId: String?,
+        accentArgb: Int,
+        secondaryAccentArgb: Int,
+        colorByDirection: Boolean,
+        scale: Float,
+    ) {
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = COLOR_DARK_RING
+        }
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = COLOR_WHITE
+        }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+        for (fav in favorites) {
+            val (sx, sy) = WebMercator.latLonToScreenOffset(
+                fav.lat,
+                fav.lon,
+                camera,
+                widthPx.toFloat(),
+                heightPx.toFloat(),
+            )
+            if (sx < -20f * scale || sx > widthPx + 20f * scale ||
+                sy < -20f * scale || sy > heightPx + 20f * scale
+            ) {
+                continue
+            }
+            val isAnchor = anchorStopId != null && fav.stopId.equals(anchorStopId, ignoreCase = true)
+            val stopAccent = if (colorByDirection && fav.directionId == 1) secondaryAccentArgb else accentArgb
+            if (isAnchor) {
+                haloPaint.color = (stopAccent and 0x00FFFFFF) or 0x3A000000
+                canvas.drawCircle(sx, sy, 13.5f * scale, haloPaint)
+                borderPaint.color = (stopAccent and 0x00FFFFFF) or 0xAA000000.toInt()
+                borderPaint.strokeWidth = 1.3f * scale
+                canvas.drawCircle(sx, sy, 9.5f * scale, borderPaint)
+                canvas.drawCircle(sx, sy, 5.6f * scale, ringPaint)
+                borderPaint.color = stopAccent
+                borderPaint.strokeWidth = 1.8f * scale
+                canvas.drawCircle(sx, sy, 4.4f * scale, borderPaint)
+                canvas.drawCircle(sx, sy, 2.3f * scale, dotPaint)
+            } else {
+                haloPaint.color = (stopAccent and 0x00FFFFFF) or 0x44000000
+                borderPaint.color = stopAccent
+                borderPaint.strokeWidth = 1.4f * scale
+                canvas.drawCircle(sx, sy, 7.6f * scale, haloPaint)
+                canvas.drawCircle(sx, sy, 4.4f * scale, ringPaint)
+                canvas.drawCircle(sx, sy, 3.4f * scale, borderPaint)
+                canvas.drawCircle(sx, sy, 1.7f * scale, dotPaint)
+            }
+        }
+    }
+
+    private fun drawUserLocationBeacon(
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        camera: CameraState,
+        location: GeoPoint,
+        scale: Float,
+    ) {
+        val (sx, sy) = WebMercator.latLonToScreenOffset(
+            location.lat,
+            location.lon,
+            camera,
+            widthPx.toFloat(),
+            heightPx.toFloat(),
+        )
+        if (sx < -24f * scale || sx > widthPx + 24f * scale ||
+            sy < -24f * scale || sy > heightPx + 24f * scale
+        ) {
+            return
+        }
+        val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0x3838BDF8
+        }
+        val whiteRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = COLOR_WHITE
+        }
+        val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = COLOR_CYAN
+        }
+        canvas.drawCircle(sx, sy, 13.0f * scale, pulsePaint)
+        canvas.drawCircle(sx, sy, 5.4f * scale, whiteRingPaint)
+        canvas.drawCircle(sx, sy, 3.6f * scale, corePaint)
+    }
+
+    private fun drawBusMarkers(
+        canvas: Canvas,
+        projectedVehicles: List<Triple<BusVehicle, Float, Float>>,
+        routePatterns: List<RoutePattern>,
+        settings: UserWidgetSettings,
+        nowMillis: Long,
+        isCompactSquare: Boolean,
+        metrics: WidgetMarkerVisualMetrics,
+        scale: Float,
+    ) {
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = if (settings.mapStyle.isDark) COLOR_DARK_RING else COLOR_WHITE
+        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val staleDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = COLOR_RED_STALE
+        }
+
+        val baseRadius = (if (isCompactSquare) 6.4f else 7.2f) * scale
+        val radius = baseRadius * metrics.radiusScale
+        val ringRadius = radius + (1.8f * scale * metrics.ringScale)
+        val haloRadius = radius * metrics.haloMultiplier
+        val activeHaloAlphaBits = (metrics.haloAlpha shl 24)
+        val inactiveHaloAlphaBits = ((metrics.haloAlpha / 2).coerceAtLeast(12) shl 24)
+
+        // Draw inactive/terminus vehicles first so live moving vehicles always layer crisply on top
+        val sortedToDraw = projectedVehicles
+            .map { (bus, sx, sy) ->
+                val health = GttFleetAnalyzer.assess(bus, routePatterns, nowMillis)
+                Triple(bus, sx to sy, health)
+            }
+            .sortedBy { (_, _, health) ->
+                when {
+                    health.isInactiveOrSuspicious -> 0
+                    health.isAtTerminus -> 1
+                    else -> 2
+                }
+            }
+
+        for ((bus, coords, health) in sortedToDraw) {
+            val (sx, sy) = coords
+            val resolvedDirection = GttFleetAnalyzer.resolveDirectionId(bus, routePatterns)
+            val isAltDir = settings.colorByDirection && resolvedDirection == 1
+            val accentColor = if (isAltDir) {
+                settings.routeColorPalette.secondaryArgb
+            } else {
+                settings.routeColorPalette.primaryArgb
+            }
+            val alphaInt = if (health.isInactiveOrSuspicious) 150 else 255
+
+            // Attenuated ambient halo (prevents glowing blob collisions on 18+ vehicle lines)
+            haloPaint.color = (accentColor and 0x00FFFFFF) or
+                (if (health.isInactiveOrSuspicious) inactiveHaloAlphaBits else activeHaloAlphaBits)
+            canvas.drawCircle(sx, sy, haloRadius, haloPaint)
+
+            // Crisp ring + fill (Terminus uses dark center + direction-colored upright pause bars)
+            ringPaint.alpha = alphaInt
+            canvas.drawCircle(sx, sy, ringRadius, ringPaint)
+
+            if (health.isAtTerminus && !health.isInactiveOrSuspicious) {
+                fillPaint.color = accentColor
+                fillPaint.alpha = 255
+                canvas.drawCircle(sx, sy, radius, fillPaint)
+                fillPaint.color = COLOR_INK_DARK
+                canvas.drawCircle(sx, sy, radius * 0.78f, fillPaint)
+
+                arrowPaint.color = accentColor
+                arrowPaint.alpha = 255
+                val bw = radius * 0.20f
+                val bh = radius * 0.72f
+                val gap = radius * 0.14f
+                canvas.drawRoundRect(sx - gap - bw, sy - bh / 2f, sx - gap, sy + bh / 2f, bw * 0.4f, bw * 0.4f, arrowPaint)
+                canvas.drawRoundRect(sx + gap, sy - bh / 2f, sx + gap + bw, sy + bh / 2f, bw * 0.4f, bw * 0.4f, arrowPaint)
+            } else {
+                fillPaint.color = accentColor
+                fillPaint.alpha = alphaInt
+                canvas.drawCircle(sx, sy, radius, fillPaint)
+
+                // Direction chevron ONLY for moving active buses; upright dot otherwise
+                arrowPaint.color = COLOR_INK_DARK
+                arrowPaint.alpha = alphaInt
+                val bearing = bus.bearing
+                if (bearing != null && !health.isInactiveOrSuspicious) {
+                    drawDirectionalChevron(canvas, sx, sy, bearing, radius * 0.64f, arrowPaint)
+                } else {
+                    canvas.drawCircle(sx, sy, radius * 0.30f, arrowPaint)
+                }
+            }
+
+            // Red corner dot ONLY if genuinely blocked (4+ min immobile), in depot, or off-route
+            if (health.showBlockedWarningOnMap || health.isInDepot || health.isOffRoute) {
+                val warnScale = metrics.radiusScale.coerceAtLeast(0.76f)
+                canvas.drawCircle(sx + radius * 0.72f, sy - radius * 0.72f, 2.7f * scale * warnScale, ringPaint)
+                canvas.drawCircle(sx + radius * 0.72f, sy - radius * 0.72f, 1.9f * scale * warnScale, staleDotPaint)
+            }
+        }
+    }
+
+    private fun drawEdgeScrims(canvas: Canvas, widthPx: Int, heightPx: Int, scale: Float) {
+        val topH = (40f * scale).coerceAtMost(heightPx * 0.32f)
+        val topPaint = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, topH,
+                0x80000000.toInt(), 0x00000000,
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, widthPx.toFloat(), topH, topPaint)
+
+        val botH = (30f * scale).coerceAtMost(heightPx * 0.26f)
+        val botPaint = Paint().apply {
+            shader = LinearGradient(
+                0f, heightPx - botH, 0f, heightPx.toFloat(),
+                0x00000000, 0x80000000.toInt(),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, heightPx - botH, widthPx.toFloat(), heightPx.toFloat(), botPaint)
+    }
+
+    private fun drawDirectionalChevron(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        bearingDeg: Float,
+        size: Float,
+        paint: Paint,
+    ) {
+        val rad = Math.toRadians(bearingDeg.toDouble())
+        val sinA = sin(rad).toFloat()
+        val cosA = cos(rad).toFloat()
+
+        fun rotate(dx: Float, dy: Float): Pair<Float, Float> {
+            val rx = dx * cosA - dy * sinA
+            val ry = dx * sinA + dy * cosA
+            return (cx + rx) to (cy + ry)
+        }
+
+        val tip = rotate(0f, -size)
+        val right = rotate(size * 0.72f, size * 0.76f)
+        val notch = rotate(0f, size * 0.25f)
+        val left = rotate(-size * 0.72f, size * 0.76f)
+
+        val path = Path().apply {
+            moveTo(tip.first, tip.second)
+            lineTo(right.first, right.second)
+            lineTo(notch.first, notch.second)
+            lineTo(left.first, left.second)
+            close()
+        }
+        canvas.drawPath(path, paint)
+    }
+}

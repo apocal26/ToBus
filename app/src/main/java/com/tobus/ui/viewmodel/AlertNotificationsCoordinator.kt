@@ -1,0 +1,604 @@
+package com.tobus.ui.viewmodel
+
+import android.content.Context
+import com.tobus.data.model.ArrivalScheduleCalculator
+import com.tobus.data.model.FavoriteStop
+import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.ServiceAlertCategory
+import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.StopArrivalAlertRule
+import com.tobus.data.model.TimeWindow
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.formatTurinLabel
+import com.tobus.data.model.tr
+import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.notifications.FavoriteAlertNotifier
+import com.tobus.notifications.FavoriteAlertsScheduler
+import com.tobus.notifications.StopArrivalAlertEngine
+import com.tobus.notifications.StopArrivalAlertScheduler
+import com.tobus.widget.FavoriteAlertsWidgetProvider
+import com.tobus.util.runSuspendCatching
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Calendar
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Coordinates favorite lines/stops, service alert filtering & notifications,
+ * and scheduled Stop Arrival Live Update rules for [ToBusViewModel].
+ */
+internal class AlertNotificationsCoordinator(
+    private val appContext: Context,
+    private val preferences: ToBusPreferences,
+    private val repository: GttRealtimeRepository,
+    private val scope: CoroutineScope,
+    private val uiState: MutableStateFlow<ToBusUiState>,
+    private val widgetCoordinator: WidgetPreviewCoordinator,
+    private val syncLinePickerState: () -> Unit,
+    private val openFavoriteStop: (FavoriteStop) -> Unit,
+) {
+    private val alertMentionRegexCache = ConcurrentHashMap<String, Regex>()
+
+    fun filterAlertsForLine(
+        alerts: List<ServiceAlertInfo>,
+        lineCode: String,
+    ): List<ServiceAlertInfo> {
+        val target = lineCode.trim().uppercase()
+        if (target.isEmpty()) return emptyList()
+        val mentionRegex = alertMentionRegexCache.getOrPut(target) {
+            Regex(
+                pattern = "\\b(?:linea|linee)\\b[^.\\n]{0,45}\\b${Regex.escape(target)}\\b",
+                option = RegexOption.IGNORE_CASE,
+            )
+        }
+        return alerts.filter { alert ->
+            if (alert.affectedLines.isNotEmpty()) {
+                alert.affectedLines.any { it.equals(target, ignoreCase = true) }
+            } else {
+                mentionRegex.containsMatchIn(alert.headerText) ||
+                    mentionRegex.containsMatchIn(alert.descriptionText)
+            }
+        }
+    }
+
+    fun toggleFavoriteStop(stop: TransitStop) {
+        val state = uiState.value
+        val fav = FavoriteStop(
+            stopId = stop.stopId,
+            stopCode = stop.displayCode,
+            name = stop.name,
+            lat = stop.lat,
+            lon = stop.lon,
+            lineCode = state.settings.selectedLine,
+            directionId = stop.directionId,
+            terminusName = state.terminusForDirection(stop.directionId),
+        )
+        val (updated, added) = preferences.toggleFavoriteStop(fav)
+        val label = formatTurinLabel(stop.name)
+        uiState.update {
+            it.copy(
+                favoriteStops = updated,
+                favoriteStopIds = updated.map { favStop -> favStop.stopId }.toSet(),
+                statusToast = if (added) {
+                    tr("Fermata \"$label\" salvata nei preferiti", "Stop \"$label\" saved to favorites")
+                } else {
+                    tr("Rimossa dai preferiti", "Removed from favorites")
+                },
+            )
+        }
+        widgetCoordinator.regenerateWidgetPreview()
+        widgetCoordinator.refreshStopWidgetPreview()
+        widgetCoordinator.requestWidgetUpdatesAsync(includeMap = true, includeStops = true)
+    }
+
+    fun removeFavoriteStop(stopId: String) {
+        val updated = preferences.removeFavoriteStop(stopId)
+        uiState.update {
+            it.copy(
+                favoriteStops = updated,
+                favoriteStopIds = updated.map { favStop -> favStop.stopId }.toSet(),
+                statusToast = tr("Fermata rimossa dai preferiti", "Stop removed from favorites"),
+            )
+        }
+        widgetCoordinator.regenerateWidgetPreview()
+        widgetCoordinator.refreshStopWidgetPreview()
+        widgetCoordinator.requestWidgetUpdatesAsync(includeMap = true, includeStops = true)
+    }
+
+    fun toggleFavoriteLine(lineCode: String) {
+        val raw = lineCode.trim().uppercase().ifBlank { return }
+        val cleaned = GtfsRtProtobufParser.normalizeGttLineCode(raw)
+            .takeIf { it.isNotBlank() && it != "?" } ?: raw
+        val (updated, added) = preferences.toggleFavoriteLine(cleaned)
+        val settingsNow = uiState.value.settings
+        uiState.update {
+            it.copy(
+                favoriteLines = updated,
+                statusToast = if (added) {
+                    tr("Linea $cleaned aggiunta ai preferiti", "Line $cleaned added to favorites")
+                } else {
+                    tr("Linea $cleaned rimossa dai preferiti", "Line $cleaned removed to favorites")
+                },
+            )
+        }
+        syncLinePickerState()
+        scope.launch(Dispatchers.IO) {
+            if (added && settingsNow.notifyFavoriteLineAlerts) {
+                val knownAlerts = uiState.value.allAlerts.ifEmpty {
+                    repository.getLastCachedSnapshot()?.alerts.orEmpty()
+                }
+                if (knownAlerts.isNotEmpty()) {
+                    FavoriteAlertNotifier.markAlertsSeen(
+                        context = appContext,
+                        alerts = knownAlerts,
+                        favoriteLines = listOf(cleaned),
+                    )
+                }
+            }
+            FavoriteAlertsScheduler.syncSchedule(
+                context = appContext,
+                enabled = settingsNow.notifyFavoriteLineAlerts,
+                hasFavoriteLines = updated.isNotEmpty(),
+            )
+            val cachedAlerts = uiState.value.allAlerts.takeIf { it.isNotEmpty() }
+                ?: repository.getLastCachedSnapshot()?.alerts
+            FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, cachedAlerts)
+        }
+    }
+
+    fun setNotifyFavoriteLineAlerts(enabled: Boolean) {
+        val updated = preferences.updateSettings { it.copy(notifyFavoriteLineAlerts = enabled) }
+        val favorites = uiState.value.favoriteLines
+        val toast = when {
+            !enabled -> tr("Notifiche avvisi disattivate", "Alert notifications disabled")
+            favorites.isEmpty() -> tr(
+                "Notifiche attivate · aggiungi una linea ai preferiti (★)",
+                "Notifications enabled · add a line to favorites (★)",
+            )
+            favorites.size == 1 -> tr(
+                "Notifiche attivate per la linea ${favorites.first()}",
+                "Notifications enabled for line ${favorites.first()}",
+            )
+            else -> tr(
+                "Notifiche attivate per ${favorites.size} linee preferite",
+                "Notifications enabled for ${favorites.size} favorite lines",
+            )
+        }
+        uiState.update { it.copy(settings = updated, statusToast = toast) }
+
+        scope.launch(Dispatchers.IO) {
+            if (enabled) {
+                FavoriteAlertNotifier.ensureChannel(appContext)
+                val baselineAlerts = uiState.value.allAlerts
+                    .ifEmpty { repository.getLastCachedSnapshot()?.alerts.orEmpty() }
+                    .ifEmpty { repository.fetchServiceAlertsNow().orEmpty() }
+                if (baselineAlerts.isNotEmpty()) {
+                    FavoriteAlertNotifier.markAlertsSeen(
+                        context = appContext,
+                        alerts = baselineAlerts,
+                        favoriteLines = favorites.ifEmpty { null },
+                    )
+                }
+                preferences.setAlertBaselineSeeded(true)
+            }
+            FavoriteAlertsScheduler.syncSchedule(
+                context = appContext,
+                enabled = enabled,
+                hasFavoriteLines = favorites.isNotEmpty(),
+            )
+        }
+    }
+
+    fun onNotificationPermissionDenied() {
+        val updated = preferences.updateSettings { it.copy(notifyFavoriteLineAlerts = false) }
+        uiState.update {
+            it.copy(
+                settings = updated,
+                statusToast = tr("Permesso notifiche non concesso", "Notification permission denied"),
+            )
+        }
+        scope.launch(Dispatchers.IO) {
+            FavoriteAlertsScheduler.syncSchedule(
+                context = appContext,
+                enabled = false,
+                hasFavoriteLines = false,
+            )
+        }
+    }
+
+    fun toggleNotifyAlertCategory(category: ServiceAlertCategory) {
+        val current = preferences.currentSettings().notifyAlertCategories
+        val next = if (category in current) current - category else current + category
+        updateNotifyAlertCategories(next, newlyAdded = if (category !in current) setOf(category) else emptySet())
+    }
+
+    fun toggleAllNotifyAlertCategories(selectAll: Boolean) {
+        val current = preferences.currentSettings().notifyAlertCategories
+        val all = ServiceAlertCategory.entries.toSet()
+        val next = if (selectAll) all else emptySet()
+        updateNotifyAlertCategories(next, newlyAdded = next - current)
+    }
+
+    private fun updateNotifyAlertCategories(
+        next: Set<ServiceAlertCategory>,
+        newlyAdded: Set<ServiceAlertCategory>,
+    ) {
+        val updated = preferences.updateSettings { it.copy(notifyAlertCategories = next) }
+        uiState.update { it.copy(settings = updated) }
+        if (updated.notifyFavoriteLineAlerts && newlyAdded.isNotEmpty()) {
+            val favorites = uiState.value.favoriteLines
+            scope.launch(Dispatchers.IO) {
+                val active = uiState.value.allAlerts
+                    .ifEmpty { repository.getLastCachedSnapshot()?.alerts.orEmpty() }
+                    .filter { it.classifyCategory() in newlyAdded }
+                if (active.isNotEmpty()) {
+                    FavoriteAlertNotifier.markAlertsSeen(
+                        context = appContext,
+                        alerts = active,
+                        favoriteLines = favorites.ifEmpty { null },
+                    )
+                }
+            }
+        }
+    }
+
+    fun refreshServiceAlerts() {
+        if (!uiState.value.settings.showServiceAlerts || uiState.value.isRefreshingAlerts) return
+        uiState.update { it.copy(isRefreshingAlerts = true) }
+        scope.launch(Dispatchers.IO) {
+            try {
+                val fresh = repository.fetchServiceAlertsNow()
+                if (fresh != null) {
+                    val activeLine = preferences.currentSettings().selectedLine
+                    val lineAlerts = if (activeLine.isBlank()) {
+                        emptyList()
+                    } else {
+                        filterAlertsForLine(fresh, activeLine)
+                    }
+                    uiState.update { state ->
+                        state.copy(
+                            allAlerts = fresh,
+                            lineAlerts = lineAlerts,
+                            isRefreshingAlerts = false,
+                        )
+                    }
+                    FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, fresh)
+                } else {
+                    uiState.update { state ->
+                        state.copy(
+                            isRefreshingAlerts = false,
+                            statusToast = tr(
+                                "Impossibile aggiornare gli avvisi GTT ora",
+                                "Unable to refresh GTT alerts right now",
+                            ),
+                        )
+                    }
+                }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                uiState.update { it.copy(isRefreshingAlerts = false) }
+                throw c
+            } catch (_: Exception) {
+                uiState.update { it.copy(isRefreshingAlerts = false) }
+            }
+        }
+    }
+
+    fun markVisibleAlertsAsSeen() {
+        val alerts = uiState.value.allAlerts
+        if (alerts.isEmpty()) return
+        val favorites = uiState.value.favoriteLines
+        scope.launch(Dispatchers.IO) {
+            FavoriteAlertNotifier.markAlertsSeen(
+                context = appContext,
+                alerts = alerts,
+                favoriteLines = favorites.ifEmpty { null },
+            )
+        }
+    }
+
+    suspend fun loadRoutePatternsForAlertEditor(lineCode: String): List<RoutePattern> =
+        withContext(Dispatchers.IO) {
+            val clean = lineCode.trim().uppercase()
+            if (clean.isEmpty()) return@withContext emptyList()
+            val fast = runSuspendCatching { repository.getFastRoutePatternsBatch(setOf(clean))[clean] }.getOrNull()
+            if (!fast.isNullOrEmpty()) return@withContext fast
+            runSuspendCatching { repository.fetchRoutePatterns(clean) }.getOrDefault(emptyList())
+        }
+
+    fun saveStopArrivalAlertRule(rule: StopArrivalAlertRule) {
+        val updated = preferences.upsertStopArrivalAlertRule(rule)
+        uiState.update {
+            it.copy(
+                stopArrivalAlertRules = updated,
+                statusToast = tr(
+                    "Avviso salvato · Linea ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
+                    "Alert saved · Line ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
+                ),
+            )
+        }
+        scope.launch(Dispatchers.IO) {
+            StopArrivalAlertScheduler.syncSchedule(appContext)
+        }
+    }
+
+    fun toggleStopArrivalAlertRule(ruleId: String, enabled: Boolean) {
+        val updated = preferences.setStopArrivalAlertRuleEnabled(ruleId, enabled)
+        uiState.update { it.copy(stopArrivalAlertRules = updated) }
+        scope.launch(Dispatchers.IO) {
+            if (!enabled) {
+                StopArrivalAlertEngine.stopRuleTracking(
+                    context = appContext,
+                    ruleId = ruleId,
+                    markWindowCompleted = false,
+                )
+            } else {
+                StopArrivalAlertScheduler.syncSchedule(appContext)
+            }
+        }
+    }
+
+    fun deleteStopArrivalAlertRule(ruleId: String) {
+        scope.launch(Dispatchers.IO) {
+            StopArrivalAlertEngine.stopRuleTracking(
+                context = appContext,
+                ruleId = ruleId,
+                markWindowCompleted = false,
+            )
+            val updated = preferences.deleteStopArrivalAlertRule(ruleId)
+            StopArrivalAlertScheduler.syncSchedule(appContext)
+            uiState.update {
+                it.copy(
+                    stopArrivalAlertRules = updated,
+                    statusToast = tr("Avviso eliminato", "Alert deleted"),
+                )
+            }
+        }
+    }
+
+    fun stopLiveAlertTracking(ruleId: String) {
+        scope.launch(Dispatchers.IO) {
+            StopArrivalAlertEngine.stopRuleTracking(
+                context = appContext,
+                ruleId = ruleId,
+                markWindowCompleted = false,
+            )
+            uiState.update {
+                it.copy(statusToast = tr("Live Update fermata", "Live Update stopped"))
+            }
+        }
+    }
+
+    fun createQuickOneShotAlert(
+        stop: TransitStop,
+        lineCode: String,
+        headsign: String?,
+        startNow: Boolean,
+        startMinuteOfDay: Int?,
+        leadMinutes: Int,
+    ) {
+        val rawLine = lineCode.trim().uppercase()
+        val cleanLine = GtfsRtProtobufParser.normalizeGttLineCode(rawLine)
+            .takeIf { it.isNotBlank() && it != "?" } ?: rawLine
+        if (cleanLine.isEmpty()) return
+
+        if (GtfsRtProtobufParser.isNonLiveTrackedLine(cleanLine)) {
+            uiState.update {
+                it.copy(
+                    statusToast = tr(
+                        "La linea $cleanLine non ha posizione GPS live per gli avvisi",
+                        "Line $cleanLine has no live GPS tracking for arrival alerts",
+                    ),
+                )
+            }
+            return
+        }
+
+        val clampedLead = leadMinutes.coerceIn(3, 30)
+        scope.launch(Dispatchers.IO) {
+            val nowMillis = System.currentTimeMillis()
+            val state = uiState.value
+            val patterns = if (state.settings.selectedLine.equals(cleanLine, ignoreCase = true) &&
+                state.routePatterns.isNotEmpty()
+            ) {
+                state.routePatterns
+            } else {
+                loadRoutePatternsForAlertEditor(cleanLine)
+            }
+
+            val resolvedDirectionAndTerminus = resolveDirectionForStopOnLine(
+                patterns = patterns,
+                stop = stop,
+                headsign = headsign,
+                isCurrentlySelectedLine = state.settings.selectedLine.equals(cleanLine, ignoreCase = true),
+            )
+            val resolvedDirectionId = resolvedDirectionAndTerminus.first
+            val resolvedTerminus = resolvedDirectionAndTerminus.second
+
+            val startEpochMillis = if (startNow) {
+                nowMillis
+            } else {
+                val fallbackMinute = Calendar.getInstance().let { cal ->
+                    cal.timeInMillis = nowMillis + 15L * 60L * 1000L
+                    cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+                }
+                ArrivalScheduleCalculator.computeOneShotStartEpochMillis(
+                    minuteOfDay = startMinuteOfDay ?: fallbackMinute,
+                    nowMillis = nowMillis,
+                )
+            }
+            val endEpochMillis = startEpochMillis + ArrivalScheduleCalculator.ONE_SHOT_SEARCH_DURATION_MS
+
+            // Replace any existing one-shot rule for the same (line, stop) so there are never duplicates.
+            val existingDuplicates = preferences.currentStopArrivalAlertRules().filter { existing ->
+                existing.isOneShot &&
+                    existing.lineCode.equals(cleanLine, ignoreCase = true) &&
+                    (existing.stopId.equals(stop.stopId, ignoreCase = true) ||
+                        existing.stopCode.equals(stop.displayCode, ignoreCase = true))
+            }
+            for (dup in existingDuplicates) {
+                StopArrivalAlertEngine.stopRuleTracking(
+                    context = appContext,
+                    ruleId = dup.id,
+                    markWindowCompleted = false,
+                )
+                preferences.deleteStopArrivalAlertRule(dup.id)
+            }
+
+            val newRule = StopArrivalAlertRule(
+                id = UUID.randomUUID().toString(),
+                enabled = true,
+                lineCode = cleanLine,
+                stopId = stop.stopId,
+                stopCode = stop.displayCode,
+                stopName = stop.name,
+                directionId = resolvedDirectionId,
+                terminusName = resolvedTerminus,
+                lat = stop.lat,
+                lon = stop.lon,
+                daysOfWeek = emptySet(),
+                leadMinutes = clampedLead,
+                notifyAllBusesInWindow = false,
+                isOneShot = true,
+                oneShotStartEpochMillis = startEpochMillis,
+                oneShotEndEpochMillis = endEpochMillis,
+            )
+
+            val updatedRules = preferences.upsertStopArrivalAlertRule(newRule)
+            val toast = if (startNow) {
+                tr(
+                    "Avviso rapido attivo · Linea $cleanLine (≤ $clampedLead min)",
+                    "Quick alert active · Line $cleanLine (≤ $clampedLead min)",
+                )
+            } else {
+                val startCal = Calendar.getInstance().apply { timeInMillis = startEpochMillis }
+                val timeLabel = TimeWindow.formatMinuteOfDay(
+                    startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE),
+                )
+                tr(
+                    "Avviso rapido programmato · Linea $cleanLine dalle $timeLabel",
+                    "Quick alert scheduled · Line $cleanLine from $timeLabel",
+                )
+            }
+            uiState.update {
+                it.copy(
+                    stopArrivalAlertRules = updatedRules,
+                    statusToast = toast,
+                )
+            }
+
+            if (startNow) {
+                StopArrivalAlertEngine.evaluateTick(
+                    context = appContext,
+                    triggerTag = "ONE-SHOT-START",
+                )
+            } else {
+                StopArrivalAlertScheduler.syncSchedule(appContext, nowMillis)
+            }
+        }
+    }
+
+    fun cancelQuickOneShotAlert(ruleId: String) {
+        scope.launch(Dispatchers.IO) {
+            StopArrivalAlertEngine.stopRuleTracking(
+                context = appContext,
+                ruleId = ruleId,
+                markWindowCompleted = false,
+            )
+            val updated = preferences.deleteStopArrivalAlertRule(ruleId)
+            StopArrivalAlertScheduler.syncSchedule(appContext)
+            uiState.update {
+                it.copy(
+                    stopArrivalAlertRules = updated,
+                    statusToast = tr("Avviso rapido annullato", "Quick alert cancelled"),
+                )
+            }
+        }
+    }
+
+    private fun resolveDirectionForStopOnLine(
+        patterns: List<RoutePattern>,
+        stop: TransitStop,
+        headsign: String?,
+        isCurrentlySelectedLine: Boolean,
+    ): Pair<Int, String?> {
+        val cleanHeadsign = headsign?.trim()?.takeIf { it.isNotEmpty() }
+        if (patterns.isEmpty()) {
+            return stop.directionId to cleanHeadsign
+        }
+
+        // 1. Exact stopId or stopCode match on this line's route patterns
+        val exactMatches = patterns.filter { pat ->
+            pat.stops.any { s ->
+                s.stopId.equals(stop.stopId, ignoreCase = true) ||
+                    s.stopCode.equals(stop.displayCode, ignoreCase = true) ||
+                    s.displayCode.equals(stop.displayCode, ignoreCase = true)
+            }
+        }
+        val bestExact = exactMatches.firstOrNull { pat ->
+            val term = pat.terminusName()?.trim().orEmpty()
+            cleanHeadsign != null && term.isNotEmpty() &&
+                (term.contains(cleanHeadsign, ignoreCase = true) || cleanHeadsign.contains(term, ignoreCase = true))
+        } ?: exactMatches.firstOrNull { pat ->
+            isCurrentlySelectedLine && pat.directionId == stop.directionId
+        } ?: exactMatches.firstOrNull()
+
+        if (bestExact != null) {
+            val resolvedTerm = bestExact.terminusName()?.takeIf { it.isNotBlank() } ?: cleanHeadsign
+            return bestExact.directionId to resolvedTerm
+        }
+
+        // 2. Fallback: nearest stop across this line's patterns within 80 m
+        var nearestPattern: RoutePattern? = null
+        var nearestDist = Double.MAX_VALUE
+        for (pat in patterns) {
+            for (candidate in pat.stops) {
+                val dist = GttFleetAnalyzer.haversineMeters(
+                    stop.lat,
+                    stop.lon,
+                    candidate.lat,
+                    candidate.lon,
+                )
+                if (dist < nearestDist) {
+                    nearestDist = dist
+                    nearestPattern = pat
+                }
+            }
+        }
+        if (nearestPattern != null && nearestDist <= 80.0) {
+            val resolvedTerm = nearestPattern.terminusName()?.takeIf { it.isNotBlank() } ?: cleanHeadsign
+            return nearestPattern.directionId to resolvedTerm
+        }
+
+        return stop.directionId to cleanHeadsign
+    }
+
+    fun openStopArrivalAlertTarget(
+        lineCode: String,
+        stopId: String,
+        stopCode: String,
+        stopName: String,
+        lat: Double,
+        lon: Double,
+        directionId: Int,
+    ) {
+        val fav = FavoriteStop(
+            stopId = stopId,
+            stopCode = stopCode.ifBlank { stopId },
+            name = stopName.ifBlank { "Fermata $stopCode" },
+            lat = lat,
+            lon = lon,
+            lineCode = lineCode.trim().uppercase(),
+            directionId = directionId,
+            terminusName = null,
+        )
+        openFavoriteStop(fav)
+    }
+}
