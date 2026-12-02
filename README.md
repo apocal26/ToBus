@@ -237,7 +237,7 @@ Il workflow GitHub Actions esegue i test unitari, compila automaticamente gli AP
 
 ToBus è un'app **gratuita, senza pubblicità e senza tracciamento**, realizzata per uso personale senza alcuno scopo di lucro.
 
-- **Dati TPL e orari:** fonte dati **GTT S.p.A.** ([gtt.to.it](https://www.gtt.to.it), uso non commerciale) integrata con endpoint pubblici di **5T / Muoversi a Torino (MaTO)** e **BusOne Proxy** senza affiliazione ufficiale.
+- **Dati TPL e orari:** fonte dati **GTT S.p.A.** ([gtt.to.it](https://www.gtt.to.it), uso non commerciale) integrata con endpoint pubblici di **5T / Muoversi a Torino (MaTO)** e [**BusOne Proxy**](https://busone.app) (uso non commerciale) senza affiliazione ufficiale.
 - **Mappe e geodati:** **© OpenStreetMap contributors** (licenza [ODbL](https://www.openstreetmap.org/copyright)), tile vettoriali e glyph via [**OpenFreeMap**](https://openfreemap.org) / [**OpenMapTiles**](https://openmaptiles.org), immagini satellitari **Tiles © Esri**.
 - **Librerie e font:** **MapLibre Native Android** (BSD-2-Clause), **OkHttp**, **Kotlin / Coroutines / Jetpack Compose** (Apache-2.0), font **Outfit**, **Plus Jakarta Sans**, **Space Grotesk** e **JetBrains Mono** (SIL OFL 1.1).
 - **Dettaglio tecnico completo degli endpoint:** vedi [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) e la checklist di verifica sul campo in [`docs/MANUAL_TEST.md`](docs/MANUAL_TEST.md).

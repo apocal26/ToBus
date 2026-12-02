@@ -482,7 +482,7 @@ class GttStaticRouteStore(context: Context) {
                 }
                 if (url.contains("busone.app")) {
                     reqBuilder
-                        .header("X-BusOne-Client", "ToBusTorino; android")
+                        .header("X-BusOne-Client", "ToBusTorino; tobus.support@gmail.com")
                         .header("X-BusOne-Use", "nonprofit")
                 }
 

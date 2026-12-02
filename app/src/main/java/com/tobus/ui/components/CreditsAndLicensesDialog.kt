@@ -146,12 +146,21 @@ fun CreditsAndLicensesDialog(
                 )
                 CreditsDivider()
                 CreditLinkItem(
-                    title = "5T / Muoversi a Torino (MaTO) & BusOne Proxy",
+                    title = "5T / Muoversi a Torino (MaTO)",
                     subtitle = tr(
-                        "Fonti di terze parti per passaggi, tracciati e stato live.",
-                        "Third-party sources for arrivals, routes and live vehicle status.",
+                        "Fonte pubblica per passaggi, tracciati e stato live.",
+                        "Public source for arrivals, routes and live vehicle status.",
                     ),
                     onClick = { openUrl("https://mato.muoversiatorino.it") },
+                )
+                CreditsDivider()
+                CreditLinkItem(
+                    title = "BusOne Proxy",
+                    subtitle = tr(
+                        "Feed GTFS e GTFS-RT normalizzati (uso non commerciale · busone.app).",
+                        "Normalized GTFS and GTFS-RT feeds (non-commercial use · busone.app).",
+                    ),
+                    onClick = { openUrl("https://busone.app") },
                 )
                 CreditsDivider()
                 CreditLinkItem(

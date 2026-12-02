@@ -52,7 +52,7 @@ internal class GttRealtimeHttpFeeds(
                     .header("Cache-Control", "no-cache")
                 if (url.contains("busone.app")) {
                     reqBuilder
-                        .header("X-BusOne-Client", "ToBusTorino; android")
+                        .header("X-BusOne-Client", "ToBusTorino; tobus.support@gmail.com")
                         .header("X-BusOne-Use", "nonprofit")
                 }
                 val req = reqBuilder.build()
@@ -106,7 +106,7 @@ internal class GttRealtimeHttpFeeds(
                     .header("Accept", "application/x-protobuf, application/octet-stream, */*")
                 if (url.contains("busone.app")) {
                     reqBuilder
-                        .header("X-BusOne-Client", "ToBusTorino; android")
+                        .header("X-BusOne-Client", "ToBusTorino; tobus.support@gmail.com")
                         .header("X-BusOne-Use", "nonprofit")
                 }
                 val req = reqBuilder.build()
@@ -156,7 +156,7 @@ internal class GttRealtimeHttpFeeds(
                     .header("Accept", "application/x-protobuf, application/octet-stream, */*")
                 if (url.contains("busone.app")) {
                     reqBuilder
-                        .header("X-BusOne-Client", "ToBusTorino; android")
+                        .header("X-BusOne-Client", "ToBusTorino; tobus.support@gmail.com")
                         .header("X-BusOne-Use", "nonprofit")
                 }
                 val req = reqBuilder.build()
