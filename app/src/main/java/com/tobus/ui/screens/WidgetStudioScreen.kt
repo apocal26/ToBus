@@ -1,6 +1,9 @@
 package com.tobus.ui.screens
 
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -80,8 +83,11 @@ import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.data.preferences.ToBusConfigBackup
+import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.map.WidgetMapCameraAndScale
 import com.tobus.ui.components.BugReportDialog
+import com.tobus.ui.components.ConfigBackupImportDialog
 import com.tobus.ui.components.HiddenDebugMenuDialog
 import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.GlassShimmerBox
@@ -145,6 +151,9 @@ fun WidgetStudioScreen(
     onCheckUpdates: () -> Unit = {},
     onSaveGithubRepo: (String) -> Unit = {},
     onClearAppCaches: () -> Unit = {},
+    onExportConfigBackup: (Uri) -> Unit = {},
+    onInspectConfigBackup: (Uri, (ToBusConfigBackup) -> Unit) -> Unit = { _, _ -> },
+    onApplyConfigBackup: (ToBusConfigBackup) -> Unit = {},
     onDebugStateChanged: (Boolean) -> Unit = {},
     onRequestPinMapWidget: (WidgetPreviewSize) -> Unit = {},
     onOpenArrivalAlerts: () -> Unit = {},
@@ -153,6 +162,55 @@ fun WidgetStudioScreen(
     val context = LocalContext.current
     var showHiddenDebugDialog by remember { mutableStateOf(false) }
     var showBugReportDialog by remember { mutableStateOf(false) }
+    var pendingImportBackup by remember { mutableStateOf<ToBusConfigBackup?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            onExportConfigBackup(uri)
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            onInspectConfigBackup(uri) { parsed ->
+                pendingImportBackup = parsed
+            }
+        }
+    }
+
+    val triggerExportBackup: () -> Unit = {
+        runCatching {
+            exportBackupLauncher.launch(ToBusConfigBackupCodec.suggestedBackupFileName())
+        }.onFailure {
+            Toast.makeText(
+                context,
+                tr(
+                    "Nessun gestore file disponibile per salvare il backup.",
+                    "No file picker available to save the backup.",
+                ),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    val triggerImportBackup: () -> Unit = {
+        runCatching {
+            importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }.onFailure {
+            Toast.makeText(
+                context,
+                tr(
+                    "Nessun gestore file disponibile per aprire il backup.",
+                    "No file picker available to open the backup.",
+                ),
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
 
     if (showHiddenDebugDialog) {
         HiddenDebugMenuDialog(
@@ -167,6 +225,17 @@ fun WidgetStudioScreen(
         BugReportDialog(
             uiState = uiState,
             onDismiss = { showBugReportDialog = false },
+        )
+    }
+
+    pendingImportBackup?.let { backupToRestore ->
+        ConfigBackupImportDialog(
+            summary = backupToRestore.summary,
+            onConfirm = {
+                pendingImportBackup = null
+                onApplyConfigBackup(backupToRestore)
+            },
+            onDismiss = { pendingImportBackup = null },
         )
     }
 
@@ -284,6 +353,8 @@ fun WidgetStudioScreen(
                         onRemoveFavoriteStop = onRemoveFavoriteStop,
                         onCheckUpdates = onCheckUpdates,
                         onClearAppCaches = onClearAppCaches,
+                        onExportConfigBackup = triggerExportBackup,
+                        onImportConfigBackup = triggerImportBackup,
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                         onOpenArrivalAlerts = onOpenArrivalAlerts,
                         onReportBug = { showBugReportDialog = true },
@@ -349,6 +420,8 @@ fun WidgetStudioScreen(
                         onRemoveFavoriteStop = onRemoveFavoriteStop,
                         onCheckUpdates = onCheckUpdates,
                         onClearAppCaches = onClearAppCaches,
+                        onExportConfigBackup = triggerExportBackup,
+                        onImportConfigBackup = triggerImportBackup,
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                         onOpenArrivalAlerts = onOpenArrivalAlerts,
                         onReportBug = { showBugReportDialog = true },

@@ -1,5 +1,6 @@
 package com.tobus.ui.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
@@ -13,9 +14,18 @@ import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.preferences.ToBusConfigBackup
+import com.tobus.data.preferences.ToBusConfigBackupCodec
+import com.tobus.notifications.FavoriteAlertsScheduler
+import com.tobus.notifications.StopArrivalAlertScheduler
+import com.tobus.util.runSuspendCatching
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal fun ToBusViewModel.updateCameraImpl(camera: CameraState) {
     _uiState.update { it.copy(camera = camera) }
@@ -364,4 +374,229 @@ internal fun ToBusViewModel.clearAppCachesImpl() {
         }
         refreshLiveData(isInitial = false)
     }
+}
+
+internal fun ToBusViewModel.exportConfigurationToUriImpl(uri: Uri) {
+    viewModelScope.launch(Dispatchers.IO) {
+        val result = runSuspendCatching {
+            val json = preferences.exportConfigBackupJson()
+            val resolver = appContext.contentResolver
+            val output = resolver.openOutputStream(uri, "wt")
+                ?: resolver.openOutputStream(uri)
+                ?: throw IOException("Unable to open output stream")
+            output.use { stream ->
+                stream.write(json.toByteArray(Charsets.UTF_8))
+                stream.flush()
+            }
+        }
+        result.fold(
+            onSuccess = {
+                _uiState.update {
+                    it.copy(
+                        statusToast = tr(
+                            "Configurazione esportata in JSON",
+                            "Configuration exported to JSON",
+                        ),
+                    )
+                }
+            },
+            onFailure = {
+                _uiState.update {
+                    it.copy(
+                        statusToast = tr(
+                            "Esportazione configurazione non riuscita",
+                            "Configuration export failed",
+                        ),
+                    )
+                }
+            },
+        )
+    }
+}
+
+internal fun ToBusViewModel.inspectConfigurationBackupUriImpl(
+    uri: Uri,
+    onParsed: (ToBusConfigBackup) -> Unit,
+) {
+    viewModelScope.launch(Dispatchers.IO) {
+        val readResult = runSuspendCatching {
+            val input = appContext.contentResolver.openInputStream(uri)
+                ?: throw IOException(tr("Impossibile aprire il file selezionato.", "Unable to open the selected file."))
+            input.use { stream ->
+                readBoundedUtf8Text(stream, ToBusConfigBackupCodec.MAX_BACKUP_FILE_BYTES)
+            }
+        }
+        val rawText = readResult.getOrElse { err ->
+            _uiState.update {
+                it.copy(
+                    statusToast = err.message ?: tr(
+                        "Impossibile leggere il file selezionato.",
+                        "Unable to read the selected file.",
+                    ),
+                )
+            }
+            return@launch
+        }
+        ToBusConfigBackupCodec.parseFromJson(rawText).fold(
+            onSuccess = { backup ->
+                withContext(Dispatchers.Main.immediate) {
+                    onParsed(backup)
+                }
+            },
+            onFailure = { err ->
+                _uiState.update {
+                    it.copy(
+                        statusToast = err.message ?: tr(
+                            "File di backup non valido.",
+                            "Invalid backup file.",
+                        ),
+                    )
+                }
+            },
+        )
+    }
+}
+
+internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusConfigBackup) {
+    viewModelScope.launch {
+        val previousState = _uiState.value
+        val previousLine = previousState.settings.selectedLine.trim()
+        val previousDataSourceMode = previousState.settings.dataSourceMode
+        val previousShowAlerts = previousState.settings.showServiceAlerts
+
+        val applyResult = withContext(Dispatchers.IO) {
+            runSuspendCatching {
+                preferences.importConfigBackup(backup)
+            }
+        }
+        val applied = applyResult.getOrElse {
+            _uiState.update {
+                it.copy(
+                    statusToast = tr(
+                        "Ripristino configurazione non riuscito",
+                        "Configuration restore failed",
+                    ),
+                )
+            }
+            return@launch
+        }
+
+        val updated = applied.settings
+        val stops = applied.favoriteStops
+        val lines = applied.favoriteLines
+        val rules = applied.stopArrivalAlertRules
+        val lineChanged = !previousLine.equals(updated.selectedLine.trim(), ignoreCase = true)
+        val sourceModeChanged = previousDataSourceMode != updated.dataSourceMode
+
+        if (updated.hasSelectedLine && GttRealtimeRepository.shouldRunMatoStream(updated.dataSourceMode)) {
+            if (lineChanged) {
+                repository.notifyFocusLineSwitched(updated.selectedLine)
+            }
+            repository.startMatoLiveStream(updated.selectedLine) { onMatoLivePush() }
+            repository.updateMatoLiveLine(updated.selectedLine)
+        } else {
+            repository.stopMatoLiveStream()
+        }
+
+        val nextEpoch = if (lineChanged) ++lineSwitchEpoch else previousState.lineSelectionEpoch
+        if (lineChanged) {
+            stopFocusCoordinator.clearReturnOriginStop()
+            hasAutoCenteredCurrentLine = false
+            needsRouteRefit = true
+            hasVerifiedLiveRouteForLine = null
+            pendingViewportRouteRefit = !hasRealViewportSize
+        }
+
+        val shouldApplyFixedCamera = updated.cameraMode == WidgetCameraMode.FIXED_AREA &&
+            (lineChanged || updated.fixedCamera != previousState.settings.fixedCamera)
+        val cameraFlyReq = if (shouldApplyFixedCamera) {
+            CameraFlyRequest(target = updated.fixedCamera, id = ++cameraFlySeq, instant = false)
+        } else {
+            null
+        }
+
+        _uiState.update { state ->
+            state.copy(
+                settings = updated,
+                lineSelectionEpoch = nextEpoch,
+                camera = if (shouldApplyFixedCamera) updated.fixedCamera else state.camera,
+                cameraFlyRequest = cameraFlyReq ?: state.cameraFlyRequest,
+                lineVehicles = if (lineChanged) emptyList() else state.lineVehicles,
+                routePatterns = if (lineChanged) emptyList() else state.routePatterns,
+                isLoadingInitialRoute = if (lineChanged) updated.hasSelectedLine else state.isLoadingInitialRoute,
+                selectedVehicleId = if (lineChanged) null else state.selectedVehicleId,
+                focusedExternalVehicle = if (lineChanged) null else state.focusedExternalVehicle,
+                focusedExternalTerminus = if (lineChanged) null else state.focusedExternalTerminus,
+                focusedExternalRoutePatterns = if (lineChanged) emptyList() else state.focusedExternalRoutePatterns,
+                selectedStop = if (lineChanged) null else state.selectedStop,
+                stopArrivals = if (lineChanged) emptyList() else state.stopArrivals,
+                isLoadingStopArrivals = if (lineChanged) false else state.isLoadingStopArrivals,
+                favoriteStops = stops,
+                favoriteStopIds = stops.map { it.stopId }.toSet(),
+                favoriteLines = lines,
+                stopArrivalAlertRules = rules,
+                allAlerts = if (updated.showServiceAlerts) state.allAlerts else emptyList(),
+                lineAlerts = if (updated.showServiceAlerts) state.lineAlerts else emptyList(),
+                errorMessage = if (sourceModeChanged || lineChanged) null else state.errorMessage,
+                statusToast = tr(
+                    "Configurazione ripristinata",
+                    "Configuration restored",
+                ),
+            )
+        }
+        syncLinePickerState()
+
+        if (updated.showDepotsOnMap && _uiState.value.depotZones.isEmpty()) {
+            ensureDepotsLoadedIfMissing(forceImmediate = true)
+        }
+        if (lineChanged) {
+            if (updated.hasSelectedLine) {
+                loadRouteGeometry(updated.selectedLine, isInitialRouteLoad = true)
+            }
+            refreshLiveData(isInitial = false)
+        } else if (sourceModeChanged || (updated.showServiceAlerts && !previousShowAlerts)) {
+            refreshLiveData(isInitial = false)
+        }
+
+        regenerateWidgetPreview(force = true)
+        if (stops.isNotEmpty()) {
+            refreshStopWidgetPreview()
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            FavoriteAlertsScheduler.syncSchedule(
+                context = appContext,
+                enabled = updated.notifyFavoriteLineAlerts,
+                hasFavoriteLines = lines.isNotEmpty(),
+            )
+            StopArrivalAlertScheduler.syncSchedule(appContext)
+        }
+        requestWidgetUpdatesAsync(
+            includeMap = true,
+            includeStops = true,
+            includeAlerts = true,
+            rescheduleInterval = updated.refreshInterval,
+        )
+    }
+}
+
+private fun readBoundedUtf8Text(input: InputStream, maxBytes: Int): String {
+    val buffer = ByteArray(8 * 1024)
+    val output = ByteArrayOutputStream()
+    var total = 0
+    while (true) {
+        val read = input.read(buffer)
+        if (read <= 0) break
+        total += read
+        if (total > maxBytes) {
+            throw IOException(
+                tr(
+                    "Il file selezionato è troppo grande per essere un backup ToBus.",
+                    "The selected file is too large to be a ToBus backup.",
+                ),
+            )
+        }
+        output.write(buffer, 0, read)
+    }
+    return output.toString(Charsets.UTF_8.name())
 }

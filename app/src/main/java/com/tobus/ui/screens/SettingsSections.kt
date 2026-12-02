@@ -103,6 +103,8 @@ internal fun WidgetControlsColumn(
     onRemoveFavoriteStop: (String) -> Unit,
     onCheckUpdates: () -> Unit,
     onClearAppCaches: () -> Unit,
+    onExportConfigBackup: () -> Unit = {},
+    onImportConfigBackup: () -> Unit = {},
     onOpenHiddenDebugMenu: () -> Unit = {},
     onOpenArrivalAlerts: () -> Unit = {},
     onReportBug: () -> Unit = {},
@@ -576,6 +578,8 @@ internal fun WidgetControlsColumn(
             onOpenHiddenDebugMenu = onOpenHiddenDebugMenu,
             onCheckUpdates = onCheckUpdates,
             onClearAppCaches = onClearAppCaches,
+            onExportConfigBackup = onExportConfigBackup,
+            onImportConfigBackup = onImportConfigBackup,
             onReportBug = onReportBug,
             onOpenCredits = { showCreditsDialog = true },
         )

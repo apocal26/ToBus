@@ -686,6 +686,9 @@ private fun ToBusApp(
                             onCheckUpdates = viewModel::checkForUpdatesManually,
                             onSaveGithubRepo = viewModel::saveGithubRepoSlug,
                             onClearAppCaches = viewModel::clearAppCaches,
+                            onExportConfigBackup = viewModel::exportConfigurationToUri,
+                            onInspectConfigBackup = viewModel::inspectConfigurationBackupUri,
+                            onApplyConfigBackup = viewModel::applyImportedConfigurationBackup,
                             onDebugStateChanged = viewModel::syncOutageStateFromRepository,
                             onRequestPinMapWidget = { previewSize ->
                                 viewModel.ensureLineCatalogLoaded(force = false)

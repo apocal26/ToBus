@@ -635,6 +635,57 @@ class ToBusPreferences private constructor(context: Context) {
         return Triple(lat, lon, ts)
     }
 
+    fun exportConfigBackupJson(nowMillis: Long = System.currentTimeMillis()): String {
+        val currentRules = synchronized(arrivalAlertsLock) {
+            readStopArrivalAlertRules()
+        }
+        return ToBusConfigBackupCodec.encodeToJson(
+            settings = currentSettings(),
+            favoriteStops = readFavoriteStops(),
+            favoriteLines = readFavoriteLines(),
+            stopArrivalAlertRules = currentRules,
+            nowMillis = nowMillis,
+        )
+    }
+
+    fun importConfigBackup(
+        backup: ToBusConfigBackup,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): ToBusConfigBackup {
+        val sanitizedSettings = ToBusConfigBackupCodec.sanitizeSettings(backup.settings)
+        val sanitizedStops = ToBusConfigBackupCodec.sanitizeFavoriteStops(backup.favoriteStops)
+        val sanitizedLines = ToBusConfigBackupCodec.sanitizeFavoriteLines(backup.favoriteLines)
+        val sanitizedRules = ToBusConfigBackupCodec.sanitizeAlertRules(backup.stopArrivalAlertRules, nowMillis)
+
+        saveSettings(sanitizedSettings)
+        _settings.value = sanitizedSettings
+
+        saveFavoriteStops(sanitizedStops)
+        _favoriteStops.value = sanitizedStops
+
+        saveFavoriteLines(sanitizedLines)
+        _favoriteLines.value = sanitizedLines
+
+        synchronized(arrivalAlertsLock) {
+            saveStopArrivalAlertRules(sanitizedRules)
+            _stopArrivalAlertRules.value = sanitizedRules
+            val validRuleIds = sanitizedRules.mapTo(HashSet(sanitizedRules.size)) { it.id }
+            val currentTracks = readActiveLiveTrackStates()
+            val retainedTracks = currentTracks.filterKeys { it in validRuleIds }
+            if (retainedTracks.size != currentTracks.size) {
+                saveActiveLiveTrackStates(retainedTracks)
+                _activeLiveAlertRuleIds.value = retainedTracks.keys.toSet()
+            }
+        }
+
+        return backup.copy(
+            settings = sanitizedSettings,
+            favoriteStops = sanitizedStops,
+            favoriteLines = sanitizedLines,
+            stopArrivalAlertRules = sanitizedRules,
+        )
+    }
+
     companion object {
         private const val PREFS_NAME = "tobus_torino_prefs"
         internal const val KEY_LINE = "selected_line"
@@ -689,9 +740,9 @@ class ToBusPreferences private constructor(context: Context) {
         internal const val KEY_COMPLETED_ARRIVAL_WINDOWS = "completed_arrival_windows_v1"
         internal const val KEY_COMPLETED_WINDOW_VEHICLES = "completed_window_vehicles_v1"
         private const val KEY_ONE_SHOT_EMPTY_SINCE = "one_shot_empty_since_v1"
-        private const val MAX_FAVORITES = 6
-        private const val MAX_FAVORITE_LINES = 12
-        private const val MAX_ARRIVAL_ALERT_RULES = 24
+        internal const val MAX_FAVORITES = 6
+        internal const val MAX_FAVORITE_LINES = 12
+        internal const val MAX_ARRIVAL_ALERT_RULES = 24
         private const val MAX_SEEN_ALERT_FINGERPRINTS = 600
         private const val SEEN_ALERT_RETENTION_MS = 90L * 24L * 60L * 60L * 1_000L
         internal const val COMPLETED_WINDOW_RETENTION_MS = 3L * 24L * 60L * 60L * 1_000L

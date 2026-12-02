@@ -49,6 +49,7 @@ import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.tr
+import com.tobus.ui.components.ConfigBackupIcon
 import com.tobus.ui.components.WidgetAnchorStopSelector
 import com.tobus.ui.components.WidgetDirectionFilterSelector
 import com.tobus.ui.components.WidgetFramingRadiusSelector
@@ -88,6 +89,8 @@ internal fun SettingsAdvancedSections(
     onOpenHiddenDebugMenu: () -> Unit,
     onCheckUpdates: () -> Unit,
     onClearAppCaches: () -> Unit,
+    onExportConfigBackup: () -> Unit = {},
+    onImportConfigBackup: () -> Unit = {},
     onReportBug: () -> Unit,
     onOpenCredits: () -> Unit,
 ) {
@@ -556,6 +559,82 @@ internal fun SettingsAdvancedSections(
                     style = MaterialTheme.typography.labelMedium,
                     color = TextPrimary,
                 )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = GlassBandBorder)
+        Spacer(modifier = Modifier.height(10.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AccentIconBadge(
+                    icon = ConfigBackupIcon,
+                    accent = secondaryAccent,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Backup configurazione", "Configuration backup"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = tr(
+                            "Salva o ripristina preferiti, alert e impostazioni (.json)",
+                            "Save or restore favorites, alerts & settings (.json)",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val exportInt = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .glassInteractive(exportInt, enableHoverScale = false, onClick = onExportConfigBackup)
+                        .background(GlassPillFill, RoundedCornerShape(999.dp))
+                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("backup_export_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("Esporta", "Export"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                    )
+                }
+                val importInt = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .glassInteractive(importInt, enableHoverScale = false, onClick = onImportConfigBackup)
+                        .background(GlassPillFill, RoundedCornerShape(999.dp))
+                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("backup_import_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("Importa", "Import"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(10.dp))

@@ -1,6 +1,7 @@
 package com.tobus.ui.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tobus.data.model.BusVehicle
@@ -22,6 +23,7 @@ import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.preferences.ToBusConfigBackup
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.map.WebMercator
 import com.tobus.notifications.FavoriteAlertsScheduler
@@ -543,6 +545,14 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         syncOutageStateFromRepositoryImpl(resetDismissal)
 
     fun clearAppCaches() = clearAppCachesImpl()
+
+    fun exportConfigurationToUri(uri: Uri) = exportConfigurationToUriImpl(uri)
+
+    fun inspectConfigurationBackupUri(uri: Uri, onParsed: (ToBusConfigBackup) -> Unit) =
+        inspectConfigurationBackupUriImpl(uri, onParsed)
+
+    fun applyImportedConfigurationBackup(backup: ToBusConfigBackup) =
+        applyImportedConfigurationBackupImpl(backup)
 
     fun setPreviewSize(size: WidgetPreviewSize) = widgetCoordinator.setPreviewSize(size)
 
