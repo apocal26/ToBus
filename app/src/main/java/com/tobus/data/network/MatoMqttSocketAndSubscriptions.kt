@@ -2,6 +2,7 @@ package com.tobus.data.network
 
 import android.util.Log
 import java.nio.charset.StandardCharsets
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive

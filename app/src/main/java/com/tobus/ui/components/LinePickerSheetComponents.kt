@@ -250,9 +250,7 @@ when {
         }
         LazyColumn(
             state = stopListState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
+            modifier = modifier
                 .testTag("stop_search_results_list"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 20.dp),

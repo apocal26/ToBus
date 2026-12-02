@@ -17,6 +17,7 @@ import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private const val ARRIVAL_BOARD_POLL_INTERVAL_MS = 22_000L
 private const val PRE_DEPARTURE_OVERDUE_GRACE_SEC = 180L
