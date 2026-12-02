@@ -79,9 +79,12 @@ import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.isTurinTramLine
 import com.example.data.model.StopArrival
 import com.example.data.model.WidgetCameraMode
+import com.example.data.model.WidgetDirectionFilter
+import com.example.data.model.WidgetFramingRadius
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.data.network.GtfsRtProtobufParser
+import com.example.map.WidgetMapCameraAndScale
 import com.example.ui.components.BugReportDialog
 import com.example.ui.components.HiddenDebugMenuDialog
 import com.example.ui.glass.GlassBand
@@ -120,6 +123,9 @@ fun WidgetStudioScreen(
     onOpenLinePicker: () -> Unit,
     onSelectMapStyle: (MapStyle) -> Unit,
     onSelectCameraMode: (WidgetCameraMode) -> Unit,
+    onSelectWidgetFramingRadius: (WidgetFramingRadius) -> Unit = {},
+    onSelectWidgetDirectionFilter: (WidgetDirectionFilter) -> Unit = {},
+    onSelectWidgetAnchorStopId: (String?) -> Unit = {},
     onCaptureCurrentMapArea: () -> Unit,
     onToggleVehicleLabels: (Boolean) -> Unit,
     onToggleRouteLine: (Boolean) -> Unit,
@@ -260,6 +266,9 @@ fun WidgetStudioScreen(
                         onOpenLinePicker = onOpenLinePicker,
                         onSelectMapStyle = onSelectMapStyle,
                         onSelectCameraMode = onSelectCameraMode,
+                        onSelectWidgetFramingRadius = onSelectWidgetFramingRadius,
+                        onSelectWidgetDirectionFilter = onSelectWidgetDirectionFilter,
+                        onSelectWidgetAnchorStopId = onSelectWidgetAnchorStopId,
                         onCaptureCurrentMapArea = onCaptureCurrentMapArea,
                         onToggleVehicleLabels = onToggleVehicleLabels,
                         onToggleRouteLine = onToggleRouteLine,
@@ -322,6 +331,9 @@ fun WidgetStudioScreen(
                         onOpenLinePicker = onOpenLinePicker,
                         onSelectMapStyle = onSelectMapStyle,
                         onSelectCameraMode = onSelectCameraMode,
+                        onSelectWidgetFramingRadius = onSelectWidgetFramingRadius,
+                        onSelectWidgetDirectionFilter = onSelectWidgetDirectionFilter,
+                        onSelectWidgetAnchorStopId = onSelectWidgetAnchorStopId,
                         onCaptureCurrentMapArea = onCaptureCurrentMapArea,
                         onToggleVehicleLabels = onToggleVehicleLabels,
                         onToggleRouteLine = onToggleRouteLine,
@@ -427,27 +439,20 @@ private fun LiveWidgetShowcaseBand(
                     }
 
                     WidgetPreviewSize.MAP_LIVE -> {
-                        val spatialById = remember(uiState.lineVehicles, uiState.routePatterns) {
-                            uiState.lineVehicles.associate { bus ->
-                                bus.vehicleId to GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
-                            }
-                        }
                         val displayedCount = remember(
                             uiState.lineVehicles,
-                            spatialById,
+                            uiState.routePatterns,
                             uiState.settings.hideInactiveInWidget,
+                            uiState.settings.widgetDirectionFilter,
                             uiState.nowMillis,
                         ) {
-                            if (uiState.settings.hideInactiveInWidget) {
-                                uiState.lineVehicles.count { bus ->
-                                    val spatial = spatialById[bus.vehicleId]
-                                        ?: GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
-                                    val health = GttFleetAnalyzer.assessWithSpatial(bus, spatial, uiState.nowMillis)
-                                    !health.isInDepot && !health.showBlockedWarningOnMap
-                                }
-                            } else {
-                                uiState.lineVehicles.size
-                            }
+                            WidgetMapCameraAndScale.filterVehiclesForWidget(
+                                vehicles = uiState.lineVehicles,
+                                routePatterns = uiState.routePatterns,
+                                hideInactive = uiState.settings.hideInactiveInWidget,
+                                directionFilter = uiState.settings.widgetDirectionFilter,
+                                nowMillis = uiState.nowMillis,
+                            ).size
                         }
 
                         Box(
@@ -506,10 +511,15 @@ private fun LiveWidgetShowcaseBand(
                             }
 
                             // Top-left Smoked Glass pill (matches actual RemoteViews)
+                            val useSecondaryPreviewBadge = uiState.settings.colorByDirection &&
+                                uiState.settings.widgetDirectionFilter == WidgetDirectionFilter.DIR_1
+                            val previewTerminusShort = uiState.settings.widgetDirectionFilter.directionId
+                                ?.let { dirId -> uiState.terminusForDirection(dirId)?.let(::shortTurinPlaceName) }
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(if (isSquare) 8.dp else 10.dp)
+                                    .padding(end = if (isSquare) 42.dp else 52.dp)
                                     .background(OverlayPillFill, RoundedCornerShape(999.dp))
                                     .border(1.dp, OverlayPillBorder, RoundedCornerShape(999.dp))
                                     .padding(
@@ -522,14 +532,17 @@ private fun LiveWidgetShowcaseBand(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .background(ToBusThemeTokens.primaryAccent, RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (useSecondaryPreviewBadge) ToBusThemeTokens.secondaryAccent else ToBusThemeTokens.primaryAccent,
+                                            RoundedCornerShape(999.dp),
+                                        )
                                         .padding(horizontal = if (isSquare) 6.dp else 8.dp, vertical = 2.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = uiState.settings.selectedLine.ifBlank { "—" },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ToBusThemeTokens.onPrimaryAccent,
+                                        color = if (useSecondaryPreviewBadge) ToBusThemeTokens.onSecondaryAccent else ToBusThemeTokens.onPrimaryAccent,
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(if (isSquare) 6.dp else 8.dp))
@@ -541,16 +554,21 @@ private fun LiveWidgetShowcaseBand(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 val isPreviewNonLive = GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine)
                                 val isPreviewTram = isTurinTramLine(uiState.settings.selectedLine)
+                                val basePreviewStatus = when {
+                                    isSquare -> if (isPreviewNonLive && displayedCount == 0) "M1" else "$displayedCount"
+                                    isPreviewNonLive && displayedCount == 0 -> tr("Orari stimati", "Scheduled")
+                                    isPreviewTram && displayedCount == 0 -> tr("Nessun tram", "No trams")
+                                    isPreviewTram && displayedCount == 1 -> tr("1 tram", "1 tram")
+                                    isPreviewTram -> "$displayedCount ${tr("tram", "trams")}"
+                                    displayedCount == 0 -> tr("Nessun mezzo", "No buses")
+                                    displayedCount == 1 -> tr("1 mezzo", "1 bus")
+                                    else -> "$displayedCount ${tr("mezzi", "buses")}"
+                                }
                                 Text(
-                                    text = when {
-                                        isSquare -> if (isPreviewNonLive && displayedCount == 0) "M1" else "$displayedCount"
-                                        isPreviewNonLive && displayedCount == 0 -> tr("Orari stimati", "Scheduled")
-                                        isPreviewTram && displayedCount == 0 -> tr("Nessun tram", "No trams")
-                                        isPreviewTram && displayedCount == 1 -> tr("1 tram", "1 tram")
-                                        isPreviewTram -> "$displayedCount ${tr("tram", "trams")}"
-                                        displayedCount == 0 -> tr("Nessun mezzo", "No buses")
-                                        displayedCount == 1 -> tr("1 mezzo", "1 bus")
-                                        else -> "$displayedCount ${tr("mezzi", "buses")}"
+                                    text = if (!isSquare && previewTerminusShort != null && uiState.settings.hasSelectedLine) {
+                                        "$basePreviewStatus · → $previewTerminusShort"
+                                    } else {
+                                        basePreviewStatus
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextPrimary,

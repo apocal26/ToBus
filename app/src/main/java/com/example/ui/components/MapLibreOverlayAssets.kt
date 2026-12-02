@@ -679,8 +679,9 @@ internal fun installTransitLayers(
                     Expression.interpolate(
                         Expression.linear(),
                         Expression.zoom(),
-                        Expression.stop(10.5, 0.78f),
-                        Expression.stop(13.5, 0.92f),
+                        Expression.stop(10.0, 0.58f),
+                        Expression.stop(11.6, 0.70f),
+                        Expression.stop(13.5, 0.90f),
                         Expression.stop(16.5, 1.06f),
                     ),
                 ),

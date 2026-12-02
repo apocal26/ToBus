@@ -716,6 +716,9 @@ private fun ToBusApp(
                             onOpenLinePicker = openLinePicker,
                             onSelectMapStyle = viewModel::setMapStyle,
                             onSelectCameraMode = viewModel::setCameraMode,
+                            onSelectWidgetFramingRadius = viewModel::setWidgetFramingRadius,
+                            onSelectWidgetDirectionFilter = viewModel::setWidgetDirectionFilter,
+                            onSelectWidgetAnchorStopId = viewModel::setWidgetAnchorStopId,
                             onCaptureCurrentMapArea = viewModel::saveCurrentMapAsWidgetArea,
                             onToggleVehicleLabels = viewModel::setShowVehicleLabels,
                             onToggleRouteLine = viewModel::setShowRouteLine,
@@ -849,12 +852,14 @@ private fun ToBusApp(
                 WidgetLinePickerHost(
                     viewModel = viewModel,
                     previewSize = pinSize,
-                    onSelectLine = { chosenLine ->
+                    favoriteStops = uiState.favoriteStops,
+                    defaultSettings = uiState.settings,
+                    onConfirmConfig = { chosenConfig ->
                         pendingPinMapPreviewSize = null
                         BusMapWidgetProvider.requestPinWidget(
                             context = appContext,
                             square = pinSize.isSquare,
-                            lineCode = chosenLine,
+                            config = chosenConfig,
                         )
                     },
                     onDismiss = { pendingPinMapPreviewSize = null },
@@ -1047,19 +1052,27 @@ private fun LinePickerHost(
 private fun WidgetLinePickerHost(
     viewModel: ToBusViewModel,
     previewSize: WidgetPreviewSize,
-    onSelectLine: (String) -> Unit,
+    favoriteStops: List<com.example.data.model.FavoriteStop>,
+    defaultSettings: com.example.data.model.UserWidgetSettings,
+    onConfirmConfig: (com.example.data.model.WidgetMapConfig) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val pickerState by viewModel.linePickerState.collectAsStateWithLifecycle()
-    val badge = tr("Widget Mappa", "Map Widget")
+    val badge = if (previewSize.isSquare) {
+        tr("Widget Mappa 2×2", "2×2 Map Widget")
+    } else {
+        tr("Widget Mappa", "Map Widget")
+    }
     WidgetLinePickerSheet(
         widgetSizeBadge = badge,
         appSelectedLine = pickerState.selectedLine,
         activeLines = pickerState.activeLines,
         favoriteLines = pickerState.favoriteLines,
+        favoriteStops = favoriteStops,
+        defaultSettings = defaultSettings,
         isLoadingLines = pickerState.isLoadingLines,
         lineCatalogError = pickerState.lineCatalogError,
-        onSelectLine = onSelectLine,
+        onConfirmConfig = onConfirmConfig,
         onRetryLoadLines = { viewModel.ensureLineCatalogLoaded(force = true) },
         onDismiss = onDismiss,
     )

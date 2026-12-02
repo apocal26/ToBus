@@ -1154,17 +1154,31 @@ enum class WidgetCameraMode(
 ) {
     AUTO_FIT_BUSES(
         id = "auto_fit",
-        itLabel = "Automatica sui mezzi",
-        enLabel = "Auto-fit active vehicles",
-        itDescription = "Inquadra sempre tutti i mezzi attivi della linea",
-        enDescription = "Automatically frames all active vehicles on the line",
+        itLabel = "Tutta la linea",
+        enLabel = "Whole line",
+        itDescription = "Inquadra l'intero percorso e tutti i mezzi attivi",
+        enDescription = "Frames the entire route and all active vehicles",
+    ),
+    AROUND_FAVORITE_STOP(
+        id = "around_stop",
+        itLabel = "Intorno alla mia fermata",
+        enLabel = "Around my stop",
+        itDescription = "Centra sulla tua fermata preferita mostrando i mezzi in arrivo",
+        enDescription = "Centers on your favorite stop showing approaching vehicles",
+    ),
+    AROUND_ME(
+        id = "around_me",
+        itLabel = "Intorno a me",
+        enLabel = "Around me",
+        itDescription = "Segue la tua zona a Torino con ampio raggio di avvicinamento",
+        enDescription = "Centers on your area in Turin with a wide approach range",
     ),
     FIXED_AREA(
         id = "fixed_area",
         itLabel = "Area fissa personalizzata",
         enLabel = "Custom fixed area",
-        itDescription = "Resta centrata sulla tua zona o fermata preferita",
-        enDescription = "Stays centered on your preferred area or stop",
+        itDescription = "Usa l'inquadratura salvata manualmente dalla mappa",
+        enDescription = "Uses the framing manually saved from the map",
     );
 
     val labelIt: String
@@ -1173,11 +1187,108 @@ enum class WidgetCameraMode(
     val descriptionIt: String
         get() = tr(itDescription, enDescription)
 
+    val supportsFramingRadius: Boolean
+        get() = this == AROUND_FAVORITE_STOP || this == AROUND_ME
+
     companion object {
         fun fromId(id: String?): WidgetCameraMode =
             entries.firstOrNull { it.id == id } ?: AUTO_FIT_BUSES
     }
 }
+
+enum class WidgetFramingRadius(
+    val id: String,
+    val radiusMeters: Double,
+    private val itLabel: String,
+    private val enLabel: String,
+    private val itHint: String,
+    private val enHint: String,
+) {
+    COMPACT(
+        id = "compact",
+        radiusMeters = 1_500.0,
+        itLabel = "1,5 km",
+        enLabel = "1.5 km",
+        itHint = "Quartiere · mezzi a ~5–9 min",
+        enHint = "Neighborhood · vehicles ~5–9 min away",
+    ),
+    BALANCED(
+        id = "balanced",
+        radiusMeters = 2_500.0,
+        itLabel = "2,5 km",
+        enLabel = "2.5 km",
+        itHint = "Equilibrato · mezzi a ~8–15 min",
+        enHint = "Balanced · vehicles ~8–15 min away",
+    ),
+    WIDE(
+        id = "wide",
+        radiusMeters = 4_000.0,
+        itLabel = "4 km",
+        enLabel = "4 km",
+        itHint = "Ampio · tratta estesa ~14–22 min",
+        enHint = "Wide · extended corridor ~14–22 min",
+    );
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
+
+    val hintIt: String
+        get() = tr(itHint, enHint)
+
+    companion object {
+        fun fromId(id: String?): WidgetFramingRadius =
+            entries.firstOrNull { it.id == id } ?: BALANCED
+    }
+}
+
+enum class WidgetDirectionFilter(
+    val id: String,
+    val directionId: Int?,
+    private val itLabel: String,
+    private val enLabel: String,
+) {
+    BOTH(
+        id = "both",
+        directionId = null,
+        itLabel = "Entrambe",
+        enLabel = "Both",
+    ),
+    DIR_0(
+        id = "dir_0",
+        directionId = 0,
+        itLabel = "Direzione 1",
+        enLabel = "Direction 1",
+    ),
+    DIR_1(
+        id = "dir_1",
+        directionId = 1,
+        itLabel = "Direzione 2",
+        enLabel = "Direction 2",
+    );
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
+
+    companion object {
+        fun fromId(id: String?): WidgetDirectionFilter =
+            entries.firstOrNull { it.id == id } ?: BOTH
+
+        fun fromDirectionId(directionId: Int?): WidgetDirectionFilter = when (directionId) {
+            0 -> DIR_0
+            1 -> DIR_1
+            else -> BOTH
+        }
+    }
+}
+
+@Immutable
+data class WidgetMapConfig(
+    val lineCode: String = "",
+    val directionFilter: WidgetDirectionFilter = WidgetDirectionFilter.BOTH,
+    val cameraMode: WidgetCameraMode? = null,
+    val framingRadius: WidgetFramingRadius? = null,
+    val anchorStopId: String? = null,
+)
 
 enum class RefreshInterval(
     val minutes: Int,
@@ -1393,6 +1504,9 @@ data class UserWidgetSettings(
     val notifyFavoriteLineAlerts: Boolean = false,
     val notifyAlertCategories: Set<ServiceAlertCategory> = ServiceAlertCategory.DEFAULT_NOTIFY_CATEGORIES,
     val hideInactiveOnMap: Boolean = false,
+    val widgetFramingRadius: WidgetFramingRadius = WidgetFramingRadius.BALANCED,
+    val widgetDirectionFilter: WidgetDirectionFilter = WidgetDirectionFilter.BOTH,
+    val widgetAnchorStopId: String? = null,
 ) {
     val hasSelectedLine: Boolean
         get() = selectedLine.isNotBlank()

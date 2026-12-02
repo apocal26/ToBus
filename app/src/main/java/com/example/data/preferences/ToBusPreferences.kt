@@ -16,6 +16,9 @@ import com.example.data.model.StopArrivalAlertRule
 import com.example.data.model.TimeWindow
 import com.example.data.model.UserWidgetSettings
 import com.example.data.model.WidgetCameraMode
+import com.example.data.model.WidgetDirectionFilter
+import com.example.data.model.WidgetFramingRadius
+import com.example.data.model.WidgetMapConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -522,7 +525,42 @@ class ToBusPreferences private constructor(context: Context) {
         prefs.edit()
             .remove("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId")
             .remove("${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId")
+            .remove("${KEY_MAP_WIDGET_CONFIG_PREFIX}$appWidgetId")
             .apply()
+    }
+
+    /**
+     * Returns the full per-widget display configuration (line, direction filter, framing mode,
+     * framing radius, anchor favorite stop) if explicitly configured for [appWidgetId].
+     */
+    fun getMapWidgetConfig(appWidgetId: Int): WidgetMapConfig? {
+        if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return null
+        val rawJson = prefs.getString("${KEY_MAP_WIDGET_CONFIG_PREFIX}$appWidgetId", null)
+        if (!rawJson.isNullOrBlank()) {
+            val parsed = parseWidgetMapConfigJson(rawJson)
+            if (parsed != null && parsed.lineCode.isNotEmpty()) {
+                return parsed
+            }
+        }
+        val legacyLine = getMapWidgetLine(appWidgetId) ?: return null
+        return WidgetMapConfig(lineCode = legacyLine)
+    }
+
+    /**
+     * Persists a per-widget display configuration synchronously and keeps the legacy
+     * per-widget line binding in sync for older callers and fast lookup.
+     */
+    fun setMapWidgetConfig(appWidgetId: Int, config: WidgetMapConfig) {
+        if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val normalizedLine = normalizeLineCode(config.lineCode) ?: return
+        val normalized = config.copy(
+            lineCode = normalizedLine,
+            anchorStopId = config.anchorStopId?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        prefs.edit()
+            .putString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", normalizedLine)
+            .putString("${KEY_MAP_WIDGET_CONFIG_PREFIX}$appWidgetId", serializeWidgetMapConfigJson(normalized))
+            .commit()
     }
 
     /**
@@ -531,27 +569,46 @@ class ToBusPreferences private constructor(context: Context) {
      * or `android:configure` before/instead of the pin `successCallback`.
      */
     fun setPendingPinWidgetLine(lineCode: String, nowMillis: Long = System.currentTimeMillis()) {
-        val raw = lineCode.trim().uppercase()
-        if (raw.isEmpty()) return
-        val clean = com.example.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
-            .takeIf { it.isNotBlank() && it != "?" } ?: raw
+        val clean = normalizeLineCode(lineCode) ?: return
         prefs.edit()
             .putString(KEY_PENDING_PIN_WIDGET_LINE, clean)
             .putLong(KEY_PENDING_PIN_WIDGET_TS, nowMillis)
             .commit()
     }
 
+    fun setPendingPinWidgetConfig(config: WidgetMapConfig, nowMillis: Long = System.currentTimeMillis()) {
+        val clean = normalizeLineCode(config.lineCode) ?: return
+        val normalized = config.copy(
+            lineCode = clean,
+            anchorStopId = config.anchorStopId?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        prefs.edit()
+            .putString(KEY_PENDING_PIN_WIDGET_LINE, clean)
+            .putString(KEY_PENDING_PIN_WIDGET_CONFIG, serializeWidgetMapConfigJson(normalized))
+            .putLong(KEY_PENDING_PIN_WIDGET_TS, nowMillis)
+            .commit()
+    }
+
     fun consumePendingPinWidgetLineIfFresh(nowMillis: Long = System.currentTimeMillis()): String? {
+        return consumePendingPinWidgetConfigIfFresh(nowMillis)?.lineCode
+    }
+
+    fun consumePendingPinWidgetConfigIfFresh(nowMillis: Long = System.currentTimeMillis()): WidgetMapConfig? {
         synchronized(pendingPinLock) {
+            val rawConfig = prefs.getString(KEY_PENDING_PIN_WIDGET_CONFIG, null)
             val line = prefs.getString(KEY_PENDING_PIN_WIDGET_LINE, null)?.trim()?.uppercase()
                 ?.takeIf { it.isNotEmpty() }
-                ?: return null
+            if (rawConfig.isNullOrBlank() && line == null) return null
             val ts = prefs.getLong(KEY_PENDING_PIN_WIDGET_TS, 0L)
             prefs.edit()
                 .remove(KEY_PENDING_PIN_WIDGET_LINE)
+                .remove(KEY_PENDING_PIN_WIDGET_CONFIG)
                 .remove(KEY_PENDING_PIN_WIDGET_TS)
                 .commit()
-            return if (nowMillis - ts in 0L..PENDING_PIN_LINE_TTL_MS) line else null
+            if (nowMillis - ts !in 0L..PENDING_PIN_LINE_TTL_MS) return null
+            val parsed = rawConfig?.let(::parseWidgetMapConfigJson)
+            if (parsed != null && parsed.lineCode.isNotEmpty()) return parsed
+            return line?.let { WidgetMapConfig(lineCode = it) }
         }
     }
 
@@ -559,10 +616,69 @@ class ToBusPreferences private constructor(context: Context) {
         synchronized(pendingPinLock) {
             prefs.edit()
                 .remove(KEY_PENDING_PIN_WIDGET_LINE)
+                .remove(KEY_PENDING_PIN_WIDGET_CONFIG)
                 .remove(KEY_PENDING_PIN_WIDGET_TS)
                 .commit()
         }
     }
+
+    /**
+     * Caches the user's most recent foreground GPS fix so "Around me" widget framing
+     * works seamlessly without requesting background location permissions.
+     */
+    fun setLastKnownUserLocation(lat: Double, lon: Double, timestampMillis: Long = System.currentTimeMillis()) {
+        if (!lat.isFinite() || !lon.isFinite()) return
+        if (lat !in 44.85..45.30 || lon !in 7.35..8.05) return
+        prefs.edit()
+            .putLong(KEY_LAST_USER_LAT, java.lang.Double.doubleToRawLongBits(lat))
+            .putLong(KEY_LAST_USER_LON, java.lang.Double.doubleToRawLongBits(lon))
+            .putLong(KEY_LAST_USER_LOC_TS, timestampMillis)
+            .apply()
+    }
+
+    fun getLastKnownUserLocation(): Triple<Double, Double, Long>? {
+        if (!prefs.contains(KEY_LAST_USER_LOC_TS)) return null
+        val ts = prefs.getLong(KEY_LAST_USER_LOC_TS, 0L)
+        if (ts <= 0L) return null
+        val lat = java.lang.Double.longBitsToDouble(prefs.getLong(KEY_LAST_USER_LAT, 0L))
+        val lon = java.lang.Double.longBitsToDouble(prefs.getLong(KEY_LAST_USER_LON, 0L))
+        if (!lat.isFinite() || !lon.isFinite()) return null
+        if (lat !in 44.85..45.30 || lon !in 7.35..8.05) return null
+        return Triple(lat, lon, ts)
+    }
+
+    private fun normalizeLineCode(rawLine: String): String? {
+        val raw = rawLine.trim().uppercase()
+        if (raw.isEmpty()) return null
+        return com.example.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
+            .takeIf { it.isNotBlank() && it != "?" } ?: raw
+    }
+
+    private fun serializeWidgetMapConfigJson(config: WidgetMapConfig): String = JSONObject()
+        .put("line", config.lineCode)
+        .put("dir", config.directionFilter.id)
+        .put("cam", config.cameraMode?.id.orEmpty())
+        .put("rad", config.framingRadius?.id.orEmpty())
+        .put("stopId", config.anchorStopId.orEmpty())
+        .toString()
+
+    private fun parseWidgetMapConfigJson(raw: String): WidgetMapConfig? = runCatching {
+        val obj = JSONObject(raw)
+        val line = normalizeLineCode(obj.optString("line", "")) ?: return null
+        val dir = WidgetDirectionFilter.fromId(obj.optString("dir", WidgetDirectionFilter.BOTH.id))
+        val camRaw = obj.optString("cam", "").trim()
+        val cam = camRaw.takeIf { it.isNotEmpty() }?.let { WidgetCameraMode.fromId(it) }
+        val radRaw = obj.optString("rad", "").trim()
+        val rad = radRaw.takeIf { it.isNotEmpty() }?.let { WidgetFramingRadius.fromId(it) }
+        val stopId = obj.optString("stopId", "").trim().takeIf { it.isNotEmpty() }
+        WidgetMapConfig(
+            lineCode = line,
+            directionFilter = dir,
+            cameraMode = cam,
+            framingRadius = rad,
+            anchorStopId = stopId,
+        )
+    }.getOrNull()
 
     private fun readSettings(): UserWidgetSettings {
         val rawSelected = prefs.getString(KEY_LINE, "")?.trim()?.uppercase().orEmpty()
@@ -608,6 +724,13 @@ class ToBusPreferences private constructor(context: Context) {
             notifyFavoriteLineAlerts = prefs.getBoolean(KEY_NOTIFY_FAVORITE_ALERTS, false),
             notifyAlertCategories = readNotifyAlertCategories(),
             hideInactiveOnMap = prefs.getBoolean(KEY_HIDE_INACTIVE_MAP, false),
+            widgetFramingRadius = WidgetFramingRadius.fromId(
+                prefs.getString(KEY_WIDGET_FRAMING_RADIUS, WidgetFramingRadius.BALANCED.id),
+            ),
+            widgetDirectionFilter = WidgetDirectionFilter.fromId(
+                prefs.getString(KEY_WIDGET_DIRECTION_FILTER, WidgetDirectionFilter.BOTH.id),
+            ),
+            widgetAnchorStopId = prefs.getString(KEY_WIDGET_ANCHOR_STOP_ID, null)?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -654,6 +777,9 @@ class ToBusPreferences private constructor(context: Context) {
                 s.notifyAlertCategories.joinToString(",") { it.id },
             )
             .putBoolean(KEY_HIDE_INACTIVE_MAP, s.hideInactiveOnMap)
+            .putString(KEY_WIDGET_FRAMING_RADIUS, s.widgetFramingRadius.id)
+            .putString(KEY_WIDGET_DIRECTION_FILTER, s.widgetDirectionFilter.id)
+            .putString(KEY_WIDGET_ANCHOR_STOP_ID, s.widgetAnchorStopId.orEmpty())
             .apply()
     }
 
@@ -970,8 +1096,16 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_LAST_WIDGET_SUCCESS_MS = "last_widget_success_ms"
         private const val KEY_MAP_WIDGET_LINE_PREFIX = "map_widget_line_"
         private const val KEY_MAP_WIDGET_RENDERED_LINE_PREFIX = "map_widget_rendered_line_"
+        private const val KEY_MAP_WIDGET_CONFIG_PREFIX = "map_widget_config_"
         private const val KEY_PENDING_PIN_WIDGET_LINE = "pending_pin_widget_line"
+        private const val KEY_PENDING_PIN_WIDGET_CONFIG = "pending_pin_widget_config"
         private const val KEY_PENDING_PIN_WIDGET_TS = "pending_pin_widget_ts"
+        private const val KEY_WIDGET_FRAMING_RADIUS = "widget_framing_radius"
+        private const val KEY_WIDGET_DIRECTION_FILTER = "widget_direction_filter"
+        private const val KEY_WIDGET_ANCHOR_STOP_ID = "widget_anchor_stop_id"
+        private const val KEY_LAST_USER_LAT = "last_user_lat"
+        private const val KEY_LAST_USER_LON = "last_user_lon"
+        private const val KEY_LAST_USER_LOC_TS = "last_user_loc_ts"
         private const val PENDING_PIN_LINE_TTL_MS = 30_000L
         private const val KEY_DISMISSED_UPDATE_TAG = "github_dismissed_update_tag"
         private const val KEY_STOP_ARRIVAL_RULES = "stop_arrival_alert_rules_v1"

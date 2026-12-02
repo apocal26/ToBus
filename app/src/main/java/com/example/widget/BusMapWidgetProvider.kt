@@ -25,7 +25,12 @@ import com.example.data.model.GttFleetAnalyzer
 import com.example.data.model.LiveFeedSnapshot
 import com.example.data.model.RefreshInterval
 import com.example.data.model.RoutePattern
+import com.example.data.model.WidgetCameraMode
+import com.example.data.model.WidgetDirectionFilter
+import com.example.data.model.WidgetFramingRadius
+import com.example.data.model.WidgetMapConfig
 import com.example.data.model.isTurinTramLine
+import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.data.network.DiagCategory
 import com.example.data.network.DiagSeverity
@@ -34,6 +39,7 @@ import com.example.data.network.GttRealtimeRepository
 import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
 import com.example.map.TransitMapBitmapRenderer
+import com.example.map.WidgetMapCameraAndScale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -198,7 +204,23 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 val square = intent.getBooleanExtra(EXTRA_IS_SQUARE, isSquareVariant)
                 val prefs = ToBusPreferences.getInstance(appContext)
                 if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && pinnedLine.isNotEmpty()) {
-                    prefs.setMapWidgetLine(appWidgetId, pinnedLine)
+                    val pendingConfig = prefs.consumePendingPinWidgetConfigIfFresh()
+                    val configToSave = if (pendingConfig != null && pendingConfig.lineCode.equals(pinnedLine, ignoreCase = true)) {
+                        pendingConfig
+                    } else {
+                        val dirExtra = intent.getStringExtra(EXTRA_PINNED_DIRECTION)
+                        val camExtra = intent.getStringExtra(EXTRA_PINNED_CAMERA_MODE)
+                        val radExtra = intent.getStringExtra(EXTRA_PINNED_RADIUS)
+                        val stopExtra = intent.getStringExtra(EXTRA_PINNED_ANCHOR_STOP)
+                        WidgetMapConfig(
+                            lineCode = pinnedLine,
+                            directionFilter = WidgetDirectionFilter.fromId(dirExtra),
+                            cameraMode = camExtra?.takeIf { it.isNotBlank() }?.let { WidgetCameraMode.fromId(it) },
+                            framingRadius = radExtra?.takeIf { it.isNotBlank() }?.let { WidgetFramingRadius.fromId(it) },
+                            anchorStopId = stopExtra?.takeIf { it.isNotBlank() },
+                        )
+                    }
+                    prefs.setMapWidgetConfig(appWidgetId, configToSave)
                     prefs.clearPendingPinWidgetLine()
                     schedulePeriodicUpdates(appContext, prefs.currentSettings().refreshInterval)
                     val pendingResult = goAsync()
@@ -208,7 +230,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                                 context = appContext,
                                 appWidgetId = appWidgetId,
                                 isSquare = square,
-                                lineCode = pinnedLine,
+                                lineCode = configToSave.lineCode,
                             )
                         } finally {
                             pendingResult.finish()
@@ -272,6 +294,10 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         const val ACTION_OPEN_WIDGET_LINE = "com.example.tobus.ACTION_OPEN_WIDGET_LINE"
         const val EXTRA_OPEN_WIDGET_LINE = "extra_open_widget_line"
         const val EXTRA_PINNED_LINE = "extra_pinned_line"
+        const val EXTRA_PINNED_DIRECTION = "extra_pinned_direction"
+        const val EXTRA_PINNED_CAMERA_MODE = "extra_pinned_camera_mode"
+        const val EXTRA_PINNED_RADIUS = "extra_pinned_radius"
+        const val EXTRA_PINNED_ANCHOR_STOP = "extra_pinned_anchor_stop"
         const val EXTRA_IS_SQUARE = "extra_is_square"
         private const val EXTRA_MANUAL_TAP = "extra_manual_tap"
         private const val PERIODIC_REQUEST_CODE = 4041
@@ -288,8 +314,8 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
 
         /**
          * Resolves the fixed line permanently assigned to [appWidgetId]:
-         * 1. Explicit per-widget binding stored in [ToBusPreferences.getMapWidgetLine]
-         * 2. Fresh in-app pin selection (when user just picked a line inside WidgetStudioScreen)
+         * 1. Explicit per-widget binding stored in [ToBusPreferences.getMapWidgetConfig] / [ToBusPreferences.getMapWidgetLine]
+         * 2. Fresh in-app pin selection (when user just picked a line/view inside WidgetStudioScreen)
          * 3. One-time legacy migration from `settings.selectedLine` for pre-existing widgets,
          *    immediately persisted so the widget stops shifting when the user changes lines in-app.
          */
@@ -297,18 +323,24 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             prefs: ToBusPreferences,
             appWidgetId: Int,
             nowMillis: Long = System.currentTimeMillis(),
-        ): String {
-            prefs.getMapWidgetLine(appWidgetId)?.let { return it }
-            val pending = prefs.consumePendingPinWidgetLineIfFresh(nowMillis)
-            if (!pending.isNullOrEmpty()) {
-                prefs.setMapWidgetLine(appWidgetId, pending)
+        ): String = resolveConfigForWidget(prefs, appWidgetId, nowMillis).lineCode
+
+        internal fun resolveConfigForWidget(
+            prefs: ToBusPreferences,
+            appWidgetId: Int,
+            nowMillis: Long = System.currentTimeMillis(),
+        ): WidgetMapConfig {
+            prefs.getMapWidgetConfig(appWidgetId)?.let { return it }
+            val pending = prefs.consumePendingPinWidgetConfigIfFresh(nowMillis)
+            if (pending != null && pending.lineCode.isNotEmpty()) {
+                prefs.setMapWidgetConfig(appWidgetId, pending)
                 return pending
             }
             val legacyFallback = prefs.currentSettings().selectedLine.trim().uppercase()
             if (legacyFallback.isNotEmpty() && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 prefs.setMapWidgetLine(appWidgetId, legacyFallback)
             }
-            return legacyFallback
+            return WidgetMapConfig(lineCode = legacyFallback)
         }
 
         /**
@@ -390,22 +422,37 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
             isSquare: Boolean,
             lineCode: String,
+            config: WidgetMapConfig? = null,
         ) {
             val appContext = context.applicationContext
-            val cleanLine = lineCode.trim().uppercase()
+            val cleanLine = (config?.lineCode ?: lineCode).trim().uppercase()
             if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID || cleanLine.isEmpty()) return
             val prefs = ToBusPreferences.getInstance(appContext)
-            prefs.setMapWidgetLine(appWidgetId, cleanLine)
-            schedulePeriodicUpdates(appContext, prefs.currentSettings().refreshInterval)
+            if (config != null) {
+                prefs.setMapWidgetConfig(appWidgetId, config.copy(lineCode = cleanLine))
+            } else {
+                prefs.setMapWidgetLine(appWidgetId, cleanLine)
+            }
+            val currentSettings = prefs.currentSettings()
+            schedulePeriodicUpdates(appContext, currentSettings.refreshInterval)
 
             // Instant lightweight badge update while live map bitmap renders
-            val palette = prefs.currentSettings().routeColorPalette
+            val palette = currentSettings.routeColorPalette
+            val effectiveDir = config?.directionFilter ?: WidgetDirectionFilter.BOTH
+            val useSecondaryBadge = currentSettings.colorByDirection && effectiveDir == WidgetDirectionFilter.DIR_1
             val manager = AppWidgetManager.getInstance(appContext)
             val layoutRes = if (isSquare) R.layout.widget_bus_map_square else R.layout.widget_bus_map
             val initialViews = RemoteViews(appContext.packageName, layoutRes).apply {
                 setTextViewText(R.id.widget_line_badge, cleanLine)
-                setInt(R.id.widget_line_badge, "setBackgroundResource", palette.widgetPrimaryBadgeRes)
-                setTextColor(R.id.widget_line_badge, palette.onPrimaryArgb)
+                setInt(
+                    R.id.widget_line_badge,
+                    "setBackgroundResource",
+                    if (useSecondaryBadge) palette.widgetSecondaryBadgeRes else palette.widgetPrimaryBadgeRes,
+                )
+                setTextColor(
+                    R.id.widget_line_badge,
+                    if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb,
+                )
                 setTextViewText(R.id.widget_status_text, if (isSquare) "…" else tr("Aggiorno…", "Updating…"))
             }
             runCatching { manager.partiallyUpdateAppWidget(appWidgetId, initialViews) }
@@ -890,8 +937,16 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             }
             val renderDensity = effectiveDensity.coerceIn(1.75f, 3.0f)
 
-            val lineCode = configuredLine?.trim()?.uppercase()
-                ?: resolveLineForWidget(prefs, appWidgetId)
+            val resolvedConfig = resolveConfigForWidget(prefs, appWidgetId)
+            val lineCode = configuredLine?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+                ?: resolvedConfig.lineCode
+            val effectiveWidgetConfig = if (resolvedConfig.lineCode.equals(lineCode, ignoreCase = true)) {
+                resolvedConfig
+            } else {
+                WidgetMapConfig(lineCode = lineCode)
+            }
+            val effectiveDirection = effectiveWidgetConfig.directionFilter
+            val effectiveCameraMode = effectiveWidgetConfig.cameraMode ?: settings.cameraMode
             val effectiveSettings = settings.copy(selectedLine = lineCode)
             val snapshot: LiveFeedSnapshot?
             val failed: Boolean
@@ -1001,18 +1056,27 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 prefs.setMapWidgetRenderedLine(appWidgetId, lineCode)
             }
             val uiHiddenDetails = ArrayList<String>()
-            val displayedVehiclesCount = if (settings.hideInactiveInWidget) {
-                vehicles.count { bus ->
+            if (settings.hideInactiveInWidget) {
+                vehicles.forEach { bus ->
                     val health = GttFleetAnalyzer.assess(bus, patterns, nowMillis)
-                    val keep = !health.isInDepot && !health.showBlockedWarningOnMap
-                    if (!keep) {
+                    if (health.isInDepot || health.showBlockedWarningOnMap) {
                         val why = if (health.isInDepot) "depot" else "blockedWarn"
                         uiHiddenDetails.add("#${bus.vehicleId}:$why")
                     }
-                    keep
                 }
+            }
+            val displayedVehicles = WidgetMapCameraAndScale.filterVehiclesForWidget(
+                vehicles = vehicles,
+                routePatterns = patterns,
+                hideInactive = settings.hideInactiveInWidget,
+                directionFilter = effectiveDirection,
+                nowMillis = nowMillis,
+            )
+            val displayedVehiclesCount = displayedVehicles.size
+            val widgetUserLocation = if (effectiveCameraMode == WidgetCameraMode.AROUND_ME) {
+                WidgetMapCameraAndScale.resolveBestLastKnownTurinLocation(context, prefs, nowMillis)
             } else {
-                vehicles.size
+                null
             }
             val triggerTag = when {
                 useCachedOnly -> "app_sync"
@@ -1031,7 +1095,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             }
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.WIDGET,
-                message = "Map #$appWidgetId L.${lineCode.ifEmpty { "-" }} [$triggerTag${if (compactVisual) ",sq" else ",wide"}] → $displayedVehiclesCount mezzi",
+                message = "Map #$appWidgetId L.${lineCode.ifEmpty { "-" }} [$triggerTag${if (compactVisual) ",sq" else ",wide"},${effectiveDirection.id},${effectiveCameraMode.id}] → $displayedVehiclesCount mezzi",
                 detail = "raw=$rawLineCount kept=${vehicles.size} shown=$displayedVehiclesCount onlineSrc=$onlineSourceCount officialOk=${snapshot?.healthyOfficialGtfsOnline ?: false} fail=$failed diskCache=$usedDiskCacheFallback pat=${patterns.size}$dropDetail$uiHideDetail",
                 severity = if (failed && !usedDiskCacheFallback) DiagSeverity.WARN else DiagSeverity.OK,
                 timestampMillis = nowMillis,
@@ -1049,6 +1113,8 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                         routePatterns = patterns,
                         favoriteStops = favorites,
                         isCompactSquare = compactVisual,
+                        widgetConfig = effectiveWidgetConfig,
+                        userLocation = widgetUserLocation,
                     )
                 }.getOrNull()
             }
@@ -1061,13 +1127,28 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             }
 
             val palette = settings.routeColorPalette
+            val useSecondaryBadge = settings.colorByDirection && effectiveDirection == WidgetDirectionFilter.DIR_1
             views.setTextViewText(R.id.widget_line_badge, lineCode.ifEmpty { "—" })
-            views.setInt(R.id.widget_line_badge, "setBackgroundResource", palette.widgetPrimaryBadgeRes)
-            views.setTextColor(R.id.widget_line_badge, palette.onPrimaryArgb)
+            views.setInt(
+                R.id.widget_line_badge,
+                "setBackgroundResource",
+                if (useSecondaryBadge) palette.widgetSecondaryBadgeRes else palette.widgetPrimaryBadgeRes,
+            )
+            views.setTextColor(
+                R.id.widget_line_badge,
+                if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb,
+            )
 
             val isNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
             val isTramLine = isTurinTramLine(lineCode)
-            val statusLabel = when {
+            val filteredTerminusShort = effectiveDirection.directionId?.let { dirId ->
+                patterns.firstOrNull { it.directionId == dirId }
+                    ?.terminusName()
+                    ?.let(::shortTurinPlaceName)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { name -> if (name.length > 16) name.take(15).trimEnd() + "…" else name }
+            }
+            val baseStatusLabel = when {
                 lineCode.isEmpty() -> if (compactVisual) "—" else tr("Scegli linea", "Choose line")
                 failed && snapshot == null && !usedDiskCacheFallback -> tr("Offline", "Offline")
                 compactVisual -> if (isNonLiveLine && displayedVehiclesCount == 0) "M1" else "$displayedVehiclesCount"
@@ -1078,6 +1159,11 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 displayedVehiclesCount == 0 -> tr("Nessun mezzo", "No buses")
                 displayedVehiclesCount == 1 -> tr("1 mezzo", "1 bus")
                 else -> "$displayedVehiclesCount ${tr("mezzi", "buses")}"
+            }
+            val statusLabel = if (!compactVisual && filteredTerminusShort != null && lineCode.isNotEmpty() && !(failed && snapshot == null && !usedDiskCacheFallback)) {
+                "$baseStatusLabel · → $filteredTerminusShort"
+            } else {
+                baseStatusLabel
             }
             views.setTextViewText(R.id.widget_status_text, statusLabel)
 
@@ -1135,6 +1221,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             context: Context,
             square: Boolean = false,
             lineCode: String? = null,
+            config: WidgetMapConfig? = null,
         ): Boolean {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
             val appContext = context.applicationContext
@@ -1142,13 +1229,20 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             if (!manager.isRequestPinAppWidgetSupported) return false
             val targetClass = if (square) BusMapWidgetSquareProvider::class.java else BusMapWidgetProvider::class.java
             val provider = ComponentName(appContext, targetClass)
-            val cleanLine = lineCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+            val cleanLine = (config?.lineCode ?: lineCode)?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+            val effectiveConfig = cleanLine?.let { line ->
+                config?.copy(lineCode = line) ?: WidgetMapConfig(lineCode = line)
+            }
             val prefs = ToBusPreferences.getInstance(appContext)
-            val successCallback = if (cleanLine != null) {
-                prefs.setPendingPinWidgetLine(cleanLine)
+            val successCallback = if (effectiveConfig != null) {
+                prefs.setPendingPinWidgetConfig(effectiveConfig)
                 val callbackIntent = Intent(appContext, targetClass).apply {
                     action = ACTION_WIDGET_PINNED
-                    putExtra(EXTRA_PINNED_LINE, cleanLine)
+                    putExtra(EXTRA_PINNED_LINE, effectiveConfig.lineCode)
+                    putExtra(EXTRA_PINNED_DIRECTION, effectiveConfig.directionFilter.id)
+                    effectiveConfig.cameraMode?.let { putExtra(EXTRA_PINNED_CAMERA_MODE, it.id) }
+                    effectiveConfig.framingRadius?.let { putExtra(EXTRA_PINNED_RADIUS, it.id) }
+                    effectiveConfig.anchorStopId?.let { putExtra(EXTRA_PINNED_ANCHOR_STOP, it) }
                     putExtra(EXTRA_IS_SQUARE, square)
                 }
                 val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1156,7 +1250,9 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 } else {
                     0
                 }
-                val reqCode = PIN_CALLBACK_REQUEST_CODE_BASE + (if (square) 100 else 0) + (cleanLine.hashCode() and 0x3F)
+                val reqCode = PIN_CALLBACK_REQUEST_CODE_BASE +
+                    (if (square) 100 else 0) +
+                    (effectiveConfig.lineCode.hashCode() and 0x3F)
                 PendingIntent.getBroadcast(
                     appContext,
                     reqCode,
@@ -1167,7 +1263,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 null
             }
             val requested = manager.requestPinAppWidget(provider, null, successCallback)
-            if (!requested && cleanLine != null) {
+            if (!requested && effectiveConfig != null) {
                 prefs.clearPendingPinWidgetLine()
             }
             return requested

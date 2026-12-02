@@ -1,0 +1,841 @@
+package com.example.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.model.FavoriteStop
+import com.example.data.model.RouteColorPalette
+import com.example.data.model.RoutePattern
+import com.example.data.model.WidgetCameraMode
+import com.example.data.model.WidgetDirectionFilter
+import com.example.data.model.WidgetFramingRadius
+import com.example.data.model.WidgetMapConfig
+import com.example.data.model.shortTurinPlaceName
+import com.example.data.model.tr
+import com.example.data.network.GttRealtimeRepository
+import com.example.ui.glass.AccentIconBadge
+import com.example.ui.glass.GlassCircleIconButton
+import com.example.ui.glass.SlidingGlassSegmentedControl
+import com.example.ui.glass.glassInteractive
+import com.example.ui.icons.ToBusIcons
+import com.example.ui.theme.GlassBandBorder
+import com.example.ui.theme.GlassPillBorder
+import com.example.ui.theme.GlassPillFill
+import com.example.ui.theme.GlassRowActiveFill
+import com.example.ui.theme.GlassRowBorder
+import com.example.ui.theme.GlassRowFill
+import com.example.ui.theme.TextBody
+import com.example.ui.theme.TextHero
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSubtitle
+import com.example.ui.theme.ToBusThemeTokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Maps each [WidgetCameraMode] to a distinct Material Symbol icon across Settings and per-widget config.
+ */
+internal fun widgetCameraModeIcon(mode: WidgetCameraMode): ImageVector = when (mode) {
+    WidgetCameraMode.AUTO_FIT_BUSES -> ToBusIcons.AutoAwesome
+    WidgetCameraMode.AROUND_FAVORITE_STOP -> Icons.Rounded.Place
+    WidgetCameraMode.AROUND_ME -> ToBusIcons.MyLocation
+    WidgetCameraMode.FIXED_AREA -> ToBusIcons.CropFree
+}
+
+/**
+ * Reusable 3-preset radius control (`1,5 km · 2,5 km · 4 km`) with calibrated travel-time hint.
+ */
+@Composable
+fun WidgetFramingRadiusSelector(
+    selectedRadius: WidgetFramingRadius,
+    onSelectRadius: (WidgetFramingRadius) -> Unit,
+    tagPrefix: String = "widget_framing_radius",
+    modifier: Modifier = Modifier,
+) {
+    val radii = WidgetFramingRadius.entries
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = tr("Raggio visibile", "Visible radius"),
+                style = MaterialTheme.typography.labelLarge,
+                color = TextPrimary,
+            )
+            Text(
+                text = selectedRadius.hintIt,
+                style = MaterialTheme.typography.labelSmall,
+                color = ToBusThemeTokens.secondaryAccent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        SlidingGlassSegmentedControl(
+            items = radii,
+            selectedIndex = radii.indexOf(selectedRadius).coerceAtLeast(0),
+            labelProvider = { it.labelIt },
+            onSelect = { _, item -> onSelectRadius(item) },
+            tagPrefix = tagPrefix,
+        )
+    }
+}
+
+/**
+ * Reusable favorite stop anchor selector for [WidgetCameraMode.AROUND_FAVORITE_STOP].
+ * Prioritizes favorite stops belonging to [lineCode], falling back to a calm explanation if none exist yet.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WidgetAnchorStopSelector(
+    lineCode: String,
+    favoriteStops: List<FavoriteStop>,
+    selectedStopId: String?,
+    directionFilter: WidgetDirectionFilter,
+    colorByDirection: Boolean,
+    palette: RouteColorPalette,
+    onSelectStopId: (String?) -> Unit,
+    tagPrefix: String = "widget_anchor_stop",
+    modifier: Modifier = Modifier,
+) {
+    val cleanLine = lineCode.trim()
+    val lineFavs = remember(favoriteStops, cleanLine) {
+        if (cleanLine.isEmpty()) favoriteStops
+        else favoriteStops.filter { it.lineCode.equals(cleanLine, ignoreCase = true) }
+    }
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = tr("Fermata di riferimento", "Anchor stop"),
+            style = MaterialTheme.typography.labelLarge,
+            color = TextPrimary,
+        )
+        if (lineFavs.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(GlassRowFill, RoundedCornerShape(14.dp))
+                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = if (cleanLine.isNotEmpty()) {
+                        tr(
+                            "Nessuna fermata preferita salvata per la Linea $cleanLine. Salva una fermata con ★ dalla mappa per centrarla qui (altrimenti il widget inquadra tutta la linea).",
+                            "No favorite stop saved for Line $cleanLine yet. Tap ★ on a stop in the map to anchor it here (otherwise the widget frames the whole line).",
+                        )
+                    } else {
+                        tr(
+                            "Salva una fermata preferita con ★ dalla mappa per centrare il widget intorno ad essa.",
+                            "Save a favorite stop with ★ from the map to frame the widget around it.",
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle,
+                )
+            }
+        } else {
+            val resolvedEffectiveId = remember(selectedStopId, lineFavs, directionFilter) {
+                val explicit = selectedStopId?.trim()?.takeIf { it.isNotEmpty() }
+                if (explicit != null && lineFavs.any { it.stopId.equals(explicit, ignoreCase = true) }) {
+                    explicit
+                } else {
+                    val targetDir = directionFilter.directionId
+                    val dirMatch = targetDir?.let { d -> lineFavs.firstOrNull { it.directionId == d } }
+                    (dirMatch ?: lineFavs.first()).stopId
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                lineFavs.forEach { fav ->
+                    val isSelected = fav.stopId.equals(resolvedEffectiveId, ignoreCase = true)
+                    val dotColor = if (colorByDirection && fav.directionId == 1) {
+                        Color(palette.secondaryArgb)
+                    } else {
+                        Color(palette.primaryArgb)
+                    }
+                    val chipInt = remember(fav.stopId) { MutableInteractionSource() }
+                    val chipShape = RoundedCornerShape(999.dp)
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .glassInteractive(chipInt) { onSelectStopId(fav.stopId) }
+                            .background(if (isSelected) GlassRowActiveFill else GlassRowFill, chipShape)
+                            .border(
+                                width = if (isSelected) 1.3.dp else 1.dp,
+                                color = if (isSelected) secondaryAccent.copy(alpha = 0.65f) else GlassRowBorder,
+                                shape = chipShape,
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("${tagPrefix}_${fav.stopId}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(dotColor, CircleShape),
+                        )
+                        Column {
+                            Text(
+                                text = shortTurinPlaceName(fav.name),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isSelected) TextPrimary else TextBody,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val terminus = fav.terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
+                            if (terminus != null) {
+                                Text(
+                                    text = "→ $terminus",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSubtitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Reusable single-direction filter selector (`Entrambe`, `→ Capolinea 1`, `→ Capolinea 2`)
+ * with palette-matched color dots and crisp Liquid Glass selection state.
+ */
+@Composable
+fun WidgetDirectionFilterSelector(
+    selectedFilter: WidgetDirectionFilter,
+    dir0Name: String?,
+    dir1Name: String?,
+    colorByDirection: Boolean,
+    palette: RouteColorPalette,
+    isLoadingTermini: Boolean = false,
+    onSelectFilter: (WidgetDirectionFilter) -> Unit,
+    tagPrefix: String = "widget_direction",
+    modifier: Modifier = Modifier,
+) {
+    val primaryColor = Color(palette.primaryArgb)
+    val secondaryColor = if (colorByDirection) Color(palette.secondaryArgb) else primaryColor
+    val dir0Label = dir0Name?.takeIf { it.isNotBlank() }?.let { "→ ${shortTurinPlaceName(it)}" }
+        ?: WidgetDirectionFilter.DIR_0.labelIt
+    val dir1Label = dir1Name?.takeIf { it.isNotBlank() }?.let { "→ ${shortTurinPlaceName(it)}" }
+        ?: WidgetDirectionFilter.DIR_1.labelIt
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = tr("Direzione nel widget", "Widget direction"),
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
+            )
+            if (isLoadingTermini) {
+                CircularProgressIndicator(
+                    color = ToBusThemeTokens.secondaryAccent,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        Text(
+            text = tr(
+                "Filtra una sola direzione per dimezzare i mezzi sovrapposti sulle linee più frequenti.",
+                "Filter a single direction to halve overlapping vehicles on high-frequency lines.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSubtitle,
+        )
+
+        val options = listOf(
+            Triple(
+                WidgetDirectionFilter.BOTH,
+                tr("Entrambe le direzioni", "Both directions"),
+                tr("Andata e ritorno sulla stessa mappa", "Both directions on the same map"),
+            ),
+            Triple(
+                WidgetDirectionFilter.DIR_0,
+                dir0Label,
+                tr("Mostra solo mezzi e tracciato di questa direzione", "Show only vehicles and route for this direction"),
+            ),
+            Triple(
+                WidgetDirectionFilter.DIR_1,
+                dir1Label,
+                tr("Mostra solo mezzi e tracciato di questa direzione", "Show only vehicles and route for this direction"),
+            ),
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            options.forEach { (filter, title, subtitle) ->
+                val isSelected = selectedFilter == filter
+                val activeAccent = when (filter) {
+                    WidgetDirectionFilter.DIR_0 -> primaryColor
+                    WidgetDirectionFilter.DIR_1 -> secondaryColor
+                    WidgetDirectionFilter.BOTH -> ToBusThemeTokens.secondaryAccent
+                }
+                val shape = RoundedCornerShape(14.dp)
+                val rowInt = remember(filter) { MutableInteractionSource() }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .glassInteractive(rowInt) { onSelectFilter(filter) }
+                        .background(if (isSelected) GlassRowActiveFill else GlassRowFill, shape)
+                        .border(
+                            width = if (isSelected) 1.3.dp else 1.dp,
+                            color = if (isSelected) activeAccent.copy(alpha = 0.58f) else GlassRowBorder,
+                            shape = shape,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("${tagPrefix}_${filter.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                ) {
+                    when (filter) {
+                        WidgetDirectionFilter.BOTH -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.width(24.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .background(primaryColor, CircleShape),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .background(secondaryColor, CircleShape),
+                                )
+                            }
+                        }
+                        WidgetDirectionFilter.DIR_0 -> {
+                            Box(
+                                modifier = Modifier.width(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .background(primaryColor, CircleShape),
+                                )
+                            }
+                        }
+                        WidgetDirectionFilter.DIR_1 -> {
+                            Box(
+                                modifier = Modifier.width(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .background(secondaryColor, CircleShape),
+                                )
+                            }
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSubtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = activeAccent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Step 2 of per-widget configuration (used by [com.example.widget.BusMapWidgetConfigureActivity]
+ * and [WidgetLinePickerSheet]): lets the user customize direction filter, map framing mode,
+ * calibrated radius, and anchor favorite stop for this specific Home Screen widget instance.
+ */
+@Composable
+fun WidgetMapConfigStep(
+    widgetSizeBadge: String,
+    initialConfig: WidgetMapConfig,
+    favoriteStops: List<FavoriteStop>,
+    colorByDirection: Boolean,
+    palette: RouteColorPalette,
+    isReconfiguring: Boolean,
+    canGoBackToLinePicker: Boolean,
+    onChangeLine: () -> Unit,
+    onConfirm: (WidgetMapConfig) -> Unit,
+    onClose: () -> Unit,
+    applyStatusBarPadding: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val cleanLine = initialConfig.lineCode.trim().uppercase()
+
+    var directionFilter by remember(cleanLine, initialConfig) {
+        mutableStateOf(initialConfig.directionFilter)
+    }
+    var cameraMode by remember(cleanLine, initialConfig) {
+        mutableStateOf(initialConfig.cameraMode ?: WidgetCameraMode.AUTO_FIT_BUSES)
+    }
+    var framingRadius by remember(cleanLine, initialConfig) {
+        mutableStateOf(initialConfig.framingRadius ?: WidgetFramingRadius.BALANCED)
+    }
+    var anchorStopId by remember(cleanLine, initialConfig) {
+        mutableStateOf(initialConfig.anchorStopId)
+    }
+
+    var patterns by remember(cleanLine) { mutableStateOf<List<RoutePattern>>(emptyList()) }
+    var isLoadingPatterns by remember(cleanLine) { mutableStateOf(cleanLine.isNotEmpty()) }
+
+    LaunchedEffect(cleanLine) {
+        if (cleanLine.isEmpty()) {
+            patterns = emptyList()
+            isLoadingPatterns = false
+            return@LaunchedEffect
+        }
+        isLoadingPatterns = true
+        patterns = withContext(Dispatchers.IO) {
+            runCatching {
+                GttRealtimeRepository.getInstance(context.applicationContext)
+                    .fetchRoutePatterns(lineCode = cleanLine)
+            }.getOrDefault(emptyList())
+        }
+        isLoadingPatterns = false
+    }
+
+    val dir0Name = remember(patterns) {
+        (patterns.firstOrNull { it.directionId == 0 } ?: patterns.getOrNull(0))?.terminusName()
+    }
+    val dir1Name = remember(patterns) {
+        (patterns.firstOrNull { it.directionId == 1 } ?: patterns.getOrNull(1))?.terminusName()
+    }
+
+    BackHandler(enabled = canGoBackToLinePicker) {
+        onChangeLine()
+    }
+
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val useSecondaryBadge = colorByDirection && directionFilter == WidgetDirectionFilter.DIR_1
+    val badgeBg = if (useSecondaryBadge) secondaryAccent else primaryAccent
+    val badgeFg = if (useSecondaryBadge) ToBusThemeTokens.onSecondaryAccent else onPrimaryAccent
+
+    val selectableModes = remember(initialConfig.cameraMode) {
+        if (initialConfig.cameraMode == WidgetCameraMode.FIXED_AREA) {
+            WidgetCameraMode.entries
+        } else {
+            listOf(
+                WidgetCameraMode.AUTO_FIT_BUSES,
+                WidgetCameraMode.AROUND_FAVORITE_STOP,
+                WidgetCameraMode.AROUND_ME,
+            )
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
+            .navigationBarsPadding()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(secondaryAccent.copy(alpha = 0.08f), Color.Transparent),
+                    startY = 0f,
+                    endY = 260f,
+                ),
+            )
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        // Header row: back/badge + close
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (canGoBackToLinePicker) {
+                    GlassCircleIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = tr("Torna alla scelta linea", "Back to line picker"),
+                        onClick = onChangeLine,
+                        modifier = Modifier.testTag("widget_config_back_button"),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .background(secondaryAccent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                        .border(1.dp, secondaryAccent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = ToBusIcons.Widgets,
+                        contentDescription = null,
+                        tint = secondaryAccent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = widgetSizeBadge,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = secondaryAccent,
+                    )
+                }
+            }
+            GlassCircleIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.cd_close),
+                onClick = onClose,
+                modifier = Modifier.testTag("widget_config_close_button"),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = if (isReconfiguring) {
+                tr("Personalizza questo widget", "Customize this widget")
+            } else {
+                tr("Configura la vista del widget", "Configure widget view")
+            },
+            style = MaterialTheme.typography.headlineSmall,
+            color = TextHero,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = tr(
+                "Queste scelte valgono solo per questo widget sulla Home.",
+                "These settings apply only to this Home Screen widget.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSubtitle,
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Scrollable controls
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Selected Line Hero Row
+            val changeLineInt = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(GlassRowFill, RoundedCornerShape(16.dp))
+                    .border(1.dp, badgeBg.copy(alpha = 0.40f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(badgeBg, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = cleanLine,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = badgeFg,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Linea $cleanLine", "Line $cleanLine"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    val routeHint = when {
+                        dir0Name != null && dir1Name != null ->
+                            "${shortTurinPlaceName(dir0Name)} ↔ ${shortTurinPlaceName(dir1Name)}"
+                        dir0Name != null -> "→ ${shortTurinPlaceName(dir0Name)}"
+                        isLoadingPatterns -> tr("Carico capolinea…", "Loading termini…")
+                        else -> tr("Linea fissa per questo widget", "Fixed line for this widget")
+                    }
+                    Text(
+                        text = routeHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .glassInteractive(changeLineInt, onClick = onChangeLine)
+                        .background(GlassPillFill, RoundedCornerShape(999.dp))
+                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("widget_config_change_line_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("Cambia", "Change"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                    )
+                }
+            }
+
+            // Direction filter section
+            WidgetDirectionFilterSelector(
+                selectedFilter = directionFilter,
+                dir0Name = dir0Name,
+                dir1Name = dir1Name,
+                colorByDirection = colorByDirection,
+                palette = palette,
+                isLoadingTermini = isLoadingPatterns,
+                onSelectFilter = { directionFilter = it },
+                tagPrefix = "widget_config_direction",
+            )
+
+            HorizontalDivider(color = GlassBandBorder)
+
+            // Framing mode section
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = tr("Inquadratura mappa", "Map framing"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                )
+                selectableModes.forEach { mode ->
+                    val isSelected = cameraMode == mode
+                    val modeInt = remember(mode) { MutableInteractionSource() }
+                    val shape = RoundedCornerShape(14.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .glassInteractive(modeInt) { cameraMode = mode }
+                            .background(if (isSelected) GlassRowActiveFill else GlassRowFill, shape)
+                            .border(
+                                width = if (isSelected) 1.3.dp else 1.dp,
+                                color = if (isSelected) secondaryAccent.copy(alpha = 0.55f) else GlassRowBorder,
+                                shape = shape,
+                            )
+                            .padding(12.dp)
+                            .testTag("widget_config_camera_${mode.id}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AccentIconBadge(
+                            icon = widgetCameraModeIcon(mode),
+                            accent = if (isSelected) secondaryAccent else TextSubtitle,
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = mode.labelIt,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = mode.descriptionIt,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSubtitle,
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        WidgetAnchorStopSelector(
+                            lineCode = cleanLine,
+                            favoriteStops = favoriteStops,
+                            selectedStopId = anchorStopId,
+                            directionFilter = directionFilter,
+                            colorByDirection = colorByDirection,
+                            palette = palette,
+                            onSelectStopId = { anchorStopId = it },
+                            tagPrefix = "widget_config_anchor_stop",
+                        )
+                        WidgetFramingRadiusSelector(
+                            selectedRadius = framingRadius,
+                            onSelectRadius = { framingRadius = it },
+                            tagPrefix = "widget_config_radius",
+                        )
+                    }
+                }
+
+                AnimatedVisibility(visible = cameraMode == WidgetCameraMode.AROUND_ME) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        WidgetFramingRadiusSelector(
+                            selectedRadius = framingRadius,
+                            onSelectRadius = { framingRadius = it },
+                            tagPrefix = "widget_config_radius",
+                        )
+                        Text(
+                            text = tr(
+                                "Usa l'ultima posizione rilevata a Torino (senza GPS continuo in background). Se non disponibile mostra tutta la linea.",
+                                "Uses your last known location in Turin (no continuous background GPS). Falls back to the whole line if unavailable.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSubtitle,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Primary confirm CTA
+        val confirmInt = remember { MutableInteractionSource() }
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .glassInteractive(confirmInt) {
+                    onConfirm(
+                        WidgetMapConfig(
+                            lineCode = cleanLine,
+                            directionFilter = directionFilter,
+                            cameraMode = cameraMode,
+                            framingRadius = if (cameraMode.supportsFramingRadius) framingRadius else null,
+                            anchorStopId = if (cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) anchorStopId else null,
+                        ),
+                    )
+                }
+                .testTag("widget_config_confirm_button"),
+            shape = RoundedCornerShape(999.dp),
+            color = primaryAccent,
+            border = BorderStroke(1.dp, Color(0x45FFFFFF)),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = onPrimaryAccent,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isReconfiguring) {
+                        tr("Salva widget Linea $cleanLine", "Save Line $cleanLine widget")
+                    } else {
+                        tr("Aggiungi widget Linea $cleanLine", "Add Line $cleanLine widget")
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = onPrimaryAccent,
+                )
+            }
+        }
+    }
+}

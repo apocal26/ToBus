@@ -64,10 +64,16 @@ import com.example.data.model.RouteColorPalette
 import com.example.data.model.ArrivalScheduleCalculator
 import com.example.data.model.ServiceAlertCategory
 import com.example.data.model.WidgetCameraMode
+import com.example.data.model.WidgetDirectionFilter
+import com.example.data.model.WidgetFramingRadius
 import com.example.data.model.isTurinTramLine
 import com.example.data.model.shortTurinPlaceName
 import com.example.data.model.tr
 import com.example.ui.components.CreditsAndLicensesDialog
+import com.example.ui.components.WidgetAnchorStopSelector
+import com.example.ui.components.WidgetDirectionFilterSelector
+import com.example.ui.components.WidgetFramingRadiusSelector
+import com.example.ui.components.widgetCameraModeIcon
 import com.example.ui.glass.AccentIconBadge
 import com.example.ui.glass.DirectionColorBadge
 import com.example.ui.glass.GlassBand
@@ -102,6 +108,9 @@ internal fun WidgetControlsColumn(
     onOpenLinePicker: () -> Unit,
     onSelectMapStyle: (MapStyle) -> Unit,
     onSelectCameraMode: (WidgetCameraMode) -> Unit,
+    onSelectWidgetFramingRadius: (WidgetFramingRadius) -> Unit = {},
+    onSelectWidgetDirectionFilter: (WidgetDirectionFilter) -> Unit = {},
+    onSelectWidgetAnchorStopId: (String?) -> Unit = {},
     onCaptureCurrentMapArea: () -> Unit,
     onToggleVehicleLabels: (Boolean) -> Unit,
     onToggleRouteLine: (Boolean) -> Unit,
@@ -604,6 +613,7 @@ internal fun WidgetControlsColumn(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 56.dp)
                             .glassInteractive(interaction) { onSelectCameraMode(mode) }
                             .background(if (isSelected) GlassRowActiveFill else GlassRowFill, shape)
                             .border(
@@ -616,11 +626,7 @@ internal fun WidgetControlsColumn(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AccentIconBadge(
-                            icon = if (mode == WidgetCameraMode.AUTO_FIT_BUSES) {
-                                ToBusIcons.AutoAwesome
-                            } else {
-                                ToBusIcons.MyLocation
-                            },
+                            icon = widgetCameraModeIcon(mode),
                             accent = if (isSelected) secondaryAccent else TextSubtitle,
                             size = 36.dp,
                             iconSize = 18.dp,
@@ -638,6 +644,54 @@ internal fun WidgetControlsColumn(
                                 color = TextSubtitle,
                             )
                         }
+                    }
+                }
+
+                AnimatedVisibility(visible = settings.cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        WidgetAnchorStopSelector(
+                            lineCode = settings.selectedLine,
+                            favoriteStops = uiState.favoriteStops,
+                            selectedStopId = settings.widgetAnchorStopId,
+                            directionFilter = settings.widgetDirectionFilter,
+                            colorByDirection = settings.colorByDirection,
+                            palette = settings.routeColorPalette,
+                            onSelectStopId = onSelectWidgetAnchorStopId,
+                            tagPrefix = "studio_anchor_stop",
+                        )
+                        WidgetFramingRadiusSelector(
+                            selectedRadius = settings.widgetFramingRadius,
+                            onSelectRadius = onSelectWidgetFramingRadius,
+                            tagPrefix = "studio_framing_radius",
+                        )
+                    }
+                }
+
+                AnimatedVisibility(visible = settings.cameraMode == WidgetCameraMode.AROUND_ME) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        WidgetFramingRadiusSelector(
+                            selectedRadius = settings.widgetFramingRadius,
+                            onSelectRadius = onSelectWidgetFramingRadius,
+                            tagPrefix = "studio_framing_radius",
+                        )
+                        Text(
+                            text = tr(
+                                "Usa l'ultima posizione nota a Torino (senza GPS continuo in background). Se non disponibile mostra tutta la linea.",
+                                "Uses your last known Turin position (no continuous background GPS). Falls back to the whole line if unavailable.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSubtitle,
+                        )
                     }
                 }
 
@@ -673,6 +727,20 @@ internal fun WidgetControlsColumn(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            WidgetDirectionFilterSelector(
+                selectedFilter = settings.widgetDirectionFilter,
+                dir0Name = uiState.terminusForDirection(0),
+                dir1Name = uiState.terminusForDirection(1),
+                colorByDirection = settings.colorByDirection,
+                palette = settings.routeColorPalette,
+                onSelectFilter = onSelectWidgetDirectionFilter,
+                tagPrefix = "studio_widget_direction",
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
             HorizontalDivider(color = GlassBandBorder)

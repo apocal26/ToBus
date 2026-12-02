@@ -20,6 +20,8 @@ import com.example.data.model.StopArrivalAlertRule
 import com.example.data.model.StopSearchEntry
 import com.example.data.model.TransitStop
 import com.example.data.model.WidgetCameraMode
+import com.example.data.model.WidgetDirectionFilter
+import com.example.data.model.WidgetFramingRadius
 import com.example.data.model.tr
 import com.example.data.network.DiagCategory
 import com.example.data.network.DiagSeverity
@@ -1080,6 +1082,31 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setCameraMode(mode: WidgetCameraMode) {
         val updated = preferences.updateSettings { it.copy(cameraMode = mode) }
+        _uiState.update { it.copy(settings = updated) }
+        regenerateWidgetPreview()
+        requestWidgetUpdatesAsync(includeMap = true)
+    }
+
+    fun setWidgetFramingRadius(radius: WidgetFramingRadius) {
+        if (_uiState.value.settings.widgetFramingRadius == radius) return
+        val updated = preferences.updateSettings { it.copy(widgetFramingRadius = radius) }
+        _uiState.update { it.copy(settings = updated) }
+        regenerateWidgetPreview()
+        requestWidgetUpdatesAsync(includeMap = true)
+    }
+
+    fun setWidgetDirectionFilter(filter: WidgetDirectionFilter) {
+        if (_uiState.value.settings.widgetDirectionFilter == filter) return
+        val updated = preferences.updateSettings { it.copy(widgetDirectionFilter = filter) }
+        _uiState.update { it.copy(settings = updated) }
+        regenerateWidgetPreview()
+        requestWidgetUpdatesAsync(includeMap = true)
+    }
+
+    fun setWidgetAnchorStopId(stopId: String?) {
+        val normalized = stopId?.trim()?.takeIf { it.isNotEmpty() }
+        if (_uiState.value.settings.widgetAnchorStopId == normalized) return
+        val updated = preferences.updateSettings { it.copy(widgetAnchorStopId = normalized) }
         _uiState.update { it.copy(settings = updated) }
         regenerateWidgetPreview()
         requestWidgetUpdatesAsync(includeMap = true)

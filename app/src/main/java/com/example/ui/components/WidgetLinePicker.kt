@@ -1,6 +1,11 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,7 +63,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.FavoriteStop
 import com.example.data.model.LineSummary
+import com.example.data.model.UserWidgetSettings
+import com.example.data.model.WidgetCameraMode
+import com.example.data.model.WidgetMapConfig
 import com.example.data.model.tr
 import com.example.ui.glass.GlassCircleIconButton
 import com.example.ui.glass.glassInteractive
@@ -85,8 +94,9 @@ private val RegularBorder = Color(0x24FFFFFF)
 private val InactiveBorder = Color(0x16FFFFFF)
 
 /**
- * In-app modal sheet wrapper used by WidgetStudioScreen when pinning a Map widget,
- * prompting the user to pick the fixed GTT line before adding it to the Home Screen.
+ * In-app modal sheet wrapper used by WidgetStudioScreen when pinning a Map widget:
+ * Step 1 chooses the fixed GTT line, Step 2 lets the user configure direction filter and framing
+ * (whole line, around favorite stop, or around me with calibrated radius) for that specific widget.
  */
 @Composable
 fun WidgetLinePickerSheet(
@@ -94,14 +104,24 @@ fun WidgetLinePickerSheet(
     appSelectedLine: String,
     activeLines: List<LineSummary>,
     favoriteLines: List<String>,
+    favoriteStops: List<FavoriteStop> = emptyList(),
+    defaultSettings: UserWidgetSettings = UserWidgetSettings(),
     isLoadingLines: Boolean,
     lineCatalogError: String? = null,
-    onSelectLine: (String) -> Unit,
+    onConfirmConfig: (WidgetMapConfig) -> Unit,
     onRetryLoadLines: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onDismiss)
+    var chosenLine by remember { mutableStateOf<String?>(null) }
+
+    BackHandler {
+        if (chosenLine != null) {
+            chosenLine = null
+        } else {
+            onDismiss()
+        }
+    }
 
     val scrimInteraction = remember { MutableInteractionSource() }
     Box(
@@ -120,7 +140,7 @@ fun WidgetLinePickerSheet(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
+                .fillMaxHeight(0.88f)
                 .clickable(
                     interactionSource = sheetInteraction,
                     indication = null,
@@ -131,20 +151,64 @@ fun WidgetLinePickerSheet(
             color = WidgetPickerSurfaceColor,
             border = BorderStroke(1.dp, Color(0x2EFFFFFF)),
         ) {
-            WidgetLinePickerContent(
-                widgetSizeBadge = widgetSizeBadge,
-                currentWidgetLine = null,
-                appSelectedLine = appSelectedLine,
-                activeLines = activeLines,
-                favoriteLines = favoriteLines,
-                isLoadingLines = isLoadingLines,
-                lineCatalogError = lineCatalogError,
-                onSelectLine = onSelectLine,
-                onRetryLoadLines = onRetryLoadLines,
-                onClose = onDismiss,
-                applyStatusBarPadding = false,
-                modifier = Modifier.fillMaxSize(),
-            )
+            AnimatedContent(
+                targetState = chosenLine,
+                transitionSpec = {
+                    fadeIn(tween(170)) togetherWith fadeOut(tween(120))
+                },
+                label = "widget_pin_config_step",
+            ) { selectedLineCode ->
+                if (selectedLineCode == null) {
+                    WidgetLinePickerContent(
+                        widgetSizeBadge = widgetSizeBadge,
+                        currentWidgetLine = null,
+                        appSelectedLine = appSelectedLine,
+                        activeLines = activeLines,
+                        favoriteLines = favoriteLines,
+                        isLoadingLines = isLoadingLines,
+                        lineCatalogError = lineCatalogError,
+                        onSelectLine = { chosenLine = it },
+                        onRetryLoadLines = onRetryLoadLines,
+                        onClose = onDismiss,
+                        applyStatusBarPadding = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    val isSameAsStudioLine = selectedLineCode.equals(defaultSettings.selectedLine, ignoreCase = true)
+                    val initialMode = if (defaultSettings.cameraMode == WidgetCameraMode.FIXED_AREA && !isSameAsStudioLine) {
+                        WidgetCameraMode.AUTO_FIT_BUSES
+                    } else {
+                        defaultSettings.cameraMode
+                    }
+                    val initialConfig = remember(selectedLineCode, defaultSettings, isSameAsStudioLine) {
+                        WidgetMapConfig(
+                            lineCode = selectedLineCode,
+                            directionFilter = if (isSameAsStudioLine) {
+                                defaultSettings.widgetDirectionFilter
+                            } else {
+                                com.example.data.model.WidgetDirectionFilter.BOTH
+                            },
+                            cameraMode = initialMode,
+                            framingRadius = defaultSettings.widgetFramingRadius,
+                            anchorStopId = if (isSameAsStudioLine) defaultSettings.widgetAnchorStopId else null,
+                        )
+                    }
+                    WidgetMapConfigStep(
+                        widgetSizeBadge = widgetSizeBadge,
+                        initialConfig = initialConfig,
+                        favoriteStops = favoriteStops,
+                        colorByDirection = defaultSettings.colorByDirection,
+                        palette = defaultSettings.routeColorPalette,
+                        isReconfiguring = false,
+                        canGoBackToLinePicker = true,
+                        onChangeLine = { chosenLine = null },
+                        onConfirm = onConfirmConfig,
+                        onClose = onDismiss,
+                        applyStatusBarPadding = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }

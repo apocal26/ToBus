@@ -1,10 +1,14 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
+import com.example.data.model.GeoPoint
 import com.example.data.model.RefreshInterval
 import com.example.data.model.StopArrival
+import com.example.data.model.WidgetCameraMode
 import com.example.data.network.GttRealtimeRepository
+import com.example.data.preferences.ToBusPreferences
 import com.example.map.TransitMapBitmapRenderer
+import com.example.map.WidgetMapCameraAndScale
 import com.example.widget.BusMapWidgetProvider
 import com.example.widget.FavoriteAlertsWidgetProvider
 import com.example.widget.StopArrivalsWidgetProvider
@@ -215,6 +219,16 @@ internal class WidgetPreviewCoordinator(
             val widthPx = (state.previewSize.widthDp * density).toInt()
             val heightPx = (state.previewSize.heightDp * density).toInt()
 
+            val previewUserLocation = if (state.settings.cameraMode == WidgetCameraMode.AROUND_ME) {
+                state.userLocation?.let { GeoPoint(it.lat, it.lon) }
+                    ?: WidgetMapCameraAndScale.resolveBestLastKnownTurinLocation(
+                        context = appContext,
+                        prefs = ToBusPreferences.getInstance(appContext),
+                    )
+            } else {
+                null
+            }
+
             val bitmap = runCatching {
                 TransitMapBitmapRenderer.renderWidgetMap(
                     context = appContext,
@@ -226,6 +240,7 @@ internal class WidgetPreviewCoordinator(
                     routePatterns = state.routePatterns,
                     favoriteStops = state.favoriteStops,
                     isCompactSquare = state.previewSize.isSquare,
+                    userLocation = previewUserLocation,
                 )
             }.getOrNull()
 

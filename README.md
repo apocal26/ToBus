@@ -178,7 +178,7 @@ ToBus include **quattro widget Android nativi** (`Mappa 2×2`, `Mappa 4×2`, `Fe
     <td align="center" width="50%" valign="middle">
       <img src="docs/images/widget_map_4x2.png" alt="Widget Home Mappa 4x2" width="380" />
       <br />
-      <sub><b>Widget Mappa (4×2 e 2×2)</b>: mostra l'intero percorso della linea scelta con la posizione aggiornata dei mezzi e le frecce di direzione.</sub>
+      <sub><b>Widget Mappa (4×2 e 2×2)</b>: mostra la linea scelta con i mezzi in tempo reale e ridimensionamento dinamico sulle linee più affollate; puoi filtrare una singola direzione o inquadrare intorno alla tua fermata preferita / alla tua zona (1,5–4 km).</sub>
     </td>
     <td align="center" width="50%" valign="middle">
       <img src="docs/images/widget_stops_live.png" alt="Widget Home Fermate Live" width="360" />
@@ -189,6 +189,7 @@ ToBus include **quattro widget Android nativi** (`Mappa 2×2`, `Mappa 4×2`, `Fe
 </table>
 </div>
 
+- **Personalizzazione per singolo widget Mappa**: quando aggiungi o riconfiguri un widget Mappa sulla Home puoi scegliere in modo indipendente linea fissa, direzione singola (o entrambe) e inquadratura (tutta la linea, intorno alla tua fermata preferita o intorno a te con raggio calibrato).
 - **Widget Avvisi Preferite**: riepiloga direttamente nella schermata Home gli avvisi di servizio GTT e le deviazioni attive per le tue linee preferite.
 
 ---

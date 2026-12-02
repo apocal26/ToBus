@@ -207,12 +207,15 @@ internal class MapLocationController(
     }
 
     private fun handleNewLocation(location: Location, fromFreshFix: Boolean) {
+        val nowMillis = System.currentTimeMillis()
         val stateLoc = UserLocationState(
             lat = location.latitude,
             lon = location.longitude,
             accuracyMeters = location.accuracy.coerceIn(5f, 300f),
-            updatedAtMillis = System.currentTimeMillis(),
+            updatedAtMillis = nowMillis,
         )
+        com.example.data.preferences.ToBusPreferences.getInstance(appContext)
+            .setLastKnownUserLocation(location.latitude, location.longitude, nowMillis)
         uiState.update {
             it.copy(
                 userLocation = stateLoc,
