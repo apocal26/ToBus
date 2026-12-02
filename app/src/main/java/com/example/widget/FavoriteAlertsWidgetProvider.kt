@@ -22,6 +22,7 @@ import com.example.data.network.GttRealtimeRepository
 import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
 import com.example.notifications.FavoriteAlertNotifier
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -287,7 +288,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 favorites.isEmpty() -> emptyList()
                 preloadedAlerts != null -> preloadedAlerts
                 else -> withTimeoutOrNull(6_000L) {
-                    runCatching { repo.fetchServiceAlertsNow() }.getOrNull()
+                    runSuspendCatching { repo.fetchServiceAlertsNow() }.getOrNull()
                 } ?: repo.getLastCachedSnapshot()?.alerts
             }
 

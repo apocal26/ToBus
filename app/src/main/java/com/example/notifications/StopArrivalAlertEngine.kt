@@ -20,6 +20,7 @@ import com.example.data.network.DiagSeverity
 import com.example.data.network.GttRealtimeRepository
 import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1310,7 +1311,7 @@ object StopArrivalAlertEngine {
             return prev.second
         }
         val fetched = withTimeoutOrNull(4_500L) {
-            runCatching {
+            runSuspendCatching {
                 repo.fetchStopArrivals(
                     stop = rule.toTransitStop(),
                     preferredLine = rule.lineCode,
@@ -1405,13 +1406,13 @@ object StopArrivalAlertEngine {
                 .toSet()
         }
         val batch = withTimeoutOrNull(3_200L) {
-            runCatching { repo.getFastRoutePatternsBatch(lines, activeTripsByLine) }.getOrDefault(emptyMap())
+            runSuspendCatching { repo.getFastRoutePatternsBatch(lines, activeTripsByLine) }.getOrDefault(emptyMap())
         }.orEmpty().toMutableMap()
 
         for (code in lines) {
             if (batch[code].isNullOrEmpty()) {
                 val fetched = withTimeoutOrNull(2_500L) {
-                    runCatching { repo.fetchRoutePatterns(code) }.getOrDefault(emptyList())
+                    runSuspendCatching { repo.fetchRoutePatterns(code) }.getOrDefault(emptyList())
                 }.orEmpty()
                 if (fetched.isNotEmpty()) batch[code] = fetched
             }

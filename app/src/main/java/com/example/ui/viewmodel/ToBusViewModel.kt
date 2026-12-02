@@ -36,6 +36,7 @@ import com.example.notifications.StopArrivalAlertEngine
 import com.example.notifications.StopArrivalAlertScheduler
 import com.example.widget.BusMapWidgetProvider
 import com.example.widget.FavoriteAlertsWidgetProvider
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -174,7 +175,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             delay(2_500L)
             repository.prefetchStaticGtfsInBackground()
-            val staticCatalog = runCatching { repository.getKnownStaticLineCatalog() }.getOrDefault(emptyList())
+            val staticCatalog = runSuspendCatching { repository.getKnownStaticLineCatalog() }.getOrDefault(emptyList())
             if (staticCatalog.isNotEmpty()) {
                 _uiState.update { state ->
                     val merged = GttRealtimeRepository.mergeLiveSummariesWithStaticCatalog(
@@ -189,7 +190,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 syncLinePickerState()
             }
-            runCatching { repository.getStopSearchIndex() }
+            runSuspendCatching { repository.getStopSearchIndex() }
             if (_uiState.value.allActiveLines.size <= 1) {
                 ensureLineCatalogLoaded()
             }

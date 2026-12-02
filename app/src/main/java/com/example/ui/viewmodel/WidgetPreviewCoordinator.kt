@@ -12,6 +12,7 @@ import com.example.map.WidgetMapCameraAndScale
 import com.example.widget.BusMapWidgetProvider
 import com.example.widget.FavoriteAlertsWidgetProvider
 import com.example.widget.StopArrivalsWidgetProvider
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -178,7 +179,7 @@ internal class WidgetPreviewCoordinator(
                         val lineVehicles = cachedAll.filter {
                             it.lineCode.equals(fav.lineCode, ignoreCase = true)
                         }
-                        val arrivals = runCatching {
+                        val arrivals = runSuspendCatching {
                             repository.fetchStopArrivals(
                                 stop = fav.toTransitStop(),
                                 preferredLine = fav.lineCode,
@@ -229,7 +230,7 @@ internal class WidgetPreviewCoordinator(
                 null
             }
 
-            val bitmap = runCatching {
+            val bitmap = runSuspendCatching {
                 TransitMapBitmapRenderer.renderWidgetMap(
                     context = appContext,
                     widthPx = widthPx,

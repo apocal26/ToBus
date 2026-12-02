@@ -24,6 +24,7 @@ import com.example.data.network.DiagSeverity
 import com.example.data.network.GttRealtimeRepository
 import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -270,7 +271,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                             it.lineCode.equals(fav.lineCode, ignoreCase = true)
                         }.orEmpty()
                         val fetchedOrNull = withTimeoutOrNull(4_500L) {
-                            runCatching {
+                            runSuspendCatching {
                                 repo.fetchStopArrivals(
                                     stop = fav.toTransitStop(),
                                     preferredLine = fav.lineCode.ifBlank { settings.selectedLine },

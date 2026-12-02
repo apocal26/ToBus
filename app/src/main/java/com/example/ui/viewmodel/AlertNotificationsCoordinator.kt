@@ -20,6 +20,7 @@ import com.example.notifications.FavoriteAlertsScheduler
 import com.example.notifications.StopArrivalAlertEngine
 import com.example.notifications.StopArrivalAlertScheduler
 import com.example.widget.FavoriteAlertsWidgetProvider
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -281,6 +282,9 @@ internal class AlertNotificationsCoordinator(
                         )
                     }
                 }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                uiState.update { it.copy(isRefreshingAlerts = false) }
+                throw c
             } catch (_: Exception) {
                 uiState.update { it.copy(isRefreshingAlerts = false) }
             }
@@ -304,9 +308,9 @@ internal class AlertNotificationsCoordinator(
         withContext(Dispatchers.IO) {
             val clean = lineCode.trim().uppercase()
             if (clean.isEmpty()) return@withContext emptyList()
-            val fast = runCatching { repository.getFastRoutePatternsBatch(setOf(clean))[clean] }.getOrNull()
+            val fast = runSuspendCatching { repository.getFastRoutePatternsBatch(setOf(clean))[clean] }.getOrNull()
             if (!fast.isNullOrEmpty()) return@withContext fast
-            runCatching { repository.fetchRoutePatterns(clean) }.getOrDefault(emptyList())
+            runSuspendCatching { repository.fetchRoutePatterns(clean) }.getOrDefault(emptyList())
         }
 
     fun saveStopArrivalAlertRule(rule: StopArrivalAlertRule) {

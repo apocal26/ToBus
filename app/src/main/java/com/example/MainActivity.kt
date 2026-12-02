@@ -139,12 +139,11 @@ import com.example.widget.StopArrivalsWidgetProvider
 
 private enum class AppDestination(
     val route: String,
-    val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    MAP("map_screen", R.string.tab_map, ToBusIcons.MapRounded, ToBusIcons.MapOutlined),
-    WIDGET("widget_studio_screen", R.string.tab_widget, Icons.Rounded.Settings, Icons.Outlined.Settings);
+    MAP("map_screen", ToBusIcons.MapRounded, ToBusIcons.MapOutlined),
+    WIDGET("widget_studio_screen", Icons.Rounded.Settings, Icons.Outlined.Settings);
 
     fun localizedLabel(): String = when (this) {
         MAP -> tr("Mappa", "Map")

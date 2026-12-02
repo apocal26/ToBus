@@ -6,7 +6,12 @@ import java.util.TimeZone
 
 /**
  * Pure-Kotlin JSON parser and typed field readers used by [MatoMqttPayloadParser].
- * Zero Android dependencies so unit tests can run directly on the JVM.
+ * Zero Android dependencies so unit tests can run directly on the JVM (without relying on
+ * Android `org.json` stubs).
+ *
+ * Kept intentionally distinct from [MinimalJsonParser] because [parseNumber] preserves raw
+ * numeric tokens as [String] values for multi-format flattening of 5T MQTT payloads in
+ * [MatoMqttPayloadParser].
  */
 internal class MatoSimpleJsonParser(private val s: String) {
     private var pos = 0

@@ -40,6 +40,7 @@ import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
 import com.example.map.TransitMapBitmapRenderer
 import com.example.map.WidgetMapCameraAndScale
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -515,7 +516,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 emptyMap()
             }
             val loaded = withTimeoutOrNull(3_200L) {
-                runCatching { repo.getFastRoutePatternsBatch(lines, activeTripsByLine) }.getOrDefault(emptyMap())
+                runSuspendCatching { repo.getFastRoutePatternsBatch(lines, activeTripsByLine) }.getOrDefault(emptyMap())
             }.orEmpty().toMutableMap()
 
             val missing = lines.filter { loaded[it].isNullOrEmpty() }
@@ -524,7 +525,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                     coroutineScope {
                         missing.map { code ->
                             async {
-                                code to runCatching { repo.fetchRoutePatterns(code) }.getOrDefault(emptyList())
+                                code to runSuspendCatching { repo.fetchRoutePatterns(code) }.getOrDefault(emptyList())
                             }
                         }.forEach { deferred ->
                             val (code, pats) = deferred.await()
@@ -604,7 +605,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                     cleanLines.drop(1).map { extraLine ->
                         async {
                             withTimeoutOrNull(4_000L) {
-                                runCatching { repo.fetchLiveVehiclesForSingleLine(extraLine) }.getOrDefault(emptyList())
+                                runSuspendCatching { repo.fetchLiveVehiclesForSingleLine(extraLine) }.getOrDefault(emptyList())
                             }.orEmpty()
                         }
                     }
@@ -959,7 +960,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 snapshot = preloadedSnapshot ?: repo.getLastCachedSnapshot()
                 failed = fetchFailed
                 patterns = preloadedPatterns ?: withTimeoutOrNull(2_500L) {
-                    runCatching { repo.fetchRoutePatterns(lineCode) }
+                    runSuspendCatching { repo.fetchRoutePatterns(lineCode) }
                         .getOrDefault(emptyList())
                 }.orEmpty()
             } else {
@@ -1102,7 +1103,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             )
 
             val mapBitmap = withTimeoutOrNull(WIDGET_RENDER_TIMEOUT_MS) {
-                runCatching {
+                runSuspendCatching {
                     TransitMapBitmapRenderer.renderWidgetMap(
                         context = context,
                         widthPx = bitmapW,

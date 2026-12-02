@@ -16,6 +16,7 @@ import com.example.data.model.StopArrival
 import com.example.data.model.StopSearchEntry
 import com.example.data.model.TransitStop
 import com.example.data.model.TripDelayInfo
+import com.example.util.runSuspendCatching
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -1654,7 +1655,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         staticRouteStore.getStopSearchIndex()
 
     suspend fun prefetchStaticGtfsInBackground() {
-        runCatching { staticRouteStore.prefetchGtfsZip() }
+        runSuspendCatching { staticRouteStore.prefetchGtfsZip() }
     }
 
     suspend fun fetchRoutePatterns(

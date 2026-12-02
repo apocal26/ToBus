@@ -79,6 +79,7 @@ import com.example.ui.theme.TextHero
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
 import com.example.ui.theme.ToBusThemeTokens
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -485,7 +486,7 @@ fun WidgetMapConfigStep(
         }
         isLoadingPatterns = true
         patterns = withContext(Dispatchers.IO) {
-            runCatching {
+            runSuspendCatching {
                 GttRealtimeRepository.getInstance(context.applicationContext)
                     .fetchRoutePatterns(lineCode = cleanLine)
             }.getOrDefault(emptyList())

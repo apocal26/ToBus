@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.data.model.GeoPoint
 import com.example.data.model.RoutePattern
 import com.example.data.model.TransitStop
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,7 +104,7 @@ internal class GttRouteGeometryService(
         backgroundBatchScope.launch {
             var anyLoaded = false
             for (d in pending) {
-                val loaded = runCatching { withTimeoutOrNull(18_000L) { d.await() } }.getOrNull()
+                val loaded = runSuspendCatching { withTimeoutOrNull(18_000L) { d.await() } }.getOrNull()
                 if (!loaded.isNullOrEmpty()) anyLoaded = true
             }
             if (anyLoaded) {
@@ -168,14 +169,14 @@ internal class GttRouteGeometryService(
         // on line switch) so two threads never parse the 12.7MB GTFS zip simultaneously.
         if (!forceRefresh) {
             inFlightRouteFetches[memKey]?.let { existingDeferred ->
-                val awaited = runCatching { existingDeferred.await() }.getOrNull()
+                val awaited = runSuspendCatching { existingDeferred.await() }.getOrNull()
                 if (!awaited.isNullOrEmpty()) return@withContext awaited
             }
         }
         val myDeferred = CompletableDeferred<List<RoutePattern>>()
         val existingDeferred = if (!forceRefresh) inFlightRouteFetches.putIfAbsent(memKey, myDeferred) else null
         if (existingDeferred != null) {
-            val awaited = runCatching { existingDeferred.await() }.getOrNull()
+            val awaited = runSuspendCatching { existingDeferred.await() }.getOrNull()
             if (!awaited.isNullOrEmpty()) return@withContext awaited
         }
         if (existingDeferred == null) {
@@ -298,7 +299,7 @@ internal class GttRouteGeometryService(
 
         val store = staticRouteStoreProvider()
         if (store.hasCachedGtfsZip()) {
-            val fromZip = runCatching {
+            val fromZip = runSuspendCatching {
                 store.getRoutePatternsForLine(normalized, nowMillis, activeTripIds)
             }.getOrNull().orEmpty()
             if (fromZip.isNotEmpty()) {
@@ -399,7 +400,7 @@ internal class GttRouteGeometryService(
                                 }
                             }
                             if (linesStillNeeded.isNotEmpty()) {
-                                val fromZipBatch = runCatching {
+                                val fromZipBatch = runSuspendCatching {
                                     store.getRoutePatternsBatchForLines(
                                         lineCodes = linesStillNeeded,
                                         nowMillis = nowMillis,
@@ -423,6 +424,8 @@ internal class GttRouteGeometryService(
                                 }
                             }
                         }
+                    } catch (c: kotlinx.coroutines.CancellationException) {
+                        throw c
                     } catch (_: Throwable) {
                         newlyOwned.values.forEach { it.complete(emptyList()) }
                     } finally {
@@ -448,7 +451,7 @@ internal class GttRouteGeometryService(
             coroutineScope {
                 missingAfterRamAndDisk.take(6).forEach { norm ->
                     async {
-                        val fetched = runCatching {
+                        val fetched = runSuspendCatching {
                             fetchRoutePatterns(norm, activeTripIdsByLine[norm].orEmpty())
                         }.getOrNull().orEmpty()
                         if (fetched.isNotEmpty()) {

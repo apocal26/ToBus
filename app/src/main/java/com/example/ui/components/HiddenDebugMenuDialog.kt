@@ -61,6 +61,7 @@ import com.example.ui.viewmodel.ToBusUiState
 import com.example.widget.BusMapWidgetProvider
 import com.example.widget.FavoriteAlertsWidgetProvider
 import com.example.widget.StopArrivalsWidgetProvider
+import com.example.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -388,7 +389,7 @@ fun HiddenDebugMenuDialog(
                                         enabled = settings.notifyFavoriteLineAlerts,
                                         hasFavoriteLines = favs.isNotEmpty(),
                                     )
-                                    val alerts = runCatching {
+                                    val alerts = runSuspendCatching {
                                         GttRealtimeRepository.getInstance(context).fetchServiceAlertsNow()
                                     }.getOrNull()
                                     if (alerts != null) {
