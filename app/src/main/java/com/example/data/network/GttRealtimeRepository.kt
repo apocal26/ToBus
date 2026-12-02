@@ -1689,12 +1689,14 @@ class GttRealtimeRepository private constructor(context: Context) {
         liveVehicles: List<BusVehicle>,
         routePatterns: List<RoutePattern> = emptyList(),
         forceRefresh: Boolean = false,
+        onDeferredPatternsReady: (() -> Unit)? = null,
     ): List<StopArrival> = stopArrivalsCoordinator.fetchStopArrivals(
         stop = stop,
         preferredLine = preferredLine,
         liveVehicles = liveVehicles,
         routePatterns = routePatterns,
         forceRefresh = forceRefresh,
+        onDeferredPatternsReady = onDeferredPatternsReady,
     )
 
     internal fun deduplicateArrivals(

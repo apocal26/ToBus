@@ -11,6 +11,7 @@ import org.json.JSONObject
 import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 /**
@@ -24,10 +25,12 @@ internal object GttStopArrivalsParser {
 
     private const val TAG = "GttStopArrivalsParser"
     const val STOP_ARRIVAL_HORIZON_SEC = 50L * 60L
+    private const val MATO_STOP_DOWN_COOLDOWN_MS = 3L * 60L * 1000L
 
     private val preferredMatoEndpointIdx = AtomicInteger(0)
     private val preferredMatoPrefixIdx = AtomicInteger(0)
     private val preferredMatoQueryIdx = AtomicInteger(0)
+    private val matoStopDownUntilMillis = AtomicLong(0L)
 
     /**
      * Queries GTT Official AVM Palina API (`palina.getTransitiOld`) trying stop code and stop ID.
@@ -77,13 +80,15 @@ internal object GttStopArrivalsParser {
         stop: TransitStop,
         nowMillis: Long,
     ): List<StopArrival> {
-        // Put stopId FIRST (MATO gtfsId is `gtt:<stop_id>`), then stopCode
+        if (nowMillis < matoStopDownUntilMillis.get()) return emptyList()
+        // Put stopId FIRST (MATO gtfsId is `gtt:<stop_id>` on OTP2 or `1:<stop_id>` on OTP1), then stopCode
         val rawIds = listOf(stop.stopId, stop.stopCode)
             .map { it.trim().substringAfterLast(":") }
             .filter { it.isNotEmpty() }
             .distinct()
         val prefixTemplates = listOf(
             { code: String -> "gtt:$code" },
+            { code: String -> "1:$code" },
             { code: String -> "GTT:$code" },
             { code: String -> code },
         )
@@ -113,10 +118,13 @@ internal object GttStopArrivalsParser {
         if (endpoints.isEmpty()) return emptyList()
         val prefEp = preferredMatoEndpointIdx.get().coerceIn(0, endpoints.lastIndex)
         val orderedEndpointIndices = listOf(prefEp) + endpoints.indices.filter { it != prefEp }
+        var anyValidGraphQlResponse = false
 
         for (epIdx in orderedEndpointIndices) {
             val endpoint = endpoints[epIdx]
+            var endpointFailed = false
             for ((prefixIdx, gtfsStopId) in candidatePairs) {
+                if (endpointFailed) break
                 val escapedId = gtfsStopId.replace("\"", "")
                 val queries = listOf(
                     """
@@ -212,6 +220,7 @@ internal object GttStopArrivalsParser {
                 val prefQ = preferredMatoQueryIdx.get().coerceIn(0, queries.lastIndex)
                 val orderedQueryIndices = listOf(prefQ) + queries.indices.filter { it != prefQ }
                 for (qIdx in orderedQueryIndices) {
+                    if (endpointFailed) break
                     val query = queries[qIdx]
                     try {
                         val payload = JSONObject().put("query", query).toString()
@@ -224,10 +233,19 @@ internal object GttStopArrivalsParser {
                             .build()
 
                         httpClient.newCall(request).execute().use { resp ->
-                            if (!resp.isSuccessful) continue
+                            if (!resp.isSuccessful) {
+                                if (resp.code == 403 || resp.code == 404 || resp.code == 405 || resp.code >= 500) {
+                                    endpointFailed = true
+                                }
+                                continue
+                            }
                             val body = resp.body?.string() ?: continue
-                            val root = JSONObject(body)
+                            val root = runCatching { JSONObject(body) }.getOrNull() ?: continue
                             val dataObj = root.optJSONObject("data")
+                            if (dataObj != null) {
+                                anyValidGraphQlResponse = true
+                                matoStopDownUntilMillis.set(0L)
+                            }
                             if (dataObj != null && dataObj.isNull("stop")) {
                                 // Stop ID prefix does not exist on this endpoint — skip remaining query shapes
                                 break
@@ -242,10 +260,14 @@ internal object GttStopArrivalsParser {
                             }
                         }
                     } catch (e: Exception) {
+                        endpointFailed = true
                         Log.d(TAG, "MATO stop arrivals skip ($endpoint, $gtfsStopId): ${e.message}")
                     }
                 }
             }
+        }
+        if (!anyValidGraphQlResponse) {
+            matoStopDownUntilMillis.set(nowMillis + MATO_STOP_DOWN_COOLDOWN_MS)
         }
         return emptyList()
     }

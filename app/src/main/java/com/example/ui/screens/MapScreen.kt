@@ -144,6 +144,7 @@ fun MapScreen(
     onLocationPermissionResult: (Boolean) -> Unit,
     onSelectVehicle: (BusVehicle?) -> Unit,
     onSelectStop: (TransitStop?) -> Unit,
+    onNavigateBackFromInspector: (() -> Unit)? = null,
     onRefreshStopArrivals: () -> Unit,
     onToggleFavoriteStop: (TransitStop) -> Unit,
     onOpenFavoriteStop: (FavoriteStop) -> Unit,
@@ -220,8 +221,12 @@ fun MapScreen(
 
     BackHandler(enabled = uiState.selectedVehicle != null || uiState.selectedStop != null) {
         performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-        if (uiState.selectedVehicle != null) onSelectVehicle(null)
-        if (uiState.selectedStop != null) onSelectStop(null)
+        if (onNavigateBackFromInspector != null) {
+            onNavigateBackFromInspector()
+        } else {
+            if (uiState.selectedVehicle != null) onSelectVehicle(null)
+            if (uiState.selectedStop != null) onSelectStop(null)
+        }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(

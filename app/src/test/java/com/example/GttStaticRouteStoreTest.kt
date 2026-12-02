@@ -151,6 +151,85 @@ class GttStaticRouteStoreTest {
         assertEquals(setOf("55U", "55"), merged.first { it.lineCode == "55" }.rawRouteIds)
     }
 
+    @Test
+    fun byteStreamCsvScannerHandlesBomCrLfQuotesChunkBoundariesUtf8AndNonZeroColumns() {
+        val sb = StringBuilder()
+        sb.append("\uFEFFtrip_id,stop_id,stop_sequence,note\r\n")
+        // Pad >12 KB of non-matching rows to force multiple 4096-byte buffer wraps & line splits
+        for (i in 0 until 400) {
+            sb.append("skip_trip_").append(i).append(",999,").append(i).append(",Corso Vittorio Emanuele II\n")
+        }
+        sb.append("\" t_hit_1 \",250,1,San Quintino — Città Giardino àèìòù\r\n")
+        for (i in 0 until 200) {
+            sb.append("other_").append(i).append(",888,2,ignore\r\n")
+        }
+        // Final line intentionally without trailing newline
+        sb.append("t_hit_2,250,2,Crocetta")
+
+        val matched = mutableListOf<String>()
+        com.example.data.network.GtfsStaticCsvAndCalendar.scanCsvMatchingFirstColumn(
+            inputStream = sb.toString().toByteArray(Charsets.UTF_8).inputStream(),
+            targetColumnName = "trip_id",
+            wantedValues = listOf("t_hit_1", "t_hit_2"),
+            bufferSize = 4096,
+            onHeader = { cols -> cols["trip_id"] == 0 && cols["stop_id"] == 1 },
+            onMatchingLine = { line -> matched.add(line) },
+        )
+
+        assertEquals(2, matched.size)
+        assertTrue(matched[0].contains("Città Giardino àèìòù"))
+        assertEquals("t_hit_2,250,2,Crocetta", matched[1])
+
+        // Verify fallback when target column is NOT column 0
+        val reorderedCsv = "stop_id,trip_id,stop_sequence\n250,t_hit_2,1\n251,skip,2\n"
+        val nonZeroRows = mutableListOf<String>()
+        com.example.data.network.GtfsStaticCsvAndCalendar.scanCsvMatchingFirstColumn(
+            inputStream = reorderedCsv.toByteArray(Charsets.UTF_8).inputStream(),
+            targetColumnName = "trip_id",
+            wantedValues = listOf("t_hit_2"),
+            bufferSize = 4096,
+            onHeader = { cols -> cols["trip_id"] == 1 },
+            onMatchingLine = { line -> nonZeroRows.add(line) },
+        )
+        assertEquals(2, nonZeroRows.size)
+    }
+
+    @Test
+    fun extractsMultiLineBatchAcrossCrossingLinesIncluding4NAnd58B() {
+        val zipFile = createGtfsZip(
+            routesCsv = "route_id,route_short_name,route_long_name\n" +
+                "11U,11,Crocetta - Venaria\n" +
+                "4NU,4N,Navetta Strada del Drosso\n" +
+                "58BU,58/,Città Giardino\n",
+            tripsCsv = "route_id,service_id,trip_id,trip_headsign,direction_id,shape_id\n" +
+                "11U,FER,t11_0,Crocetta,0,sh_11_0\n" +
+                "4NU,FER,t4n_0,Navetta Strada del Drosso,0,sh_4n_0\n" +
+                "58BU,FER,t58b_0,Città Giardino,0,sh_58b_0\n",
+            shapesCsv = "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n" +
+                "sh_11_0,45.0680,7.6750,1\n" +
+                "sh_11_0,45.0660,7.6740,2\n" +
+                "sh_4n_0,45.0690,7.6760,1\n" +
+                "sh_4n_0,45.0650,7.6730,2\n" +
+                "sh_58b_0,45.0670,7.6745,1\n" +
+                "sh_58b_0,45.0640,7.6720,2\n",
+            stopTimesCsv = "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n" +
+                "t11_0,10:00:00,10:00:00,250,1\n" +
+                "t4n_0,10:05:00,10:05:00,250,1\n" +
+                "t58b_0,10:10:00,10:10:00,250,1\n",
+            stopsCsv = "stop_id,stop_code,stop_name,stop_lat,stop_lon\n" +
+                "250,250,SAN QUINTINO,45.0672,7.6746\n",
+        )
+
+        val batch = GttStaticRouteStore.extractPatternsBatchFromZip(
+            zipFile = zipFile,
+            targetLines = setOf("11", "4N", "58B"),
+        )
+        assertEquals(setOf("11", "4N", "58B"), batch.keys)
+        assertEquals("250", batch["11"]!!.first().stops.first().stopCode)
+        assertEquals("250", batch["4N"]!!.first().stops.first().stopCode)
+        assertEquals("250", batch["58B"]!!.first().stops.first().stopCode)
+    }
+
     private fun createGtfsZip(
         routesCsv: String,
         tripsCsv: String,

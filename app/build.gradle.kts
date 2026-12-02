@@ -17,12 +17,12 @@ android {
     ?.removePrefix("v")
     ?.removePrefix("V")
     ?.ifBlank { null }
-    ?: "1.1.0"
+    ?: "1.0"
   val ciVersionCode = (project.findProperty("tobusVersionCode") as? String)
     ?.trim()
     ?.toIntOrNull()
     ?.takeIf { it > 0 }
-    ?: 10100000
+    ?: 10000000
   val ciGithubRepo = (project.findProperty("tobusGithubRepo") as? String)
     ?.trim()
     ?.replace("\"", "")

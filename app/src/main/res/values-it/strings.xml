@@ -21,6 +21,7 @@
     <string name="cd_open_infomezzi">Apri Infomezzi nel browser</string>
     <string name="cd_sources_info">Stato fonti dati</string>
     <string name="cd_favorite_stop">Salva fermata nei preferiti</string>
+    <string name="cd_open_stop_in_maps">Apri questa fermata su Google Maps</string>
     <string name="cd_close">Chiudi</string>
     <string name="cd_scroll_more_lines">Scorri per vedere altre linee</string>
     <string name="cd_pin_widget">Aggiungi widget alla schermata Home</string>

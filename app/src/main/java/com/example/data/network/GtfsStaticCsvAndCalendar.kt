@@ -2,6 +2,7 @@ package com.example.data.network
 
 import com.example.data.model.GeoPoint
 import java.io.BufferedReader
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.util.Calendar
@@ -188,6 +189,163 @@ internal object GtfsStaticCsvAndCalendar {
             }
         }
         return false
+    }
+
+    private const val LF_BYTE: Byte = '\n'.code.toByte()
+    private const val CR_BYTE: Byte = '\r'.code.toByte()
+    private const val COMMA_BYTE: Byte = ','.code.toByte()
+    private const val QUOTE_BYTE: Byte = '"'.code.toByte()
+
+    /**
+     * Zero-allocation raw UTF-8 byte-stream CSV scanner for massive GTFS files (`stop_times.txt`,
+     * `shapes.txt`, `trips.txt`). When [targetColumnName] is column 0 (standard GTFS layout),
+     * non-matching rows are rejected directly on raw UTF-8 bytes without allocating a [String]
+     * or invoking UTF-8 char decoding. Falls back to standard full-line decoding if the target
+     * column is at a non-zero index.
+     */
+    fun scanCsvMatchingFirstColumn(
+        inputStream: InputStream,
+        targetColumnName: String,
+        wantedValues: Collection<String>,
+        bufferSize: Int = 64 * 1024,
+        onHeader: (Map<String, Int>) -> Boolean,
+        onMatchingLine: (String) -> Unit,
+    ) {
+        var buf = ByteArray(bufferSize.coerceAtLeast(4096))
+        var pos = 0
+        var filled = 0
+        var eof = false
+
+        var headerParsed = false
+        var filterCol0 = false
+        var wantedBytes: Array<ByteArray> = emptyArray()
+        var minWantedLen = Int.MAX_VALUE
+        var maxWantedLen = 0
+        val firstBytePresent = BooleanArray(256)
+
+        fun processSlice(lineStart: Int, lineEnd: Int): Boolean {
+            if (lineEnd <= lineStart) return true
+            if (!headerParsed) {
+                headerParsed = true
+                val headerLine = String(buf, lineStart, lineEnd - lineStart, StandardCharsets.UTF_8)
+                val cols = parseCsvHeader(headerLine)
+                if (!onHeader(cols)) return false
+                filterCol0 = cols[targetColumnName] == 0
+                if (filterCol0) {
+                    val encoded = ArrayList<ByteArray>(wantedValues.size)
+                    for (v in wantedValues) {
+                        val trimmed = v.trim()
+                        if (trimmed.isNotEmpty()) {
+                            val bytes = trimmed.toByteArray(StandardCharsets.UTF_8)
+                            encoded.add(bytes)
+                            if (bytes.size < minWantedLen) minWantedLen = bytes.size
+                            if (bytes.size > maxWantedLen) maxWantedLen = bytes.size
+                            firstBytePresent[bytes[0].toInt() and 0xFF] = true
+                        }
+                    }
+                    if (encoded.isEmpty()) return false
+                    wantedBytes = encoded.toTypedArray()
+                }
+                return true
+            }
+
+            if (!filterCol0) {
+                onMatchingLine(String(buf, lineStart, lineEnd - lineStart, StandardCharsets.UTF_8))
+                return true
+            }
+
+            var comma = -1
+            var scan = lineStart
+            while (scan < lineEnd) {
+                if (buf[scan] == COMMA_BYTE) {
+                    comma = scan
+                    break
+                }
+                scan++
+            }
+            if (comma <= lineStart) return true
+
+            var s = lineStart
+            var e = comma
+            while (s < e && (buf[s].toInt() and 0xFF) <= 0x20) s++
+            while (e > s && (buf[e - 1].toInt() and 0xFF) <= 0x20) e--
+            if (e - s >= 2 && buf[s] == QUOTE_BYTE && buf[e - 1] == QUOTE_BYTE) {
+                s++
+                e--
+                while (s < e && (buf[s].toInt() and 0xFF) <= 0x20) s++
+                while (e > s && (buf[e - 1].toInt() and 0xFF) <= 0x20) e--
+            }
+            val len = e - s
+            if (len < minWantedLen || len > maxWantedLen) return true
+            if (!firstBytePresent[buf[s].toInt() and 0xFF]) return true
+
+            for (w in wantedBytes) {
+                if (w.size == len && bytesMatch(buf, s, w)) {
+                    onMatchingLine(String(buf, lineStart, lineEnd - lineStart, StandardCharsets.UTF_8))
+                    return true
+                }
+            }
+            return true
+        }
+
+        while (true) {
+            var nl = -1
+            var i = pos
+            while (i < filled) {
+                if (buf[i] == LF_BYTE) {
+                    nl = i
+                    break
+                }
+                i++
+            }
+            if (nl >= 0) {
+                val lineStart = pos
+                var lineEnd = nl
+                if (lineEnd > lineStart && buf[lineEnd - 1] == CR_BYTE) {
+                    lineEnd--
+                }
+                pos = nl + 1
+                if (!processSlice(lineStart, lineEnd)) return
+                continue
+            }
+
+            if (eof) {
+                if (pos < filled) {
+                    var lineEnd = filled
+                    if (lineEnd > pos && buf[lineEnd - 1] == CR_BYTE) {
+                        lineEnd--
+                    }
+                    processSlice(pos, lineEnd)
+                }
+                return
+            }
+
+            // Compact unconsumed tail to start of buffer and read next chunk
+            if (pos > 0) {
+                val remaining = filled - pos
+                if (remaining > 0) {
+                    System.arraycopy(buf, pos, buf, 0, remaining)
+                }
+                filled = remaining
+                pos = 0
+            }
+            if (filled == buf.size) {
+                buf = buf.copyOf(buf.size * 2)
+            }
+            val read = inputStream.read(buf, filled, buf.size - filled)
+            if (read < 0) {
+                eof = true
+            } else if (read > 0) {
+                filled += read
+            }
+        }
+    }
+
+    private fun bytesMatch(buf: ByteArray, offset: Int, target: ByteArray): Boolean {
+        for (i in target.indices) {
+            if (buf[offset + i] != target[i]) return false
+        }
+        return true
     }
 
     fun simplifyPoints(points: List<GeoPoint>, maxPts: Int): List<GeoPoint> {

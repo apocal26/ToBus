@@ -6,9 +6,14 @@ import com.example.data.model.GeoPoint
 import com.example.data.model.RoutePattern
 import com.example.data.model.TransitStop
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -43,6 +48,8 @@ internal class GttRouteGeometryService(
 ) {
     private val routeMemoryCache = ConcurrentHashMap<String, List<RoutePattern>>()
     private val inFlightRouteFetches = ConcurrentHashMap<String, CompletableDeferred<List<RoutePattern>>>()
+    private val backgroundBatchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val zipBatchMutex = Mutex()
 
     @Volatile
     var lastRouteLoadSummary: String = "Nessun percorso caricato"
@@ -62,6 +69,48 @@ internal class GttRouteGeometryService(
 
     fun getMemoryCachedPatterns(normalizedLine: String): List<RoutePattern> =
         routeMemoryCache[normalizedLine].orEmpty()
+
+    fun getMemoryCachedPatternsBatch(lineCodes: Collection<String>): Map<String, List<RoutePattern>> {
+        if (lineCodes.isEmpty()) return emptyMap()
+        val todayYyyyMmDd = formatRomeYyyyMmDd(System.currentTimeMillis())
+        val out = HashMap<String, List<RoutePattern>>(lineCodes.size)
+        for (raw in lineCodes) {
+            val norm = GtfsRtProtobufParser.normalizeGttLineCode(raw)
+            if (norm.isEmpty() || norm == "?") continue
+            val cached = routeMemoryCache["${norm}_$todayYyyyMmDd"]?.takeIf { it.isNotEmpty() }
+                ?: routeMemoryCache[norm]?.takeIf { it.isNotEmpty() }
+            if (cached != null) out[norm] = cached
+        }
+        return out
+    }
+
+    /**
+     * Invokes [onReady] once any currently in-flight background route extractions for [lineCodes]
+     * finish and populate at least one newly cached line pattern.
+     */
+    fun notifyWhenInFlightComplete(
+        lineCodes: Collection<String>,
+        onReady: () -> Unit,
+    ) {
+        val todayYyyyMmDd = formatRomeYyyyMmDd(System.currentTimeMillis())
+        val pending = lineCodes
+            .map { GtfsRtProtobufParser.normalizeGttLineCode(it) }
+            .filter { it.isNotEmpty() && it != "?" }
+            .distinct()
+            .mapNotNull { norm -> inFlightRouteFetches["${norm}_$todayYyyyMmDd"] }
+            .distinct()
+        if (pending.isEmpty()) return
+        backgroundBatchScope.launch {
+            var anyLoaded = false
+            for (d in pending) {
+                val loaded = runCatching { withTimeoutOrNull(18_000L) { d.await() } }.getOrNull()
+                if (!loaded.isNullOrEmpty()) anyLoaded = true
+            }
+            if (anyLoaded) {
+                runCatching { onReady() }
+            }
+        }
+    }
 
     fun cacheRamCount(): Int = routeMemoryCache.size
 
@@ -317,45 +366,93 @@ internal class GttRouteGeometryService(
         if (missingAfterRamAndDisk.isEmpty()) return@withContext HashMap(result)
 
         val store = staticRouteStoreProvider()
-        val stillMissing = ArrayList<String>()
         if (store.hasCachedGtfsZip()) {
-            val fromZipBatch = runCatching {
-                store.getRoutePatternsBatchForLines(
-                    lineCodes = missingAfterRamAndDisk,
-                    nowMillis = nowMillis,
-                    activeTripIdsByLine = activeTripIdsByLine,
-                )
-            }.getOrNull().orEmpty()
+            val deferredsToAwait = LinkedHashMap<String, CompletableDeferred<List<RoutePattern>>>(missingAfterRamAndDisk.size)
+            val newlyOwned = LinkedHashMap<String, CompletableDeferred<List<RoutePattern>>>()
             for (norm in missingAfterRamAndDisk) {
-                val patterns = fromZipBatch[norm].orEmpty()
-                if (patterns.isNotEmpty()) {
-                    val memKey = "${norm}_$todayYyyyMmDd"
-                    val safeKey = norm.replace(SAFE_ROUTE_KEY_REGEX, "_")
-                    val diskFile = File(cacheDirProvider(), "route_v5_${safeKey}_$todayYyyyMmDd.json")
-                    cacheRouteStops(patterns)
-                    routeMemoryCache[memKey] = patterns
-                    routeMemoryCache[norm] = patterns
-                    runCatching { diskFile.writeText(serializePatterns(patterns)) }
-                    result[norm] = patterns
+                val memKey = "${norm}_$todayYyyyMmDd"
+                val freshDeferred = CompletableDeferred<List<RoutePattern>>()
+                val existing = inFlightRouteFetches.putIfAbsent(memKey, freshDeferred)
+                if (existing != null) {
+                    deferredsToAwait[norm] = existing
                 } else {
-                    stillMissing.add(norm)
+                    deferredsToAwait[norm] = freshDeferred
+                    newlyOwned[norm] = freshDeferred
                 }
             }
-        } else {
-            stillMissing.addAll(missingAfterRamAndDisk)
+
+            if (newlyOwned.isNotEmpty()) {
+                // Run the local GTFS ZIP batch scan on an application-scoped background coroutine
+                // serialized by zipBatchMutex so a caller's withTimeoutOrNull NEVER aborts or
+                // discards the extracted routes before they are persisted into RAM & disk cache.
+                backgroundBatchScope.launch {
+                    try {
+                        zipBatchMutex.withLock {
+                            val linesStillNeeded = ArrayList<String>(newlyOwned.size)
+                            for ((norm, deferred) in newlyOwned) {
+                                val memKey = "${norm}_$todayYyyyMmDd"
+                                val cachedNow = routeMemoryCache[memKey]?.takeIf { it.isNotEmpty() }
+                                if (cachedNow != null) {
+                                    deferred.complete(cachedNow)
+                                } else {
+                                    linesStillNeeded.add(norm)
+                                }
+                            }
+                            if (linesStillNeeded.isNotEmpty()) {
+                                val fromZipBatch = runCatching {
+                                    store.getRoutePatternsBatchForLines(
+                                        lineCodes = linesStillNeeded,
+                                        nowMillis = nowMillis,
+                                        activeTripIdsByLine = activeTripIdsByLine,
+                                    )
+                                }.getOrNull().orEmpty()
+                                for (norm in linesStillNeeded) {
+                                    val patterns = fromZipBatch[norm]
+                                        ?: fromZipBatch[GtfsStaticCsvAndCalendar.normalizeLineKey(norm)]
+                                        ?: emptyList()
+                                    if (patterns.isNotEmpty()) {
+                                        val memKey = "${norm}_$todayYyyyMmDd"
+                                        val safeKey = norm.replace(SAFE_ROUTE_KEY_REGEX, "_")
+                                        val diskFile = File(cacheDirProvider(), "route_v5_${safeKey}_$todayYyyyMmDd.json")
+                                        cacheRouteStops(patterns)
+                                        routeMemoryCache[memKey] = patterns
+                                        routeMemoryCache[norm] = patterns
+                                        runCatching { diskFile.writeText(serializePatterns(patterns)) }
+                                    }
+                                    newlyOwned[norm]?.complete(patterns)
+                                }
+                            }
+                        }
+                    } catch (_: Throwable) {
+                        newlyOwned.values.forEach { it.complete(emptyList()) }
+                    } finally {
+                        for ((norm, deferred) in newlyOwned) {
+                            if (!deferred.isCompleted) deferred.complete(emptyList())
+                            inFlightRouteFetches.remove("${norm}_$todayYyyyMmDd", deferred)
+                        }
+                    }
+                }
+            }
+
+            for ((norm, deferred) in deferredsToAwait) {
+                val patterns = deferred.await()
+                if (patterns.isNotEmpty()) {
+                    result[norm] = patterns
+                }
+            }
+            return@withContext HashMap(result)
         }
 
-        if (stillMissing.isNotEmpty()) {
-            withTimeoutOrNull(2_400L) {
-                coroutineScope {
-                    stillMissing.take(6).forEach { norm ->
-                        async {
-                            val fetched = runCatching {
-                                fetchRoutePatterns(norm, activeTripIdsByLine[norm].orEmpty())
-                            }.getOrNull().orEmpty()
-                            if (fetched.isNotEmpty()) {
-                                result[norm] = fetched
-                            }
+        // Local GTFS ZIP not on disk yet (fresh install): bounded network fallback.
+        withTimeoutOrNull(2_400L) {
+            coroutineScope {
+                missingAfterRamAndDisk.take(6).forEach { norm ->
+                    async {
+                        val fetched = runCatching {
+                            fetchRoutePatterns(norm, activeTripIdsByLine[norm].orEmpty())
+                        }.getOrNull().orEmpty()
+                        if (fetched.isNotEmpty()) {
+                            result[norm] = fetched
                         }
                     }
                 }

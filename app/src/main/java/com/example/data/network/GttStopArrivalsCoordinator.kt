@@ -103,6 +103,7 @@ internal class GttStopArrivalsCoordinator(
         liveVehicles: List<BusVehicle>,
         routePatterns: List<RoutePattern> = emptyList(),
         forceRefresh: Boolean = false,
+        onDeferredPatternsReady: (() -> Unit)? = null,
     ): List<StopArrival> = withContext(Dispatchers.IO) {
         val nowMillis = System.currentTimeMillis()
         val nowSec = nowMillis / 1000L
@@ -330,17 +331,24 @@ internal class GttStopArrivalsCoordinator(
             .map { it.first }
             .take(4)
 
+        var patternsTimedOut = false
         val (loadedPatterns, extraSingleLineVehicles) = coroutineScope {
             val patternsDeferred = async {
                 if (linesNeedingPatterns.isEmpty()) {
                     emptyMap()
                 } else {
-                    withTimeoutOrNull(3_200L) {
+                    val fetched = withTimeoutOrNull(4_800L) {
                         routeGeometryService.getFastRoutePatternsBatch(
                             lineCodes = linesNeedingPatterns,
                             activeTripIdsByLine = activeTripIdsByLine,
                         )
-                    }.orEmpty()
+                    }
+                    if (fetched == null) {
+                        patternsTimedOut = true
+                        routeGeometryService.getMemoryCachedPatternsBatch(linesNeedingPatterns)
+                    } else {
+                        fetched
+                    }
                 }
             }
             val extraVehiclesDeferred = async {
@@ -368,6 +376,12 @@ internal class GttStopArrivalsCoordinator(
         val resolvedActivePatterns = activePatterns.ifEmpty { loadedPatterns[normPref].orEmpty() }
         val otherLinePatterns: Map<String, List<RoutePattern>> = loadedPatterns.filterKeys {
             !it.equals(normPref, ignoreCase = true)
+        }
+        if (patternsTimedOut && onDeferredPatternsReady != null) {
+            routeGeometryService.notifyWhenInFlightComplete(linesNeedingPatterns) {
+                stopArrivalsCache.remove(cacheKey)
+                onDeferredPatternsReady()
+            }
         }
 
         val enrichedAllLivePool = if (extraSingleLineVehicles.isNotEmpty()) {
@@ -460,7 +474,7 @@ internal class GttStopArrivalsCoordinator(
             detail = "out=${finalArrivals.size} (RT=$rtCount GPS=$linkedGps) · Palina=${palinaArrivals.size} MaTO=${matoArrivals.size} extraBus=${extraSingleLineVehicles.size} pat=${otherLinePatterns.size}/${otherLineCodes.size}",
             severity = if (finalArrivals.isNotEmpty()) DiagSeverity.OK else DiagSeverity.INFO,
         )
-        if (finalArrivals.isNotEmpty()) {
+        if (finalArrivals.isNotEmpty() && !patternsTimedOut) {
             stopArrivalsCache[cacheKey] = CachedStopArrivals(nowMillis, finalArrivals)
             if (stopArrivalsCache.size > 40) {
                 val cutoff = nowMillis - STOP_ARRIVALS_CACHE_TTL_MS * 3L

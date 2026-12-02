@@ -284,6 +284,41 @@ object ToBusIcons {
         }
     }
 
+    val Directions: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Directions") {
+            path(
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.EvenOdd,
+            ) {
+                moveTo(22.43f, 10.59f)
+                lineToRelative(-9.01f, -9.01f)
+                curveToRelative(-0.75f, -0.75f, -2.07f, -0.76f, -2.83f, 0f)
+                lineToRelative(-9f, 9f)
+                curveToRelative(-0.78f, 0.78f, -0.78f, 2.04f, 0f, 2.82f)
+                lineToRelative(9f, 9f)
+                curveToRelative(0.39f, 0.39f, 0.9f, 0.58f, 1.41f, 0.58f)
+                curveToRelative(0.51f, 0f, 1.02f, -0.19f, 1.41f, -0.58f)
+                lineToRelative(8.99f, -8.99f)
+                curveToRelative(0.79f, -0.76f, 0.8f, -2.02f, 0.03f, -2.82f)
+                close()
+                moveTo(14f, 14.5f)
+                verticalLineTo(12f)
+                horizontalLineToRelative(-4f)
+                verticalLineToRelative(2f)
+                curveToRelative(0f, 0.55f, -0.45f, 1f, -1f, 1f)
+                reflectiveCurveToRelative(-1f, -0.45f, -1f, -1f)
+                verticalLineToRelative(-3f)
+                curveToRelative(0f, -0.55f, 0.45f, -1f, 1f, -1f)
+                horizontalLineToRelative(5f)
+                verticalLineTo(7.5f)
+                lineToRelative(3.15f, 3.15f)
+                curveToRelative(0.2f, 0.2f, 0.2f, 0.51f, 0f, 0.71f)
+                lineTo(14f, 14.5f)
+                close()
+            }
+        }
+    }
+
     val NotificationsActive: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         icon("NotificationsActive") {
             path(fill = SolidColor(Color.Black)) {

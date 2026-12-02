@@ -37,6 +37,14 @@ internal class StopFocusCoordinator(
     private var stopArrivalsJob: Job? = null
     private var focusArrivalJob: Job? = null
     private var stopSearchJob: Job? = null
+    private var returnStopAfterBus: TransitStop? = null
+    private var returnStopArrivalsSnapshot: List<StopArrival> = emptyList()
+    private var returnStopZoom: Double = 15.6
+
+    fun clearReturnOriginStop() {
+        returnStopAfterBus = null
+        returnStopArrivalsSnapshot = emptyList()
+    }
 
     fun cancelFocusJob() {
         focusArrivalJob?.cancel()
@@ -51,6 +59,7 @@ internal class StopFocusCoordinator(
     fun selectStop(stop: TransitStop?) {
         stopArrivalsJob?.cancel()
         focusArrivalJob?.cancel()
+        clearReturnOriginStop()
         if (stop == null) {
             uiState.update {
                 it.copy(
@@ -214,6 +223,10 @@ internal class StopFocusCoordinator(
                 ?: patternExtTerminus
                 ?: arrival.headsign.takeIf { it.isNotBlank() && !it.startsWith("Linea ", ignoreCase = true) }
 
+            returnStopAfterBus = stop
+            returnStopArrivalsSnapshot = currentState.stopArrivals
+            returnStopZoom = currentState.camera.zoom.coerceIn(15.2, CameraState.MAX_ZOOM)
+
             val flyId = nextCameraFlyId()
             val targetCam = CameraState(
                 centerLat = matched.latitude,
@@ -235,6 +248,42 @@ internal class StopFocusCoordinator(
             }
             resolveMissingVehicleStopNames(listOf(matched))
         }
+    }
+
+    /**
+     * When the currently inspected bus was opened from a stop arrival chip, Back returns cleanly
+     * to that origin stop pop-up and animates the camera back onto the stop so the user can
+     * immediately inspect other buses or lines.
+     */
+    fun returnToOriginStopFromBus(): Boolean {
+        val origin = returnStopAfterBus ?: return false
+        val cachedArrivals = returnStopArrivalsSnapshot
+        val targetZoom = returnStopZoom.coerceIn(15.4, CameraState.MAX_ZOOM)
+        clearReturnOriginStop()
+        stopArrivalsJob?.cancel()
+        focusArrivalJob?.cancel()
+
+        val flyId = nextCameraFlyId()
+        val targetCam = CameraState(
+            centerLat = origin.lat,
+            centerLon = origin.lon,
+            zoom = targetZoom,
+        )
+        uiState.update { current ->
+            current.copy(
+                selectedVehicleId = null,
+                focusedExternalVehicle = null,
+                focusedExternalTerminus = null,
+                focusedExternalRoutePatterns = emptyList(),
+                selectedStop = origin,
+                stopArrivals = cachedArrivals,
+                isLoadingStopArrivals = cachedArrivals.isEmpty(),
+                cameraFlyRequest = CameraFlyRequest(target = targetCam, id = flyId),
+                nowMillis = System.currentTimeMillis(),
+            )
+        }
+        refreshSelectedStopArrivals(silent = cachedArrivals.isNotEmpty())
+        return true
     }
 
     fun searchStops(query: String) {
@@ -299,7 +348,10 @@ internal class StopFocusCoordinator(
         selectStop(stop)
     }
 
-    fun refreshSelectedStopArrivals(silent: Boolean = false) {
+    fun refreshSelectedStopArrivals(
+        silent: Boolean = false,
+        allowDeferredPatternFollowUp: Boolean = true,
+    ) {
         val stop = uiState.value.selectedStop ?: return
         val line = uiState.value.settings.selectedLine
         val liveVehicles = uiState.value.lineVehicles
@@ -309,12 +361,27 @@ internal class StopFocusCoordinator(
             if (!silent) {
                 uiState.update { it.copy(isLoadingStopArrivals = true) }
             }
+            val onDeferredReady: (() -> Unit)? = if (allowDeferredPatternFollowUp) {
+                {
+                    scope.launch {
+                        if (uiState.value.selectedStop?.stopId == stop.stopId) {
+                            refreshSelectedStopArrivals(
+                                silent = true,
+                                allowDeferredPatternFollowUp = false,
+                            )
+                        }
+                    }
+                }
+            } else {
+                null
+            }
             val arrivals = repository.fetchStopArrivals(
                 stop = stop,
                 preferredLine = line,
                 liveVehicles = liveVehicles,
                 routePatterns = routePatterns,
-                forceRefresh = !silent,
+                forceRefresh = !silent || !allowDeferredPatternFollowUp,
+                onDeferredPatternsReady = onDeferredReady,
             )
             if (uiState.value.selectedStop?.stopId == stop.stopId) {
                 uiState.update {

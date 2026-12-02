@@ -44,6 +44,7 @@ Toccando un mezzo o una fermata direttamente sulla mappa si aprono i relativi pa
 </div>
 
 - **Multi-fonte e anti-duplicati**: incrocia **MaTO MQTT Live**, **GTT GTFS-RT** (`VehiclePositions` / `TripUpdates`), **BusOne Proxy** e **OTP GraphQL**, unificando lo stesso veicolo tra fonti diverse ed escludendo mezzi fuori percorso o dati obsoleti (con indicazione opzionale dei mezzi fermi in deposito).
+- **Navigazione rapida dalla fermata**: toccando una corsa `Live` la mappa aggancia il mezzo in diretta e il gesto **Indietro** riporta subito alla fermata con i suoi passaggi; nella stessa scheda puoi aprire la **palina esatta su Google Maps** (tramite coordinate GPS precise, senza confondere la direzione opposta) oppure attivare un **avviso rapido** per il prossimo passaggio.
 - **Linee e fermate preferite**: accessibili rapidamente sia dalla barra superiore nella mappa sia dal selettore linee/fermate.
 - **Avvisi di servizio GTT**: pulsante dedicato agli avvisi attivi o imminenti filtrati sulla linea selezionata.
 
@@ -117,6 +118,7 @@ Da **Impostazioni → Notifiche e Avvisi → Avvisi di arrivo bus** puoi creare 
 
 </div>
 
+- **Regole programmate o avviso al volo**: oltre alle fasce ricorrenti configurate nelle impostazioni, puoi attivare un **avviso singolo rapido** toccando la campanella accanto a qualsiasi linea nel pop-up di una fermata.
 - **Zero spam**: fuori dalle fasce orarie impostate (uguali per tutta la settimana o personalizzate giorno per giorno) l'app resta completamente dormiente senza consumare batteria né usare il GPS del telefono.
 - **Solo mezzi realmente tracciati via GPS**: segue la posizione reale del bus lungo il percorso fino alla fermata, chiudendosi automaticamente all'arrivo (o con un tocco su **Ferma**).
 - **Aggiornamenti rapidi a schermo spento**: attivando il permesso opzionale **Sveglie esatte** nella pagina degli avvisi, il conteggio si aggiorna ogni pochi secondi anche con app chiusa.
@@ -125,7 +127,7 @@ Da **Impostazioni → Notifiche e Avvisi → Avvisi di arrivo bus** puoi creare 
 
 ### Stili di mappa e temi colore
 
-Dalla sezione **Aspetto e Tema** puoi personalizzare lo stile della mappa e scegliere tra **4 palette di colori** per linee, fermate e bus (applicati sia nell'app sia nei widget):
+Dalla sezione **Aspetto e Tema** puoi personalizzare lo stile della mappa (con supporto all'icona adattiva monocromatica **Material You** sulla schermata Home) e scegliere tra **4 palette di colori** per linee, fermate e bus (applicati sia nell'app sia nei widget):
 
 <div align="center">
 
@@ -193,9 +195,9 @@ ToBus include **quattro widget Android nativi** (`Mappa 2×2`, `Mappa 4×2`, `Fe
 
 ## Aggiornamenti e Installazione
 
-1. Scarica l'APK più recente dalla pagina [**GitHub Releases**](https://github.com/apocal26/ToBus/releases/latest).
+1. Scarica l'APK più recente dalla pagina [**GitHub Releases**](https://github.com/apocal26/ToBus/releases/latest) (variante `arm64-v8a` per la maggior parte degli smartphone moderni, oppure `universal`).
 2. Installa il file su Android (`Android 7.0+`, API 24–37; Live Updates nativi su Android 16+).
-3. Le versioni successive possono essere verificate e scaricate direttamente dall'app: il pacchetto viene scaricato in background, avviato tramite il normale prompt di conferma di Android e rimosso automaticamente al termine.
+3. Le versioni successive possono essere verificate e scaricate direttamente dall'app: ToBus seleziona automaticamente il pacchetto ottimizzato per l'architettura del telefono, lo scarica in background, apre il normale prompt di conferma di Android e lo rimuove automaticamente al termine.
 
 ---
 
@@ -221,10 +223,10 @@ gradle :app:assembleDebug
 KEYSTORE_PATH=/percorso/keystore.jks \
 STORE_PASSWORD=*** \
 KEY_PASSWORD=*** \
-gradle :app:assembleRelease -PtobusVersionName=1.1.5 -PtobusVersionCode=10105000
+gradle :app:assembleRelease -PtobusVersionName=1.0 -PtobusVersionCode=10000000
 ```
 
-Il workflow GitHub Actions compila automaticamente l'APK release firmato e verifica allineamento e firma ad ogni tag `v*`.
+Il workflow GitHub Actions esegue i test unitari, compila automaticamente gli APK release firmati (`arm64-v8a`, `armeabi-v7a` e `universal`) e verifica allineamento e firma ad ogni tag `v*`.
 
 ---
 

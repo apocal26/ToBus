@@ -710,6 +710,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         val cleaned = GtfsRtProtobufParser.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
         val updated = preferences.updateSettings { it.copy(selectedLine = cleaned) }
+        stopFocusCoordinator.clearReturnOriginStop()
         repository.notifyFocusLineSwitched(cleaned)
         if (GttRealtimeRepository.shouldRunMatoStream(updated.dataSourceMode)) {
             repository.startMatoLiveStream(cleaned) { onMatoLivePush() }
@@ -984,6 +985,9 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectVehicle(vehicle: BusVehicle?) {
+        if (vehicle == null || vehicle.vehicleId != _uiState.value.selectedVehicleId) {
+            stopFocusCoordinator.clearReturnOriginStop()
+        }
         if (vehicle != null) {
             stopFocusCoordinator.cancelSelectionJobs()
         }
@@ -1014,6 +1018,20 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 cameraFlyRequest = flyReq ?: state.cameraFlyRequest,
                 nowMillis = System.currentTimeMillis(),
             )
+        }
+    }
+
+    fun navigateBackFromInspector() {
+        val state = _uiState.value
+        if (state.selectedVehicle != null) {
+            if (stopFocusCoordinator.returnToOriginStopFromBus()) {
+                return
+            }
+            selectVehicle(null)
+            return
+        }
+        if (state.selectedStop != null) {
+            selectStop(null)
         }
     }
 

@@ -685,6 +685,7 @@ private fun ToBusApp(
                             onLocationPermissionResult = viewModel::onLocationPermissionResult,
                             onSelectVehicle = viewModel::selectVehicle,
                             onSelectStop = viewModel::selectStop,
+                            onNavigateBackFromInspector = viewModel::navigateBackFromInspector,
                             onRefreshStopArrivals = refreshStopArrivals,
                             onToggleFavoriteStop = viewModel::toggleFavoriteStop,
                             onOpenFavoriteStop = viewModel::openFavoriteStop,

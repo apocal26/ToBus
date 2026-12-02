@@ -21,6 +21,7 @@
     <string name="cd_open_infomezzi">Open Infomezzi in browser</string>
     <string name="cd_sources_info">Data sources status</string>
     <string name="cd_favorite_stop">Save stop to favorites</string>
+    <string name="cd_open_stop_in_maps">Open exact stop in Google Maps</string>
     <string name="cd_close">Close</string>
     <string name="cd_scroll_more_lines">Scroll to see more lines</string>
     <string name="cd_pin_widget">Add widget to Home screen</string>

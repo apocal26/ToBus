@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -72,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -113,6 +119,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSubtitle
 import com.example.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.launch
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -630,9 +637,12 @@ internal fun SelectedStopArrivalsCard(
     } else {
         Color(routeColorPalette.onPrimaryArgb)
     }
+    val context = LocalContext.current
+    val view = LocalView.current
     val clockFormat = remember { SimpleDateFormat("HH:mm", Locale.ITALY) }
     val displayStopName = remember(stop.name) { shortTurinPlaceName(stop.name) }
     val shortTerminus = remember(terminusName) { terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName) }
+    val canOpenInMaps = remember(stop.lat, stop.lon) { hasValidStopCoordinates(stop.lat, stop.lon) }
 
     // Group arrivals cleanly by line (tracked line first, then by earliest arrival)
     val groupedLines = remember(arrivals, selectedLine) {
@@ -649,8 +659,8 @@ internal fun SelectedStopArrivalsCard(
 
     val stopCardContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.padding(start = 15.dp, end = 12.dp, top = 12.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(start = 15.dp, end = 12.dp, top = 6.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             StopArrivalsCardHeader(
                 displayStopName = displayStopName,
@@ -660,10 +670,18 @@ internal fun SelectedStopArrivalsCard(
                 favoriteAccent = Color(routeColorPalette.primaryArgb),
                 isFavorite = isFavorite,
                 isLoading = isLoading,
+                canOpenInMaps = canOpenInMaps,
+                onOpenInMaps = {
+                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    openStopInGoogleMaps(context, stop, displayStopName)
+                },
                 onToggleFavorite = onToggleFavorite,
                 onRefresh = onRefresh,
                 onClose = onClose,
             )
+            if (!canOpenInMaps) {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             // Grouped arrivals content (one crisp card per line with time + minutes + Live/Stimato)
             val stopContentState = when {
@@ -925,6 +943,8 @@ private fun StopArrivalsCardHeader(
     favoriteAccent: Color,
     isFavorite: Boolean,
     isLoading: Boolean,
+    canOpenInMaps: Boolean,
+    onOpenInMaps: () -> Unit,
     onToggleFavorite: () -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
@@ -933,69 +953,138 @@ private fun StopArrivalsCardHeader(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AccentIconBadge(
-            icon = Icons.Rounded.Place,
-            accent = badgeAccent,
-            size = 38.dp,
-            iconSize = 19.dp,
-        )
+        Box(modifier = Modifier.padding(bottom = if (canOpenInMaps) 4.dp else 0.dp)) {
+            AccentIconBadge(
+                icon = Icons.Rounded.Place,
+                accent = badgeAccent,
+                size = 38.dp,
+                iconSize = 19.dp,
+            )
+        }
         Spacer(modifier = Modifier.width(10.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            Text(
-                text = displayStopName,
-                style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Line 1: Single-line stop name + ergonomic 40x40dp utility actions (Star / Refresh / Close)
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = "#$displayCode",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSubtitle,
+                    text = displayStopName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 4.dp),
                 )
-                if (shortTerminus != null) {
-                    DirectionColorBadge(
-                        label = shortTerminus,
-                        accent = badgeAccent,
-                        prefix = "→",
+                Spacer(modifier = Modifier.width(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StopHeaderGhostActionButton(
+                        icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
+                        contentDescription = stringResource(R.string.cd_favorite_stop),
+                        tint = if (isFavorite) favoriteAccent else TextSubtitle.copy(alpha = 0.78f),
+                        iconSize = 19.dp,
+                        buttonSize = 40.dp,
+                        activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
+                        onClick = onToggleFavorite,
+                        modifier = Modifier.testTag("favorite_stop_button"),
+                    )
+                    StopHeaderGhostActionButton(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.cd_refresh_map),
+                        tint = if (isLoading) badgeAccent else TextSubtitle.copy(alpha = 0.78f),
+                        iconSize = 18.dp,
+                        buttonSize = 40.dp,
+                        spinning = isLoading,
+                        onClick = onRefresh,
+                        modifier = Modifier.testTag("refresh_stop_arrivals_button"),
+                    )
+                    StopHeaderGhostActionButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_close),
+                        tint = TextSubtitle.copy(alpha = 0.88f),
+                        iconSize = 16.dp,
+                        buttonSize = 40.dp,
+                        showSubtleBackdrop = true,
+                        onClick = onClose,
+                        modifier = Modifier.testTag("close_stop_card_button"),
+                    )
+                }
+            }
+
+            // Line 2: Stop code + direction badge + discreet inline Maps pill with enlarged 44x38dp hit area
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(top = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "#$displayCode",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    if (shortTerminus != null) {
+                        DirectionColorBadge(
+                            label = shortTerminus,
+                            accent = badgeAccent,
+                            prefix = "→",
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
+                if (canOpenInMaps) {
+                    StopMapsPillButton(
+                        onClick = onOpenInMaps,
+                        modifier = Modifier.testTag("open_stop_in_maps_button"),
                     )
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StopHeaderGhostActionButton(
-                icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
-                contentDescription = stringResource(R.string.cd_favorite_stop),
-                tint = if (isFavorite) favoriteAccent else TextSubtitle.copy(alpha = 0.78f),
-                iconSize = 19.dp,
-                activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
-                onClick = onToggleFavorite,
-                modifier = Modifier.testTag("favorite_stop_button"),
-            )
-            StopHeaderGhostActionButton(
-                icon = Icons.Rounded.Refresh,
-                contentDescription = stringResource(R.string.cd_refresh_map),
-                tint = if (isLoading) badgeAccent else TextSubtitle.copy(alpha = 0.78f),
-                iconSize = 18.dp,
-                spinning = isLoading,
-                onClick = onRefresh,
-                modifier = Modifier.testTag("refresh_stop_arrivals_button"),
-            )
-            StopHeaderGhostActionButton(
-                icon = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.cd_close),
-                tint = TextSubtitle.copy(alpha = 0.88f),
-                iconSize = 16.dp,
-                showSubtleBackdrop = true,
-                onClick = onClose,
-                modifier = Modifier.testTag("close_stop_card_button"),
+    }
+}
+
+@Composable
+private fun StopMapsPillButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val fill = if (pressed) Color(0x2CFFFFFF) else Color(0x16FFFFFF)
+    val border = if (pressed) Color(0x48FFFFFF) else Color(0x28FFFFFF)
+
+    // Generous 44x38dp touch target around the compact 32x24dp visual pill (zero visual bloat)
+    Box(
+        modifier = modifier
+            .size(width = 44.dp, height = 38.dp)
+            .glassInteractive(interactionSource = interactionSource, onClick = onClick),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 3.dp)
+                .background(fill, RoundedCornerShape(999.dp))
+                .border(1.dp, border, RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ToBusIcons.Directions,
+                contentDescription = stringResource(R.string.cd_open_stop_in_maps),
+                tint = TextPrimary.copy(alpha = 0.86f),
+                modifier = Modifier.size(15.dp),
             )
         }
     }
@@ -1369,6 +1458,7 @@ private fun StopHeaderGhostActionButton(
     iconSize: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    buttonSize: Dp = 48.dp,
     showSubtleBackdrop: Boolean = false,
     activeHaloColor: Color = Color.Unspecified,
     spinning: Boolean = false,
@@ -1418,7 +1508,7 @@ private fun StopHeaderGhostActionButton(
 
     Box(
         modifier = modifier
-            .size(48.dp)
+            .size(buttonSize)
             .glassInteractive(interactionSource = interactionSource, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1442,5 +1532,101 @@ private fun StopHeaderGhostActionButton(
                     .graphicsLayer { rotationZ = rotation },
             )
         }
+    }
+}
+
+internal fun hasValidStopCoordinates(lat: Double, lon: Double): Boolean =
+    lat.isFinite() &&
+        lon.isFinite() &&
+        lat in -90.0..90.0 &&
+        lon in -180.0..180.0 &&
+        (abs(lat) > 0.0001 || abs(lon) > 0.0001)
+
+/**
+ * Builds an exact-coordinate `geo:` URI (`geo:lat,lon?q=lat,lon(Label)`) so Google Maps pins
+ * the exact pole/sidewalk of this GTFS stop without running a fuzzy text search that could
+ * snap to the opposite direction or another similarly named stop.
+ */
+internal fun buildExactStopMapsGeoUriString(
+    stop: TransitStop,
+    displayStopName: String = shortTurinPlaceName(stop.name),
+): String? {
+    if (!hasValidStopCoordinates(stop.lat, stop.lon)) return null
+    val latStr = String.format(Locale.US, "%.6f", stop.lat)
+    val lonStr = String.format(Locale.US, "%.6f", stop.lon)
+    val cleanName = displayStopName
+        .replace('(', ' ')
+        .replace(')', ' ')
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    val code = stop.displayCode
+        .replace('(', ' ')
+        .replace(')', ' ')
+        .trim()
+    val rawLabel = when {
+        cleanName.isNotEmpty() && code.isNotEmpty() -> "$cleanName #$code"
+        cleanName.isNotEmpty() -> cleanName
+        code.isNotEmpty() -> "Fermata #$code"
+        else -> ""
+    }
+    if (rawLabel.isEmpty()) {
+        return "geo:$latStr,$lonStr?q=$latStr,$lonStr"
+    }
+    val encodedLabel = URLEncoder.encode(rawLabel, "UTF-8").replace("+", "%20")
+    return "geo:$latStr,$lonStr?q=$latStr,$lonStr($encodedLabel)"
+}
+
+/**
+ * Exact-coordinate Google Maps web fallback URL when no native maps app is installed.
+ */
+internal fun buildExactStopMapsWebUrl(stop: TransitStop): String? {
+    if (!hasValidStopCoordinates(stop.lat, stop.lon)) return null
+    val latStr = String.format(Locale.US, "%.6f", stop.lat)
+    val lonStr = String.format(Locale.US, "%.6f", stop.lon)
+    return "https://www.google.com/maps/search/?api=1&query=$latStr,$lonStr"
+}
+
+internal fun openStopInGoogleMaps(
+    context: Context,
+    stop: TransitStop,
+    displayStopName: String = shortTurinPlaceName(stop.name),
+): Boolean {
+    val geoUriString = buildExactStopMapsGeoUriString(stop, displayStopName) ?: return false
+    val geoUri = Uri.parse(geoUriString)
+    val extraFlags = if (context !is Activity) Intent.FLAG_ACTIVITY_NEW_TASK else 0
+
+    // 1. Prefer Google Maps directly for immediate exact-pin + Directions access
+    val googleMapsIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        setPackage("com.google.android.apps.maps")
+        if (extraFlags != 0) addFlags(extraFlags)
+    }
+    try {
+        context.startActivity(googleMapsIntent)
+        return true
+    } catch (_: ActivityNotFoundException) {
+        // Google Maps not installed; try any registered geo: handler
+    }
+
+    // 2. Fallback to any installed map app supporting geo: URIs
+    val genericGeoIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        if (extraFlags != 0) addFlags(extraFlags)
+    }
+    try {
+        context.startActivity(genericGeoIntent)
+        return true
+    } catch (_: ActivityNotFoundException) {
+        // No map app installed; fall back to exact-coordinate Google Maps web URL
+    }
+
+    // 3. Final browser fallback using exact coordinates (never text search)
+    val webUrl = buildExactStopMapsWebUrl(stop) ?: return false
+    val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)).apply {
+        if (extraFlags != 0) addFlags(extraFlags)
+    }
+    return try {
+        context.startActivity(webIntent)
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 }

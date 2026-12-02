@@ -16,7 +16,7 @@ Descrivi brevemente il problema riscontrato.
 Descrivi il comportamento atteso.
 
 **Dispositivo e versione**
-- Versione ToBus: es. `v1.1.5`
+- Versione ToBus: es. `v1.0`
 - Versione Android / Modello: es. `Android 16 / Pixel`
 
 **Log diagnostico (opzionale ma utilissimo)**
