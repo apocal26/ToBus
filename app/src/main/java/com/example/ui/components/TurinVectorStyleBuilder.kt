@@ -817,7 +817,7 @@ internal object TurinVectorStyleBuilder {
                     .put("type", "raster")
                     .put("tiles", tilesArr)
                     .put("tileSize", 256)
-                    .put("maxzoom", 19)
+                    .put("maxzoom", 18)
                     .put(
                         "attribution",
                         "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",

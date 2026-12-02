@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.util.Log
 import com.example.data.model.RefreshInterval
 import com.example.data.preferences.ToBusPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,6 +75,8 @@ class WidgetRefreshJobService : JobService() {
                         useCachedOnly = false,
                     )
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.d(TAG, "Job refresh widget saltato: ${e.message}")
             } finally {

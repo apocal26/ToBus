@@ -32,6 +32,7 @@ import okio.ByteString.Companion.toByteString
  * vehicle payload decoding to [MatoMqttPayloadParser].
  */
 class MatoMqttLiveClient(
+    private val isDedicatedServiceClient: Boolean = false,
     private val baseClientProvider: () -> OkHttpClient,
 ) {
     private val wsClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -369,7 +370,8 @@ class MatoMqttLiveClient(
             val entry = iterator.next()
             val v = entry.value
             if (v.fetchedAtMillis < cutoff) {
-                if (focus.isNotEmpty() &&
+                if (!isDedicatedServiceClient &&
+                    focus.isNotEmpty() &&
                     (v.lineCode.equals(focus, ignoreCase = true) || v.rawRouteId.equals(focus, ignoreCase = true))
                 ) {
                     val silentSec = ((nowMillis - v.fetchedAtMillis) / 1000L).coerceAtLeast(0L)
@@ -440,7 +442,7 @@ class MatoMqttLiveClient(
                 if (distM <= 5.0) return
             }
             retainedCandidatesById[canonId] = normalizedBus
-            if (isFocused && existingRetained == null) {
+            if (!isDedicatedServiceClient && isFocused && existingRetained == null) {
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.VEHICLE,
                     message = "#$canonId L.${normalizedBus.lineCode} MQTT_STAGED_RETAINED",
@@ -469,11 +471,12 @@ class MatoMqttLiveClient(
                 verifiedMoveMillis = normalizedBus.fetchedAtMillis
             }
             retainedCandidatesById.remove(canonId)
-            if (isFocused) {
+            if (!isDedicatedServiceClient && isFocused) {
+                val spdTag = normalizedBus.speedKmh?.let { "${it.toInt()}kmh" } ?: "-"
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.VEHICLE,
                     message = "#$canonId L.${normalizedBus.lineCode} MQTT_PROMOTED_LIVE",
-                    detail = "from=retained delta=${deltaM.toInt()}m spd=${normalizedBus.speedKmh?.toInt() ?: -1}kmh age=${ToBusDiagnosticsLog.formatDurationCompact(normalizedBus.gpsAgeSeconds(normalizedBus.fetchedAtMillis))} pos=${ToBusDiagnosticsLog.formatCoordPair(normalizedBus.latitude, normalizedBus.longitude)}",
+                    detail = "from=retained delta=${deltaM.toInt()}m spd=$spdTag age=${ToBusDiagnosticsLog.formatDurationCompact(normalizedBus.gpsAgeSeconds(normalizedBus.fetchedAtMillis))} pos=${ToBusDiagnosticsLog.formatCoordPair(normalizedBus.latitude, normalizedBus.longitude)}",
                     severity = DiagSeverity.OK,
                     timestampMillis = normalizedBus.fetchedAtMillis,
                 )
@@ -644,9 +647,10 @@ class MatoMqttLiveClient(
                                     reconnectAttempt = 0
                                     lastErrorDetail = null
                                     justConnected = true
+                                    val svcSuffix = if (isDedicatedServiceClient) " [svc]" else ""
                                     ToBusDiagnosticsLog.record(
                                         category = DiagCategory.MQTT,
-                                        message = "CONNACK OK [${profile.label}]",
+                                        message = "CONNACK OK [${profile.label}]$svcSuffix",
                                         detail = "linea=$focusedLine subProto=${profile.subProtocol ?: "none"}",
                                         severity = DiagSeverity.OK,
                                     )
@@ -808,9 +812,10 @@ class MatoMqttLiveClient(
                         if (lastErrorDetail == null) {
                             lastErrorDetail = "Chiuso ($code)"
                         }
+                        val svcSuffix = if (isDedicatedServiceClient) " [svc]" else ""
                         ToBusDiagnosticsLog.record(
                             category = DiagCategory.MQTT,
-                            message = "WS chiuso ($code) [${profile.label}]",
+                            message = "WS chiuso ($code) [${profile.label}]$svcSuffix",
                             detail = "raw=${rawPublishCount.get()} parsed=${parsedVehicleCount.get()} subOk=${subAckAcceptedCount.get()}/rej=${subAckRejectedCount.get()}",
                             severity = DiagSeverity.WARN,
                         )
@@ -832,9 +837,10 @@ class MatoMqttLiveClient(
                         val codePart = response?.code?.let { "HTTP $it · " }.orEmpty()
                         lastErrorDetail = (codePart + (t.message ?: "Errore WS")).take(44)
                         Log.d(TAG, "MaTO MQTT fail [${profile.label}]: $lastErrorDetail")
+                        val svcSuffix = if (isDedicatedServiceClient) " [svc]" else ""
                         ToBusDiagnosticsLog.record(
                             category = DiagCategory.MQTT,
-                            message = "Errore WS [${profile.label}]: $lastErrorDetail",
+                            message = "Errore WS [${profile.label}]$svcSuffix: $lastErrorDetail",
                             detail = "attempt=$reconnectAttempt",
                             severity = DiagSeverity.ERROR,
                         )

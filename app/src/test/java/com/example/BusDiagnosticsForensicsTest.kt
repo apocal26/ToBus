@@ -765,4 +765,271 @@ class BusDiagnosticsForensicsTest {
         val s4 = GttVehicleMergeEngine.evaluateKinematicAnomalies(listOf(f4LoopingBackFast), poses, t4)
         assertTrue("Runaway vehicle still sprinting at >75s mark must remain quarantined", s4.isEmpty())
     }
+
+    @Test
+    fun sameLineTripRolloverAtTerminus_preservesOfficialCorroborationWithoutLeakingOldTrip() {
+        // Reproduces real Line 4 #8026/#8021 Falchera Capolinea case:
+        // MaTO already rolled over to the outbound tripId while GTT Ufficiale still holds the previous inbound tripId.
+        val matoTerminus = makeBus(
+            id = "8026",
+            line = "4",
+            lat = 45.0600,
+            lon = 7.6600,
+            ageSec = 4L,
+            stationarySec = 150L,
+            movedAgoSec = 150L,
+            speedKmh = 0f,
+            sourceName = "MaTO Live",
+            sources = setOf("MaTO Live"),
+        ).copy(tripId = "TRIP_OUTBOUND_NEW", directionId = null, stopId = null)
+
+        val gttPrevTrip = makeBus(
+            id = "8026",
+            line = "4",
+            lat = 45.0601,
+            lon = 7.6601,
+            ageSec = 45L,
+            sourceName = "GTT Ufficiale",
+            sources = setOf("GTT Ufficiale"),
+        ).copy(tripId = "TRIP_INBOUND_OLD", directionId = 0, stopId = "OLD_INBOUND_STOP")
+
+        val merged = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(matoTerminus),
+            gttVehicles = listOf(gttPrevTrip),
+            busOneVehicles = emptyList(),
+            nowMillis = baseNowMillis,
+            focusLine = "4",
+        )
+        assertEquals(1, merged.size)
+        val tram = merged.first()
+        assertEquals("MaTO Live", tram.sourceName)
+        assertEquals("TRIP_OUTBOUND_NEW", tram.tripId)
+        assertNull("Must never bleed old inbound directionId across trip conflict", tram.directionId)
+        assertNull("Must never bleed old inbound stopId across trip conflict", tram.stopId)
+        assertTrue(
+            "Same-line non-frozen GTT must remain in contributingSources across terminus trip rollover",
+            "GTT Ufficiale" in tram.contributingSources,
+        )
+        assertFalse(GttFleetAnalyzer.isMatoOnlySource(tram))
+        assertTrue("Tram at (45.0600, 7.6600) must be assessed at terminus", GttFleetAnalyzer.assess(tram, sampleRoute, baseNowMillis).isAtTerminus)
+        val audit = GttFleetAnalyzer.filterOutConfirmedPhantomsAndDeadGhostsWithAudit(
+            vehicles = listOf(tram),
+            routePatterns = sampleRoute,
+            nowMillis = baseNowMillis,
+            healthyOfficialGtfsOnline = true,
+        )
+        assertEquals("Corroborated tram at capolinea must NOT be dropped after 150s layover", 1, audit.kept.size)
+
+        // Contrast: a genuine uncorroborated MaTO-only ghost at the same terminus MUST still be dropped at 150s
+        val uncorroboratedAudit = GttFleetAnalyzer.filterOutConfirmedPhantomsAndDeadGhostsWithAudit(
+            vehicles = listOf(matoTerminus),
+            routePatterns = sampleRoute,
+            nowMillis = baseNowMillis,
+            healthyOfficialGtfsOnline = true,
+        )
+        assertTrue("Uncorroborated MaTO-only terminus ghost must still be dropped", uncorroboratedAudit.kept.isEmpty())
+        assertTrue(
+            "Uncorroborated MaTO-only terminus ghost must report mato_terminus_uncorroborated",
+            uncorroboratedAudit.dropped.first().second.startsWith("mato_terminus_uncorroborated"),
+        )
+    }
+
+    @Test
+    fun kinematicPlausibility_doesNotSnapFastTramBackwardsToStaleGttWhileStillBlockingRealTeleports() {
+        // Reproduces real Line 4 #8034 (42 km/h): prevPose from MaTO 2s ago, MaTO bursts 130m forward,
+        // while stale GTT (51s old) sits 224m behind. Stale GTT must NOT pull #8034 backwards!
+        val prevPose = GttVehicleMergeEngine.VehicleKinematicPose(
+            lineCode = "4",
+            lat = 45.09960,
+            lon = 7.69860,
+            timestampSeconds = baseNowSec - 3L,
+            observedAtMillis = baseNowMillis - 2_000L,
+            sourceName = "MaTO Live",
+        )
+        val freshMatoFast = makeBus(
+            id = "8034",
+            line = "4",
+            lat = 45.09838, // ~150m south in 2s -> triggers isKinematicJumpImpossible on MaTO
+            lon = 7.69774,
+            ageSec = 1L,
+            speedKmh = 42f,
+            sourceName = "MaTO Live",
+            sources = setOf("MaTO Live"),
+        )
+        val staleGttBehind = makeBus(
+            id = "8034",
+            line = "4",
+            lat = 45.10069, // ~280m north of MaTO, 50s older -> completely normal travel speed (~20 km/h)!
+            lon = 7.69926,
+            ageSec = 51L,
+            sourceName = "GTT Ufficiale",
+            sources = setOf("GTT Ufficiale"),
+        )
+        val mergedFast = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(freshMatoFast),
+            gttVehicles = listOf(staleGttBehind),
+            busOneVehicles = emptyList(),
+            nowMillis = baseNowMillis,
+            focusLine = "4",
+            previousPoses = mapOf("8034" to prevPose),
+        )
+        assertEquals(1, mergedFast.size)
+        assertEquals(
+            "Stale 51s GTT consistent with normal travel must NOT yank fast MaTO tram backwards",
+            "MaTO Live",
+            mergedFast.first().sourceName,
+        )
+        assertEquals(45.09838, mergedFast.first().latitude, 0.0001)
+
+        // Contrast: a genuine 3.5 km teleport MUST STILL be blocked even by the 51s-old GTT feed!
+        val teleportMato = freshMatoFast.copy(latitude = 45.13200, longitude = 7.69900)
+        val mergedTeleport = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(teleportMato),
+            gttVehicles = listOf(staleGttBehind),
+            busOneVehicles = emptyList(),
+            nowMillis = baseNowMillis,
+            focusLine = "4",
+            previousPoses = mapOf("8034" to prevPose),
+        )
+        assertEquals(1, mergedTeleport.size)
+        assertEquals(
+            "Real 3.5 km MaTO teleport must still be blocked by GTT via kinematic_plausibility",
+            "GTT Ufficiale",
+            mergedTeleport.first().sourceName,
+        )
+    }
+
+    @Test
+    fun movingBeatsStuck_rejectsStale64sBusOneHistoricalJumpAtTerminus() {
+        // Reproduces real Line 4 #8019 at Lepanto: parked on fresh MaTO (age 9s) while stale BusOne
+        // (age 64s, 55s lag) finally caught up to an older coordinate 88m away.
+        val matoParked = makeBus(
+            id = "8019",
+            line = "4",
+            lat = 45.04785,
+            lon = 7.66058,
+            ageSec = 9L,
+            sourceName = "MaTO Live",
+            sources = setOf("MaTO Live"),
+        )
+        val staleBusOneMoving = makeBus(
+            id = "8019",
+            line = "4",
+            lat = 45.04852,
+            lon = 7.66005,
+            ageSec = 64L,
+            sourceName = "BusOne Proxy",
+            sources = setOf("BusOne Proxy"),
+        )
+        val reports = mapOf(
+            "MaTO Live" to com.example.data.network.SourceHealthReport(
+                sourceName = "MaTO Live",
+                status = com.example.data.network.SourceMotionStatus.MOVING,
+                fleetFrozen = false,
+                focusLineFrozen = false,
+                crossSourceFrozen = false,
+                observedNonDepotCount = 15,
+                movingCount = 12,
+                frozenDurationSeconds = 0L,
+                confirmedMovingVehicleIds = emptySet(),
+                stuckVehicleIds = setOf("8019"),
+                latestPositions = mapOf("8019" to (45.04785 to 7.66058)),
+            ),
+            "BusOne Proxy" to com.example.data.network.SourceHealthReport(
+                sourceName = "BusOne Proxy",
+                status = com.example.data.network.SourceMotionStatus.MOVING,
+                fleetFrozen = false,
+                focusLineFrozen = false,
+                crossSourceFrozen = false,
+                observedNonDepotCount = 100,
+                movingCount = 80,
+                frozenDurationSeconds = 0L,
+                confirmedMovingVehicleIds = setOf("8019"),
+                stuckVehicleIds = emptySet(),
+                latestPositions = mapOf("8019" to (45.04852 to 7.66005)),
+            ),
+        )
+        val merged = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(matoParked),
+            gttVehicles = emptyList(),
+            busOneVehicles = listOf(staleBusOneMoving),
+            nowMillis = baseNowMillis,
+            focusLine = "4",
+            sourceReports = reports,
+        )
+        assertEquals(1, merged.size)
+        assertEquals(
+            "Stale 64s BusOne snapshot must NOT beat 9s fresh MaTO via moving_beats_stuck",
+            "MaTO Live",
+            merged.first().sourceName,
+        )
+    }
+
+    @Test
+    fun offRouteTrafficLightPauseAndOuterTerminusLoop_avoidFlappingWhileKeepingGhostFilters() {
+        // 1. Real Line 4 #812 case: off-route MaTO bus observed moving recently, paused 70s at a red light -> KEPT
+        val offRouteRedLight = makeBus(
+            id = "812",
+            line = "4",
+            lat = 45.10534,
+            lon = 7.66391,
+            ageSec = 3L,
+            stationarySec = 70L,
+            movedAgoSec = 70L,
+            speedKmh = 0f,
+            sourceName = "MaTO Live",
+            sources = setOf("MaTO Live"),
+        )
+        assertFalse(
+            "Previously moving off-route bus paused 70s at a red light must NOT blink off the map",
+            GttFleetAnalyzer.isConfirmedMatoPhantom(offRouteRedLight, sampleRoute, baseNowMillis, healthyOfficialGtfsOnline = true),
+        )
+
+        // 2. Same off-route bus genuinely parked >105s (115s) -> DROPPED cleanly
+        val offRouteParkedLong = offRouteRedLight.copy(
+            stationarySinceMillis = baseNowMillis - 115_000L,
+            lastMovedAtMillis = baseNowMillis - 115_000L,
+        )
+        assertTrue(
+            "Off-route uncorroborated MaTO vehicle parked >= 105s must be dropped",
+            GttFleetAnalyzer.isConfirmedMatoPhantom(offRouteParkedLong, sampleRoute, baseNowMillis, healthyOfficialGtfsOnline = true),
+        )
+
+        // 3. Off-route ghost NEVER observed moving (lastMovedAtMillis == null) sitting 65s -> DROPPED cleanly
+        val neverMovedOffRouteGhost = offRouteRedLight.copy(
+            stationarySinceMillis = baseNowMillis - 65_000L,
+            lastMovedAtMillis = null,
+        )
+        assertTrue(
+            "Never-moved off-route MaTO ghost sitting >= 60s must be dropped",
+            GttFleetAnalyzer.isConfirmedMatoPhantom(neverMovedOffRouteGhost, sampleRoute, baseNowMillis, healthyOfficialGtfsOnline = true),
+        )
+
+        // 4. Outer terminus loop (~160m from start stop 45.0600,7.6600): brief 22s pause is NOT terminus yet,
+        //    while genuine 45s layover IS terminus!
+        val outerLoop22s = makeBus(
+            id = "8019",
+            line = "4",
+            lat = 45.06145, // ~161m north along sampleRoute (on-route, >125m & <=190m)
+            lon = 7.6600,
+            ageSec = 4L,
+            stationarySec = 22L,
+            movedAgoSec = 22L,
+            speedKmh = 0f,
+            sourceName = "MaTO Live",
+            sources = setOf("MaTO Live", "GTT Ufficiale"),
+        )
+        assertFalse(
+            "Brief 22s stop at 161m outer terminus ring must not flicker into At Terminus",
+            GttFleetAnalyzer.assess(outerLoop22s, sampleRoute, baseNowMillis).isAtTerminus,
+        )
+        val outerLoop45s = outerLoop22s.copy(
+            stationarySinceMillis = baseNowMillis - 45_000L,
+            lastMovedAtMillis = baseNowMillis - 45_000L,
+        )
+        assertTrue(
+            "Sustained 45s wait in outer terminus loop must enter At Terminus",
+            GttFleetAnalyzer.assess(outerLoop45s, sampleRoute, baseNowMillis).isAtTerminus,
+        )
+    }
 }

@@ -14,6 +14,7 @@ import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
@@ -148,9 +149,16 @@ object StopArrivalLiveNotifier {
     }
 
     fun buildManagePromotedNotificationsIntent(context: Context): Intent {
-        val fallback = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val fallback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
         return if (Build.VERSION.SDK_INT >= 36) {
             val promotedIntent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
@@ -560,7 +568,7 @@ object StopArrivalLiveNotifier {
             stopActionIntent,
         ).build()
 
-        return Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_tobus_alert)
             .setContentTitle(title)
             .setContentText(contentText)
@@ -571,13 +579,19 @@ object StopArrivalLiveNotifier {
             .setOngoing(true)
             .setOnlyAlertOnce(!alertSoundNow)
             .setShowWhen(false)
-            .setRequestPromotedOngoing(true)
             .setShortCriticalText(shortChipText)
             .setStyle(progressStyle)
             .setContentIntent(contentIntent)
             .setDeleteIntent(deleteIntent)
             .addAction(stopAction)
-            .build()
+
+        if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+            builder.setRequestPromotedOngoing(true)
+        } else {
+            builder.addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+        }
+
+        return builder.build()
     }
 
     @RequiresApi(36)

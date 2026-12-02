@@ -20,6 +20,7 @@ import com.example.data.network.DiagSeverity
 import com.example.data.network.GttRealtimeRepository
 import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -255,14 +256,24 @@ object StopArrivalAlertEngine {
             val repo = GttRealtimeRepository.getInstance(appContext)
             val settings = prefs.currentSettings()
 
-            val snapResult = withTimeoutOrNull(NETWORK_TIMEOUT_MS) {
-                repo.fetchLiveVehicles(
-                    includeSecondaryFeeds = false,
-                    widgetFastMode = true,
-                    focusLine = targetLines.firstOrNull(),
-                    dataSourceMode = settings.dataSourceMode,
-                    includeAlerts = false,
-                )
+            val reuseFreshBaseline = activeTracks.isNotEmpty() &&
+                candidateRuleIds == lastHttpTickTrackIds &&
+                (nowMillis - lastHttpTickCompletedAtMillis) < MIN_HTTP_TICK_DEDUP_MS &&
+                lastBaselineVehicles.isNotEmpty() &&
+                (nowMillis - lastBaselineAtMillis) <= BASELINE_MAX_AGE_MS
+
+            val snapResult = if (reuseFreshBaseline) {
+                null
+            } else {
+                withTimeoutOrNull(NETWORK_TIMEOUT_MS) {
+                    repo.fetchLiveVehicles(
+                        includeSecondaryFeeds = false,
+                        widgetFastMode = true,
+                        focusLine = targetLines.firstOrNull(),
+                        dataSourceMode = settings.dataSourceMode,
+                        includeAlerts = false,
+                    )
+                }
             }
             val fetchedBaseline = snapResult?.getOrNull()?.allVehicles
                 ?: repo.getLastCachedSnapshot()?.takeIf { nowMillis - it.fetchedAtMillis <= BASELINE_MAX_AGE_MS }?.allVehicles
@@ -438,6 +449,10 @@ object StopArrivalAlertEngine {
                     nowMillis = nowMillis,
                 )
             }
+            if (triggerTag == "FG-POLL") {
+                lastHttpTickCompletedAtMillis = System.currentTimeMillis()
+                lastHttpTickTrackIds = activeRules.mapTo(HashSet()) { it.id }
+            }
             val stillHasActive = prefs.getActiveLiveTrackStates().isNotEmpty()
             syncActiveTrackingRunners(appContext, hasActiveTracks = stillHasActive, forceFgsRetry = true)
             StopArrivalAlertScheduler.syncSchedule(appContext, System.currentTimeMillis())
@@ -523,6 +538,8 @@ object StopArrivalAlertEngine {
                 if (prefs.getActiveLiveTrackStates().isEmpty()) return@launch
                 try {
                     evaluateTick(appContext, triggerTag = "FALLBACK-LOOP")
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (e: Exception) {
                     Log.w(TAG, "Fallback live tracking tick failed: ${e.message}")
                 }
@@ -633,11 +650,10 @@ object StopArrivalAlertEngine {
                             speedKmh = approach.bus.speedKmh,
                             isTrafficPaused = approach.isTrafficPaused,
                         )
-                        val isDuplicateInstantTick = elapsedMs < 2_500L &&
+                        val isDuplicateInstantTick = elapsedMs < 3_500L &&
                             approach.bus.timestampSeconds <= existingTrack.lastBusTimestampSeconds &&
                             distanceCovered < 5.0 &&
-                            approach.intermediateStops == existingTrack.lastIntermediateStops &&
-                            effectiveEta == existingTrack.lastEtaSeconds
+                            approach.intermediateStops == existingTrack.lastIntermediateStops
                         if (isDuplicateInstantTick) {
                             return
                         }
@@ -670,10 +686,12 @@ object StopArrivalAlertEngine {
                         )
                         val gpsAgeSec = ((nowMillis / 1000L) - approach.bus.timestampSeconds).coerceAtLeast(0L)
                         val progPct = (nextProgress / 10.0).roundToInt()
+                        val spdTag = approach.bus.speedKmh?.let { "${it.roundToInt()}kmh" } ?: "-"
+                        val brgTag = approach.bus.bearing?.let { "${it.roundToInt()}°" } ?: "-"
                         ToBusDiagnosticsLog.record(
                             category = DiagCategory.ALERTS,
                             message = "LIVE TICK L.${rule.lineCode} #${approach.bus.label} @ $stopShort · ${clampedMeters.toInt()}m · ${approach.intermediateStops} ferm · ${effectiveEta}s · prog=$progPct%",
-                            detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s spd=${approach.bus.speedKmh?.roundToInt() ?: -1}kmh brg=${approach.bus.bearing?.roundToInt() ?: -1}° ${StopArrivalLiveTrackingService.diagnosticStatusSummary()}",
+                            detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s spd=$spdTag brg=$brgTag ${StopArrivalLiveTrackingService.diagnosticStatusSummary()}",
                             severity = DiagSeverity.INFO,
                         )
                     }
@@ -756,7 +774,9 @@ object StopArrivalAlertEngine {
                     } else {
                         val poolInfo = if (rawMatch != null) {
                             val ageSec = rawMatch.gpsAgeSeconds(nowMillis) ?: -1L
-                            "inPool=true(src=${rawMatch.sourceName},dir=${rawMatch.directionId},brg=${rawMatch.bearing?.roundToInt() ?: -1},spd=${rawMatch.speedKmh?.roundToInt() ?: -1},age=${ageSec}s)"
+                            val spdTag = rawMatch.speedKmh?.let { "${it.roundToInt()}kmh" } ?: "-"
+                            val brgTag = rawMatch.bearing?.let { "${it.roundToInt()}°" } ?: "-"
+                            "inPool=true(src=${rawMatch.sourceName},dir=${rawMatch.directionId},brg=$brgTag,spd=$spdTag,age=${ageSec}s)"
                         } else {
                             "inPool=false"
                         }
@@ -864,10 +884,12 @@ object StopArrivalAlertEngine {
                 nowMillis = nowMillis,
             )
             val gpsAgeSec = ((nowMillis / 1000L) - approach.bus.timestampSeconds).coerceAtLeast(0L)
+            val spdTag = approach.bus.speedKmh?.let { "${it.roundToInt()}kmh" } ?: "-"
+            val brgTag = approach.bus.bearing?.let { "${it.roundToInt()}°" } ?: "-"
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.ALERTS,
                 message = "LIVE START(${if (rule.isOneShot) "oneshot" else "sched"}) L.${rule.lineCode} #${approach.bus.label} @ $stopShort · ${approach.remainingMeters.toInt()}m · ${approach.intermediateStops} ferm · ${approach.estimatedEtaSeconds}s",
-                detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s dir=${approach.bus.directionId} brg=${approach.bus.bearing?.roundToInt() ?: -1}° spd=${approach.bus.speedKmh?.roundToInt() ?: -1}kmh stop=${approach.bus.stopId ?: "-"} next=${approach.bus.nextStopId ?: "-"} win=${activeWindow.windowKey} allBuses=${rule.notifyAllBusesInWindow} minEta=${minInitialEtaSec}s",
+                detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s dir=${approach.bus.directionId} brg=$brgTag spd=$spdTag stop=${approach.bus.stopId ?: "-"} next=${approach.bus.nextStopId ?: "-"} win=${activeWindow.windowKey} allBuses=${rule.notifyAllBusesInWindow} minEta=${minInitialEtaSec}s",
                 severity = DiagSeverity.OK,
             )
             return

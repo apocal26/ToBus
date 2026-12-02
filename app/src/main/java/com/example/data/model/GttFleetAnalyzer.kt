@@ -124,7 +124,8 @@ object GttFleetAnalyzer {
     private const val TERMINUS_UNCORROBORATED_MAX_STATIONARY_SECONDS = 120L
     private const val MATO_PHANTOM_STATIONARY_SECONDS = 240L
     private const val MATO_UNCORROBORATED_MIDROUTE_STATIONARY_SECONDS = 120L
-    private const val MATO_UNCORROBORATED_OFFROUTE_STATIONARY_SECONDS = 45L
+    private const val MATO_UNCORROBORATED_OFFROUTE_STATIONARY_SECONDS = 60L
+    private const val MATO_UNCORROBORATED_OFFROUTE_MOVED_STATIONARY_SECONDS = 105L
     private const val OFF_ROUTE_METERS = 500.0
     private const val TERMINUS_NEAR_METERS = 125.0
     private const val TERMINUS_ONROUTE_LOOP_METERS = 190.0
@@ -132,6 +133,7 @@ object GttFleetAnalyzer {
     private const val TERMINUS_CORE_BAY_METERS = 35.0
     private const val TERMINUS_BAY_METERS = 65.0
     private const val TERMINUS_STATIONARY_SECONDS = 20L
+    private const val TERMINUS_OUTER_LOOP_STATIONARY_SECONDS = 40L
     private const val TERMINUS_ACTIVE_MOTION_WINDOW_SECONDS = 30L
 
     private const val DEPOT_POLYGON_EDGE_MARGIN_METERS = 0.0
@@ -288,6 +290,11 @@ object GttFleetAnalyzer {
         val isActivelyDepartingTerminus = spatial.distanceToTerminusMeters > TERMINUS_CORE_BAY_METERS &&
             bus.hasRecentPhysicalMovement(nowMillis, TERMINUS_ACTIVE_MOTION_WINDOW_SECONDS)
         val inTerminusBay = spatial.distanceToTerminusMeters <= TERMINUS_BAY_METERS
+        val requiredTerminusStationarySec = if (spatial.distanceToTerminusMeters > TERMINUS_NEAR_METERS) {
+            TERMINUS_OUTER_LOOP_STATIONARY_SECONDS
+        } else {
+            TERMINUS_STATIONARY_SECONDS
+        }
         val isAtTerminus = spatial.depotName == null &&
             !spatial.isOffRoute &&
             !isStale &&
@@ -296,7 +303,7 @@ object GttFleetAnalyzer {
             !isActivelyDepartingTerminus &&
             (
                 (inTerminusBay && (bus.speedKmh == null || bus.speedKmh < 8f || statSec != null || bus.bearing == null)) ||
-                    (statSec != null && statSec >= TERMINUS_STATIONARY_SECONDS)
+                    (statSec != null && statSec >= requiredTerminusStationarySec)
                 )
         // Genuinely stuck ONLY outside depots & termini after >= 4 minutes (240s) without real motion.
         val isStuck = spatial.depotName == null &&
@@ -387,9 +394,14 @@ object GttFleetAnalyzer {
 
         if (bus.speedKmh != null && bus.speedKmh >= 5f && hasMovedRecently) return null
         if (statSec == null) return null
+        val offRouteStationaryThreshold = if (bus.lastMovedAtMillis != null) {
+            MATO_UNCORROBORATED_OFFROUTE_MOVED_STATIONARY_SECONDS
+        } else {
+            MATO_UNCORROBORATED_OFFROUTE_STATIONARY_SECONDS
+        }
         if (healthyOfficialGtfsOnline &&
             spatial.isOffRoute &&
-            statSec >= MATO_UNCORROBORATED_OFFROUTE_STATIONARY_SECONDS &&
+            statSec >= offRouteStationaryThreshold &&
             (bus.speedKmh == null || bus.speedKmh < 3f)
         ) {
             return "mato_offroute_uncorroborated(stat=${statSec}s,dRoute=${spatial.distToRouteMeters?.toInt() ?: -1}m,officialOnline=true)"

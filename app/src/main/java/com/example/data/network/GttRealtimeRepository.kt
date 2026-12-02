@@ -441,7 +441,45 @@ class GttRealtimeRepository private constructor(context: Context) {
         matoMqttClient.stop()
     }
 
-    fun createDedicatedMatoMqttClient(): MatoMqttLiveClient = MatoMqttLiveClient { httpClient }
+    fun createDedicatedMatoMqttClient(): MatoMqttLiveClient =
+        MatoMqttLiveClient(isDedicatedServiceClient = true) { httpClient }
+
+    private fun mergeForegroundWithServiceMatoLive(
+        foregroundMato: List<BusVehicle>,
+        focusLine: String?,
+        nowMillis: Long,
+    ): List<BusVehicle> {
+        if (!com.example.notifications.StopArrivalLiveTrackingService.isServiceRunning) {
+            return foregroundMato
+        }
+        val svcMato = com.example.notifications.StopArrivalLiveTrackingService.currentServiceMatoVehicles(nowMillis)
+        if (svcMato.isEmpty()) return foregroundMato
+        val normFocus = focusLine?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val relevantSvc = if (normFocus != null) {
+            svcMato.filter {
+                it.lineCode.equals(normFocus, ignoreCase = true) ||
+                    it.rawRouteId.equals(normFocus, ignoreCase = true)
+            }
+        } else {
+            svcMato
+        }
+        if (relevantSvc.isEmpty()) return foregroundMato
+        if (foregroundMato.isEmpty()) return relevantSvc
+        val byId = LinkedHashMap<String, BusVehicle>(foregroundMato.size + relevantSvc.size)
+        for (v in foregroundMato) {
+            val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId.trim() }
+            if (cid.isNotEmpty()) byId[cid] = v
+        }
+        for (v in relevantSvc) {
+            val cid = GtfsRtProtobufParser.canonicalFleetId(v.vehicleId).ifBlank { v.vehicleId.trim() }
+            if (cid.isEmpty()) continue
+            val existing = byId[cid]
+            if (existing == null || v.timestampSeconds > existing.timestampSeconds || v.fetchedAtMillis > existing.fetchedAtMillis + 3_000L) {
+                byId[cid] = v
+            }
+        }
+        return byId.values.toList()
+    }
 
     fun mergeLiveMatoIntoBaseline(
         matoVehicles: List<BusVehicle>,
@@ -503,7 +541,11 @@ class GttRealtimeRepository private constructor(context: Context) {
 
         return synchronized(pipelineLock) {
             val nowMillis = System.currentTimeMillis()
-            val matoLive = matoMqttClient.snapshotFreshVehicles(nowMillis)
+            val matoLive = mergeForegroundWithServiceMatoLive(
+                foregroundMato = matoMqttClient.snapshotFreshVehicles(nowMillis),
+                focusLine = lastFocusLine,
+                nowMillis = nowMillis,
+            )
             val matoRetained = matoMqttClient.snapshotRetainedCandidates(nowMillis)
             if (matoLive.isEmpty() && !connected && !(isFixedMato && lastErr != null)) {
                 return@synchronized null
@@ -900,7 +942,11 @@ class GttRealtimeRepository private constructor(context: Context) {
                 val alertsRes = alertsJob?.await()
 
                 var matoMqttVehicles = if (useMato) {
-                    matoMqttClient.snapshotFreshVehicles(nowMillis)
+                    mergeForegroundWithServiceMatoLive(
+                        foregroundMato = matoMqttClient.snapshotFreshVehicles(nowMillis),
+                        focusLine = normFocus,
+                        nowMillis = nowMillis,
+                    )
                 } else {
                     emptyList()
                 }
@@ -1233,7 +1279,11 @@ class GttRealtimeRepository private constructor(context: Context) {
                     }
 
                     if (useMato) {
-                        val latestMqtt = matoMqttClient.snapshotFreshVehicles(commitNowMillis)
+                        val latestMqtt = mergeForegroundWithServiceMatoLive(
+                            foregroundMato = matoMqttClient.snapshotFreshVehicles(commitNowMillis),
+                            focusLine = normFocus,
+                            nowMillis = commitNowMillis,
+                        )
                         if (latestMqtt.isNotEmpty() || matoMqttVehicles.isEmpty()) {
                             matoMqttVehicles = latestMqtt
                             matoCombined = mergeMultiSourceVehicles(

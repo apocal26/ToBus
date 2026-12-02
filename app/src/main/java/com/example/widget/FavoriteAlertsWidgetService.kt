@@ -98,7 +98,9 @@ internal object FavoriteAlertsWidgetCache {
                         body = obj.optString("body", ""),
                         statusLabel = obj.optString("status", ""),
                         isActiveNow = obj.optBoolean("active", true),
-                        category = ServiceAlertCategory.fromId(obj.optString("cat", null)),
+                        category = ServiceAlertCategory.fromId(
+                            if (obj.isNull("cat")) null else obj.optString("cat", ""),
+                        ),
                     ),
                 )
             }

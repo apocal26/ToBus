@@ -1,6 +1,8 @@
 package com.example.data.network
 
-import java.time.OffsetDateTime
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.TimeZone
 
 /**
  * Pure-Kotlin JSON parser and typed field readers used by [MatoMqttPayloadParser].
@@ -175,12 +177,51 @@ internal class MatoSimpleJsonParser(private val s: String) {
             }
             val iso = readString(fields, "tst", "lastupdate", "last_update", "updatedat", "updated_at")
             if (iso != null) {
-                runCatching { OffsetDateTime.parse(iso).toEpochSecond() }
-                    .getOrNull()
+                parseIso8601EpochSeconds(iso)
                     ?.takeIf { it in 1_600_000_000L..(nowSec + 120L) }
                     ?.let { return it }
             }
             return null
+        }
+
+        private val ISO_8601_REGEX = Regex(
+            "^(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{2}):(\\d{2}):(\\d{2})(?:\\.\\d+)?(?:(Z|z)|([+-])(\\d{2}):?(\\d{2}))$",
+        )
+
+        /**
+         * API 24-compatible ISO-8601 offset timestamp parser (replaces API 26 `OffsetDateTime.parse`).
+         */
+        internal fun parseIso8601EpochSeconds(iso: String): Long? {
+            val match = ISO_8601_REGEX.matchEntire(iso.trim()) ?: return null
+            val year = match.groupValues[1].toIntOrNull() ?: return null
+            val month = match.groupValues[2].toIntOrNull() ?: return null
+            val day = match.groupValues[3].toIntOrNull() ?: return null
+            val hour = match.groupValues[4].toIntOrNull() ?: return null
+            val minute = match.groupValues[5].toIntOrNull() ?: return null
+            val second = match.groupValues[6].toIntOrNull() ?: return null
+            if (month !in 1..12 || day !in 1..31 || hour !in 0..23 || minute !in 0..59 || second !in 0..60) {
+                return null
+            }
+            val offsetSec = if (match.groupValues[7].isNotEmpty()) {
+                0L
+            } else {
+                val sign = if (match.groupValues[8] == "-") -1L else 1L
+                val offH = match.groupValues[9].toLongOrNull() ?: return null
+                val offM = match.groupValues[10].toLongOrNull() ?: return null
+                if (offH > 18L || offM > 59L) return null
+                sign * (offH * 3600L + offM * 60L)
+            }
+            val cal = GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {
+                isLenient = false
+                set(Calendar.YEAR, year)
+                set(Calendar.MONTH, month - 1)
+                set(Calendar.DAY_OF_MONTH, day)
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, second.coerceAtMost(59))
+                set(Calendar.MILLISECOND, 0)
+            }
+            return runCatching { (cal.timeInMillis / 1000L) - offsetSec }.getOrNull()
         }
     }
 }

@@ -6,6 +6,7 @@ import android.util.Log
 import com.example.data.network.GttRealtimeRepository
 import com.example.data.preferences.ToBusPreferences
 import com.example.widget.FavoriteAlertsWidgetProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,6 +52,8 @@ class FavoriteAlertsJobService : JobService() {
                     )
                     FavoriteAlertsWidgetProvider.syncWithAlerts(applicationContext, alerts)
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.d(TAG, "Controllo avvisi background saltato: ${e.message}")
             } finally {

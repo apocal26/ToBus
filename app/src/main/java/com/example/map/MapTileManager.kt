@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ColorMatrix
 import android.util.Log
 import android.util.LruCache
+import com.example.BuildConfig
 import com.example.data.model.MapStyle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -153,7 +154,7 @@ class MapTileManager private constructor(context: Context) {
                         .url(url)
                         .header("User-Agent", USER_AGENT)
                         .header("Accept", "image/png,image/*;q=0.9,*/*;q=0.8")
-                        .header("Referer", "https://tobus.torino.app/")
+                        .header("Referer", REFERER_URL)
                         .build()
 
                     httpClient.newCall(request).execute().use { response ->
@@ -243,7 +244,9 @@ class MapTileManager private constructor(context: Context) {
 
     companion object {
         private const val TAG = "MapTileManager"
-        private const val USER_AGENT = "ToBusTorinoAndroid/2.2 (https://tobus.torino.app; transit widget)"
+        private val REPO_URL = "https://github.com/${BuildConfig.GITHUB_REPO}"
+        private val REFERER_URL = "$REPO_URL/"
+        private val USER_AGENT = "ToBusAndroid/${BuildConfig.VERSION_NAME} ($REPO_URL; transit widget)"
         private val OSM_FR_SUBDOMAINS = arrayOf("a", "b", "c")
         private const val MAX_DISK_TILES = 600
         private const val DISK_TRIM_WRITE_INTERVAL = 25
@@ -259,7 +262,8 @@ class MapTileManager private constructor(context: Context) {
 
         fun colorMatrixForStyle(style: MapStyle): FloatArray? {
             return when (style) {
-                MapStyle.DARK -> {
+                MapStyle.DARK,
+                MapStyle.SATELLITE -> {
                     val invert = ColorMatrix(
                         floatArrayOf(
                             -1f, 0f, 0f, 0f, 255f,
@@ -304,8 +308,7 @@ class MapTileManager private constructor(context: Context) {
                     desat.postConcat(brighten)
                     desat.array
                 }
-                MapStyle.VOYAGER,
-                MapStyle.SATELLITE -> null
+                MapStyle.VOYAGER -> null
             }
         }
     }

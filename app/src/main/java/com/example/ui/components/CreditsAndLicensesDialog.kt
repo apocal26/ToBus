@@ -203,7 +203,7 @@ fun CreditsAndLicensesDialog(
                 )
                 CreditsDivider()
                 CreditLinkItem(
-                    title = "ToBus · Licenza MIT",
+                    title = tr("ToBus · Licenza MIT", "ToBus · MIT License"),
                     subtitle = "github.com/$normalizedSlug",
                     onClick = { openUrl("https://github.com/$normalizedSlug") },
                 )

@@ -28,7 +28,9 @@ internal object GttVehicleMergeEngine {
     private const val KINEMATIC_EXTREME_WARP_KMH = 350.0
     private const val KINEMATIC_QUARANTINE_MS = 75_000L
     private const val KINEMATIC_POSE_TTL_MS = 20 * 60_000L
-    private const val MOVING_BEATS_STUCK_MAX_LAG_SECONDS = 55L
+    private const val MOVING_BEATS_STUCK_MAX_LAG_SECONDS = 30L
+    private const val SAME_LINE_CORROBORATION_MAX_DIST_METERS = 1_200.0
+    private const val KINEMATIC_FALLBACK_MAX_LAG_SECONDS = 25L
     private const val RETAINED_CORROBORATION_MAX_DIST_METERS = 500.0
 
     data class VehicleKinematicPose(
@@ -105,6 +107,25 @@ internal object GttVehicleMergeEngine {
         if (distM <= minJumpDistMeters) return false
         val impliedKmh = (distM / dtSec.toDouble()) * 3.6
         return impliedKmh > KINEMATIC_MAX_URBAN_SPEED_KMH
+    }
+
+    /**
+     * Returns true when [older] lags behind [newer] by more than [KINEMATIC_FALLBACK_MAX_LAG_SECONDS]
+     * AND the spatial separation [distMeters] is consistent with plausible urban transit travel over
+     * that time gap (~72 km/h + 150m GPS margin). Prevents a 50–80s stale feed from yanking a fast
+     * moving tram backwards via `kinematic_plausibility`, while still allowing an older feed to block
+     * genuine multi-kilometer teleports.
+     */
+    private fun isOlderConsistentFallback(
+        older: BusVehicle,
+        newer: BusVehicle,
+        distMeters: Double,
+    ): Boolean {
+        if (older.timestampSeconds <= 0L || newer.timestampSeconds <= 0L) return false
+        val lagSec = newer.timestampSeconds - older.timestampSeconds
+        if (lagSec <= KINEMATIC_FALLBACK_MAX_LAG_SECONDS) return false
+        val maxConsistentTravelMeters = 150.0 + lagSec * 20.0
+        return distMeters <= maxConsistentTravelMeters
     }
 
     val METRO_LINE_SUMMARY = LineSummary(
@@ -690,12 +711,18 @@ internal object GttVehicleMergeEngine {
             val existingNotStaleVsV = existing.timestampSeconds <= 0L || v.timestampSeconds <= 0L ||
                 (v.timestampSeconds - existing.timestampSeconds) <= MOVING_BEATS_STUCK_MAX_LAG_SECONDS
 
+            val vCanBeatExistingByKinematics = existingImplausible && !vImplausible &&
+                !isOlderConsistentFallback(older = v, newer = existing, distMeters = distMeters)
+            val existingCanBeatVByKinematics = vImplausible && !existingImplausible &&
+                !isOlderConsistentFallback(older = existing, newer = v, distMeters = distMeters)
+
             val existingIsMato = existing.sourceName == "MaTO Live"
             var winRule = "tie_breaker"
             val incomingWins = when {
-                // Priority 0: Kinematical plausibility against recent pose defeats a teleporting glitch source
-                existingImplausible && !vImplausible -> { winRule = "kinematic_plausibility"; true }
-                vImplausible && !existingImplausible -> { winRule = "kinematic_plausibility"; false }
+                // Priority 0: Kinematical plausibility against recent pose defeats a teleporting glitch source,
+                // without letting a 50-80s stale feed pull a fast-moving vehicle backwards into the past.
+                vCanBeatExistingByKinematics -> { winRule = "kinematic_plausibility"; true }
+                existingCanBeatVByKinematics -> { winRule = "kinematic_plausibility"; false }
                 // Priority 1: Any non-frozen source beats a frozen source regardless of fake timestamps
                 existingFrozen && !vFrozen -> { winRule = "non_frozen_beats_frozen"; true }
                 vFrozen && !existingFrozen -> { winRule = "non_frozen_beats_frozen"; false }
@@ -794,20 +821,32 @@ internal object GttVehicleMergeEngine {
                 loserTrip != null &&
                 !winnerTrip.equals(loserTrip, ignoreCase = true)
 
+            val loserCanCorroborateSameLine = !loserFrozen &&
+                !loserImplausible &&
+                distMeters <= SAME_LINE_CORROBORATION_MAX_DIST_METERS
+
             val mergedBus = if (winner.lineCode.equals(loser.lineCode, ignoreCase = true)) {
                 if (sameLineTripConflict) {
-                    // Same line, different tripId (e.g. bus reversed at capolinea and lagging feed still
-                    // reports previous run): never bleed old trip's directionId, bearing, or stopIds.
+                    // Same line, different tripId (e.g. bus rolled over to next departure at capolinea while
+                    // GTT/BusOne still reports previous run): never bleed old trip's directionId, bearing,
+                    // or stopIds, but preserve corroborating source membership so active termini vehicles
+                    // are never falsely treated as uncorroborated MaTO-only phantoms.
                     winner.copy(
                         vehicleId = preferredPhysicalId,
                         label = preferredLabel,
+                        contributingSources = if (loserCanCorroborateSameLine) {
+                            winner.contributingSources + loser.contributingSources
+                        } else {
+                            winner.contributingSources
+                        },
                     )
                 } else if (loserStaleDiverged || (loserFromRetained && coordsDiverge)) {
                     val allowTripBorrow = !loserFromRetained && distMeters < 800.0
+                    val keepCorroboration = loserFromRetained || loserCanCorroborateSameLine
                     winner.copy(
                         vehicleId = preferredPhysicalId,
                         label = preferredLabel,
-                        contributingSources = if (loserFromRetained) {
+                        contributingSources = if (keepCorroboration) {
                             winner.contributingSources + loser.contributingSources
                         } else {
                             winner.contributingSources

@@ -20,6 +20,7 @@ import com.example.data.network.GttRealtimeRepository
 import com.example.data.network.MatoMqttLiveClient
 import com.example.data.network.ToBusDiagnosticsLog
 import com.example.data.preferences.ToBusPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -301,6 +302,8 @@ class StopArrivalLiveTrackingService : Service() {
                 if (ToBusPreferences.getInstance(applicationContext).getActiveLiveTrackStates().isEmpty()) {
                     detachAndStop()
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 Log.w(TAG, "Dedicated MQTT push handling failed: ${e.message}")
             }
@@ -357,6 +360,8 @@ class StopArrivalLiveTrackingService : Service() {
                         extraMatoRetained = extraRetained,
                         triggerTag = "SVC-POLL",
                     )
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (e: Exception) {
                     Log.w(TAG, "Live tracking loop tick failed: ${e.message}")
                 }
