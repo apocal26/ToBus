@@ -30,27 +30,6 @@
 
 ---
 
-## In azione
-
-<div align="center">
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/images/demo_live_map.gif" alt="Mappa live Linea 10 e dettaglio vetture su ToBus" width="300" />
-      <br />
-      <sub><b>Mappa live e dettaglio vetture</b>: mezzi aggiornati in tempo reale con stato del segnale, capolinea reale e fonti di conferma.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/images/demo_stop_to_bus.gif" alt="Passaggi in fermata Politecnico e aggancio bus in diretta su ToBus" width="300" />
-      <br />
-      <sub><b>Dalla fermata al bus in un tocco</b>: tabellone arrivi in tempo reale, aggancio diretto del mezzo sulla mappa e ritorno rapido alla fermata.</sub>
-    </td>
-  </tr>
-</table>
-</div>
-
----
-
 ## Funzionalità principali
 
 ### Mappa live, dettaglio mezzi e passaggi in fermata
@@ -77,6 +56,30 @@ Toccando un bus o una fermata sulla mappa si aprono subito i pannelli in tempo r
 - **Incrocio multi-fonte automatico:** unifica lo stesso veicolo tra più fonti pubbliche eliminando duplicati, mezzi fuori servizio o segnali vecchi (con indicazione opzionale dei mezzi fermi in deposito).
 - **Navigazione comoda dalla fermata:** tocca un passaggio `Live` per agganciare quel bus sulla mappa e usa il gesto **Indietro** per tornare subito alla fermata; dalla stessa scheda puoi aprire la **palina esatta su Google Maps** oppure attivare un **avviso rapido** per il prossimo passaggio.
 - **Preferiti sempre a portata di mano:** linee e fermate preferite accessibili con un tocco dalla barra in alto sulla mappa.
+
+<details>
+<summary>Guarda la demo animata in movimento (GIF)</summary>
+
+<br />
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/demo_live_map.gif" alt="Mappa live Linea 10 e dettaglio vetture su ToBus" width="300" />
+      <br />
+      <sub><b>Mappa live e dettaglio vetture</b>: mezzi aggiornati in tempo reale con stato del segnale, capolinea reale e fonti di conferma.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/demo_stop_to_bus.gif" alt="Passaggi in fermata Politecnico e aggancio bus in diretta su ToBus" width="300" />
+      <br />
+      <sub><b>Dalla fermata al bus in un tocco</b>: tabellone arrivi in tempo reale, aggancio diretto del mezzo sulla mappa e ritorno rapido alla fermata.</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+</details>
 
 ---
 
