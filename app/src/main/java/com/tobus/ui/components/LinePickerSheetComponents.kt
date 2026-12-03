@@ -357,6 +357,7 @@ internal fun PickerSegmentedToggle(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GlassStopSearchRow(
     row: StopRowUiData,
@@ -435,7 +436,6 @@ private fun GlassStopSearchRow(
         }
 
         if (row.visibleLines.isNotEmpty()) {
-            @OptIn(ExperimentalLayoutApi::class)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),

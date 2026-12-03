@@ -59,24 +59,23 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
     companion object {
         private val WidgetMapConfigSaver = Saver<WidgetMapConfig?, List<String?>>(
             save = { config ->
-                if (config == null) {
-                    arrayListOf()
-                } else {
-                    arrayListOf(
-                        config.lineCode,
-                        config.directionFilter.name,
-                        config.cameraMode?.name,
-                        config.framingRadius?.name,
-                        config.anchorStopId,
+                config?.let {
+                    arrayListOf<String?>(
+                        it.lineCode,
+                        it.directionFilter.name,
+                        it.cameraMode?.name,
+                        it.framingRadius?.name,
+                        it.anchorStopId,
                     )
                 }
             },
             restore = { saved ->
-                if (saved.isEmpty()) {
+                val code = saved.getOrNull(0).orEmpty()
+                if (code.isBlank()) {
                     null
                 } else {
                     WidgetMapConfig(
-                        lineCode = saved.getOrNull(0).orEmpty(),
+                        lineCode = code,
                         directionFilter = saved.getOrNull(1)
                             ?.let { name -> WidgetDirectionFilter.entries.firstOrNull { it.name == name } }
                             ?: WidgetDirectionFilter.BOTH,
