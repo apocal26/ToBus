@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
@@ -61,9 +63,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -424,6 +428,7 @@ fun LinePickerSheet(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                val focusManager = LocalFocusManager.current
                 val primaryAccent = ToBusThemeTokens.primaryAccent
                 val secondaryAccent = ToBusThemeTokens.secondaryAccent
                 val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
@@ -468,6 +473,8 @@ fun LinePickerSheet(
                             null
                         },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         shape = PillShape,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = RegularTileFill,
@@ -556,6 +563,8 @@ fun LinePickerSheet(
                             null
                         },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         shape = PillShape,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = RegularTileFill,

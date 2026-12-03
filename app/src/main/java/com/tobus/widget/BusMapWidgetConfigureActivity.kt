@@ -1,9 +1,12 @@
 package com.tobus.widget
 
+import android.app.ActivityManager
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -17,6 +20,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +43,7 @@ import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.components.WidgetLinePickerContent
 import com.tobus.ui.components.WidgetMapConfigStep
 import com.tobus.ui.glass.AmbientGlowBackground
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.Dispatchers
@@ -152,7 +157,21 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
             )
         }
 
+        val isReducedMotion = run {
+            val activityManager = applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val isLowRam = activityManager?.isLowRamDevice == true
+            val isAnimatorDisabled = runCatching {
+                Settings.Global.getFloat(
+                    contentResolver,
+                    Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f,
+                ) == 0f
+            }.getOrDefault(false)
+            isLowRam || isAnimatorDisabled
+        }
+
         setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
             ToBusTheme(palette = activePalette) {
                 var lines by remember {
                     val snapshotLines = repo.getLastCachedSnapshot()?.availableLines.orEmpty()
@@ -283,6 +302,7 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -271,7 +271,7 @@ internal fun StopArrivalLineCard(
                     modifier = Modifier
                         .widthIn(min = 48.dp)
                         .heightIn(min = 48.dp)
-                        .glassInteractive(bellInteraction) {
+                        .glassInteractive(bellInteraction, hapticKind = LightHapticKind.TAP_SOFT) {
                             onQuickAlertLineClick(lineCode, headsign, lineArrivals)
                         }
                         .testTag("quick_alert_line_${lineCode}_button"),
@@ -462,7 +462,7 @@ private fun StopArrivalChipItem(
                     contentDescription = if (isTramLine) {
                         tr("Mostra tram sulla mappa", "Locate tram on map")
                     } else {
-                        tr("Mostra pullman sulla mappa", "Locate bus on map")
+                        tr("Mostra bus sulla mappa", "Locate bus on map")
                     },
                     tint = AccentEmerald.copy(alpha = 0.85f),
                     modifier = Modifier.size(11.dp),

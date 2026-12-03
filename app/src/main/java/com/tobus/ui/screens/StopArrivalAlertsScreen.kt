@@ -204,10 +204,12 @@ fun StopArrivalAlertsScreen(
                         text = when {
                             activeLiveRuleIds.isNotEmpty() -> tr("Live Update attiva ora", "Live Update active now")
                             enabledCount == 0 -> tr("Solo mezzi con GPS Live", "Live GPS vehicles only")
-                            nextTriggerText != null -> tr(
-                                "$enabledCount attivi · prossimo $nextTriggerText",
-                                "$enabledCount active · next $nextTriggerText",
-                            )
+                            nextTriggerText != null -> if (enabledCount == 1) {
+                                tr("1 attivo · prossimo $nextTriggerText", "1 active · next $nextTriggerText")
+                            } else {
+                                tr("$enabledCount attivi · prossimo $nextTriggerText", "$enabledCount active · next $nextTriggerText")
+                            }
+                            enabledCount == 1 -> tr("1 avviso attivo", "1 active alert")
                             else -> tr("$enabledCount avvisi attivi", "$enabledCount active alerts")
                         },
                         style = MaterialTheme.typography.bodySmall,

@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,8 +26,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -75,6 +77,7 @@ import com.tobus.ui.components.LinePickerSheet
 import com.tobus.ui.components.UpdateAvailableDialog
 import java.io.File
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.glassTactileSpring
 import com.tobus.ui.glass.performLightHaptic
@@ -417,11 +420,12 @@ internal fun FloatingGlassBottomBarContent(
     ) {
         val density = LocalDensity.current
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val isReducedMotion = LocalToBusReducedMotion.current
         val slotW = maxWidth / entries.size
         val slotWidthPx = with(density) { slotW.toPx() }
         val indicatorOffsetState = animateFloatAsState(
             targetValue = slotWidthPx * selectedIdx,
-            animationSpec = glassSpring(),
+            animationSpec = if (isReducedMotion) snap() else glassSpring(),
             label = "bottom_nav_slider_x",
         )
         val sliderAccentBrush = remember(primaryAccent) {
@@ -454,13 +458,13 @@ internal fun FloatingGlassBottomBarContent(
                 val label = dest.localizedLabel()
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
-                val itemScale by animateFloatAsState(
+                val itemScaleState = animateFloatAsState(
                     targetValue = when {
                         pressed -> 0.93f
                         isSelected -> 1.03f
                         else -> 1f
                     },
-                    animationSpec = glassTactileSpring(),
+                    animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
                     label = "bottom_nav_item_scale",
                 )
                 Row(
@@ -468,14 +472,17 @@ internal fun FloatingGlassBottomBarContent(
                         .weight(1f)
                         .fillMaxHeight()
                         .graphicsLayer {
-                            scaleX = itemScale
-                            scaleY = itemScale
+                            val s = itemScaleState.value
+                            scaleX = s
+                            scaleY = s
                         }
                         .testTag("nav_${dest.route}")
-                        .clickable(
+                        .selectable(
+                            selected = isSelected,
                             interactionSource = interaction,
                             indication = null,
                             enabled = enabled,
+                            role = Role.Tab,
                         ) {
                             if (dest != selected) {
                                 performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -487,7 +494,7 @@ internal fun FloatingGlassBottomBarContent(
                 ) {
                     Icon(
                         imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
-                        contentDescription = label,
+                        contentDescription = null,
                         tint = if (isSelected) primaryAccent else TextSubtitle,
                         modifier = Modifier.size(19.dp),
                     )
@@ -514,15 +521,16 @@ internal fun GlassNavigationRail(
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
+    val isReducedMotion = LocalToBusReducedMotion.current
     val entries = AppDestination.entries
     val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
     val itemHeight = 62.dp
     val itemSpacing = 8.dp
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val stepPx = remember(density) { with(density) { (itemHeight + itemSpacing).toPx() } }
-    val indicatorOffsetYPx by animateFloatAsState(
+    val indicatorOffsetYState = animateFloatAsState(
         targetValue = stepPx * selectedIdx,
-        animationSpec = glassSpring(),
+        animationSpec = if (isReducedMotion) snap() else glassSpring(),
         label = "rail_slider_y",
     )
     val railSliderBrush = remember(primaryAccent) {
@@ -553,7 +561,7 @@ internal fun GlassNavigationRail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(itemHeight)
-                        .graphicsLayer { translationY = indicatorOffsetYPx }
+                        .graphicsLayer { translationY = indicatorOffsetYState.value }
                         .background(railSliderBrush, NavRailSliderShape)
                         .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavRailSliderShape),
                 )
@@ -564,13 +572,13 @@ internal fun GlassNavigationRail(
                         val label = dest.localizedLabel()
                         val interaction = remember { MutableInteractionSource() }
                         val pressed by interaction.collectIsPressedAsState()
-                        val itemScale by animateFloatAsState(
+                        val itemScaleState = animateFloatAsState(
                             targetValue = when {
                                 pressed -> 0.93f
                                 isSelected -> 1.03f
                                 else -> 1f
                             },
-                            animationSpec = glassTactileSpring(),
+                            animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
                             label = "rail_nav_item_scale",
                         )
                         Column(
@@ -578,13 +586,16 @@ internal fun GlassNavigationRail(
                                 .fillMaxWidth()
                                 .height(itemHeight)
                                 .graphicsLayer {
-                                    scaleX = itemScale
-                                    scaleY = itemScale
+                                    val s = itemScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                 }
                                 .testTag("nav_rail_${dest.route}")
-                                .clickable(
+                                .selectable(
+                                    selected = isSelected,
                                     interactionSource = interaction,
                                     indication = null,
+                                    role = Role.Tab,
                                 ) {
                                     if (dest != selected) {
                                         performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -596,7 +607,7 @@ internal fun GlassNavigationRail(
                         ) {
                             Icon(
                                 imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
-                                contentDescription = label,
+                                contentDescription = null,
                                 tint = if (isSelected) primaryAccent else TextSubtitle,
                                 modifier = Modifier.size(22.dp),
                             )

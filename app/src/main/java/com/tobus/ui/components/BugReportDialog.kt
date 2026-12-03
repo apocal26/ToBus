@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,8 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -57,8 +61,10 @@ import com.tobus.notifications.FavoriteAlertsScheduler
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.GlassPillBorder
@@ -243,16 +249,29 @@ fun BugReportDialog(
                     .testTag("bug_report_desc_input"),
             )
 
+            val view = LocalView.current
+            val logsInteraction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(GlassRowFill, RoundedCornerShape(16.dp))
                     .border(1.dp, GlassRowBorder, RoundedCornerShape(16.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                    .semantics(mergeDescendants = true) {}
+                    .toggleable(
+                        value = includeLogs,
+                        interactionSource = logsInteraction,
                         indication = null,
-                    ) { includeLogs = !includeLogs }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                        role = Role.Switch,
+                        onValueChange = { next ->
+                            performLightHaptic(
+                                view,
+                                if (next) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                            )
+                            includeLogs = next
+                        },
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("bug_report_logs_switch"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -274,8 +293,7 @@ fun BugReportDialog(
                 }
                 LiquidGlassSwitch(
                     checked = includeLogs,
-                    onCheckedChange = { includeLogs = it },
-                    modifier = Modifier.testTag("bug_report_logs_switch"),
+                    onCheckedChange = null,
                 )
             }
 

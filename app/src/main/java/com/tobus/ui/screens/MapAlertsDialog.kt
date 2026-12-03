@@ -52,11 +52,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -705,6 +702,17 @@ internal fun GttAlertsDialog(
                                     derivedStateOf { listState.canScrollForward }
                                 }
 
+                                val topFadeBrush = remember {
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color(0xF311141E), Color.Transparent),
+                                    )
+                                }
+                                val bottomFadeBrush = remember {
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color(0xF50C0F17)),
+                                    )
+                                }
+
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -744,38 +752,7 @@ internal fun GttAlertsDialog(
                                 ) {
                                     LazyColumn(
                                         state = listState,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                            .drawWithContent {
-                                                drawContent()
-                                                val topFadePx = 16.dp.toPx().coerceAtMost(size.height * 0.2f)
-                                                val bottomFadePx = 28.dp.toPx().coerceAtMost(size.height * 0.25f)
-                                                if (canScrollUp && topFadePx > 0f) {
-                                                    drawRect(
-                                                        brush = Brush.verticalGradient(
-                                                            colors = listOf(Color.Transparent, Color.Black),
-                                                            startY = 0f,
-                                                            endY = topFadePx,
-                                                        ),
-                                                        topLeft = Offset.Zero,
-                                                        size = Size(size.width, topFadePx),
-                                                        blendMode = BlendMode.DstIn,
-                                                    )
-                                                }
-                                                if (canScrollDown && bottomFadePx > 0f) {
-                                                    drawRect(
-                                                        brush = Brush.verticalGradient(
-                                                            colors = listOf(Color.Black, Color.Transparent),
-                                                            startY = size.height - bottomFadePx,
-                                                            endY = size.height,
-                                                        ),
-                                                        topLeft = Offset(0f, size.height - bottomFadePx),
-                                                        size = Size(size.width, bottomFadePx),
-                                                        blendMode = BlendMode.DstIn,
-                                                    )
-                                                }
-                                            },
+                                        modifier = Modifier.fillMaxSize(),
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
                                     ) {
@@ -859,6 +836,25 @@ internal fun GttAlertsDialog(
                                                 )
                                             }
                                         }
+                                    }
+
+                                    if (canScrollUp) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopCenter)
+                                                .fillMaxWidth()
+                                                .height(18.dp)
+                                                .background(topFadeBrush),
+                                        )
+                                    }
+                                    if (canScrollDown) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .fillMaxWidth()
+                                                .height(28.dp)
+                                                .background(bottomFadeBrush),
+                                        )
                                     }
                                 }
                             }

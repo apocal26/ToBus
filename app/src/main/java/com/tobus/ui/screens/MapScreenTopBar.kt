@@ -109,10 +109,7 @@ Column(
     ) {
         // High-contrast Liquid Glass Line Selector Pill
         MapOverlayGlassPill(
-            onClick = {
-                performLightHaptic(view, LightHapticKind.SHEET_OPEN)
-                onOpenLinePicker()
-            },
+            onClick = onOpenLinePicker,
             isLightBasemap = isLightBasemap,
             modifier = Modifier
                 .weight(1f, fill = false)
@@ -198,12 +195,12 @@ Column(
                                 activeReliableCount == 0 && depotCount > 0 -> tr("$depotCount in deposito", "$depotCount in depot")
                                 activeReliableCount == 0 && offRouteCount > 0 -> tr("$offRouteCount fuori linea", "$offRouteCount off-route")
                                 activeReliableCount == 1 ->
-                                    if (isSelectedTramLine) tr("1 tram attivo", "1 active tram") else tr("1 pullman attivo", "1 active bus")
+                                    if (isSelectedTramLine) tr("1 tram attivo", "1 active tram") else tr("1 bus attivo", "1 active bus")
                                 else ->
                                     if (isSelectedTramLine) {
                                         tr("$activeReliableCount tram attivi", "$activeReliableCount active trams")
                                     } else {
-                                        tr("$activeReliableCount pullman attivi", "$activeReliableCount active buses")
+                                        tr("$activeReliableCount bus attivi", "$activeReliableCount active buses")
                                     }
                             },
                             key = "${uiState.settings.selectedLine}_${activeReliableCount}_${depotCount}_$offRouteCount",
@@ -229,7 +226,9 @@ Column(
                                 tr("1 non aggiornato", "1 outdated")
                             staleOrStuckCount > 1 ->
                                 tr("$staleOrStuckCount non aggiornati", "$staleOrStuckCount outdated")
-                            uiState.onlineSourcesCount > 0 ->
+                            uiState.onlineSourcesCount == 1 ->
+                                tr("1 fonte live", "1 live feed")
+                            uiState.onlineSourcesCount > 1 ->
                                 tr("${uiState.onlineSourcesCount} fonti live", "${uiState.onlineSourcesCount} live feeds")
                             else -> tr("Linee e fermate", "Lines & stops")
                         },

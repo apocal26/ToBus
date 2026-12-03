@@ -13,6 +13,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -43,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -374,9 +376,10 @@ fun GlassCircleIconButton(
     }
     val borderWidth = if (pressed || isActive) 1.5.dp else 1.dp
 
-    val rotation = if (spinning) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val rotationState: State<Float>? = if (spinning && !isReducedMotion) {
         val transition = rememberInfiniteTransition(label = "icon_spin")
-        val angle by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -385,9 +388,8 @@ fun GlassCircleIconButton(
             ),
             label = "spin_angle",
         )
-        angle
     } else {
-        0f
+        null
     }
 
     Box(
@@ -408,7 +410,7 @@ fun GlassCircleIconButton(
             tint = tint,
             modifier = Modifier
                 .size(20.dp)
-                .graphicsLayer { rotationZ = rotation },
+                .graphicsLayer { rotationZ = rotationState?.value ?: 0f },
         )
     }
 }
@@ -439,11 +441,12 @@ fun <T> SlidingGlassSegmentedControl(
     ) {
         val density = LocalDensity.current
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val isReducedMotion = LocalToBusReducedMotion.current
         val slotWidth = maxWidth / items.size
         val slotWidthPx = with(density) { slotWidth.toPx() }
         val indicatorOffsetState = animateFloatAsState(
             targetValue = slotWidthPx * clampedIndex,
-            animationSpec = glassSpring(),
+            animationSpec = if (isReducedMotion) snap() else glassSpring(),
             label = "segment_indicator_x",
         )
 
@@ -486,13 +489,13 @@ fun <T> SlidingGlassSegmentedControl(
                 val isSelected = idx == clampedIndex
                 val interactionSource = remember { MutableInteractionSource() }
                 val pressed by interactionSource.collectIsPressedAsState()
-                val labelScale by animateFloatAsState(
+                val labelScaleState = animateFloatAsState(
                     targetValue = when {
                         pressed -> 0.94f
                         isSelected -> 1.03f
                         else -> 1f
                     },
-                    animationSpec = glassTactileSpring(),
+                    animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
                     label = "segment_label_scale",
                 )
                 Box(
@@ -520,8 +523,9 @@ fun <T> SlidingGlassSegmentedControl(
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
                             .graphicsLayer {
-                                scaleX = labelScale
-                                scaleY = labelScale
+                                val s = labelScaleState.value
+                                scaleX = s
+                                scaleY = s
                             },
                     )
                 }
@@ -571,15 +575,20 @@ fun HeroEntranceText(
     maxLines: Int = 1,
 ) {
     val density = LocalDensity.current
+    val isReducedMotion = LocalToBusReducedMotion.current
     val startPx = with(density) { 10.dp.toPx() }
     val progress = remember { Animatable(1f) }
 
-    LaunchedEffect(key) {
-        progress.snapTo(0f)
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-        )
+    LaunchedEffect(key, isReducedMotion) {
+        if (isReducedMotion) {
+            progress.snapTo(1f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            )
+        }
     }
 
     Text(

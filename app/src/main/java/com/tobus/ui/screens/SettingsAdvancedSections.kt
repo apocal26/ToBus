@@ -44,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.BuildConfig
@@ -546,11 +548,18 @@ internal fun SettingsAdvancedSections(
                 )
             }
             val checkInt = remember { MutableInteractionSource() }
+            val isCheckingUpdate = uiState.isCheckingUpdate
             Box(
                 modifier = Modifier
                     .widthIn(min = 48.dp)
                     .heightIn(min = 48.dp)
-                    .glassInteractive(checkInt, enableHoverScale = false, onClick = onCheckUpdates)
+                    .then(
+                        if (!isCheckingUpdate) {
+                            Modifier.glassInteractive(checkInt, enableHoverScale = false, onClick = onCheckUpdates)
+                        } else {
+                            Modifier.semantics { disabled() }
+                        },
+                    )
                     .background(GlassPillFill, RoundedCornerShape(999.dp))
                     .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -558,9 +567,9 @@ internal fun SettingsAdvancedSections(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (uiState.isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
+                    text = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
+                    color = if (isCheckingUpdate) TextSubtitle else TextPrimary,
                 )
             }
         }

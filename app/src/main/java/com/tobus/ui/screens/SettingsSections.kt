@@ -247,7 +247,8 @@ internal fun WidgetControlsColumn(
             icon = ToBusIcons.NotificationsActive,
             accent = AccentOrange,
             trailingBadge = when {
-                enabledArrivalRules > 0 -> tr("$enabledArrivalRules attivi", "$enabledArrivalRules active")
+                enabledArrivalRules == 1 -> tr("1 attivo", "1 active")
+                enabledArrivalRules > 1 -> tr("$enabledArrivalRules attivi", "$enabledArrivalRules active")
                 !settings.notifyFavoriteLineAlerts -> null
                 activeCategoriesCount == totalCategories -> tr("Tutte", "All")
                 activeCategoriesCount == 0 -> tr("Nessuna", "None")
@@ -261,18 +262,21 @@ internal fun WidgetControlsColumn(
                 )
             }
             val arrivalAlertsSubtitle = when {
-                hasLiveTracking -> tr(
-                    "$enabledArrivalRules attivi · Live Update in corso",
-                    "$enabledArrivalRules active · Live Update active",
-                )
+                hasLiveTracking -> if (enabledArrivalRules == 1) {
+                    tr("1 attivo · Live Update in corso", "1 active · Live Update active")
+                } else {
+                    tr("$enabledArrivalRules attivi · Live Update in corso", "$enabledArrivalRules active · Live Update active")
+                }
                 enabledArrivalRules == 0 -> tr(
                     "Avvisi programmati Live GPS per le tue fermate",
                     "Scheduled Live GPS arrival alerts for your stops",
                 )
-                nextArrivalLabel != null -> tr(
-                    "$enabledArrivalRules attivi · prossimo $nextArrivalLabel",
-                    "$enabledArrivalRules active · next $nextArrivalLabel",
-                )
+                nextArrivalLabel != null -> if (enabledArrivalRules == 1) {
+                    tr("1 attivo · prossimo $nextArrivalLabel", "1 active · next $nextArrivalLabel")
+                } else {
+                    tr("$enabledArrivalRules attivi · prossimo $nextArrivalLabel", "$enabledArrivalRules active · next $nextArrivalLabel")
+                }
+                enabledArrivalRules == 1 -> tr("1 regola attiva", "1 active rule")
                 else -> tr(
                     "$enabledArrivalRules regole attive",
                     "$enabledArrivalRules active rules",
@@ -413,6 +417,11 @@ internal fun WidgetControlsColumn(
                             }
                         }
                         val isSelectedTram = isTurinTramLine(settings.selectedLine)
+                        val sourcesCountLabel = if (uiState.onlineSourcesCount == 1) {
+                            tr("1 fonte", "1 source")
+                        } else {
+                            tr("${uiState.onlineSourcesCount} fonti", "${uiState.onlineSourcesCount} sources")
+                        }
                         Text(
                             text = when {
                                 !settings.hasSelectedLine -> tr("Scegli una linea per iniziare", "Choose a line to get started")
@@ -424,11 +433,11 @@ internal fun WidgetControlsColumn(
                                     )
                                 uiState.lineVehicles.isEmpty() ->
                                     if (isSelectedTram) tr("Nessun tram attivo ora", "No active trams now") else tr("Nessun mezzo attivo ora", "No active buses now")
-                                activeReliableCount == 0 -> "${uiState.lineVehicles.size} ${tr("in deposito o fermi", "in depot or stopped")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
+                                activeReliableCount == 0 -> "${uiState.lineVehicles.size} ${tr("in deposito o fermi", "in depot or stopped")} · $sourcesCountLabel"
                                 activeReliableCount == 1 ->
-                                    "${if (isSelectedTram) tr("1 tram attivo", "1 active tram") else tr("1 pullman attivo", "1 active bus")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
+                                    "${if (isSelectedTram) tr("1 tram attivo", "1 active tram") else tr("1 bus attivo", "1 active bus")} · $sourcesCountLabel"
                                 else ->
-                                    "$activeReliableCount ${if (isSelectedTram) tr("tram attivi", "active trams") else tr("pullman attivi", "active buses")} · ${uiState.onlineSourcesCount} ${tr("fonti", "sources")}"
+                                    "$activeReliableCount ${if (isSelectedTram) tr("tram attivi", "active trams") else tr("bus attivi", "active buses")} · $sourcesCountLabel"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSubtitle,

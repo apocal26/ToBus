@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -355,11 +356,11 @@ internal fun SelectedBusInspectorCard(
                 !health.isOffRoute &&
                 !health.showBlockedWarningOnMap &&
                 freshness == VehicleFreshness.LIVE
-            val pulseAlpha: Float
-            val pulseScale: Float
+            val pulseAlphaState: State<Float>?
+            val pulseScaleState: State<Float>?
             if (shouldPulse && !isReducedMotion) {
                 val pulseTransition = rememberInfiniteTransition(label = "bus_live_dot_pulse")
-                val animAlpha by pulseTransition.animateFloat(
+                pulseAlphaState = pulseTransition.animateFloat(
                     initialValue = 0.22f,
                     targetValue = 0.72f,
                     animationSpec = infiniteRepeatable(
@@ -368,7 +369,7 @@ internal fun SelectedBusInspectorCard(
                     ),
                     label = "bus_live_halo_alpha",
                 )
-                val animScale by pulseTransition.animateFloat(
+                pulseScaleState = pulseTransition.animateFloat(
                     initialValue = 1.0f,
                     targetValue = 1.95f,
                     animationSpec = infiniteRepeatable(
@@ -377,14 +378,9 @@ internal fun SelectedBusInspectorCard(
                     ),
                     label = "bus_live_halo_scale",
                 )
-                pulseAlpha = animAlpha
-                pulseScale = animScale
-            } else if (shouldPulse) {
-                pulseAlpha = 0.28f
-                pulseScale = 1.45f
             } else {
-                pulseAlpha = 0f
-                pulseScale = 1f
+                pulseAlphaState = null
+                pulseScaleState = null
             }
 
             val signalLabel = when {
@@ -419,9 +415,10 @@ internal fun SelectedBusInspectorCard(
                                 modifier = Modifier
                                     .size(6.5.dp)
                                     .graphicsLayer {
-                                        scaleX = pulseScale
-                                        scaleY = pulseScale
-                                        alpha = pulseAlpha
+                                        val s = pulseScaleState?.value ?: 1.45f
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = pulseAlphaState?.value ?: 0.28f
                                     }
                                     .background(freshnessColor, CircleShape),
                             )

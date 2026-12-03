@@ -42,6 +42,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -50,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,9 +73,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,6 +87,7 @@ import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.glassTactileSpring
@@ -413,10 +419,12 @@ internal fun AlertsSearchBar(
         label = "alerts_search_icon",
     )
 
+    val focusManager = LocalFocusManager.current
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .clip(shape)
             .background(Color(0x12FFFFFF), shape)
             .border(0.9.dp, borderColor, shape)
@@ -427,7 +435,7 @@ internal fun AlertsSearchBar(
                 focusArmed = true
                 pendingFocusRequest = true
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(start = 14.dp, end = if (query.isNotEmpty()) 0.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -452,6 +460,8 @@ internal fun AlertsSearchBar(
                 interactionSource = focusInteraction,
                 textStyle = MaterialTheme.typography.bodySmall.copy(color = TextPrimary),
                 cursorBrush = SolidColor(secondaryAccent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
@@ -467,7 +477,7 @@ internal fun AlertsSearchBar(
             val clearInt = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(48.dp)
                     .glassInteractive(clearInt, enableHoverScale = false, hapticKind = LightHapticKind.TAP_SOFT) {
                         onQueryChange("")
                     }
@@ -478,7 +488,7 @@ internal fun AlertsSearchBar(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = tr("Cancella ricerca", "Clear search"),
                     tint = TextSubtitle,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -697,12 +707,13 @@ internal fun AlertsHeaderGhostButton(
     showSubtleBackdrop: Boolean = false,
     spinning: Boolean = false,
 ) {
+    val isReducedMotion = LocalToBusReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val rotation = if (spinning) {
+    val rotationState: State<Float>? = if (spinning && !isReducedMotion) {
         val transition = rememberInfiniteTransition(label = "alerts_header_spin")
-        val angle by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -711,9 +722,8 @@ internal fun AlertsHeaderGhostButton(
             ),
             label = "alerts_header_spin_angle",
         )
-        angle
     } else {
-        0f
+        null
     }
 
     val animatedTint by animateColorAsState(
@@ -751,7 +761,7 @@ internal fun AlertsHeaderGhostButton(
                 tint = animatedTint,
                 modifier = Modifier
                     .size(iconSize)
-                    .graphicsLayer { rotationZ = rotation },
+                    .graphicsLayer { rotationZ = rotationState?.value ?: 0f },
             )
         }
     }

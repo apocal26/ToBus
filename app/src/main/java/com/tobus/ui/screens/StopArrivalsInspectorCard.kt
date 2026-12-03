@@ -48,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -312,16 +313,6 @@ internal fun SelectedStopArrivalsCard(
                         val canScrollUp by remember(scrollState) {
                             derivedStateOf { scrollState.canScrollBackward }
                         }
-                        val chevronTransition = rememberInfiniteTransition(label = "stop_scroll_chevron")
-                        val chevronBobDp by chevronTransition.animateFloat(
-                            initialValue = -1.2f,
-                            targetValue = 1.6f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
-                                repeatMode = RepeatMode.Reverse,
-                            ),
-                            label = "stop_scroll_chevron_bob",
-                        )
 
                         Box(
                             modifier = Modifier
@@ -426,6 +417,21 @@ internal fun SelectedStopArrivalsCard(
                                 exit = fadeOut(tween(150)),
                                 modifier = Modifier.align(Alignment.BottomCenter),
                             ) {
+                                val isReducedMotion = LocalToBusReducedMotion.current
+                                val chevronBobState: State<Float>? = if (canScrollDown && !isReducedMotion) {
+                                    val chevronTransition = rememberInfiniteTransition(label = "stop_scroll_chevron")
+                                    chevronTransition.animateFloat(
+                                        initialValue = -1.2f,
+                                        targetValue = 1.6f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+                                            repeatMode = RepeatMode.Reverse,
+                                        ),
+                                        label = "stop_scroll_chevron_bob",
+                                    )
+                                } else {
+                                    null
+                                }
                                 val scrollMoreInteraction = remember { MutableInteractionSource() }
                                 val view = LocalView.current
                                 Box(
@@ -459,7 +465,7 @@ internal fun SelectedStopArrivalsCard(
                                             modifier = Modifier
                                                 .size(15.dp)
                                                 .graphicsLayer {
-                                                    translationY = chevronBobDp.dp.toPx()
+                                                    translationY = (chevronBobState?.value ?: 0f).dp.toPx()
                                                 },
                                         )
                                     }
@@ -570,7 +576,7 @@ private fun StopArrivalsCardHeader(
                         iconSize = 19.dp,
                         buttonSize = 40.dp,
                         activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
-                        iconScale = favIconBounceScale.value,
+                        iconScaleProvider = { favIconBounceScale.value },
                         onClick = onToggleFavorite,
                         modifier = Modifier.testTag("favorite_stop_button"),
                     )
@@ -688,14 +694,15 @@ internal fun StopHeaderGhostActionButton(
     showSubtleBackdrop: Boolean = false,
     activeHaloColor: Color = Color.Unspecified,
     spinning: Boolean = false,
-    iconScale: Float = 1f,
+    iconScaleProvider: () -> Float = { 1f },
 ) {
+    val isReducedMotion = LocalToBusReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val rotation = if (spinning) {
+    val rotationState: State<Float>? = if (spinning && !isReducedMotion) {
         val transition = rememberInfiniteTransition(label = "stop_header_spin")
-        val angle by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -704,20 +711,19 @@ internal fun StopHeaderGhostActionButton(
             ),
             label = "stop_header_spin_angle",
         )
-        angle
     } else {
-        0f
+        null
     }
 
     val hasActiveHalo = activeHaloColor != Color.Unspecified
-    val activeScale by animateFloatAsState(
+    val activeScaleState = animateFloatAsState(
         targetValue = if (hasActiveHalo) 1.08f else 1f,
-        animationSpec = glassSpring(),
+        animationSpec = if (isReducedMotion) snap() else glassSpring(),
         label = "stop_header_active_scale",
     )
     val animatedTint by animateColorAsState(
         targetValue = tint,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180),
         label = "stop_header_tint",
     )
     val backdropFill = when {
@@ -743,6 +749,7 @@ internal fun StopHeaderGhostActionButton(
             modifier = Modifier
                 .size(30.dp)
                 .graphicsLayer {
+                    val activeScale = activeScaleState.value
                     scaleX = activeScale
                     scaleY = activeScale
                 }
@@ -757,9 +764,10 @@ internal fun StopHeaderGhostActionButton(
                 modifier = Modifier
                     .size(iconSize)
                     .graphicsLayer {
-                        rotationZ = rotation
-                        scaleX = iconScale
-                        scaleY = iconScale
+                        rotationZ = rotationState?.value ?: 0f
+                        val scale = iconScaleProvider()
+                        scaleX = scale
+                        scaleY = scale
                     },
             )
         }

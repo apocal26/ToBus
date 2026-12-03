@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -36,8 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.TimeWindow
@@ -489,13 +494,14 @@ internal fun GlassSearchField(
     cursorColor: Color,
     testTag: String,
 ) {
+    val focusManager = LocalFocusManager.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 48.dp)
             .background(GlassRowFill, RoundedCornerShape(12.dp))
             .border(1.dp, GlassBandBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp),
+            .padding(start = 12.dp, end = if (value.isNotEmpty()) 0.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -521,6 +527,8 @@ internal fun GlassSearchField(
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
                 cursorBrush = SolidColor(cursorColor),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(testTag),
@@ -530,8 +538,8 @@ internal fun GlassSearchField(
             val clearInt = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .glassInteractive(clearInt) { onValueChange("") },
+                    .size(48.dp)
+                    .glassInteractive(clearInt, enableHoverScale = false) { onValueChange("") },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

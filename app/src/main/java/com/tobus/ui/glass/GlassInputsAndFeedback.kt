@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -66,55 +67,56 @@ private val SwitchThumbUncheckedBrush = Brush.verticalGradient(
 @Composable
 fun LiquidGlassSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     accentColor: Color = ToBusThemeTokens.secondaryAccent,
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isReducedMotion = LocalToBusReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
     val thumbTravelPx = remember(density) { with(density) { 22.dp.toPx() } }
     val thumbOffsetPxState = animateFloatAsState(
         targetValue = if (checked) thumbTravelPx else 0f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
+        animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.68f, stiffness = 520f),
         label = "liquid_switch_thumb_x",
     )
-    val thumbScaleX by animateFloatAsState(
-        targetValue = if (pressed) 1.08f else 1f,
-        animationSpec = glassTactileSpring(),
+    val thumbScaleXState = animateFloatAsState(
+        targetValue = if (pressed && !isReducedMotion) 1.08f else 1f,
+        animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
         label = "liquid_switch_thumb_scale_x",
     )
-    val thumbScaleY by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = glassTactileSpring(),
+    val thumbScaleYState = animateFloatAsState(
+        targetValue = if (pressed && !isReducedMotion) 0.90f else 1f,
+        animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
         label = "liquid_switch_thumb_scale_y",
     )
-    val dotScale by animateFloatAsState(
+    val dotScaleState = animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = glassTactileSpring(),
+        animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
         label = "liquid_switch_dot_scale",
     )
     val trackTopColor by animateColorAsState(
         targetValue = if (checked) accentColor.copy(alpha = 0.42f) else GlassPillFill,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
         label = "liquid_switch_track_top",
     )
     val trackBottomColor by animateColorAsState(
         targetValue = if (checked) accentColor.copy(alpha = 0.24f) else GlassRowFill,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
         label = "liquid_switch_track_bottom",
     )
     val rimBottomColor by animateColorAsState(
         targetValue = if (checked) accentColor.copy(alpha = 0.85f) else GlassRowBorder,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
         label = "liquid_switch_rim_bottom",
     )
 
-    Box(
-        modifier = modifier
+    val containerMod = if (onCheckedChange != null) {
+        modifier
             .defaultMinSize(minWidth = 52.dp, minHeight = 48.dp)
             .toggleable(
                 value = checked,
@@ -128,7 +130,13 @@ fun LiquidGlassSwitch(
                     )
                     onCheckedChange(next)
                 },
-            ),
+            )
+    } else {
+        modifier
+    }
+
+    Box(
+        modifier = containerMod,
         contentAlignment = Alignment.Center,
     ) {
         val trackBrush = remember(trackTopColor, trackBottomColor) {
@@ -161,8 +169,8 @@ fun LiquidGlassSwitch(
                     .graphicsLayer {
                         val rawOffset = thumbOffsetPxState.value
                         translationX = if (isRtl) -rawOffset else rawOffset
-                        scaleX = thumbScaleX
-                        scaleY = thumbScaleY
+                        scaleX = thumbScaleXState.value
+                        scaleY = thumbScaleYState.value
                     }
                     .background(
                         if (checked) SwitchThumbCheckedBrush else SwitchThumbUncheckedBrush,
@@ -175,18 +183,17 @@ fun LiquidGlassSwitch(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (dotScale > 0.05f) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .graphicsLayer {
-                                scaleX = dotScale
-                                scaleY = dotScale
-                                alpha = dotScale.coerceIn(0f, 1f)
-                            }
-                            .background(accentColor.copy(alpha = 0.72f), CircleShape),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .graphicsLayer {
+                            val s = dotScaleState.value
+                            scaleX = s
+                            scaleY = s
+                            alpha = s.coerceIn(0f, 1f)
+                        }
+                        .background(accentColor.copy(alpha = 0.72f), CircleShape),
+                )
             }
         }
     }

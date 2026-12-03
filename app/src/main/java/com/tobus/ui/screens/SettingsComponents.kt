@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,7 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,9 +47,11 @@ import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassBand
+import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassCheckbox
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.AccentOrange
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassRowActiveFill
@@ -155,13 +161,29 @@ internal fun GlassToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     testTag: String,
 ) {
+    val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
     val activeAccent = if (checked) iconAccent else TextSubtitle
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .glassInteractive(interaction, enableHoverScale = false) { onCheckedChange(!checked) }
-            .padding(vertical = 11.dp),
+            .heightIn(min = 48.dp)
+            .semantics(mergeDescendants = true) {}
+            .toggleable(
+                value = checked,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = { next ->
+                    performLightHaptic(
+                        view,
+                        if (next) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                    )
+                    onCheckedChange(next)
+                },
+            )
+            .padding(vertical = 11.dp)
+            .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -204,8 +226,7 @@ internal fun GlassToggleRow(
         Spacer(modifier = Modifier.width(12.dp))
         LiquidGlassSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(testTag),
+            onCheckedChange = null,
         )
     }
 }
@@ -295,14 +316,30 @@ internal fun DirectionColorsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val view = LocalView.current
     val primaryColor = Color(palette.primaryArgb)
     val secondaryColor = Color(palette.secondaryArgb)
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .glassInteractive(interaction, enableHoverScale = false) { onCheckedChange(!checked) }
-            .padding(vertical = 11.dp),
+            .heightIn(min = 48.dp)
+            .semantics(mergeDescendants = true) {}
+            .toggleable(
+                value = checked,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = { next ->
+                    performLightHaptic(
+                        view,
+                        if (next) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                    )
+                    onCheckedChange(next)
+                },
+            )
+            .padding(vertical = 11.dp)
+            .testTag("toggle_color_direction"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -361,8 +398,7 @@ internal fun DirectionColorsToggleRow(
         Spacer(modifier = Modifier.width(12.dp))
         LiquidGlassSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag("toggle_color_direction"),
+            onCheckedChange = null,
         )
     }
 }

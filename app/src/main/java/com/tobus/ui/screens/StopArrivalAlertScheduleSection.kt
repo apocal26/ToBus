@@ -33,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.StopArrivalAlertRule
@@ -123,11 +126,16 @@ internal fun AlertScheduleAndLeadSections(
                     label = "day_chip_border",
                 )
                 val dayInt = remember { MutableInteractionSource() }
+                val dayFullLabel = StopArrivalAlertRule.isoDayFullLabel(isoDay)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .sizeIn(maxWidth = 42.dp, maxHeight = 42.dp)
                         .aspectRatio(1f)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = dayFullLabel
+                            selected = isActive
+                        }
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -338,7 +346,7 @@ internal fun AlertScheduleAndLeadSections(
                 )
             } else {
                 tr(
-                    "Avvia la Live Update quando il pullman GPS è entro:",
+                    "Avvia la Live Update quando il bus GPS è entro:",
                     "Start the Live Update when the live GPS bus is within:",
                 )
             },
@@ -389,7 +397,7 @@ internal fun AlertScheduleAndLeadSections(
                 )
             } else {
                 tr(
-                    "Quanti pullman vuoi monitorare nella fascia oraria?",
+                    "Quanti bus vuoi monitorare nella fascia oraria?",
                     "How many buses should be tracked in the time window?",
                 )
             },
@@ -403,7 +411,7 @@ internal fun AlertScheduleAndLeadSections(
             title = if (isSelectedTram) {
                 tr("Solo il primo tram (chiudi fascia all'arrivo)", "First tram only (close window on arrival)")
             } else {
-                tr("Solo il primo pullman (chiudi fascia all'arrivo)", "First bus only (close window on arrival)")
+                tr("Solo il primo bus (chiudi fascia all'arrivo)", "First bus only (close window on arrival)")
             },
             description = if (isSelectedTram) {
                 tr(
@@ -412,7 +420,7 @@ internal fun AlertScheduleAndLeadSections(
                 )
             } else {
                 tr(
-                    "Trova il primo pullman nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
+                    "Trova il primo bus nella fascia che rispetta l'anticipo, invia la notifica Live e, appena arriva alla fermata, chiude gli avvisi per il resto della fascia.",
                     "Finds the first bus in the window matching your lead time, sends its Live Update, and once it arrives at the stop, closes alerts for the rest of the window.",
                 )
             },
@@ -430,7 +438,7 @@ internal fun AlertScheduleAndLeadSections(
             title = if (isSelectedTram) {
                 tr("Tutti i tram nella fascia oraria", "All trams in the time window")
             } else {
-                tr("Tutti i pullman nella fascia oraria", "All buses in the time window")
+                tr("Tutti i bus nella fascia oraria", "All buses in the time window")
             },
             description = if (isSelectedTram) {
                 tr(
@@ -439,7 +447,7 @@ internal fun AlertScheduleAndLeadSections(
                 )
             } else {
                 tr(
-                    "Traccia tutti i pullman che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 pullman in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
+                    "Traccia tutti i bus che rispettano le condizioni durante la fascia scelta: se ad esempio passano 4 bus in quella fascia, riceverai la notifica Live per tutti e 4 fino al termine dell'orario.",
                     "Tracks every bus matching your criteria during the chosen window: e.g. if 4 buses pass in that window, you receive a Live Update for all 4 until the window ends.",
                 )
             },

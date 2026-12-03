@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,9 +27,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -142,6 +145,8 @@ fun DynamicIslandMorphContainer(
         val flingVelocityThresholdPx = remember(density) { with(density) { 880.dp.toPx() } }
         val minFlingDragPx = remember(density) { with(density) { 18.dp.toPx() } }
         val sizeState = remember { DynamicIslandTargetSizeState() }
+        var requestedTargetWidth by remember { mutableIntStateOf(-1) }
+        var requestedTargetHeight by remember { mutableIntStateOf(-1) }
 
         LaunchedEffect(isExpanded, isReducedMotion) {
             if (!isExpanded && dragOffsetY.value != 0f) {
@@ -155,10 +160,50 @@ fun DynamicIslandMorphContainer(
             }
         }
 
-        LaunchedEffect(isExpanded, hideShellWhenCollapsed) {
+        LaunchedEffect(requestedTargetWidth, requestedTargetHeight, isExpanded, isReducedMotion) {
+            if (requestedTargetWidth < 0 || requestedTargetHeight < 0) return@LaunchedEffect
+            val desiredW = requestedTargetWidth
+            val desiredH = requestedTargetHeight
+            if (sizeState.targetWidth < 0) {
+                sizeState.targetWidth = desiredW
+                sizeState.targetHeight = desiredH
+                sizeState.wasExpanded = isExpanded
+                if (desiredW != dockWidthPx || desiredH != dockHeightPx) {
+                    if (animateInitialExpand && isExpanded && !isReducedMotion) {
+                        launch { widthAnim.animateTo(desiredW.toFloat(), IslandOpenSpring) }
+                        launch { heightAnim.animateTo(desiredH.toFloat(), IslandOpenSpring) }
+                    } else {
+                        launch { widthAnim.snapTo(desiredW.toFloat()) }
+                        launch { heightAnim.snapTo(desiredH.toFloat()) }
+                    }
+                }
+            } else if (desiredW != sizeState.targetWidth || desiredH != sizeState.targetHeight) {
+                val spec = when {
+                    !sizeState.wasExpanded && isExpanded -> IslandOpenSpring
+                    !isExpanded -> IslandCloseSpring
+                    else -> IslandResizeSpring
+                }
+                sizeState.targetWidth = desiredW
+                sizeState.targetHeight = desiredH
+                sizeState.wasExpanded = isExpanded
+                if (isReducedMotion) {
+                    launch { widthAnim.snapTo(desiredW.toFloat()) }
+                    launch { heightAnim.snapTo(desiredH.toFloat()) }
+                } else {
+                    launch { widthAnim.animateTo(desiredW.toFloat(), spec) }
+                    launch { heightAnim.animateTo(desiredH.toFloat(), spec) }
+                }
+            } else {
+                sizeState.wasExpanded = isExpanded
+            }
+        }
+
+        LaunchedEffect(isExpanded, hideShellWhenCollapsed, isReducedMotion) {
             if (hideShellWhenCollapsed) {
                 launch {
-                    if (isExpanded) {
+                    if (isReducedMotion) {
+                        shellAlphaAnim.snapTo(if (isExpanded) 1f else 0f)
+                    } else if (isExpanded) {
                         shellAlphaAnim.animateTo(
                             targetValue = 1f,
                             animationSpec = tween(durationMillis = 75, easing = FastOutSlowInEasing),
@@ -177,31 +222,47 @@ fun DynamicIslandMorphContainer(
             if (isExpanded) {
                 if (dockContent != null) {
                     launch {
-                        dockAlphaAnim.animateTo(
-                            targetValue = 0f,
-                            animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
-                        )
+                        if (isReducedMotion) {
+                            dockAlphaAnim.snapTo(0f)
+                        } else {
+                            dockAlphaAnim.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
+                            )
+                        }
                     }
                 }
                 launch {
-                    inspectorAlphaAnim.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 190, delayMillis = 45, easing = FastOutSlowInEasing),
-                    )
+                    if (isReducedMotion) {
+                        inspectorAlphaAnim.snapTo(1f)
+                    } else {
+                        inspectorAlphaAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 190, delayMillis = 45, easing = FastOutSlowInEasing),
+                        )
+                    }
                 }
             } else {
                 launch {
-                    inspectorAlphaAnim.animateTo(
-                        targetValue = 0f,
-                        animationSpec = tween(durationMillis = 105, easing = FastOutSlowInEasing),
-                    )
+                    if (isReducedMotion) {
+                        inspectorAlphaAnim.snapTo(0f)
+                    } else {
+                        inspectorAlphaAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 105, easing = FastOutSlowInEasing),
+                        )
+                    }
                 }
                 if (dockContent != null) {
                     launch {
-                        dockAlphaAnim.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(durationMillis = 175, delayMillis = 75, easing = FastOutSlowInEasing),
-                        )
+                        if (isReducedMotion) {
+                            dockAlphaAnim.snapTo(1f)
+                        } else {
+                            dockAlphaAnim.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = 175, delayMillis = 75, easing = FastOutSlowInEasing),
+                            )
+                        }
                     }
                 }
             }
@@ -230,7 +291,7 @@ fun DynamicIslandMorphContainer(
 
         val cornerRadius by animateDpAsState(
             targetValue = if (isExpanded) expandedCornerRadius else dockCornerRadius,
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+            animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 420f),
             label = "dynamic_island_corner",
         )
         val quantizedCornerHalfDp = (cornerRadius.value.coerceAtLeast(16f) * 2f).roundToInt()
@@ -425,12 +486,12 @@ fun DynamicIslandMorphContainer(
                 ),
             content = {
                 if (dockContent != null) {
-                    val dockAlpha = dockAlphaAnim.value.coerceIn(0f, 1f)
-                    val dockScale = 0.88f + 0.12f * dockAlpha
                     Box(
                         modifier = Modifier
                             .layoutId("dock")
                             .graphicsLayer {
+                                val dockAlpha = dockAlphaAnim.value.coerceIn(0f, 1f)
+                                val dockScale = 0.88f + 0.12f * dockAlpha
                                 alpha = dockAlpha
                                 scaleX = dockScale
                                 scaleY = dockScale
@@ -442,12 +503,6 @@ fun DynamicIslandMorphContainer(
                 }
 
                 if (keepExpandedContentMounted) {
-                    val inspectorAlpha = inspectorAlphaAnim.value.coerceIn(0f, 1f)
-                    val inspectorScale = if (isExpanded) {
-                        0.93f + 0.07f * inspectorAlpha
-                    } else {
-                        0.88f + 0.12f * inspectorAlpha
-                    }
                     val originX = when (horizontalAnchor) {
                         Alignment.End -> 0.84f
                         Alignment.Start -> 0.16f
@@ -458,6 +513,12 @@ fun DynamicIslandMorphContainer(
                         modifier = Modifier
                             .layoutId("expanded")
                             .graphicsLayer {
+                                val inspectorAlpha = inspectorAlphaAnim.value.coerceIn(0f, 1f)
+                                val inspectorScale = if (isExpanded) {
+                                    0.93f + 0.07f * inspectorAlpha
+                                } else {
+                                    0.88f + 0.12f * inspectorAlpha
+                                }
                                 alpha = inspectorAlpha
                                 scaleX = inspectorScale
                                 scaleY = inspectorScale
@@ -516,39 +577,11 @@ fun DynamicIslandMorphContainer(
                 dockHeightPx
             }
 
-            if (sizeState.targetWidth < 0) {
-                sizeState.targetWidth = desiredW
-                sizeState.targetHeight = desiredH
-                sizeState.wasExpanded = isExpanded
-                if (desiredW != dockWidthPx || desiredH != dockHeightPx) {
-                    scope.launch {
-                        if (animateInitialExpand && isExpanded) {
-                            widthAnim.animateTo(desiredW.toFloat(), IslandOpenSpring)
-                        } else {
-                            widthAnim.snapTo(desiredW.toFloat())
-                        }
-                    }
-                    scope.launch {
-                        if (animateInitialExpand && isExpanded) {
-                            heightAnim.animateTo(desiredH.toFloat(), IslandOpenSpring)
-                        } else {
-                            heightAnim.snapTo(desiredH.toFloat())
-                        }
-                    }
-                }
-            } else if (desiredW != sizeState.targetWidth || desiredH != sizeState.targetHeight) {
-                val spec = when {
-                    !sizeState.wasExpanded && isExpanded -> IslandOpenSpring
-                    !isExpanded -> IslandCloseSpring
-                    else -> IslandResizeSpring
-                }
-                sizeState.targetWidth = desiredW
-                sizeState.targetHeight = desiredH
-                sizeState.wasExpanded = isExpanded
-                scope.launch { widthAnim.animateTo(desiredW.toFloat(), spec) }
-                scope.launch { heightAnim.animateTo(desiredH.toFloat(), spec) }
-            } else {
-                sizeState.wasExpanded = isExpanded
+            if (requestedTargetWidth != desiredW) {
+                requestedTargetWidth = desiredW
+            }
+            if (requestedTargetHeight != desiredH) {
+                requestedTargetHeight = desiredH
             }
 
             val currentW = widthAnim.value.roundToInt().coerceAtLeast(minWidthFloor)
