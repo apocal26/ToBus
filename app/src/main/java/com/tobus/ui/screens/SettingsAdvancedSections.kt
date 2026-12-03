@@ -169,10 +169,17 @@ internal fun SettingsAdvancedSections(
         HorizontalDivider(color = GlassBandBorder)
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = tr(
-                "Linea, direzione e inquadratura si scelgono per ogni singolo widget quando lo aggiungi da questa sezione o direttamente dalla schermata Home.",
-                "Line, direction and framing are configured individually for each widget when adding it from this section or directly from your Home screen.",
-            ),
+            text = if (widgetShowcaseContent != null) {
+                tr(
+                    "Linea, direzione e inquadratura si scelgono per ogni singolo widget quando lo aggiungi da questa sezione o direttamente dalla schermata Home.",
+                    "Line, direction and framing are configured individually for each widget when adding it from this section or directly from your Home screen.",
+                )
+            } else {
+                tr(
+                    "Linea, direzione e inquadratura si scelgono per ogni singolo widget quando lo aggiungi dal pannello Anteprima Widget o direttamente dalla schermata Home.",
+                    "Line, direction and framing are configured individually for each widget when adding it from the Widget Preview panel or directly from your Home screen.",
+                )
+            },
             style = MaterialTheme.typography.bodySmall,
             color = TextSubtitle,
         )

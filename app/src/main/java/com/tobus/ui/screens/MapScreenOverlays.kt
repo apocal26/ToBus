@@ -298,7 +298,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
             }
         }
     }
-    val wideScrollMax = (maxViewportHeight * 0.45f).coerceIn(220.dp, 356.dp)
+    val wideScrollMax = (maxViewportHeight - 210.dp).coerceIn(110.dp, 356.dp)
 
     DynamicIslandMorphContainer(
         isExpanded = isWideExpanded,
@@ -608,12 +608,12 @@ internal fun MapAttributionBadge(
     val view = LocalView.current
     val isLightBasemap = !mapStyle.isDark
     val contentColor = if (isLightBasemap) {
-        Color(0xFF0F172A).copy(alpha = 0.48f)
+        Color(0xFF0F172A).copy(alpha = 0.72f)
     } else {
         Color.White.copy(alpha = 0.52f)
     }
     val containerColor = if (isLightBasemap) {
-        Color.White.copy(alpha = 0.32f)
+        Color.White.copy(alpha = 0.72f)
     } else {
         Color.Black.copy(alpha = 0.18f)
     }

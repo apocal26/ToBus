@@ -1,6 +1,5 @@
 package com.tobus.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,13 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.tobus.ui.icons.ToBusIcons
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +28,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,8 +46,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.tobus.BuildConfig
 import com.tobus.data.model.tr
 import com.tobus.data.network.AppUpdateChecker
@@ -58,6 +54,7 @@ import com.tobus.data.network.AppUpdateInfo
 import com.tobus.data.network.UpdateInstallState
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
@@ -66,7 +63,6 @@ import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
-import com.tobus.ui.theme.SmokedGlassFill
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
@@ -104,8 +100,11 @@ fun UpdateAvailableDialog(
         dismissOnClickOutside = !isDownloading,
         modifier = Modifier.testTag("update_available_dialog"),
     ) {
+        val dismissModal = LocalGlassModalDismiss.current ?: onDismissLater
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -292,7 +291,7 @@ fun UpdateAvailableDialog(
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(GlassPillFill, RoundedCornerShape(999.dp))
                                     .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onDismissLater)
+                                    .clickable(onClick = dismissModal)
                                     .testTag("update_later_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -427,7 +426,7 @@ fun UpdateAvailableDialog(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(GlassPillFill, RoundedCornerShape(999.dp))
                                 .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                                .clickable(onClick = onDismissLater)
+                                .clickable(onClick = dismissModal)
                                 .testTag("update_later_button"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -473,7 +472,7 @@ fun UpdateAvailableDialog(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(GlassPillFill, RoundedCornerShape(999.dp))
                                 .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                                .clickable(onClick = onDismissLater)
+                                .clickable(onClick = dismissModal)
                                 .testTag("update_later_button"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -545,7 +544,7 @@ fun UpdateAvailableDialog(
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(Color.Transparent, RoundedCornerShape(999.dp))
                                     .border(1.dp, GlassRowBorder, RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onDismissLater)
+                                    .clickable(onClick = dismissModal)
                                     .testTag("update_later_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -568,8 +567,9 @@ fun ConfigureGithubRepoDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var repoText by remember(initialRepo) { mutableStateOf(initialRepo) }
+    var repoText by rememberSaveable(initialRepo) { mutableStateOf(initialRepo) }
     val normalized = remember(repoText) { AppUpdateChecker.normalizeRepoSlug(repoText) }
+    val hasInvalidInput = repoText.isNotBlank() && normalized == null
     val canSave = repoText.isBlank() || normalized != null
 
     val primaryAccent = ToBusThemeTokens.primaryAccent
@@ -580,8 +580,11 @@ fun ConfigureGithubRepoDialog(
         maxWidth = 460.dp,
         modifier = Modifier.testTag("github_repo_dialog"),
     ) {
+        val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -602,7 +605,18 @@ fun ConfigureGithubRepoDialog(
                 onValueChange = { repoText = it },
                 singleLine = true,
                 placeholder = { Text(tr("utente/repository", "user/repository"), color = TextSubtitle) },
-                isError = repoText.isNotBlank() && normalized == null,
+                isError = hasInvalidInput,
+                supportingText = if (hasInvalidInput) {
+                    {
+                        Text(
+                            text = tr("Formato richiesto: utente/repository", "Expected format: owner/repo"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AccentRed,
+                        )
+                    }
+                } else {
+                    null
+                },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
@@ -623,7 +637,7 @@ fun ConfigureGithubRepoDialog(
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onDismiss)
+                        .clickable(onClick = dismissModal)
                         .padding(horizontal = 16.dp)
                         .testTag("github_repo_cancel_button"),
                     contentAlignment = Alignment.Center,

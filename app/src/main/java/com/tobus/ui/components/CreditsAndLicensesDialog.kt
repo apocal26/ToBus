@@ -42,6 +42,7 @@ import com.tobus.data.network.AppUpdateChecker
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
@@ -77,6 +78,7 @@ fun CreditsAndLicensesDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +103,7 @@ fun CreditsAndLicensesDialog(
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.cd_close),
-                    onClick = onDismiss,
+                    onClick = dismissModal,
                 )
             }
 

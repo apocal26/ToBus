@@ -78,6 +78,7 @@ import com.tobus.ui.glass.GlassCard
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LiquidGlassSwitch
+import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
@@ -119,6 +120,7 @@ fun StopArrivalAlertsScreen(
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
     var editingRule by remember { mutableStateOf<StopArrivalAlertRule?>(null) }
+    var lastEditedRule by remember { mutableStateOf<StopArrivalAlertRule?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
     var pendingDeleteRule by remember { mutableStateOf<StopArrivalAlertRule?>(null) }
     var canPostPromoted by remember {
@@ -220,6 +222,7 @@ fun StopArrivalAlertsScreen(
                         .height(48.dp)
                         .glassInteractive(addInt) {
                             onEnsureLinesLoaded()
+                            lastEditedRule = null
                             editingRule = null
                             isCreatingNew = true
                         }
@@ -287,13 +290,14 @@ fun StopArrivalAlertsScreen(
                         ArrivalAlertsEmptyState(
                             onCreateFirst = {
                                 onEnsureLinesLoaded()
+                                lastEditedRule = null
                                 editingRule = null
                                 isCreatingNew = true
                             },
                         )
                     }
                 } else {
-                    val sortedRules = rules.sortedByDescending { it.isOneShot }
+                    val sortedRules = remember(rules) { rules.sortedByDescending { it.isOneShot } }
                     items(sortedRules, key = { it.id }) { rule ->
                         val isLiveActive = rule.id in activeLiveRuleIds
                         StopArrivalRuleCard(
@@ -304,6 +308,7 @@ fun StopArrivalAlertsScreen(
                                 if (!rule.isOneShot) {
                                     onEnsureLinesLoaded()
                                     isCreatingNew = false
+                                    lastEditedRule = rule
                                     editingRule = rule
                                 }
                             },
@@ -335,7 +340,7 @@ fun StopArrivalAlertsScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             StopArrivalAlertEditorSheet(
-                initialRule = editingRule,
+                initialRule = if (isCreatingNew) null else (editingRule ?: lastEditedRule),
                 allLines = allLines,
                 favoriteLines = favoriteLines,
                 favoriteStops = favoriteStops,
@@ -380,6 +385,7 @@ private fun DeleteArrivalRuleConfirmDialog(
         maxWidth = 380.dp,
         modifier = Modifier.testTag("confirm_delete_arrival_rule_dialog"),
     ) {
+        val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -429,7 +435,7 @@ private fun DeleteArrivalRuleConfirmDialog(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .glassInteractive(cancelInt, onClick = onDismiss)
+                    .glassInteractive(cancelInt, onClick = dismissModal)
                     .testTag("confirm_delete_rule_cancel"),
                 shape = RoundedCornerShape(999.dp),
                 color = GlassPillFill,

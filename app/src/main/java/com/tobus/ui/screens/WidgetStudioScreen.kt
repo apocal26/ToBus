@@ -279,80 +279,86 @@ fun WidgetStudioScreen(
             .navigationBarsPadding()
             .padding(start = leftRailClearance),
     ) {
-        val isWideScreen = maxWidth >= 640.dp
+        val isWideScreen = maxWidth >= 680.dp && maxHeight >= 480.dp
 
         if (isWideScreen) {
-            // Tablet / Landscape 2-pane Glass Settings: primary Settings on left, Widget showcase on right
-            Row(
+            // Tablet / Landscape 2-pane Glass Settings: full-width header, Settings on left, Widget Preview on right
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 24.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Column(
+                StudioTopBar()
+                Row(
                     modifier = Modifier
-                        .weight(1.04f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    StudioTopBar(lineCode = uiState.settings.selectedLine)
-                    WidgetControlsColumn(
-                        uiState = uiState,
-                        onOpenLinePicker = onOpenLinePicker,
-                        onSelectMapStyle = onSelectMapStyle,
-                        onToggleVehicleLabels = onToggleVehicleLabels,
-                        onToggleRouteLine = onToggleRouteLine,
-                        onToggleStopsOnMap = onToggleStopsOnMap,
-                        onToggleDepotsOnMap = onToggleDepotsOnMap,
-                        onToggleColorByDirection = onToggleColorByDirection,
-                        onSelectRouteColorPalette = onSelectRouteColorPalette,
-                        onToggleRouteInWidget = onToggleRouteInWidget,
-                        onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
-                        onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
-                        onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
-                        onToggleShowServiceAlerts = onToggleShowServiceAlerts,
-                        onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
-                        onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
-                        onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
-                        onToggleKeepScreenOn = onToggleKeepScreenOn,
-                        onSelectDataSourceMode = onSelectDataSourceMode,
-                        onSelectLivePollInterval = onSelectLivePollInterval,
-                        onSelectRefreshInterval = onSelectRefreshInterval,
-                        onOpenFavoriteStop = onOpenFavoriteStop,
-                        onRemoveFavoriteStop = onRemoveFavoriteStop,
-                        onCheckUpdates = onCheckUpdates,
-                        onClearAppCaches = onClearAppCaches,
-                        onExportConfigBackup = triggerExportBackup,
-                        onImportConfigBackup = triggerImportBackup,
-                        onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
-                        onOpenArrivalAlerts = onOpenArrivalAlerts,
-                        onReportBug = { showBugReportDialog = true },
-                        widgetShowcaseContent = null,
-                    )
-                    Spacer(modifier = Modifier.height(20.dp))
-                }
+                    Column(
+                        modifier = Modifier
+                            .weight(1.04f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        WidgetControlsColumn(
+                            uiState = uiState,
+                            onOpenLinePicker = onOpenLinePicker,
+                            onSelectMapStyle = onSelectMapStyle,
+                            onToggleVehicleLabels = onToggleVehicleLabels,
+                            onToggleRouteLine = onToggleRouteLine,
+                            onToggleStopsOnMap = onToggleStopsOnMap,
+                            onToggleDepotsOnMap = onToggleDepotsOnMap,
+                            onToggleColorByDirection = onToggleColorByDirection,
+                            onSelectRouteColorPalette = onSelectRouteColorPalette,
+                            onToggleRouteInWidget = onToggleRouteInWidget,
+                            onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
+                            onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
+                            onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
+                            onToggleShowServiceAlerts = onToggleShowServiceAlerts,
+                            onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
+                            onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
+                            onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
+                            onToggleKeepScreenOn = onToggleKeepScreenOn,
+                            onSelectDataSourceMode = onSelectDataSourceMode,
+                            onSelectLivePollInterval = onSelectLivePollInterval,
+                            onSelectRefreshInterval = onSelectRefreshInterval,
+                            onOpenFavoriteStop = onOpenFavoriteStop,
+                            onRemoveFavoriteStop = onRemoveFavoriteStop,
+                            onCheckUpdates = onCheckUpdates,
+                            onClearAppCaches = onClearAppCaches,
+                            onExportConfigBackup = triggerExportBackup,
+                            onImportConfigBackup = triggerImportBackup,
+                            onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
+                            onOpenArrivalAlerts = onOpenArrivalAlerts,
+                            onReportBug = { showBugReportDialog = true },
+                            widgetShowcaseContent = null,
+                        )
+                        Spacer(modifier = Modifier.height(bottomNavClearance + 16.dp))
+                    }
 
-                Column(
-                    modifier = Modifier
-                        .weight(0.96f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    WidgetShowcasePaneHeader()
-                    LiveWidgetShowcaseBand(
-                        uiState = uiState,
-                        onSelectPreviewSize = onSelectPreviewSize,
-                        onRefreshPreview = onSyncWidgetNow,
-                        embeddedInSection = false,
-                    )
-                    PinWidgetActionButton(
-                        previewSize = uiState.previewSize,
-                        onPin = pinSelectedWidget,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(0.96f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        WidgetShowcasePaneHeader()
+                        LiveWidgetShowcaseBand(
+                            uiState = uiState,
+                            onSelectPreviewSize = onSelectPreviewSize,
+                            onRefreshPreview = onSyncWidgetNow,
+                            embeddedInSection = false,
+                        )
+                        PinWidgetActionButton(
+                            previewSize = uiState.previewSize,
+                            onPin = pinSelectedWidget,
+                        )
+                        Spacer(modifier = Modifier.height(bottomNavClearance + 16.dp))
+                    }
                 }
             }
         } else {
@@ -371,7 +377,7 @@ fun WidgetStudioScreen(
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    StudioTopBar(lineCode = uiState.settings.selectedLine)
+                    StudioTopBar()
                     WidgetControlsColumn(
                         uiState = uiState,
                         onOpenLinePicker = onOpenLinePicker,
@@ -429,12 +435,10 @@ fun WidgetStudioScreen(
 }
 
 @Composable
-private fun StudioTopBar(
-    lineCode: String,
-) {
+private fun StudioTopBar() {
     HeroEntranceText(
         text = tr("Impostazioni", "Settings"),
-        key = "studio_$lineCode",
+        key = "studio_header",
         style = MaterialTheme.typography.headlineLarge,
         color = TextHero,
     )
@@ -465,7 +469,7 @@ private fun WidgetShowcasePaneHeader() {
             )
         }
         Text(
-            text = tr("WIDGET HOME", "HOME WIDGETS"),
+            text = tr("ANTEPRIMA WIDGET", "WIDGET PREVIEW"),
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.0.sp,

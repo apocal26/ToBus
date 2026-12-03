@@ -34,6 +34,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,7 @@ import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LiquidGlassSwitch
+import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.GlassPillBorder
@@ -69,6 +72,7 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -85,10 +89,12 @@ fun BugReportDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var shortTitle by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var includeLogs by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+    var shortTitle by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var includeLogs by rememberSaveable { mutableStateOf(true) }
     var diagnosticReportText by remember { mutableStateOf<String?>(null) }
+    var isSendingEmail by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -115,7 +121,10 @@ fun BugReportDialog(
         }
     }
 
-    val canSubmit = description.isNotBlank() || shortTitle.isNotBlank() || includeLogs
+    val isWaitingForLogs = includeLogs && diagnosticReportText == null
+    val canSubmit = (description.isNotBlank() || shortTitle.isNotBlank() || includeLogs) &&
+        !isWaitingForLogs &&
+        !isSendingEmail
     val repoSlug = remember(uiState.githubRepoSlug) {
         AppUpdateChecker.normalizeRepoSlug(uiState.githubRepoSlug) ?: DEFAULT_GITHUB_REPO_SLUG
     }
@@ -128,6 +137,7 @@ fun BugReportDialog(
         maxWidth = 480.dp,
         modifier = Modifier.testTag("bug_report_dialog"),
     ) {
+        val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -161,7 +171,7 @@ fun BugReportDialog(
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.cd_close),
-                    onClick = onDismiss,
+                    onClick = dismissModal,
                 )
             }
 
@@ -343,24 +353,40 @@ fun BugReportDialog(
                                 diagnosticLogs = logsToAttach,
                             )
                             copyReportToClipboard(context, fullPlainText)
-                            val opened = sendBugReportByEmail(
-                                context = context,
-                                issueTitle = issueTitle,
-                                description = description,
-                                uiState = uiState,
-                                fullPlainText = fullPlainText,
-                                attachLogsFile = includeLogs && !logsToAttach.isNullOrBlank(),
-                            )
-                            feedbackMessage = if (opened) {
-                                tr(
-                                    "Bozza email pronta per $SUPPORT_EMAIL (report anche copiato negli appunti).",
-                                    "Email draft ready for $SUPPORT_EMAIL (report also copied to clipboard).",
-                                )
-                            } else {
-                                tr(
-                                    "Nessuna app email trovata: report copiato negli appunti per $SUPPORT_EMAIL.",
-                                    "No email app found: report copied to clipboard for $SUPPORT_EMAIL.",
-                                )
+                            val shouldAttachFile = includeLogs && !logsToAttach.isNullOrBlank()
+                            isSendingEmail = true
+                            scope.launch {
+                                try {
+                                    val attachmentUri = if (shouldAttachFile) {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { createBugReportTxtUri(context, fullPlainText) }.getOrNull()
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                    val opened = sendBugReportByEmail(
+                                        context = context,
+                                        issueTitle = issueTitle,
+                                        description = description,
+                                        uiState = uiState,
+                                        fullPlainText = fullPlainText,
+                                        attachLogsFile = shouldAttachFile,
+                                        attachmentUri = attachmentUri,
+                                    )
+                                    feedbackMessage = if (opened) {
+                                        tr(
+                                            "Bozza email pronta per $SUPPORT_EMAIL (report anche copiato negli appunti).",
+                                            "Email draft ready for $SUPPORT_EMAIL (report also copied to clipboard).",
+                                        )
+                                    } else {
+                                        tr(
+                                            "Nessuna app email trovata: report copiato negli appunti per $SUPPORT_EMAIL.",
+                                            "No email app found: report copied to clipboard for $SUPPORT_EMAIL.",
+                                        )
+                                    }
+                                } finally {
+                                    isSendingEmail = false
+                                }
                             }
                         }
                         .padding(horizontal = 12.dp, vertical = 12.dp)
@@ -368,7 +394,11 @@ fun BugReportDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = tr("Invia email", "Send email"),
+                        text = if (isWaitingForLogs || isSendingEmail) {
+                            tr("Preparazione…", "Preparing…")
+                        } else {
+                            tr("Invia email", "Send email")
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = if (canSubmit) onSecondaryAccent else TextSubtitle,
                     )
@@ -407,13 +437,13 @@ private fun buildBugReportMarkdown(
     appendLine("### ${tr("Dispositivo e App", "Device & App")}")
     appendLine("- **App:** ToBus v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
     appendLine("- **Android:** ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-    appendLine("- **Dispositivo:** ${Build.MANUFACTURER} ${Build.MODEL}")
-    appendLine("- **Linea attiva:** ${uiState.settings.selectedLine.ifBlank { "-" }}")
-    appendLine("- **Modalità fonti:** ${uiState.settings.dataSourceMode.id}")
+    appendLine("- **${tr("Dispositivo", "Device")}:** ${Build.MANUFACTURER} ${Build.MODEL}")
+    appendLine("- **${tr("Linea attiva", "Active line")}:** ${uiState.settings.selectedLine.ifBlank { "-" }}")
+    appendLine("- **${tr("Modalità fonti", "Source mode")}:** ${uiState.settings.dataSourceMode.id}")
     if (!diagnosticLogs.isNullOrBlank()) {
         appendLine()
         appendLine("<details>")
-        appendLine("<summary>Log diagnostici ToBus</summary>")
+        appendLine("<summary>${tr("Log diagnostici ToBus", "ToBus diagnostic logs")}</summary>")
         appendLine()
         appendLine("```text")
         appendLine(diagnosticLogs.trim())
@@ -429,24 +459,24 @@ private fun buildBugReportPlainText(
     uiState: ToBusUiState,
     diagnosticLogs: String?,
 ): String = buildString {
-    val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ITALY).format(Date())
+    val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
     appendLine("ToBus Bug Report · $timestamp")
     if (title.isNotBlank()) {
-        appendLine("Titolo: ${title.trim()}")
+        appendLine("${tr("Titolo", "Title")}: ${title.trim()}")
     }
     appendLine()
-    appendLine("=== Descrizione ===")
-    appendLine(description.trim().ifBlank { "(Nessuna descrizione aggiuntiva)" })
+    appendLine("=== ${tr("Descrizione", "Description")} ===")
+    appendLine(description.trim().ifBlank { tr("(Nessuna descrizione aggiuntiva)", "(No additional description)") })
     appendLine()
-    appendLine("=== Dispositivo & App ===")
+    appendLine("=== ${tr("Dispositivo & App", "Device & App")} ===")
     appendLine("App: ToBus v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
     appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
-    appendLine("Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}")
-    appendLine("Linea attiva: ${uiState.settings.selectedLine.ifBlank { "-" }}")
-    appendLine("Modalità fonti: ${uiState.settings.dataSourceMode.id}")
+    appendLine("${tr("Dispositivo", "Device")}: ${Build.MANUFACTURER} ${Build.MODEL}")
+    appendLine("${tr("Linea attiva", "Active line")}: ${uiState.settings.selectedLine.ifBlank { "-" }}")
+    appendLine("${tr("Modalità fonti", "Source mode")}: ${uiState.settings.dataSourceMode.id}")
     if (!diagnosticLogs.isNullOrBlank()) {
         appendLine()
-        appendLine("=== Log diagnostici ===")
+        appendLine("=== ${tr("Log diagnostici", "Diagnostic logs")} ===")
         appendLine(diagnosticLogs.trim())
     }
 }
@@ -480,6 +510,7 @@ private fun sendBugReportByEmail(
     uiState: ToBusUiState,
     fullPlainText: String,
     attachLogsFile: Boolean,
+    attachmentUri: Uri?,
 ): Boolean {
     val emailBodySummary = buildString {
         appendLine(
@@ -491,7 +522,7 @@ private fun sendBugReportByEmail(
         appendLine("---")
         appendLine("App: ToBus v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}")
-        appendLine("Linea attiva: ${uiState.settings.selectedLine.ifBlank { "-" }} · Modalità: ${uiState.settings.dataSourceMode.id}")
+        appendLine("${tr("Linea attiva", "Active line")}: ${uiState.settings.selectedLine.ifBlank { "-" }} · ${tr("Modalità", "Mode")}: ${uiState.settings.dataSourceMode.id}")
         if (attachLogsFile) {
             appendLine(
                 tr(
@@ -500,12 +531,6 @@ private fun sendBugReportByEmail(
                 ),
             )
         }
-    }
-
-    val attachmentUri = if (attachLogsFile) {
-        runCatching { createBugReportTxtUri(context, fullPlainText) }.getOrNull()
-    } else {
-        null
     }
 
     val emailSelector = Intent(Intent.ACTION_SENDTO).apply {

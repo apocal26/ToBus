@@ -816,6 +816,7 @@ fun InteractiveTurinMap(
         depotZones = depotZones,
         showDepotsOnMap = showDepotsOnMap,
         routeColorPalette = routeColorPalette,
+        isDarkBasemap = mapStyle.isDark,
         routePatterns = routePatterns,
         colorByDirection = colorByDirection,
         showRouteLine = showRouteLine,

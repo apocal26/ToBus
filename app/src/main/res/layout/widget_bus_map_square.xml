@@ -70,13 +70,13 @@
     <!-- Compact top-right refresh circle -->
     <ImageButton
         android:id="@+id/widget_refresh_btn"
-        android:layout_width="30dp"
-        android:layout_height="30dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:layout_gravity="top|end"
-        android:layout_margin="8dp"
+        android:layout_margin="6dp"
         android:background="@drawable/widget_refresh_btn_dark"
         android:contentDescription="@string/widget_tap_to_refresh"
-        android:padding="7dp"
+        android:padding="9dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_widget_refresh_light" />
 

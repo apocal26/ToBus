@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,11 +28,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -115,7 +123,7 @@ fun WidgetLinePickerSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var chosenLine by remember { mutableStateOf<String?>(null) }
+    var chosenLine by rememberSaveable { mutableStateOf<String?>(null) }
 
     BackHandler {
         if (chosenLine != null) {
@@ -137,17 +145,12 @@ fun WidgetLinePickerSheet(
             ),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        val sheetInteraction = remember { MutableInteractionSource() }
         Surface(
             modifier = Modifier
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
                 .fillMaxHeight(0.88f)
-                .clickable(
-                    interactionSource = sheetInteraction,
-                    indication = null,
-                    onClick = {},
-                )
+                .pointerInput(Unit) { detectTapGestures {} }
                 .testTag("widget_line_picker_sheet"),
             shape = WidgetPickerSheetShape,
             color = WidgetPickerSurfaceColor,
@@ -225,8 +228,8 @@ fun WidgetLinePickerContent(
     applyStatusBarPadding: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    var query by remember { mutableStateOf("") }
-    var showInactive by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var showInactive by rememberSaveable { mutableStateOf(false) }
 
     val cleanCurrentWidget = currentWidgetLine?.trim()?.uppercase().orEmpty()
     val cleanAppLine = appSelectedLine?.trim()?.uppercase().orEmpty()
@@ -272,7 +275,15 @@ fun WidgetLinePickerContent(
 
     Column(
         modifier = modifier
-            .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
+            .then(
+                if (applyStatusBarPadding) {
+                    Modifier
+                        .statusBarsPadding()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                } else {
+                    Modifier
+                },
+            )
             .navigationBarsPadding()
             .imePadding()
             .background(

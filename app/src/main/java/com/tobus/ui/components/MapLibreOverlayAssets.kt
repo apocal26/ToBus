@@ -238,6 +238,7 @@ internal fun applyTransitPaletteToStyle(
     style: Style,
     density: Float,
     palette: RouteColorPalette,
+    isDarkBasemap: Boolean = true,
     preRenderedSprites: Map<String, Bitmap>? = null,
 ) {
     registerTransitSprites(style, density, palette = palette, preRendered = preRenderedSprites)
@@ -255,6 +256,11 @@ internal fun applyTransitPaletteToStyle(
     val isStopFav = Expression.eq(Expression.get("isFav"), Expression.literal(true))
     style.getLayer(MapLibreTransitIds.ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.lineColor(routeColorExpr))
     style.getLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.lineColor(routeGlowExpr))
+    style.getLayer(MapLibreTransitIds.BUSES_SELECTED_HALO_LAYER)?.setProperties(
+        PropertyFactory.circleColor(palette.primaryHex),
+        PropertyFactory.circleStrokeColor(if (isDarkBasemap) "#FFFFFF" else "#0F172A"),
+        PropertyFactory.circleStrokeOpacity(if (isDarkBasemap) 0.62f else 0.55f),
+    )
     style.getLayer(MapLibreTransitIds.STOPS_HALO_LAYER)?.setProperties(
         PropertyFactory.circleColor(
             Expression.switchCase(
@@ -718,11 +724,11 @@ internal fun installTransitLayers(
             CircleLayer(MapLibreTransitIds.BUSES_SELECTED_HALO_LAYER, MapLibreTransitIds.BUSES_SOURCE)
                 .withFilter(Expression.eq(Expression.get("isSelected"), Expression.literal(true)))
                 .withProperties(
-                    PropertyFactory.circleColor("#FFB300"),
+                    PropertyFactory.circleColor(palette.primaryHex),
                     PropertyFactory.circleOpacity(0.28f),
                     PropertyFactory.circleRadius(24f),
-                    PropertyFactory.circleStrokeColor("#FFFFFF"),
-                    PropertyFactory.circleStrokeOpacity(0.62f),
+                    PropertyFactory.circleStrokeColor(if (isDarkBasemap) "#FFFFFF" else "#0F172A"),
+                    PropertyFactory.circleStrokeOpacity(if (isDarkBasemap) 0.62f else 0.55f),
                     PropertyFactory.circleStrokeWidth(1.6f),
                 ),
         )

@@ -212,7 +212,13 @@ internal fun GttAlertsDialog(
         if (alert.affectedLines.any { it.equals(rawQueryUpper, ignoreCase = true) || it.contains(rawQueryUpper, ignoreCase = true) }) {
             return true
         }
-        if (alert.affectedLines.isEmpty() && ("rete".contains(normalizedQuery) || "tutte".contains(normalizedQuery))) {
+        if (alert.affectedLines.isEmpty() && (
+                "rete".contains(normalizedQuery) ||
+                    "tutte".contains(normalizedQuery) ||
+                    "network".contains(normalizedQuery) ||
+                    "all".contains(normalizedQuery)
+                )
+        ) {
             return true
         }
         return ServiceAlertOrganizer.normalizeForMatch(alert.headerText).contains(normalizedQuery) ||

@@ -42,7 +42,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Settings
@@ -408,6 +410,7 @@ internal fun FloatingGlassBottomBarContent(
 
     BoxWithConstraints(
         modifier = modifier
+            .widthIn(min = 284.dp)
             .width(284.dp)
             .height(60.dp)
             .padding(5.dp),
@@ -493,6 +496,8 @@ internal fun FloatingGlassBottomBarContent(
                         text = label,
                         style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
                         color = if (isSelected) TextPrimary else TextSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -600,6 +605,9 @@ internal fun GlassNavigationRail(
                                 text = label,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isSelected) TextPrimary else TextSubtitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 4.dp),
                             )
                         }
                     }

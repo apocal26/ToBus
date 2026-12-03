@@ -407,8 +407,6 @@ private fun ToBusApp(
         else -> Color(uiState.settings.routeColorPalette.primaryArgb)
     }
 
-    val isLightMapVisible = currentTab == AppDestination.MAP && !uiState.settings.mapStyle.isDark && !showLinePicker
-
     var isMapStyleReady by remember { mutableStateOf(false) }
     var hasCompletedInitialMapReady by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isMapStyleReady) {
@@ -470,6 +468,10 @@ private fun ToBusApp(
         !overlayTimedOutForKey &&
         currentTab == AppDestination.MAP &&
         !showLinePicker
+    val isLightMapVisible = currentTab == AppDestination.MAP &&
+        !uiState.settings.mapStyle.isDark &&
+        !showLinePicker &&
+        !showStartupGlassOverlay
     val activity = LocalActivity.current as? ComponentActivity
     LaunchedEffect(activity, isLightMapVisible) {
         activity?.enableEdgeToEdge(
@@ -545,7 +547,7 @@ private fun ToBusApp(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useNavigationRail = maxWidth >= 680.dp
+            val useNavigationRail = maxWidth >= 680.dp && maxHeight >= 480.dp
             val availableHeight = maxHeight
             val isInspectingMapPopup = currentTab == AppDestination.MAP &&
                 (uiState.selectedVehicle != null || uiState.selectedStop != null)
@@ -648,6 +650,18 @@ private fun ToBusApp(
                     topToastSlot = if (toastAtTop) {
                         {
                             SnackbarHost(hostState = snackbarHostState) { data ->
+                                renderToastPill(data.visuals.message)
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    bottomToastSlot = if (currentTab == AppDestination.MAP && !toastAtTop && !useNavigationRail) {
+                        {
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                            ) { data ->
                                 renderToastPill(data.visuals.message)
                             }
                         }
@@ -818,8 +832,8 @@ private fun ToBusApp(
                     )
                 }
 
-                // Compact Liquid Glass Toast Pill when anchored at bottom (Settings or Map with no inspector open)
-                if (!toastAtTop) {
+                // Compact Liquid Glass Toast Pill when anchored at bottom (Settings or Wide-screen Map)
+                if (!toastAtTop && (currentTab != AppDestination.MAP || useNavigationRail)) {
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier

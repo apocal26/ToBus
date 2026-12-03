@@ -100,6 +100,7 @@ fun MapScreen(
     onBusFollowStateChange: (Boolean) -> Unit = {},
     onOpenQuickAlert: (QuickOneShotAlertRequest) -> Unit = {},
     topToastSlot: (@Composable () -> Unit)? = null,
+    bottomToastSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -619,40 +620,55 @@ fun MapScreen(
                 )
             }
 
-            AnimatedVisibility(
-                visible = !isInspectingCard,
-                enter = fadeIn(tween(180, delayMillis = 90)),
-                exit = fadeOut(tween(110)),
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(bottom = 148.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val compactCardModifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth()
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                if (bottomToastSlot != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = if (!isInspectingCard && (visibleOutage != null || uiState.errorMessage != null)) 8.dp else 0.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        bottomToastSlot()
+                    }
+                }
+                AnimatedVisibility(
+                    visible = !isInspectingCard,
+                    enter = fadeIn(tween(180, delayMillis = 90)),
+                    exit = fadeOut(tween(110)),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    MapOutageBanner(
-                        visibleOutage = visibleOutage,
-                        isWideScreen = isWideScreen,
-                        isLightBasemap = isLightBasemap,
-                        onDismissGttOutage = onDismissGttOutage,
-                        onRefresh = onRefresh,
-                        modifier = compactCardModifier,
-                    )
-                    MapErrorBanner(
-                        errorMessage = uiState.errorMessage,
-                        hasVisibleOutage = visibleOutage != null,
-                        isWideScreen = isWideScreen,
-                        isLightBasemap = isLightBasemap,
-                        onRefresh = onRefresh,
-                        modifier = compactCardModifier,
-                    )
+                    val compactCardModifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        MapOutageBanner(
+                            visibleOutage = visibleOutage,
+                            isWideScreen = isWideScreen,
+                            isLightBasemap = isLightBasemap,
+                            onDismissGttOutage = onDismissGttOutage,
+                            onRefresh = onRefresh,
+                            modifier = compactCardModifier,
+                        )
+                        MapErrorBanner(
+                            errorMessage = uiState.errorMessage,
+                            hasVisibleOutage = visibleOutage != null,
+                            isWideScreen = isWideScreen,
+                            isLightBasemap = isLightBasemap,
+                            onRefresh = onRefresh,
+                            modifier = compactCardModifier,
+                        )
+                    }
                 }
             }
 

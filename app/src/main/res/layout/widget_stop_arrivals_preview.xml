@@ -40,7 +40,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
-                android:text="#245 · 3 linee · 19:42"
+                android:text="@string/widget_preview_stop_subtitle"
                 android:textColor="#99FFFFFF"
                 android:textSize="10.5sp" />
         </LinearLayout>

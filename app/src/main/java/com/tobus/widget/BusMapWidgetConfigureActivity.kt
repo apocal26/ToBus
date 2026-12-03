@@ -22,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,41 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
 
     private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
     private var isSquareWidget: Boolean = false
+
+    companion object {
+        private val WidgetMapConfigSaver = Saver<WidgetMapConfig?, List<String?>>(
+            save = { config ->
+                if (config == null) {
+                    arrayListOf()
+                } else {
+                    arrayListOf(
+                        config.lineCode,
+                        config.directionFilter.name,
+                        config.cameraMode?.name,
+                        config.framingRadius?.name,
+                        config.anchorStopId,
+                    )
+                }
+            },
+            restore = { saved ->
+                if (saved.isEmpty()) {
+                    null
+                } else {
+                    WidgetMapConfig(
+                        lineCode = saved.getOrNull(0).orEmpty(),
+                        directionFilter = saved.getOrNull(1)
+                            ?.let { name -> WidgetDirectionFilter.entries.firstOrNull { it.name == name } }
+                            ?: WidgetDirectionFilter.BOTH,
+                        cameraMode = saved.getOrNull(2)
+                            ?.let { name -> WidgetCameraMode.entries.firstOrNull { it.name == name } },
+                        framingRadius = saved.getOrNull(3)
+                            ?.let { name -> WidgetFramingRadius.entries.firstOrNull { it.name == name } },
+                        anchorStopId = saved.getOrNull(4),
+                    )
+                }
+            },
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,8 +168,10 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                 var errorMessage by remember { mutableStateOf<String?>(null) }
                 var reloadTrigger by remember { mutableIntStateOf(0) }
                 // Open directly on Step 2 when reconfiguring an existing widget; Step 1 when creating new
-                var draftConfig by remember { mutableStateOf(initialDraftConfig) }
-                var showingLinePicker by remember { mutableStateOf(initialDraftConfig == null) }
+                var draftConfig by rememberSaveable(stateSaver = WidgetMapConfigSaver) {
+                    mutableStateOf(initialDraftConfig)
+                }
+                var showingLinePicker by rememberSaveable { mutableStateOf(initialDraftConfig == null) }
 
                 LaunchedEffect(reloadTrigger) {
                     if (lines.isEmpty()) isLoading = true

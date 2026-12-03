@@ -36,6 +36,8 @@
     <string name="widget_alerts_all_clear_title">✓ Regular service</string>
     <string name="widget_alerts_all_clear_body">No active alerts or detours on your favorite lines.</string>
     <string name="widget_preview_map_title">Turin · Live GTT Map</string>
+    <string name="widget_preview_square_title">Turin Live</string>
+    <string name="widget_preview_stop_subtitle">#245 · 3 lines · 19:42</string>
     <string name="widget_preview_alerts_subtitle">Lines 4, 15, 13 · 14:25</string>
     <string name="widget_preview_alerts_count">2 active</string>
     <string name="widget_preview_alert_active">● Active</string>

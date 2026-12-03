@@ -505,8 +505,9 @@ internal fun AlertItemCard(
     val isItalian = AppLocale.isItalian()
     val validity = remember(alert, nowSec, isItalian) { alert.validityLabel(nowSec) }
     val activeNow = remember(alert, nowSec) { alert.isActiveNow(nowSec) }
-    val isLongDesc = alert.descriptionText.length > 170
+    var hasTextOverflow by remember(alert.id, alert.headerText, alert.descriptionText) { mutableStateOf(false) }
     var isExpanded by remember(alert.id, alert.headerText) { mutableStateOf(false) }
+    val canExpand = isExpanded || hasTextOverflow
 
     val sortedLines = remember(alert.affectedLines, selectedLine, favoriteSet) {
         alert.affectedLines.sortedWith(
@@ -537,7 +538,7 @@ internal fun AlertItemCard(
             }
             .border(0.85.dp, borderColor, cardShape)
             .then(
-                if (isLongDesc) {
+                if (canExpand) {
                     Modifier.clickable {
                         performLightHaptic(view, LightHapticKind.TAP_SOFT)
                         isExpanded = !isExpanded
@@ -600,10 +601,15 @@ internal fun AlertItemCard(
                 text = alert.descriptionText,
                 style = MaterialTheme.typography.bodySmall,
                 color = TextBody.copy(alpha = 0.86f),
-                maxLines = if (isExpanded || !isLongDesc) Int.MAX_VALUE else 3,
+                maxLines = if (isExpanded) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result ->
+                    if (!isExpanded && result.hasVisualOverflow) {
+                        hasTextOverflow = true
+                    }
+                },
             )
-            if (isLongDesc) {
+            if (canExpand) {
                 Text(
                     text = if (isExpanded) tr("Riduci", "Less") else tr("Leggi tutto", "Read more"),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),

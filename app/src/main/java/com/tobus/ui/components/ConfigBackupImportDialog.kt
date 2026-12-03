@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +39,7 @@ import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
@@ -108,8 +111,11 @@ fun ConfigBackupImportDialog(
         maxWidth = 440.dp,
         modifier = Modifier.testTag("config_backup_import_dialog"),
     ) {
+        val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
@@ -139,7 +145,7 @@ fun ConfigBackupImportDialog(
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.cd_close),
-                    onClick = onDismiss,
+                    onClick = dismissModal,
                 )
             }
 
@@ -198,7 +204,7 @@ fun ConfigBackupImportDialog(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .glassInteractive(cancelInt, enableHoverScale = false, onClick = onDismiss)
+                        .glassInteractive(cancelInt, enableHoverScale = false, onClick = dismissModal)
                         .background(GlassPillFill, RoundedCornerShape(999.dp))
                         .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp)

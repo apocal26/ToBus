@@ -4,9 +4,12 @@ import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -18,6 +21,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
@@ -210,31 +215,40 @@ fun GlassModalDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val isReducedMotion = LocalToBusReducedMotion.current
     val latestOnDismiss by rememberUpdatedState(onDismissRequest)
     var isDismissing by remember { mutableStateOf(false) }
-    val entrance = remember { Animatable(0f) }
-    val scrimAlpha = remember { Animatable(0f) }
+    val entrance = remember { Animatable(if (isReducedMotion) 1f else 0f) }
+    val scrimAlpha = remember { Animatable(if (isReducedMotion) 1f else 0f) }
 
-    val triggerAnimatedDismiss: () -> Unit = remember {
+    val triggerAnimatedDismiss: () -> Unit = remember(isReducedMotion) {
         {
             if (!isDismissing) {
                 isDismissing = true
-                scope.launch {
-                    val scrimJob = launch {
-                        scrimAlpha.animateTo(
-                            targetValue = 0f,
-                            animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing),
-                        )
+                if (isReducedMotion) {
+                    scope.launch {
+                        scrimAlpha.snapTo(0f)
+                        entrance.snapTo(0f)
+                        latestOnDismiss()
                     }
-                    val cardJob = launch {
-                        entrance.animateTo(
-                            targetValue = 0f,
-                            animationSpec = tween(durationMillis = 155, easing = FastOutSlowInEasing),
-                        )
+                } else {
+                    scope.launch {
+                        val scrimJob = launch {
+                            scrimAlpha.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing),
+                            )
+                        }
+                        val cardJob = launch {
+                            entrance.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(durationMillis = 155, easing = FastOutSlowInEasing),
+                            )
+                        }
+                        scrimJob.join()
+                        cardJob.join()
+                        latestOnDismiss()
                     }
-                    scrimJob.join()
-                    cardJob.join()
-                    latestOnDismiss()
                 }
             }
         }
@@ -278,6 +292,10 @@ fun GlassModalDialog(
                     win.attributes = attrs
                 }
                 WindowCompat.setDecorFitsSystemWindows(win, false)
+                WindowCompat.getInsetsController(win, win.decorView).apply {
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
+                }
             }
             onDispose {}
         }
@@ -300,24 +318,29 @@ fun GlassModalDialog(
             }
         }
         val scrimInteraction = remember { MutableInteractionSource() }
-        val cardInteraction = remember { MutableInteractionSource() }
 
-        LaunchedEffect(Unit) {
-            launch {
-                scrimAlpha.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 185, easing = FastOutSlowInEasing),
-                )
-            }
-            launch {
-                entrance.animateTo(
-                    targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f),
-                )
+        LaunchedEffect(isReducedMotion) {
+            if (isReducedMotion) {
+                scrimAlpha.snapTo(1f)
+                entrance.snapTo(1f)
+            } else {
+                launch {
+                    scrimAlpha.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 185, easing = FastOutSlowInEasing),
+                    )
+                }
+                launch {
+                    entrance.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f),
+                    )
+                }
             }
         }
 
         val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
         val slideOffsetPx = remember(density) { with(density) { 18.dp.toPx() } }
         // Use permanent system bars + cutout (excluding IME) so vertical margins remain strictly symmetric
         // and mathematically center the modal on physical screen height, while imePadding() lifts smoothly for keyboard.
@@ -326,6 +349,8 @@ fun GlassModalDialog(
             barInsets.calculateTopPadding(),
             barInsets.calculateBottomPadding(),
         )
+        val startInset = barInsets.calculateStartPadding(layoutDirection)
+        val endInset = barInsets.calculateEndPadding(layoutDirection)
 
         Box(
             modifier = Modifier
@@ -347,8 +372,8 @@ fun GlassModalDialog(
                     .padding(
                         top = symmetricVerticalInset + 16.dp,
                         bottom = symmetricVerticalInset + 16.dp,
-                        start = 18.dp,
-                        end = 18.dp,
+                        start = startInset + 18.dp,
+                        end = endInset + 18.dp,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -383,11 +408,9 @@ fun GlassModalDialog(
                                 },
                             )
                             .border(1.2.dp, borderBrush, ModalDialogShape)
-                            .clickable(
-                                interactionSource = cardInteraction,
-                                indication = null,
-                                onClick = {},
-                            ),
+                            .pointerInput(Unit) {
+                                detectTapGestures {}
+                            },
                     ) {
                         Column(
                             modifier = Modifier

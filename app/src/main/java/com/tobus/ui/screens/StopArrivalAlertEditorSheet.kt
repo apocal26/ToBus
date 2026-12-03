@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -137,6 +140,8 @@ internal fun StopArrivalAlertEditorSheet(
     var stopSearchQuery by remember { mutableStateOf("") }
     var loadedPatterns by remember { mutableStateOf<List<RoutePattern>>(emptyList()) }
     var isLoadingPatterns by remember { mutableStateOf(false) }
+    var patternsLoadError by remember(selectedLine) { mutableStateOf(false) }
+    var patternsReloadNonce by remember(selectedLine) { mutableIntStateOf(0) }
 
     var selectedDays by remember(initialRule) {
         mutableStateOf(initialRule?.daysOfWeek?.ifEmpty { setOf(1, 2, 3, 4, 5) } ?: setOf(1, 2, 3, 4, 5))
@@ -165,15 +170,19 @@ internal fun StopArrivalAlertEditorSheet(
     var activePicker by remember { mutableStateOf<ActiveTimePickerRequest?>(null) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(selectedLine) {
+    LaunchedEffect(selectedLine, patternsReloadNonce) {
         if (selectedLine.isBlank() || GtfsRtProtobufParser.isNonLiveTrackedLine(selectedLine)) {
             loadedPatterns = emptyList()
+            patternsLoadError = false
             isLoadingPatterns = false
             return@LaunchedEffect
         }
         isLoadingPatterns = true
-        val patterns = runCatching { onLoadRoutePatternsForLine(selectedLine) }.getOrDefault(emptyList())
+        patternsLoadError = false
+        val result = runCatching { onLoadRoutePatternsForLine(selectedLine) }
+        val patterns = result.getOrDefault(emptyList())
         loadedPatterns = patterns
+        patternsLoadError = result.isFailure || patterns.isEmpty()
         isLoadingPatterns = false
         if (patterns.isNotEmpty()) {
             val availableDirs = patterns.map { it.directionId }.distinct()
@@ -581,53 +590,136 @@ internal fun StopArrivalAlertEditorSheet(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
 
-                                // Compact bounded list of stops along this direction
-                                Column(
+                                if (filteredStops.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(GlassRowFill, RoundedCornerShape(12.dp))
+                                            .border(1.dp, GlassRowBorder, RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 14.dp, vertical = 14.dp)
+                                            .testTag("editor_stops_empty"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (stopSearchQuery.isNotBlank()) {
+                                                tr(
+                                                    "Nessuna fermata trovata per \"${stopSearchQuery.trim()}\".",
+                                                    "No stops matching \"${stopSearchQuery.trim()}\".",
+                                                )
+                                            } else {
+                                                tr(
+                                                    "Nessuna fermata disponibile per questa direzione.",
+                                                    "No stops available for this direction.",
+                                                )
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSubtitle,
+                                        )
+                                    }
+                                } else {
+                                    // Compact bounded LazyColumn of stops along this direction
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 220.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        items(filteredStops, key = { it.stopId }) { st ->
+                                            val isChosen = selectedStop?.stopId.equals(st.stopId, ignoreCase = true)
+                                            val stInt = remember { MutableInteractionSource() }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .glassInteractive(stInt) {
+                                                        selectedStop = st
+                                                        selectedTerminus = directionOptions
+                                                            .firstOrNull { it.first == selectedDirectionId }
+                                                            ?.second?.terminusName()
+                                                        validationError = null
+                                                    }
+                                                    .background(
+                                                        if (isChosen) GlassRowActiveFill else GlassRowFill,
+                                                        RoundedCornerShape(12.dp),
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        if (isChosen) GlassRowActiveBorder else GlassRowBorder,
+                                                        RoundedCornerShape(12.dp),
+                                                    )
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                                    .testTag("editor_stop_row_${st.stopCode}"),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = formatTurinLabel(st.name),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = "#${st.displayCode}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isChosen) primaryAccent else TextSubtitle,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 200.dp)
-                                        .verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        .background(GlassRowFill, RoundedCornerShape(14.dp))
+                                        .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        .testTag("editor_patterns_error"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    filteredStops.forEach { st ->
-                                        val isChosen = selectedStop?.stopId.equals(st.stopId, ignoreCase = true)
-                                        val stInt = remember { MutableInteractionSource() }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .glassInteractive(stInt) {
-                                                    selectedStop = st
-                                                    selectedTerminus = directionOptions
-                                                        .firstOrNull { it.first == selectedDirectionId }
-                                                        ?.second?.terminusName()
-                                                    validationError = null
-                                                }
-                                                .background(
-                                                    if (isChosen) GlassRowActiveFill else GlassRowFill,
-                                                    RoundedCornerShape(12.dp),
-                                                )
-                                                .border(
-                                                    1.dp,
-                                                    if (isChosen) GlassRowActiveBorder else GlassRowBorder,
-                                                    RoundedCornerShape(12.dp),
-                                                )
-                                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                                .testTag("editor_stop_row_${st.stopCode}"),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = formatTurinLabel(st.name),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = TextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
+                                    Text(
+                                        text = if (patternsLoadError) {
+                                            tr(
+                                                "Impossibile caricare direzioni e fermate. Controlla la connessione.",
+                                                "Unable to load directions and stops. Check your connection.",
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                        } else {
+                                            tr(
+                                                "Nessun percorso disponibile al momento per questa linea.",
+                                                "No routes currently available for this line.",
+                                            )
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSubtitle,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    val retryInt = remember { MutableInteractionSource() }
+                                    Surface(
+                                        modifier = Modifier
+                                            .heightIn(min = 38.dp)
+                                            .glassInteractive(retryInt) { patternsReloadNonce++ }
+                                            .testTag("editor_patterns_retry"),
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = secondaryAccent.copy(alpha = 0.20f),
+                                        border = BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.55f)),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = null,
+                                                tint = secondaryAccent,
+                                                modifier = Modifier.size(15.dp),
+                                            )
                                             Text(
-                                                text = "#${st.displayCode}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (isChosen) primaryAccent else TextSubtitle,
+                                                text = tr("Riprova", "Retry"),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = TextPrimary,
                                             )
                                         }
                                     }
@@ -657,24 +749,26 @@ internal fun StopArrivalAlertEditorSheet(
                     onClearValidationError = { validationError = null },
                 )
 
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            // Bottom sticky Save bar (with always-visible inline validation banner above CTA)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 validationError?.let { err ->
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         color = AccentRed,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .testTag("editor_validation_error"),
                     )
                 }
-
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            // Bottom sticky Save bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            ) {
                 val saveInt = remember { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier

@@ -63,7 +63,7 @@ val TextTertiary = Color(0xA3FFFFFF)
 
 // Semantic Accents
 val AccentCyan = Color(0xFF38BDF8)
-val AccentRed = Color(0xFFEF4444)
+val AccentRed = Color(0xFFDC2626)
 val AccentOrange = Color(0xFFF97316)
 val AccentGold = Color(0xFFFBBF24)
 val AccentEmerald = Color(0xFF10B981)

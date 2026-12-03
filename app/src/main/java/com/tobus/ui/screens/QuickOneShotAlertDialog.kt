@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
@@ -32,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +55,7 @@ import com.tobus.data.model.tr
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
@@ -118,6 +123,12 @@ internal fun QuickOneShotAlertDialog(
             maxWidth = 396.dp,
             modifier = Modifier.testTag("quick_alert_existing_dialog"),
         ) {
+            val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -138,6 +149,9 @@ internal fun QuickOneShotAlertDialog(
                             text = tr("Avviso rapido", "Quick alert"),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -148,6 +162,8 @@ internal fun QuickOneShotAlertDialog(
                                 text = statusLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = statusAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                             )
                         }
@@ -163,7 +179,7 @@ internal fun QuickOneShotAlertDialog(
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = tr("Chiudi", "Close"),
-                    onClick = onDismiss,
+                    onClick = dismissModal,
                     modifier = Modifier.testTag("quick_alert_existing_close_icon"),
                 )
             }
@@ -248,7 +264,7 @@ internal fun QuickOneShotAlertDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .glassInteractive(closeInt, onClick = onDismiss)
+                        .glassInteractive(closeInt, onClick = dismissModal)
                         .testTag("quick_alert_close_existing_button"),
                     shape = RoundedCornerShape(999.dp),
                     color = GlassPillFill,
@@ -270,7 +286,7 @@ internal fun QuickOneShotAlertDialog(
                         .height(48.dp)
                         .glassInteractive(cancelInt) {
                             onCancelExisting(existingOneShotRule.id)
-                            onDismiss()
+                            dismissModal()
                         }
                         .testTag("quick_alert_cancel_existing_button"),
                     shape = RoundedCornerShape(999.dp),
@@ -284,6 +300,7 @@ internal fun QuickOneShotAlertDialog(
                         )
                     }
                 }
+            }
             }
         }
         return
@@ -299,10 +316,12 @@ internal fun QuickOneShotAlertDialog(
         roundedUp % 1440
     }
 
-    var startNow by remember(stop.stopId, lineCode) { mutableStateOf(true) }
-    var scheduledMinuteOfDay by remember(stop.stopId, lineCode) { mutableIntStateOf(defaultScheduledMinute) }
-    var selectedLeadMinutes by remember(stop.stopId, lineCode) { mutableIntStateOf(10) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var startNow by rememberSaveable(stop.stopId, lineCode) { mutableStateOf(true) }
+    var scheduledMinuteOfDay by rememberSaveable(stop.stopId, lineCode) {
+        mutableIntStateOf(defaultScheduledMinute)
+    }
+    var selectedLeadMinutes by rememberSaveable(stop.stopId, lineCode) { mutableIntStateOf(10) }
+    var showTimePicker by rememberSaveable(stop.stopId, lineCode) { mutableStateOf(false) }
 
     val scheduledStartEpoch = remember(scheduledMinuteOfDay, nowMillis) {
         ArrivalScheduleCalculator.computeOneShotStartEpochMillis(scheduledMinuteOfDay, nowMillis)
@@ -411,6 +430,12 @@ internal fun QuickOneShotAlertDialog(
         maxWidth = 396.dp,
         modifier = Modifier.testTag("quick_alert_create_dialog"),
     ) {
+        val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
         // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -432,6 +457,9 @@ internal fun QuickOneShotAlertDialog(
                         text = tr("Avviso rapido", "Quick alert"),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -442,6 +470,8 @@ internal fun QuickOneShotAlertDialog(
                             text = tr("Una volta", "One-shot"),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = primaryAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
@@ -466,7 +496,7 @@ internal fun QuickOneShotAlertDialog(
             GlassCircleIconButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = tr("Chiudi", "Close"),
-                onClick = onDismiss,
+                onClick = dismissModal,
                 modifier = Modifier.testTag("quick_alert_close_button"),
             )
         }
@@ -547,7 +577,7 @@ internal fun QuickOneShotAlertDialog(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .glassInteractive(pickInt) { showTimePicker = true }
                         .testTag("quick_alert_pick_time_button"),
                     shape = RoundedCornerShape(16.dp),
@@ -557,7 +587,7 @@ internal fun QuickOneShotAlertDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -571,6 +601,9 @@ internal fun QuickOneShotAlertDialog(
                             text = tr("Inizia alle $scheduledTimeStr", "Start at $scheduledTimeStr"),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
@@ -685,7 +718,7 @@ internal fun QuickOneShotAlertDialog(
                         if (startNow) null else scheduledMinuteOfDay,
                         selectedLeadMinutes,
                     )
-                    onDismiss()
+                    dismissModal()
                 }
                 .testTag("quick_alert_confirm_button"),
             shape = RoundedCornerShape(999.dp),
@@ -702,6 +735,7 @@ internal fun QuickOneShotAlertDialog(
                     color = onPrimaryAccent,
                 )
             }
+        }
         }
     }
 

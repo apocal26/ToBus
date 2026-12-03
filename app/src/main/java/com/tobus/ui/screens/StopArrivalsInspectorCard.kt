@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -398,21 +399,23 @@ internal fun SelectedStopArrivalsCard(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 groupedLines.forEach { (lineCode, lineArrivals) ->
-                                    StopArrivalLineCard(
-                                        stop = stop,
-                                        lineCode = lineCode,
-                                        lineArrivals = lineArrivals,
-                                        selectedLine = selectedLine,
-                                        shortTerminus = shortTerminus,
-                                        badgeAccent = badgeAccent,
-                                        onBadgeAccent = onBadgeAccent,
-                                        nowMillis = nowMillis,
-                                        clockFormat = clockFormat,
-                                        oneShotRules = oneShotRules,
-                                        activeLiveRuleIds = activeLiveRuleIds,
-                                        onQuickAlertLineClick = onQuickAlertLineClick,
-                                        onArrivalTap = onArrivalTap,
-                                    )
+                                    key(lineCode) {
+                                        StopArrivalLineCard(
+                                            stop = stop,
+                                            lineCode = lineCode,
+                                            lineArrivals = lineArrivals,
+                                            selectedLine = selectedLine,
+                                            shortTerminus = shortTerminus,
+                                            badgeAccent = badgeAccent,
+                                            onBadgeAccent = onBadgeAccent,
+                                            nowMillis = nowMillis,
+                                            clockFormat = clockFormat,
+                                            oneShotRules = oneShotRules,
+                                            activeLiveRuleIds = activeLiveRuleIds,
+                                            onQuickAlertLineClick = onQuickAlertLineClick,
+                                            onArrivalTap = onArrivalTap,
+                                        )
+                                    }
                                 }
                             }
 
@@ -503,17 +506,21 @@ private fun StopArrivalsCardHeader(
     val isReducedMotion = LocalToBusReducedMotion.current
     var prevFavorite by remember(displayCode) { mutableStateOf(isFavorite) }
     val favIconBounceScale = remember(displayCode) { Animatable(1f) }
-    LaunchedEffect(isFavorite, isReducedMotion) {
+    LaunchedEffect(displayCode, isFavorite, isReducedMotion) {
         if (!prevFavorite && isFavorite && !isReducedMotion) {
-            favIconBounceScale.snapTo(1f)
-            favIconBounceScale.animateTo(
-                targetValue = 1.26f,
-                animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
-            )
-            favIconBounceScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.45f, stiffness = 540f),
-            )
+            try {
+                favIconBounceScale.snapTo(1f)
+                favIconBounceScale.animateTo(
+                    targetValue = 1.26f,
+                    animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
+                )
+                favIconBounceScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 540f),
+                )
+            } finally {
+                favIconBounceScale.snapTo(1f)
+            }
         } else if (!isFavorite) {
             favIconBounceScale.snapTo(1f)
         }

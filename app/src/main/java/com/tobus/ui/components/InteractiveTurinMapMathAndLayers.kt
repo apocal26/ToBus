@@ -288,6 +288,7 @@ internal fun MapLayerAndBusMotionEffects(
     depotZones: List<GttDepot>,
     showDepotsOnMap: Boolean,
     routeColorPalette: RouteColorPalette,
+    isDarkBasemap: Boolean,
     routePatterns: List<RoutePattern>,
     colorByDirection: Boolean,
     showRouteLine: Boolean,
@@ -331,7 +332,7 @@ internal fun MapLayerAndBusMotionEffects(
     }
 
     // Live route & bus color palette update (zero-flicker, no style reload needed)
-    LaunchedEffect(activeStyle, styleReadyTick, routeColorPalette) {
+    LaunchedEffect(activeStyle, styleReadyTick, routeColorPalette, isDarkBasemap) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
         val sprites = withContext(Dispatchers.Default) {
@@ -342,6 +343,7 @@ internal fun MapLayerAndBusMotionEffects(
                 style = style,
                 density = density,
                 palette = routeColorPalette,
+                isDarkBasemap = isDarkBasemap,
                 preRenderedSprites = sprites,
             )
         }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -433,9 +435,10 @@ private fun GlassStopSearchRow(
         }
 
         if (row.visibleLines.isNotEmpty()) {
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 for (lineCode in row.visibleLines) {
                     val isActiveLine = lineCode.equals(selectedLine, ignoreCase = true)
@@ -721,7 +724,7 @@ private fun GlassLineTile(
 
     Box(
         modifier = modifier
-            .height(74.dp)
+            .heightIn(min = 74.dp)
             .drawWithCache {
                 val radiusPx = 14.dp.toPx()
                 val corner = CornerRadius(radiusPx, radiusPx)
@@ -752,6 +755,7 @@ private fun GlassLineTile(
                 color = titleColor,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
@@ -760,6 +764,7 @@ private fun GlassLineTile(
                 color = if (summary.activeVehicleCount > 0) TextSubtitle else TextTertiary,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .drawBehind {
                         drawCircle(

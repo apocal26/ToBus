@@ -79,6 +79,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun StopArrivalLineCard(
@@ -241,19 +242,24 @@ internal fun StopArrivalLineCard(
                 val isOneShotActive = activeOneShot != null
                 var wasOneShotActive by remember(stop.stopId, lineCode) { mutableStateOf(isOneShotActive) }
                 val bellIconBounceScale = remember(stop.stopId, lineCode) { Animatable(1f) }
-                LaunchedEffect(isOneShotActive, isReducedMotion) {
+                LaunchedEffect(stop.stopId, lineCode, isOneShotActive, isReducedMotion) {
                     if (!wasOneShotActive && isOneShotActive) {
                         performLightHaptic(view, LightHapticKind.TOGGLE_ON)
                         if (!isReducedMotion) {
-                            bellIconBounceScale.snapTo(1f)
-                            bellIconBounceScale.animateTo(
-                                targetValue = 1.26f,
-                                animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
-                            )
-                            bellIconBounceScale.animateTo(
-                                targetValue = 1f,
-                                animationSpec = spring(dampingRatio = 0.45f, stiffness = 540f),
-                            )
+                            try {
+                                delay(60)
+                                bellIconBounceScale.snapTo(1f)
+                                bellIconBounceScale.animateTo(
+                                    targetValue = 1.26f,
+                                    animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
+                                )
+                                bellIconBounceScale.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 540f),
+                                )
+                            } finally {
+                                bellIconBounceScale.snapTo(1f)
+                            }
                         }
                     } else if (!isOneShotActive) {
                         bellIconBounceScale.snapTo(1f)

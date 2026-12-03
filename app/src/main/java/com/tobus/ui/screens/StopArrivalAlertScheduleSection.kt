@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +54,21 @@ internal data class ActiveTimePickerRequest(
     val onApply: (Int) -> Unit,
 )
 
+private fun buildClampedWindowFromStart(rawStart: Int, desiredDuration: Int): TimeWindow {
+    val maxStart = 1440 - TimeWindow.MIN_DURATION_MINUTES
+    val safeStart = rawStart.coerceIn(0, maxStart)
+    val safeEnd = (safeStart + desiredDuration.coerceAtLeast(TimeWindow.MIN_DURATION_MINUTES))
+        .coerceIn(safeStart + TimeWindow.MIN_DURATION_MINUTES, 1440)
+    return TimeWindow(safeStart, safeEnd)
+}
+
+private fun buildClampedWindowFromEnd(currentStart: Int, rawEnd: Int): TimeWindow {
+    val maxStart = 1440 - TimeWindow.MIN_DURATION_MINUTES
+    val safeEnd = rawEnd.coerceIn(TimeWindow.MIN_DURATION_MINUTES, 1440)
+    val safeStart = currentStart.coerceIn(0, (safeEnd - TimeWindow.MIN_DURATION_MINUTES).coerceAtMost(maxStart))
+    return TimeWindow(safeStart, safeEnd)
+}
+
 @Composable
 internal fun AlertScheduleAndLeadSections(
     selectedLine: String,
@@ -86,7 +103,7 @@ internal fun AlertScheduleAndLeadSections(
         // Animated circular weekday chips (L M M G V S D)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         ) {
             StopArrivalAlertRule.ALL_ISO_DAYS.forEach { isoDay ->
                 val isActive = isoDay in selectedDays
@@ -108,7 +125,9 @@ internal fun AlertScheduleAndLeadSections(
                 val dayInt = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .weight(1f)
+                        .sizeIn(maxWidth = 42.dp, maxHeight = 42.dp)
+                        .aspectRatio(1f)
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -149,14 +168,20 @@ internal fun AlertScheduleAndLeadSections(
                 label = tr("Lun – Ven", "Mon – Fri"),
                 selected = selectedDays == setOf(1, 2, 3, 4, 5),
                 accentColor = secondaryAccent,
-                onClick = { onSelectDays(setOf(1, 2, 3, 4, 5)) },
+                onClick = {
+                    onSelectDays(setOf(1, 2, 3, 4, 5))
+                    onClearValidationError()
+                },
                 testTag = "editor_days_weekdays",
             )
             QuickPillChip(
                 label = tr("Tutti i giorni", "Every day"),
                 selected = selectedDays.size == 7,
                 accentColor = secondaryAccent,
-                onClick = { onSelectDays(setOf(1, 2, 3, 4, 5, 6, 7)) },
+                onClick = {
+                    onSelectDays(setOf(1, 2, 3, 4, 5, 6, 7))
+                    onClearValidationError()
+                },
                 testTag = "editor_days_all",
             )
         }
@@ -174,8 +199,7 @@ internal fun AlertScheduleAndLeadSections(
                         initialMinute = defaultWindow.startMinuteOfDay,
                     ) { newStart ->
                         val dur = defaultWindow.durationMinutes().coerceAtLeast(15)
-                        val nextEnd = (newStart + dur).coerceAtMost(1439)
-                        onUpdateDefaultWindow(TimeWindow(newStart, nextEnd.coerceAtLeast(newStart + 5)))
+                        onUpdateDefaultWindow(buildClampedWindowFromStart(newStart, dur))
                     })
                 },
                 onPickEnd = {
@@ -183,7 +207,7 @@ internal fun AlertScheduleAndLeadSections(
                         title = tr("Fine fascia", "Window end"),
                         initialMinute = defaultWindow.endMinuteOfDay,
                     ) { newEnd ->
-                        onUpdateDefaultWindow(defaultWindow.copy(endMinuteOfDay = newEnd))
+                        onUpdateDefaultWindow(buildClampedWindowFromEnd(defaultWindow.startMinuteOfDay, newEnd))
                     })
                 },
                 tagPrefix = "editor_default_time",
@@ -197,8 +221,7 @@ internal fun AlertScheduleAndLeadSections(
                         selected = defaultWindow.durationMinutes() == durMin,
                         accentColor = secondaryAccent,
                         onClick = {
-                            val end = (defaultWindow.startMinuteOfDay + durMin).coerceAtMost(1439)
-                            onUpdateDefaultWindow(defaultWindow.copy(endMinuteOfDay = end))
+                            onUpdateDefaultWindow(buildClampedWindowFromStart(defaultWindow.startMinuteOfDay, durMin))
                         },
                         testTag = "editor_duration_$durMin",
                     )
@@ -277,8 +300,7 @@ internal fun AlertScheduleAndLeadSections(
                                     initialMinute = dayWin.startMinuteOfDay,
                                 ) { newStart ->
                                     val dur = dayWin.durationMinutes().coerceAtLeast(15)
-                                    val nextEnd = (newStart + dur).coerceAtMost(1439)
-                                    perDayWindows[isoDay] = TimeWindow(newStart, nextEnd.coerceAtLeast(newStart + 5))
+                                    perDayWindows[isoDay] = buildClampedWindowFromStart(newStart, dur)
                                 })
                             },
                             onPickEnd = {
@@ -286,7 +308,7 @@ internal fun AlertScheduleAndLeadSections(
                                     title = "${StopArrivalAlertRule.isoDayFullLabel(isoDay)} · ${tr("Alle", "Until")}",
                                     initialMinute = dayWin.endMinuteOfDay,
                                 ) { newEnd ->
-                                    perDayWindows[isoDay] = dayWin.copy(endMinuteOfDay = newEnd)
+                                    perDayWindows[isoDay] = buildClampedWindowFromEnd(dayWin.startMinuteOfDay, newEnd)
                                 })
                             },
                             tagPrefix = "editor_day_${isoDay}_time",
