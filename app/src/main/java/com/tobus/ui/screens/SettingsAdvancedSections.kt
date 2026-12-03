@@ -85,6 +85,7 @@ internal fun SettingsAdvancedSections(
     onImportConfigBackup: () -> Unit = {},
     onReportBug: () -> Unit,
     onOpenCredits: () -> Unit,
+    widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     val settings = uiState.settings
     val primaryAccent = ToBusThemeTokens.primaryAccent
@@ -92,13 +93,20 @@ internal fun SettingsAdvancedSections(
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 4. WIDGET HOME (solo opzioni globali per tutti i widget sulla Home)
+    // 4. WIDGET HOME (anteprima opzionale su smartphone + opzioni globali)
     // ═══════════════════════════════════════════════════════════════════════
     SettingsSection(
         title = tr("WIDGET HOME", "HOME WIDGETS"),
         icon = ToBusIcons.Widgets,
         accent = secondaryAccent,
     ) {
+        if (widgetShowcaseContent != null) {
+            widgetShowcaseContent()
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
         Text(
             text = tr("Frequenza aggiornamento widget", "Widget refresh rate"),
             style = MaterialTheme.typography.titleSmall,
@@ -162,8 +170,8 @@ internal fun SettingsAdvancedSections(
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = tr(
-                "Linea, direzione e inquadratura si scelgono per ogni singolo widget quando lo aggiungi dalla scheda Widget o dalla Home.",
-                "Line, direction and framing are configured individually for each widget when adding it from the Widget tab or Home screen.",
+                "Linea, direzione e inquadratura si scelgono per ogni singolo widget quando lo aggiungi da questa sezione o direttamente dalla schermata Home.",
+                "Line, direction and framing are configured individually for each widget when adding it from this section or directly from your Home screen.",
             ),
             style = MaterialTheme.typography.bodySmall,
             color = TextSubtitle,

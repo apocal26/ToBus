@@ -3,6 +3,7 @@ package com.tobus.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -138,16 +139,29 @@ Column(
                     animationSpec = tween(durationMillis = 220),
                     label = "top_pill_status_dot",
                 )
+                val animatedLineBadgeBg by animateColorAsState(
+                    targetValue = primaryAccent,
+                    animationSpec = tween(durationMillis = 240),
+                    label = "top_pill_line_badge_bg",
+                )
+                val animatedLineBadgeFg by animateColorAsState(
+                    targetValue = onPrimaryAccent,
+                    animationSpec = tween(durationMillis = 240),
+                    label = "top_pill_line_badge_fg",
+                )
                 Box(
                     modifier = Modifier
-                        .background(primaryAccent, RoundedCornerShape(999.dp))
+                        .background(animatedLineBadgeBg, RoundedCornerShape(999.dp))
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     AnimatedContent(
                         targetState = uiState.settings.selectedLine.ifBlank { "—" },
                         transitionSpec = {
-                            (fadeIn(tween(150)) + scaleIn(initialScale = 0.88f, animationSpec = tween(170)))
+                            (fadeIn(tween(150)) + scaleIn(
+                                initialScale = 0.84f,
+                                animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+                            ))
                                 .togetherWith(fadeOut(tween(100)))
                                 .using(SizeTransform(clip = false))
                         },
@@ -156,7 +170,7 @@ Column(
                         Text(
                             text = lineLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = onPrimaryAccent,
+                            color = animatedLineBadgeFg,
                         )
                     }
                 }

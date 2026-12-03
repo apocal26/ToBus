@@ -33,6 +33,7 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleHealthAssessment
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.viewmodel.CameraFlyRequest
 import com.tobus.ui.viewmodel.UserLocationState
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +72,7 @@ fun InteractiveTurinMap(
     selectedStopId: String?,
     nowMillis: Long,
     isForegroundActive: Boolean,
+    showStartupOverlay: Boolean = false,
     showVehicleLabels: Boolean,
     showRouteLine: Boolean,
     showStopsOnMap: Boolean = true,
@@ -93,6 +95,7 @@ fun InteractiveTurinMap(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current.density
+    val isReducedMotion = LocalToBusReducedMotion.current
 
     // Initialize MapLibre native library once before creating MapView
     remember(context) {
@@ -816,10 +819,13 @@ fun InteractiveTurinMap(
         focusedExternalRoutePatterns = focusedExternalRoutePatterns,
         visibleStops = visibleStops,
         favoriteStopIds = favoriteStopIds,
+        selectedStop = selectedStop,
         selectedStopId = selectedStopId,
         showStopsOnMap = showStopsOnMap,
         userLocation = userLocation,
         isForegroundActive = isForegroundActive,
+        showStartupOverlay = showStartupOverlay,
+        isReducedMotion = isReducedMotion,
         allAnimatableVehicles = allAnimatableVehicles,
         vehicles = vehicles,
         selectedVehicleId = selectedVehicleId,
@@ -831,6 +837,7 @@ fun InteractiveTurinMap(
         fromPoseById = fromPoseById,
         toPoseById = toPoseById,
         busMotionProgress = busMotionProgress,
+        currentPoseForBus = { bus -> currentPoseForBus(bus) },
         pushLineBuses = { style, t -> pushLineBusesToStyle(style, t) },
         pushExternalBus = { style, t -> pushExternalBusToStyle(style, t) },
     )

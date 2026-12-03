@@ -3,6 +3,7 @@ package com.tobus.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,6 +12,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,7 +43,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,8 +50,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -79,11 +82,15 @@ import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.DirectionColorBadge
+import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
+import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
@@ -200,24 +207,75 @@ internal fun SelectedStopArrivalsCard(
             ) { bodyState ->
                 when (bodyState) {
                     "loading" -> {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(GlassRowFill, RoundedCornerShape(14.dp))
-                                .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        val shimmerBrush = rememberGlassShimmerBrush()
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                color = badgeAccent,
-                                strokeWidth = 2.dp,
-                            )
+                            repeat(2) { rowIdx ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(GlassRowFill, RoundedCornerShape(14.dp))
+                                        .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        GlassShimmerBox(
+                                            modifier = Modifier
+                                                .width(34.dp)
+                                                .height(22.dp),
+                                            shape = RoundedCornerShape(8.dp),
+                                            brush = shimmerBrush,
+                                        )
+                                        GlassShimmerBox(
+                                            modifier = Modifier
+                                                .width(if (rowIdx == 0) 136.dp else 108.dp)
+                                                .height(14.dp),
+                                            shape = RoundedCornerShape(7.dp),
+                                            brush = shimmerBrush,
+                                        )
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        GlassShimmerBox(
+                                            modifier = Modifier
+                                                .width(64.dp)
+                                                .height(28.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            brush = shimmerBrush,
+                                        )
+                                        GlassShimmerBox(
+                                            modifier = Modifier
+                                                .width(58.dp)
+                                                .height(28.dp),
+                                            shape = RoundedCornerShape(10.dp),
+                                            brush = shimmerBrush,
+                                        )
+                                        if (rowIdx == 0) {
+                                            GlassShimmerBox(
+                                                modifier = Modifier
+                                                    .width(54.dp)
+                                                    .height(28.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                brush = shimmerBrush,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             Text(
-                                text = tr("Cerco i passaggi in arrivo…", "Searching upcoming arrivals…"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextBody,
+                                text = tr("Caricamento arrivi…", "Loading arrivals…"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSubtitle,
+                                modifier = Modifier.padding(horizontal = 4.dp),
                             )
                         }
                     }
@@ -441,8 +499,31 @@ private fun StopArrivalsCardHeader(
     onRefresh: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val headerDragModifier = LocalDynamicIslandHeaderDragModifier.current
+    val isReducedMotion = LocalToBusReducedMotion.current
+    var prevFavorite by remember(displayCode) { mutableStateOf(isFavorite) }
+    val favIconBounceScale = remember(displayCode) { Animatable(1f) }
+    LaunchedEffect(isFavorite, isReducedMotion) {
+        if (!prevFavorite && isFavorite && !isReducedMotion) {
+            favIconBounceScale.snapTo(1f)
+            favIconBounceScale.animateTo(
+                targetValue = 1.26f,
+                animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
+            )
+            favIconBounceScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.45f, stiffness = 540f),
+            )
+        } else if (!isFavorite) {
+            favIconBounceScale.snapTo(1f)
+        }
+        prevFavorite = isFavorite
+    }
+
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(headerDragModifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.padding(bottom = if (canOpenInMaps) 4.dp else 0.dp)) {
@@ -482,6 +563,7 @@ private fun StopArrivalsCardHeader(
                         iconSize = 19.dp,
                         buttonSize = 40.dp,
                         activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
+                        iconScale = favIconBounceScale.value,
                         onClick = onToggleFavorite,
                         modifier = Modifier.testTag("favorite_stop_button"),
                     )
@@ -599,6 +681,7 @@ internal fun StopHeaderGhostActionButton(
     showSubtleBackdrop: Boolean = false,
     activeHaloColor: Color = Color.Unspecified,
     spinning: Boolean = false,
+    iconScale: Float = 1f,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -666,7 +749,11 @@ internal fun StopHeaderGhostActionButton(
                 tint = animatedTint,
                 modifier = Modifier
                     .size(iconSize)
-                    .graphicsLayer { rotationZ = rotation },
+                    .graphicsLayer {
+                        rotationZ = rotation
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    },
             )
         }
     }

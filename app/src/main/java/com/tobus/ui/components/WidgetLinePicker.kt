@@ -67,6 +67,8 @@ import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.WidgetCameraMode
+import com.tobus.data.model.WidgetDirectionFilter
+import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.GlassCircleIconButton
@@ -174,23 +176,13 @@ fun WidgetLinePickerSheet(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    val isSameAsStudioLine = selectedLineCode.equals(defaultSettings.selectedLine, ignoreCase = true)
-                    val initialMode = if (defaultSettings.cameraMode == WidgetCameraMode.FIXED_AREA && !isSameAsStudioLine) {
-                        WidgetCameraMode.AUTO_FIT_BUSES
-                    } else {
-                        defaultSettings.cameraMode
-                    }
-                    val initialConfig = remember(selectedLineCode, defaultSettings, isSameAsStudioLine) {
+                    val initialConfig = remember(selectedLineCode) {
                         WidgetMapConfig(
                             lineCode = selectedLineCode,
-                            directionFilter = if (isSameAsStudioLine) {
-                                defaultSettings.widgetDirectionFilter
-                            } else {
-                                com.tobus.data.model.WidgetDirectionFilter.BOTH
-                            },
-                            cameraMode = initialMode,
-                            framingRadius = defaultSettings.widgetFramingRadius,
-                            anchorStopId = if (isSameAsStudioLine) defaultSettings.widgetAnchorStopId else null,
+                            directionFilter = WidgetDirectionFilter.BOTH,
+                            cameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
+                            framingRadius = WidgetFramingRadius.BALANCED,
+                            anchorStopId = null,
                         )
                     }
                     WidgetMapConfigStep(

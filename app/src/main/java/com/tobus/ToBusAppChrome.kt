@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -19,6 +18,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -411,29 +410,31 @@ internal fun FloatingGlassBottomBarContent(
             .height(60.dp)
             .padding(5.dp),
     ) {
+        val density = LocalDensity.current
         val slotW = maxWidth / entries.size
-        val indicatorX by animateDpAsState(
-            targetValue = slotW * selectedIdx,
+        val slotWidthPx = with(density) { slotW.toPx() }
+        val indicatorOffsetPx by animateFloatAsState(
+            targetValue = slotWidthPx * selectedIdx,
             animationSpec = glassSpring(),
             label = "bottom_nav_slider_x",
         )
+        val sliderAccentBrush = remember(primaryAccent) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    primaryAccent.copy(alpha = 0.22f),
+                    GlassSliderMid,
+                    GlassSliderBottom,
+                ),
+            )
+        }
 
         // Sliding Glass Pill with vertical reflection & active theme accent border
         Box(
             modifier = Modifier
-                .offset(x = indicatorX)
                 .width(slotW)
                 .fillMaxHeight()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            primaryAccent.copy(alpha = 0.22f),
-                            GlassSliderMid,
-                            GlassSliderBottom,
-                        ),
-                    ),
-                    NavSliderShape,
-                )
+                .graphicsLayer { translationX = indicatorOffsetPx }
+                .background(sliderAccentBrush, NavSliderShape)
                 .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape),
         )
 
@@ -501,16 +502,27 @@ internal fun GlassNavigationRail(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val density = LocalDensity.current
     val entries = AppDestination.entries
     val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
     val itemHeight = 62.dp
     val itemSpacing = 8.dp
     val primaryAccent = ToBusThemeTokens.primaryAccent
-    val indicatorY by animateDpAsState(
-        targetValue = (itemHeight + itemSpacing) * selectedIdx,
+    val stepPx = remember(density) { with(density) { (itemHeight + itemSpacing).toPx() } }
+    val indicatorOffsetYPx by animateFloatAsState(
+        targetValue = stepPx * selectedIdx,
         animationSpec = glassSpring(),
         label = "rail_slider_y",
     )
+    val railSliderBrush = remember(primaryAccent) {
+        Brush.verticalGradient(
+            colors = listOf(
+                primaryAccent.copy(alpha = 0.22f),
+                GlassSliderMid,
+                GlassSliderBottom,
+            ),
+        )
+    }
 
     Box(
         modifier = modifier
@@ -528,19 +540,10 @@ internal fun GlassNavigationRail(
             Box(modifier = Modifier.padding(8.dp)) {
                 Box(
                     modifier = Modifier
-                        .offset(y = indicatorY)
                         .fillMaxWidth()
                         .height(itemHeight)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    primaryAccent.copy(alpha = 0.22f),
-                                    GlassSliderMid,
-                                    GlassSliderBottom,
-                                ),
-                            ),
-                            NavRailSliderShape,
-                        )
+                        .graphicsLayer { translationY = indicatorOffsetYPx }
+                        .background(railSliderBrush, NavRailSliderShape)
                         .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavRailSliderShape),
                 )
 

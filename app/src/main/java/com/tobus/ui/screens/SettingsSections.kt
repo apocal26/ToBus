@@ -100,6 +100,7 @@ internal fun WidgetControlsColumn(
     onOpenHiddenDebugMenu: () -> Unit = {},
     onOpenArrivalAlerts: () -> Unit = {},
     onReportBug: () -> Unit = {},
+    widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     val settings = uiState.settings
     val primaryAccent = ToBusThemeTokens.primaryAccent
@@ -564,6 +565,7 @@ internal fun WidgetControlsColumn(
             onImportConfigBackup = onImportConfigBackup,
             onReportBug = onReportBug,
             onOpenCredits = { showCreditsDialog = true },
+            widgetShowcaseContent = widgetShowcaseContent,
         )
     }
 }

@@ -10,16 +10,25 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,9 +36,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,6 +53,12 @@ import com.tobus.ui.theme.OverlayPillLightMapFill
 import com.tobus.ui.theme.SmokedGlassFill
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+/**
+ * Exposes the vertical swipe-down-to-dismiss drag modifier for expanded Dynamic Island cards.
+ * Attach ONLY to the top header region of expanded cards so scrollable bodies never lose touch ownership.
+ */
+val LocalDynamicIslandHeaderDragModifier = compositionLocalOf<Modifier> { Modifier }
 
 private class DynamicIslandTargetSizeState {
     var targetWidth: Int = -1
@@ -76,11 +94,14 @@ fun DynamicIslandMorphContainer(
     horizontalAnchor: Alignment.Horizontal = Alignment.CenterHorizontally,
     hideShellWhenCollapsed: Boolean = false,
     animateInitialExpand: Boolean = false,
+    onSwipeDismiss: (() -> Unit)? = null,
     dockContent: (@Composable (isInteractive: Boolean) -> Unit)? = null,
     expandedContent: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val latestOnSwipeDismiss by rememberUpdatedState(onSwipeDismiss)
 
     val outerAlignment = when (horizontalAnchor) {
         Alignment.End -> Alignment.BottomEnd
@@ -114,7 +135,19 @@ fun DynamicIslandMorphContainer(
         val inspectorAlphaAnim = remember {
             Animatable(if (isExpanded && !animateInitialExpand) 1f else 0f)
         }
+        val dragOffsetY = remember { Animatable(0f) }
+        val dismissThresholdPx = remember(density) { with(density) { 72.dp.toPx() } }
+        val flingVelocityThresholdPx = remember(density) { with(density) { 880.dp.toPx() } }
+        val minFlingDragPx = remember(density) { with(density) { 18.dp.toPx() } }
         val sizeState = remember { DynamicIslandTargetSizeState() }
+
+        LaunchedEffect(isExpanded) {
+            if (!isExpanded && dragOffsetY.value != 0f) {
+                dragOffsetY.animateTo(0f, animationSpec = glassTactileSpring())
+            } else if (isExpanded && dragOffsetY.value != 0f) {
+                dragOffsetY.snapTo(0f)
+            }
+        }
 
         LaunchedEffect(isExpanded, hideShellWhenCollapsed) {
             if (hideShellWhenCollapsed) {
@@ -194,7 +227,10 @@ fun DynamicIslandMorphContainer(
             animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
             label = "dynamic_island_corner",
         )
-        val shellShape = RoundedCornerShape(cornerRadius.coerceAtLeast(16.dp))
+        val quantizedCornerHalfDp = (cornerRadius.value.coerceAtLeast(16f) * 2f).roundToInt()
+        val shellShape = remember(quantizedCornerHalfDp) {
+            RoundedCornerShape((quantizedCornerHalfDp / 2f).dp)
+        }
 
         val surfaceTopColor by animateColorAsState(
             targetValue = when {
@@ -263,28 +299,101 @@ fun DynamicIslandMorphContainer(
         val minHeightFloor = (dockHeightPx * 0.84f).roundToInt().coerceAtLeast(1)
         val isShellClickable = !hideShellWhenCollapsed || isExpanded
 
+        val surfaceBrush = remember(surfaceTopColor, surfaceBottomColor) {
+            Brush.verticalGradient(listOf(surfaceTopColor, surfaceBottomColor))
+        }
+        val sheenBrush = remember(sheenTintColor, sheenAlpha) {
+            if (sheenAlpha > 0.005f) {
+                Brush.verticalGradient(
+                    colors = listOf(sheenTintColor.copy(alpha = sheenAlpha), Color.Transparent),
+                    endY = 240f,
+                )
+            } else {
+                null
+            }
+        }
+        val rimBrush = remember(rimTopColor, rimMidColor, rimBottomColor) {
+            Brush.verticalGradient(listOf(rimTopColor, rimMidColor, rimBottomColor))
+        }
+
+        val swipeDragModifier = remember(
+            isExpanded,
+            onSwipeDismiss != null,
+            dismissThresholdPx,
+            flingVelocityThresholdPx,
+            minFlingDragPx,
+        ) {
+            if (isExpanded && onSwipeDismiss != null) {
+                Modifier.pointerInput(dismissThresholdPx) {
+                    var velocityTracker: VelocityTracker? = null
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            velocityTracker = VelocityTracker()
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            velocityTracker?.addPosition(change.uptimeMillis, change.position)
+                            val current = dragOffsetY.value
+                            val resistance = if (current > dismissThresholdPx) 0.42f else 0.88f
+                            val next = (current + dragAmount * resistance).coerceAtLeast(0f)
+                            scope.launch { dragOffsetY.snapTo(next) }
+                        },
+                        onDragEnd = {
+                            val vy = velocityTracker?.calculateVelocity()?.y ?: 0f
+                            velocityTracker = null
+                            val dragged = dragOffsetY.value
+                            val shouldDismiss = dragged >= dismissThresholdPx ||
+                                (vy >= flingVelocityThresholdPx && dragged >= minFlingDragPx)
+                            if (shouldDismiss) {
+                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                latestOnSwipeDismiss?.invoke()
+                                scope.launch {
+                                    dragOffsetY.animateTo(0f, animationSpec = glassTactileSpring())
+                                }
+                            } else {
+                                scope.launch {
+                                    dragOffsetY.animateTo(0f, animationSpec = glassTactileSpring())
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            velocityTracker = null
+                            scope.launch {
+                                dragOffsetY.animateTo(0f, animationSpec = glassTactileSpring())
+                            }
+                        },
+                    )
+                }
+            } else {
+                Modifier
+            }
+        }
+
         Layout(
             modifier = Modifier
                 .graphicsLayer {
                     alpha = shellAlphaAnim.value.coerceIn(0f, 1f)
+                    val dragPx = dragOffsetY.value.coerceAtLeast(0f)
+                    if (dragPx > 0.01f) {
+                        val dragFrac = (dragPx / dismissThresholdPx).coerceIn(0f, 1f)
+                        val dragScale = 1f - 0.04f * dragFrac
+                        translationY = dragPx
+                        scaleX = dragScale
+                        scaleY = dragScale
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
                 }
                 .clip(shellShape)
-                .background(Brush.verticalGradient(listOf(surfaceTopColor, surfaceBottomColor)))
+                .background(surfaceBrush)
                 .then(
-                    if (sheenAlpha > 0.005f) {
-                        Modifier.background(
-                            Brush.verticalGradient(
-                                colors = listOf(sheenTintColor.copy(alpha = sheenAlpha), Color.Transparent),
-                                endY = 240f,
-                            ),
-                        )
+                    if (sheenBrush != null) {
+                        Modifier.background(sheenBrush)
                     } else {
                         Modifier
                     },
                 )
                 .border(
                     width = 1.2.dp,
-                    brush = Brush.verticalGradient(listOf(rimTopColor, rimMidColor, rimBottomColor)),
+                    brush = rimBrush,
                     shape = shellShape,
                 )
                 .then(
@@ -339,7 +448,32 @@ fun DynamicIslandMorphContainer(
                                 transformOrigin = TransformOrigin(originX, originY)
                             },
                     ) {
-                        expandedContent()
+                        CompositionLocalProvider(LocalDynamicIslandHeaderDragModifier provides swipeDragModifier) {
+                            if (onSwipeDismiss != null) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(swipeDragModifier)
+                                            .padding(top = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(36.dp)
+                                                .height(4.dp)
+                                                .background(
+                                                    color = Color.White.copy(alpha = if (isLightBasemap) 0.44f else 0.32f),
+                                                    shape = CircleShape,
+                                                ),
+                                        )
+                                    }
+                                    expandedContent()
+                                }
+                            } else {
+                                expandedContent()
+                            }
+                        }
                     }
                 }
             },

@@ -8,6 +8,9 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,12 +39,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,7 +63,10 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.TextBody
@@ -225,6 +236,31 @@ internal fun StopArrivalLineCard(
                         "Quick alert for line $lineCode",
                     )
                 }
+                val isReducedMotion = LocalToBusReducedMotion.current
+                val view = LocalView.current
+                val isOneShotActive = activeOneShot != null
+                var wasOneShotActive by remember(stop.stopId, lineCode) { mutableStateOf(isOneShotActive) }
+                val bellIconBounceScale = remember(stop.stopId, lineCode) { Animatable(1f) }
+                LaunchedEffect(isOneShotActive, isReducedMotion) {
+                    if (!wasOneShotActive && isOneShotActive) {
+                        performLightHaptic(view, LightHapticKind.TOGGLE_ON)
+                        if (!isReducedMotion) {
+                            bellIconBounceScale.snapTo(1f)
+                            bellIconBounceScale.animateTo(
+                                targetValue = 1.26f,
+                                animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
+                            )
+                            bellIconBounceScale.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(dampingRatio = 0.45f, stiffness = 540f),
+                            )
+                        }
+                    } else if (!isOneShotActive) {
+                        bellIconBounceScale.snapTo(1f)
+                    }
+                    wasOneShotActive = isOneShotActive
+                }
+
                 Box(
                     modifier = Modifier
                         .widthIn(min = 48.dp)
@@ -236,7 +272,7 @@ internal fun StopArrivalLineCard(
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     AnimatedContent(
-                        targetState = activeOneShot != null,
+                        targetState = isOneShotActive,
                         transitionSpec = {
                             (fadeIn(tween(160)) + scaleIn(initialScale = 0.90f, animationSpec = tween(180)))
                                 .togetherWith(fadeOut(tween(110)))
@@ -263,7 +299,13 @@ internal fun StopArrivalLineCard(
                                     imageVector = ToBusIcons.NotificationsActive,
                                     contentDescription = bellContentDescription,
                                     tint = bellAccent,
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .graphicsLayer {
+                                            val s = bellIconBounceScale.value
+                                            scaleX = s
+                                            scaleY = s
+                                        },
                                 )
                                 if (bellStatusText != null) {
                                     Text(

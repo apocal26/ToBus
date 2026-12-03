@@ -1,11 +1,14 @@
 package com.tobus
 
 import android.Manifest
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -48,6 +51,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,8 +61,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +80,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.screens.MapScreen
@@ -499,19 +510,38 @@ private fun ToBusApp(
         }
     }
 
+    val isLowRamDevice = remember(appContext) {
+        val activityManager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        activityManager?.isLowRamDevice == true
+    }
+    val isSystemAnimatorDisabled = remember(appContext, isForegroundActive) {
+        runCatching {
+            Settings.Global.getFloat(
+                appContext.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    val isReducedMotion = isLowRamDevice || isSystemAnimatorDisabled
+
+    CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
     ToBusTheme(palette = uiState.settings.routeColorPalette) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        // Pure #FF000000 root + Dynamic Elliptical Ambient Glow Shader (smooth crossfade when entering Settings)
-        AnimatedVisibility(
-            visible = currentTab != AppDestination.MAP,
-            enter = fadeIn(animationSpec = tween(durationMillis = 280)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 220)),
-        ) {
-            AmbientGlowBackground(accentColor = ambientAccent)
+        // On low-RAM devices (which unmount MapScreen when switching to Settings), keep the root ambient glow.
+        // On normal/mid/high devices, the ambient glow lives inside the opaque Settings overlay above the kept MapScreen.
+        if (isLowRamDevice) {
+            AnimatedVisibility(
+                visible = currentTab != AppDestination.MAP,
+                enter = fadeIn(animationSpec = tween(durationMillis = 280)),
+                exit = fadeOut(animationSpec = tween(durationMillis = 220)),
+            ) {
+                AmbientGlowBackground(accentColor = ambientAccent)
+            }
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -582,118 +612,171 @@ private fun ToBusApp(
                 }
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                AnimatedContent(
-                    targetState = currentTab,
-                    transitionSpec = {
-                        if (targetState == AppDestination.WIDGET) {
-                            (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                                scaleIn(initialScale = 0.97f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f)) +
-                                slideInVertically(spring(dampingRatio = 0.82f, stiffness = 440f)) { it / 22 })
-                                .togetherWith(fadeOut(tween(160)))
-                        } else {
-                            (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
-                                scaleIn(initialScale = 0.98f, animationSpec = spring(dampingRatio = 0.84f, stiffness = 440f)))
-                                .togetherWith(
-                                    fadeOut(tween(150)) +
-                                        slideOutVertically(tween(190)) { it / 22 },
-                                )
+            val renderMapScreen: @Composable (Boolean) -> Unit = { mapForegroundActive ->
+                MapScreen(
+                    uiState = uiState,
+                    pollProgressFlow = viewModel.pollProgress,
+                    isForegroundActive = mapForegroundActive,
+                    isWideScreen = useNavigationRail,
+                    maxViewportHeight = availableHeight,
+                    showStartupOverlay = showStartupGlassOverlay,
+                    isMapReady = isMapStyleReady,
+                    bottomNavClearance = bottomClearance,
+                    onCameraChange = viewModel::updateCamera,
+                    onViewportSizeChange = viewModel::updateViewportSize,
+                    onCameraFlyConsumed = viewModel::consumeCameraFlyRequest,
+                    onMapReadyChanged = { isMapStyleReady = it },
+                    onOpenLinePicker = openLinePicker,
+                    onRefresh = refreshLive,
+                    onUserLocationClick = viewModel::onUserLocationButtonClicked,
+                    onLocationPermissionResult = viewModel::onLocationPermissionResult,
+                    onSelectVehicle = viewModel::selectVehicle,
+                    onSelectStop = viewModel::selectStop,
+                    onNavigateBackFromInspector = viewModel::navigateBackFromInspector,
+                    onRefreshStopArrivals = refreshStopArrivals,
+                    onToggleFavoriteStop = viewModel::toggleFavoriteStop,
+                    onOpenFavoriteStop = viewModel::openFavoriteStop,
+                    onFocusArrivalBus = viewModel::focusBusForArrival,
+                    onSelectLine = viewModel::selectLine,
+                    onSelectDataSourceMode = viewModel::setDataSourceMode,
+                    onDismissGttOutage = viewModel::dismissGttOutageBanner,
+                    openAlertsRequestSeq = openAlertsRequestSeq,
+                    onAlertsDialogOpened = viewModel::markVisibleAlertsAsSeen,
+                    onRefreshAlerts = viewModel::refreshServiceAlerts,
+                    onBusFollowStateChange = { isFollowingSelectedBus = it },
+                    onOpenQuickAlert = { quickAlertRequest = it },
+                    topToastSlot = if (toastAtTop) {
+                        {
+                            SnackbarHost(hostState = snackbarHostState) { data ->
+                                renderToastPill(data.visuals.message)
+                            }
                         }
+                    } else {
+                        null
                     },
-                    label = "app_tab_transition",
-                ) { destination ->
-                    when (destination) {
-                        AppDestination.MAP -> MapScreen(
-                            uiState = uiState,
-                            pollProgressFlow = viewModel.pollProgress,
-                            isForegroundActive = isForegroundActive && !showLinePicker,
-                            isWideScreen = useNavigationRail,
-                            maxViewportHeight = availableHeight,
-                            showStartupOverlay = showStartupGlassOverlay,
-                            isMapReady = isMapStyleReady,
-                            bottomNavClearance = bottomClearance,
-                            onCameraChange = viewModel::updateCamera,
-                            onViewportSizeChange = viewModel::updateViewportSize,
-                            onCameraFlyConsumed = viewModel::consumeCameraFlyRequest,
-                            onMapReadyChanged = { isMapStyleReady = it },
-                            onOpenLinePicker = openLinePicker,
-                            onRefresh = refreshLive,
-                            onUserLocationClick = viewModel::onUserLocationButtonClicked,
-                            onLocationPermissionResult = viewModel::onLocationPermissionResult,
-                            onSelectVehicle = viewModel::selectVehicle,
-                            onSelectStop = viewModel::selectStop,
-                            onNavigateBackFromInspector = viewModel::navigateBackFromInspector,
-                            onRefreshStopArrivals = refreshStopArrivals,
-                            onToggleFavoriteStop = viewModel::toggleFavoriteStop,
-                            onOpenFavoriteStop = viewModel::openFavoriteStop,
-                            onFocusArrivalBus = viewModel::focusBusForArrival,
-                            onSelectLine = viewModel::selectLine,
-                            onSelectDataSourceMode = viewModel::setDataSourceMode,
-                            onDismissGttOutage = viewModel::dismissGttOutageBanner,
-                            openAlertsRequestSeq = openAlertsRequestSeq,
-                            onAlertsDialogOpened = viewModel::markVisibleAlertsAsSeen,
-                            onRefreshAlerts = viewModel::refreshServiceAlerts,
-                            onBusFollowStateChange = { isFollowingSelectedBus = it },
-                            onOpenQuickAlert = { quickAlertRequest = it },
-                            topToastSlot = if (toastAtTop) {
-                                {
-                                    SnackbarHost(hostState = snackbarHostState) { data ->
-                                        renderToastPill(data.visuals.message)
-                                    }
-                                }
-                            } else {
-                                null
-                            },
-                        )
+                )
+            }
 
-                        AppDestination.WIDGET -> WidgetStudioScreen(
-                            uiState = uiState,
-                            bottomNavClearance = bottomClearance,
-                            leftRailClearance = leftRailClearance,
-                            onOpenLinePicker = openLinePicker,
-                            onSelectMapStyle = viewModel::setMapStyle,
-                            onToggleVehicleLabels = viewModel::setShowVehicleLabels,
-                            onToggleRouteLine = viewModel::setShowRouteLine,
-                            onToggleStopsOnMap = viewModel::setShowStopsOnMap,
-                            onToggleDepotsOnMap = viewModel::setShowDepotsOnMap,
-                            onToggleColorByDirection = viewModel::setColorByDirection,
-                            onSelectRouteColorPalette = viewModel::setRouteColorPalette,
-                            onToggleRouteInWidget = viewModel::setShowRouteInWidget,
-                            onToggleFavoriteStopsInWidget = viewModel::setShowFavoriteStopsInWidget,
-                            onToggleHideInactiveInWidget = viewModel::setHideInactiveInWidget,
-                            onToggleHideInactiveOnMap = viewModel::setHideInactiveOnMap,
-                            onToggleShowServiceAlerts = viewModel::setShowServiceAlerts,
-                            onToggleNotifyFavoriteLineAlerts = handleToggleNotifyFavoriteAlerts,
-                            onToggleNotifyAlertCategory = viewModel::toggleNotifyAlertCategory,
-                            onToggleAllNotifyAlertCategories = viewModel::toggleAllNotifyAlertCategories,
-                            onToggleKeepScreenOn = viewModel::setKeepScreenOn,
-                            onSelectDataSourceMode = viewModel::setDataSourceMode,
-                            onSelectLivePollInterval = viewModel::setLivePollInterval,
-                            onSelectRefreshInterval = viewModel::setRefreshInterval,
-                            onSelectPreviewSize = viewModel::setPreviewSize,
-                            onSyncWidgetNow = viewModel::triggerHomeWidgetSync,
-                            onEnsurePreviewRendered = ensureWidgetPreviewRendered,
-                            onOpenFavoriteStop = { fav ->
-                                currentTab = AppDestination.MAP
-                                viewModel.openFavoriteStop(fav)
-                            },
-                            onRemoveFavoriteStop = viewModel::removeFavoriteStop,
-                            onCheckUpdates = viewModel::checkForUpdatesManually,
-                            onSaveGithubRepo = viewModel::saveGithubRepoSlug,
-                            onClearAppCaches = viewModel::clearAppCaches,
-                            onExportConfigBackup = viewModel::exportConfigurationToUri,
-                            onInspectConfigBackup = viewModel::inspectConfigurationBackupUri,
-                            onApplyConfigBackup = viewModel::applyImportedConfigurationBackup,
-                            onDebugStateChanged = viewModel::syncOutageStateFromRepository,
-                            onRequestPinMapWidget = { previewSize ->
-                                viewModel.ensureLineCatalogLoaded(force = false)
-                                pendingPinMapPreviewSize = previewSize
-                            },
-                            onOpenArrivalAlerts = {
-                                viewModel.ensureLineCatalogLoaded(force = false)
-                                showArrivalAlertsScreen = true
-                            },
-                        )
+            val renderWidgetStudio: @Composable () -> Unit = {
+                WidgetStudioScreen(
+                    uiState = uiState,
+                    bottomNavClearance = bottomClearance,
+                    leftRailClearance = leftRailClearance,
+                    onOpenLinePicker = openLinePicker,
+                    onSelectMapStyle = viewModel::setMapStyle,
+                    onToggleVehicleLabels = viewModel::setShowVehicleLabels,
+                    onToggleRouteLine = viewModel::setShowRouteLine,
+                    onToggleStopsOnMap = viewModel::setShowStopsOnMap,
+                    onToggleDepotsOnMap = viewModel::setShowDepotsOnMap,
+                    onToggleColorByDirection = viewModel::setColorByDirection,
+                    onSelectRouteColorPalette = viewModel::setRouteColorPalette,
+                    onToggleRouteInWidget = viewModel::setShowRouteInWidget,
+                    onToggleFavoriteStopsInWidget = viewModel::setShowFavoriteStopsInWidget,
+                    onToggleHideInactiveInWidget = viewModel::setHideInactiveInWidget,
+                    onToggleHideInactiveOnMap = viewModel::setHideInactiveOnMap,
+                    onToggleShowServiceAlerts = viewModel::setShowServiceAlerts,
+                    onToggleNotifyFavoriteLineAlerts = handleToggleNotifyFavoriteAlerts,
+                    onToggleNotifyAlertCategory = viewModel::toggleNotifyAlertCategory,
+                    onToggleAllNotifyAlertCategories = viewModel::toggleAllNotifyAlertCategories,
+                    onToggleKeepScreenOn = viewModel::setKeepScreenOn,
+                    onSelectDataSourceMode = viewModel::setDataSourceMode,
+                    onSelectLivePollInterval = viewModel::setLivePollInterval,
+                    onSelectRefreshInterval = viewModel::setRefreshInterval,
+                    onSelectPreviewSize = viewModel::setPreviewSize,
+                    onSyncWidgetNow = viewModel::triggerHomeWidgetSync,
+                    onEnsurePreviewRendered = ensureWidgetPreviewRendered,
+                    onOpenFavoriteStop = { fav ->
+                        currentTab = AppDestination.MAP
+                        viewModel.openFavoriteStop(fav)
+                    },
+                    onRemoveFavoriteStop = viewModel::removeFavoriteStop,
+                    onCheckUpdates = viewModel::checkForUpdatesManually,
+                    onSaveGithubRepo = viewModel::saveGithubRepoSlug,
+                    onClearAppCaches = viewModel::clearAppCaches,
+                    onExportConfigBackup = viewModel::exportConfigurationToUri,
+                    onInspectConfigBackup = viewModel::inspectConfigurationBackupUri,
+                    onApplyConfigBackup = viewModel::applyImportedConfigurationBackup,
+                    onDebugStateChanged = viewModel::syncOutageStateFromRepository,
+                    onRequestPinMapWidget = { previewSize ->
+                        viewModel.ensureLineCatalogLoaded(force = false)
+                        pendingPinMapPreviewSize = previewSize
+                    },
+                    onOpenArrivalAlerts = {
+                        viewModel.ensureLineCatalogLoaded(force = false)
+                        showArrivalAlertsScreen = true
+                    },
+                )
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (isLowRamDevice) {
+                    // Low-RAM path: unmount MapScreen when switching to Settings to minimize memory footprint
+                    AnimatedContent(
+                        targetState = currentTab,
+                        transitionSpec = {
+                            if (targetState == AppDestination.WIDGET) {
+                                (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                    scaleIn(initialScale = 0.97f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f)) +
+                                    slideInVertically(spring(dampingRatio = 0.82f, stiffness = 440f)) { it / 22 })
+                                    .togetherWith(fadeOut(tween(160)))
+                            } else {
+                                (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                    scaleIn(initialScale = 0.98f, animationSpec = spring(dampingRatio = 0.84f, stiffness = 440f)))
+                                    .togetherWith(
+                                        fadeOut(tween(150)) +
+                                            slideOutVertically(tween(190)) { it / 22 },
+                                    )
+                            }
+                        },
+                        label = "app_tab_transition",
+                    ) { destination ->
+                        when (destination) {
+                            AppDestination.MAP -> renderMapScreen(isForegroundActive && !showLinePicker)
+                            AppDestination.WIDGET -> renderWidgetStudio()
+                        }
+                    }
+                } else {
+                    // Standard/high-RAM path: keep MapView mounted (pausing GL cleanly via isForegroundActive)
+                    // so returning from Settings to Map is instant with zero style/sprite reload.
+                    val isSettingsOverlayVisible = currentTab == AppDestination.WIDGET
+                    @OptIn(ExperimentalComposeUiApi::class)
+                    val mapContainerModifier = if (isSettingsOverlayVisible) {
+                        Modifier
+                            .fillMaxSize()
+                            .focusProperties { canFocus = false }
+                            .clearAndSetSemantics { invisibleToUser() }
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                    Box(modifier = mapContainerModifier) {
+                        renderMapScreen(isForegroundActive && !isSettingsOverlayVisible && !showLinePicker)
+                    }
+
+                    AnimatedVisibility(
+                        visible = isSettingsOverlayVisible,
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.97f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f)) +
+                            slideInVertically(spring(dampingRatio = 0.82f, stiffness = 440f)) { it / 22 },
+                        exit = fadeOut(tween(150)) +
+                            slideOutVertically(tween(190)) { it / 22 },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black)
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Main)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                },
+                        ) {
+                            AmbientGlowBackground(accentColor = ambientAccent)
+                            renderWidgetStudio()
+                        }
                     }
                 }
 
@@ -768,6 +851,7 @@ private fun ToBusApp(
             onSelectSearchedStop = selectSearchedStop,
             onCloseLinePicker = closeLinePicker,
         )
+    }
     }
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tobus.R
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.FavoriteStop
@@ -78,7 +80,6 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.preferences.ToBusConfigBackup
@@ -281,7 +282,7 @@ fun WidgetStudioScreen(
         val isWideScreen = maxWidth >= 640.dp
 
         if (isWideScreen) {
-            // Tablet / Landscape 2-pane Glass Studio
+            // Tablet / Landscape 2-pane Glass Settings: primary Settings on left, Widget showcase on right
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -290,31 +291,12 @@ fun WidgetStudioScreen(
             ) {
                 Column(
                     modifier = Modifier
-                        .weight(1.02f)
+                        .weight(1.04f)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     StudioTopBar(lineCode = uiState.settings.selectedLine)
-                    LiveWidgetShowcaseBand(
-                        uiState = uiState,
-                        onSelectPreviewSize = onSelectPreviewSize,
-                        onRefreshPreview = onSyncWidgetNow,
-                    )
-                    PinWidgetActionButton(
-                        previewSize = uiState.previewSize,
-                        onPin = pinSelectedWidget,
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(0.98f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
                     WidgetControlsColumn(
                         uiState = uiState,
                         onOpenLinePicker = onOpenLinePicker,
@@ -346,12 +328,35 @@ fun WidgetStudioScreen(
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                         onOpenArrivalAlerts = onOpenArrivalAlerts,
                         onReportBug = { showBugReportDialog = true },
+                        widgetShowcaseContent = null,
                     )
                     Spacer(modifier = Modifier.height(20.dp))
                 }
+
+                Column(
+                    modifier = Modifier
+                        .weight(0.96f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    WidgetShowcasePaneHeader()
+                    LiveWidgetShowcaseBand(
+                        uiState = uiState,
+                        onSelectPreviewSize = onSelectPreviewSize,
+                        onRefreshPreview = onSyncWidgetNow,
+                        embeddedInSection = false,
+                    )
+                    PinWidgetActionButton(
+                        previewSize = uiState.previewSize,
+                        onPin = pinSelectedWidget,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
             }
         } else {
-            // Smartphone Compact Glass Studio
+            // Smartphone Compact Glass Settings: App settings first, Widget showcase unified inside WIDGET HOME
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -367,16 +372,6 @@ fun WidgetStudioScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     StudioTopBar(lineCode = uiState.settings.selectedLine)
-                    LiveWidgetShowcaseBand(
-                        uiState = uiState,
-                        onSelectPreviewSize = onSelectPreviewSize,
-                        onRefreshPreview = onSyncWidgetNow,
-                    )
-                    PinWidgetActionButton(
-                        previewSize = uiState.previewSize,
-                        onPin = pinSelectedWidget,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
                     WidgetControlsColumn(
                         uiState = uiState,
                         onOpenLinePicker = onOpenLinePicker,
@@ -408,6 +403,23 @@ fun WidgetStudioScreen(
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                         onOpenArrivalAlerts = onOpenArrivalAlerts,
                         onReportBug = { showBugReportDialog = true },
+                        widgetShowcaseContent = {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                LiveWidgetShowcaseBand(
+                                    uiState = uiState,
+                                    onSelectPreviewSize = onSelectPreviewSize,
+                                    onRefreshPreview = onSyncWidgetNow,
+                                    embeddedInSection = true,
+                                )
+                                PinWidgetActionButton(
+                                    previewSize = uiState.previewSize,
+                                    onPin = pinSelectedWidget,
+                                )
+                            }
+                        },
                     )
                     Spacer(modifier = Modifier.height(bottomNavClearance + 16.dp))
                 }
@@ -429,10 +441,60 @@ private fun StudioTopBar(
 }
 
 @Composable
+private fun WidgetShowcasePaneHeader() {
+    val accent = ToBusThemeTokens.secondaryAccent
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .background(accent.copy(alpha = 0.16f), CircleShape)
+                .border(1.dp, accent.copy(alpha = 0.34f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ToBusIcons.Widgets,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+        Text(
+            text = tr("WIDGET HOME", "HOME WIDGETS"),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.0.sp,
+            ),
+            color = accent,
+            maxLines = 1,
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.28f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+    }
+}
+
+@Composable
 private fun LiveWidgetShowcaseBand(
     uiState: ToBusUiState,
     onSelectPreviewSize: (WidgetPreviewSize) -> Unit,
     onRefreshPreview: () -> Unit,
+    embeddedInSection: Boolean = false,
 ) {
     val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.ITALY) }
     val timeLabel = uiState.lastUpdatedMillis?.let { timeFormatter.format(Date(it)) } ?: "--:--"
@@ -445,17 +507,14 @@ private fun LiveWidgetShowcaseBand(
         )
     }
 
-    GlassBand(
-        modifier = Modifier.testTag("widget_live_preview_card"),
-        contentPadding = 14.dp,
-    ) {
+    val showcaseContent: @Composable ColumnScope.() -> Unit = {
         // Simulated dark home screen backdrop with smooth crossfade between widget types
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(wallpaperBrush, RoundedCornerShape(20.dp))
                 .border(1.dp, GlassBandBorder, RoundedCornerShape(20.dp))
-                .padding(horizontal = 16.dp, vertical = 20.dp),
+                .padding(horizontal = if (embeddedInSection) 12.dp else 16.dp, vertical = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
@@ -491,14 +550,13 @@ private fun LiveWidgetShowcaseBand(
                             uiState.lineVehicles,
                             uiState.routePatterns,
                             uiState.settings.hideInactiveInWidget,
-                            uiState.settings.widgetDirectionFilter,
                             uiState.nowMillis,
                         ) {
                             WidgetMapCameraAndScale.filterVehiclesForWidget(
                                 vehicles = uiState.lineVehicles,
                                 routePatterns = uiState.routePatterns,
                                 hideInactive = uiState.settings.hideInactiveInWidget,
-                                directionFilter = uiState.settings.widgetDirectionFilter,
+                                directionFilter = WidgetDirectionFilter.BOTH,
                                 nowMillis = uiState.nowMillis,
                             ).size
                         }
@@ -558,11 +616,7 @@ private fun LiveWidgetShowcaseBand(
                                 }
                             }
 
-                            // Top-left Smoked Glass pill (matches actual RemoteViews)
-                            val useSecondaryPreviewBadge = uiState.settings.colorByDirection &&
-                                uiState.settings.widgetDirectionFilter == WidgetDirectionFilter.DIR_1
-                            val previewTerminusShort = uiState.settings.widgetDirectionFilter.directionId
-                                ?.let { dirId -> uiState.terminusForDirection(dirId)?.let(::shortTurinPlaceName) }
+                            // Top-left Smoked Glass pill (matches actual RemoteViews, neutral both-direction preview)
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
@@ -581,7 +635,7 @@ private fun LiveWidgetShowcaseBand(
                                 Box(
                                     modifier = Modifier
                                         .background(
-                                            if (useSecondaryPreviewBadge) ToBusThemeTokens.secondaryAccent else ToBusThemeTokens.primaryAccent,
+                                            ToBusThemeTokens.primaryAccent,
                                             RoundedCornerShape(999.dp),
                                         )
                                         .padding(horizontal = if (isSquare) 6.dp else 8.dp, vertical = 2.dp),
@@ -590,7 +644,7 @@ private fun LiveWidgetShowcaseBand(
                                     Text(
                                         text = uiState.settings.selectedLine.ifBlank { "—" },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (useSecondaryPreviewBadge) ToBusThemeTokens.onSecondaryAccent else ToBusThemeTokens.onPrimaryAccent,
+                                        color = ToBusThemeTokens.onPrimaryAccent,
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(if (isSquare) 6.dp else 8.dp))
@@ -613,11 +667,7 @@ private fun LiveWidgetShowcaseBand(
                                     else -> "$displayedCount ${tr("mezzi", "buses")}"
                                 }
                                 Text(
-                                    text = if (!isSquare && previewTerminusShort != null && uiState.settings.hasSelectedLine) {
-                                        "$basePreviewStatus · → $previewTerminusShort"
-                                    } else {
-                                        basePreviewStatus
-                                    },
+                                    text = basePreviewStatus,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextPrimary,
                                     maxLines = 1,
@@ -676,6 +726,21 @@ private fun LiveWidgetShowcaseBand(
             labelProvider = { it.labelIt },
             onSelect = { _, item -> onSelectPreviewSize(item) },
             tagPrefix = "preview_size",
+        )
+    }
+
+    if (embeddedInSection) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("widget_live_preview_card"),
+            content = showcaseContent,
+        )
+    } else {
+        GlassBand(
+            modifier = Modifier.testTag("widget_live_preview_card"),
+            contentPadding = 14.dp,
+            content = showcaseContent,
         )
     }
 }

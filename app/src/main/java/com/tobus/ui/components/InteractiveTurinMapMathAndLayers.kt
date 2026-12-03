@@ -297,10 +297,13 @@ internal fun MapLayerAndBusMotionEffects(
     focusedExternalRoutePatterns: List<RoutePattern>,
     visibleStops: List<TransitStop>,
     favoriteStopIds: Set<String>,
+    selectedStop: TransitStop?,
     selectedStopId: String?,
     showStopsOnMap: Boolean,
     userLocation: UserLocationState?,
     isForegroundActive: Boolean,
+    showStartupOverlay: Boolean,
+    isReducedMotion: Boolean,
     allAnimatableVehicles: List<BusVehicle>,
     vehicles: List<BusVehicle>,
     selectedVehicleId: String?,
@@ -312,6 +315,7 @@ internal fun MapLayerAndBusMotionEffects(
     fromPoseById: MutableMap<String, AnimatedBusPose>,
     toPoseById: MutableMap<String, AnimatedBusPose>,
     busMotionProgress: Animatable<Float, AnimationVector1D>,
+    currentPoseForBus: (BusVehicle) -> Triple<Double, Double, Float?>,
     pushLineBuses: (Style, Float) -> Unit,
     pushExternalBus: (Style, Float) -> Unit,
 ) {
@@ -450,11 +454,20 @@ internal fun MapLayerAndBusMotionEffects(
         }
     }
 
-    // Subtle pulsing GPS halo ONLY while GPS is enabled and app is in foreground (~24fps JNI update)
-    LaunchedEffect(activeStyle, styleReadyTick, userLocation != null, isForegroundActive) {
+    // Subtle pulsing GPS halo ONLY while GPS is enabled, app is in foreground, and not in reduced motion
+    LaunchedEffect(activeStyle, styleReadyTick, userLocation != null, isForegroundActive, isReducedMotion) {
         val style = activeStyle ?: return@LaunchedEffect
         if (userLocation == null || !isForegroundActive) return@LaunchedEffect
         val pulseLayer = style.getLayerAs<CircleLayer>(MapLibreTransitIds.USER_PULSE_LAYER) ?: return@LaunchedEffect
+        if (isReducedMotion) {
+            if (style.isFullyLoaded) {
+                pulseLayer.setProperties(
+                    PropertyFactory.circleRadius(14f),
+                    PropertyFactory.circleOpacity(0.22f),
+                )
+            }
+            return@LaunchedEffect
+        }
         val pulseAnim = Animatable(0f)
         var lastPulsePushNs = 0L
         pulseAnim.animateTo(
@@ -476,6 +489,32 @@ internal fun MapLayerAndBusMotionEffects(
             }
         }
     }
+
+    MapTapRippleEffect(
+        activeStyle = activeStyle,
+        styleReadyTick = styleReadyTick,
+        selectedVehicleId = selectedVehicleId,
+        selectedStopId = selectedStopId,
+        selectedStop = selectedStop,
+        visibleStops = visibleStops,
+        allAnimatableVehicles = allAnimatableVehicles,
+        activeExternalBus = activeExternalBus,
+        resolvedDirectionById = resolvedDirectionById,
+        colorByDirection = colorByDirection,
+        routeColorPalette = routeColorPalette,
+        isForegroundActive = isForegroundActive,
+        isReducedMotion = isReducedMotion,
+        currentPoseForBus = currentPoseForBus,
+    )
+
+    MapRouteRevealEffect(
+        activeStyle = activeStyle,
+        styleReadyTick = styleReadyTick,
+        routePatterns = routePatterns,
+        showRouteLine = showRouteLine,
+        showStartupOverlay = showStartupOverlay,
+        isReducedMotion = isReducedMotion,
+    )
 
     // Smooth 1-second GPU bus glide whenever vehicle positions or headings update
     LaunchedEffect(allAnimatableVehicles) {
@@ -528,12 +567,13 @@ internal fun MapLayerAndBusMotionEffects(
         if (anyMoved) {
             busMotionProgress.snapTo(0f)
             var lastBusPushNs = 0L
+            val busPushThrottleNs = if (isReducedMotion) 55_000_000L else 32_000_000L
             busMotionProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
             ) {
                 val nowNs = System.nanoTime()
-                if (nowNs - lastBusPushNs >= 32_000_000L || value >= 0.999f) {
+                if (nowNs - lastBusPushNs >= busPushThrottleNs || value >= 0.999f) {
                     lastBusPushNs = nowNs
                     activeStyle?.let { style ->
                         pushLineBuses(style, value)

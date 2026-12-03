@@ -43,6 +43,9 @@ internal object MapLibreTransitIds {
     const val USER_PULSE_LAYER = "tobus-user-pulse"
     const val USER_DOT_LAYER = "tobus-user-dot"
 
+    const val TAP_RIPPLE_SOURCE = "tobus-tap-ripple-source"
+    const val TAP_RIPPLE_LAYER = "tobus-tap-ripple"
+
     const val BUSES_SOURCE = "tobus-buses-source"
     const val BUSES_SELECTED_HALO_LAYER = "tobus-buses-selected-halo"
     const val BUSES_ICON_LAYER = "tobus-buses-icon"
@@ -707,6 +710,8 @@ internal fun installTransitLayers(
             ),
         )
     }
+
+    installTapRippleLayer(style)
 
     if (style.getLayer(MapLibreTransitIds.BUSES_SELECTED_HALO_LAYER) == null) {
         style.addLayer(

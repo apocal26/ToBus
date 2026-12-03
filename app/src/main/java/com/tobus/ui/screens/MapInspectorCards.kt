@@ -59,6 +59,8 @@ import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
+import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentCyan
@@ -141,9 +143,11 @@ internal fun SelectedBusInspectorCard(
         ) {
             // 1. Clean Header: Fleet # + Line + Direction subtitle + Ghost Actions (symmetric visual margin)
             val isTramVehicle = bus.isTram()
+            val headerDragModifier = LocalDynamicIslandHeaderDragModifier.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(headerDragModifier)
                     .padding(start = 16.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -346,13 +350,14 @@ internal fun SelectedBusInspectorCard(
             }
 
             // 3. Unified Telemetry Row: Live/GPS + Motion/Delay on left, source cleanly anchored right
+            val isReducedMotion = LocalToBusReducedMotion.current
             val shouldPulse = !health.isInDepot &&
                 !health.isOffRoute &&
                 !health.showBlockedWarningOnMap &&
                 freshness == VehicleFreshness.LIVE
             val pulseAlpha: Float
             val pulseScale: Float
-            if (shouldPulse) {
+            if (shouldPulse && !isReducedMotion) {
                 val pulseTransition = rememberInfiniteTransition(label = "bus_live_dot_pulse")
                 val animAlpha by pulseTransition.animateFloat(
                     initialValue = 0.22f,
@@ -374,6 +379,9 @@ internal fun SelectedBusInspectorCard(
                 )
                 pulseAlpha = animAlpha
                 pulseScale = animScale
+            } else if (shouldPulse) {
+                pulseAlpha = 0.28f
+                pulseScale = 1.45f
             } else {
                 pulseAlpha = 0f
                 pulseScale = 1f

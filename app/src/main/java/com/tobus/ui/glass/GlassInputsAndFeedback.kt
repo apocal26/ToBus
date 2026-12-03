@@ -6,7 +6,6 @@ import android.view.View
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -19,7 +18,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.defaultMinSize
@@ -47,6 +46,7 @@ import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.OverlayShimmerBase
 import com.tobus.ui.theme.OverlayShimmerHighlight
 import com.tobus.ui.theme.ToBusThemeTokens
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 
 private val SwitchThumbCheckedBrush = Brush.verticalGradient(
@@ -68,11 +68,13 @@ fun LiquidGlassSwitch(
     accentColor: Color = ToBusThemeTokens.secondaryAccent,
 ) {
     val view = LocalView.current
+    val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 0.dp,
+    val thumbTravelPx = remember(density) { with(density) { 22.dp.toPx() } }
+    val thumbOffsetPx by animateFloatAsState(
+        targetValue = if (checked) thumbTravelPx else 0f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
         label = "liquid_switch_thumb_x",
     )
@@ -125,31 +127,34 @@ fun LiquidGlassSwitch(
             ),
         contentAlignment = Alignment.Center,
     ) {
+        val trackBrush = remember(trackTopColor, trackBottomColor) {
+            Brush.verticalGradient(listOf(trackTopColor, trackBottomColor))
+        }
+        val rimBrush = remember(checked, rimBottomColor) {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (checked) 0.65f else 0.36f),
+                    rimBottomColor,
+                ),
+            )
+        }
         Box(
             modifier = Modifier
                 .width(52.dp)
                 .height(30.dp)
-                .background(
-                    Brush.verticalGradient(listOf(trackTopColor, trackBottomColor)),
-                    PillShape,
-                )
+                .background(trackBrush, PillShape)
                 .border(
                     width = if (checked) 1.25.dp else 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (checked) 0.65f else 0.36f),
-                            rimBottomColor,
-                        ),
-                    ),
+                    brush = rimBrush,
                     shape = PillShape,
                 )
                 .padding(3.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
                     .size(24.dp)
                     .graphicsLayer {
+                        translationX = thumbOffsetPx
                         scaleX = thumbScaleX
                         scaleY = thumbScaleY
                     }
@@ -325,6 +330,9 @@ private val ShimmerGradientColors = listOf(
  */
 @Composable
 fun rememberGlassShimmerBrush(): Brush {
+    if (LocalToBusReducedMotion.current) {
+        return remember { SolidColor(OverlayShimmerBase) }
+    }
     val transition = rememberInfiniteTransition(label = "widget_glass_shimmer")
     val shift by transition.animateFloat(
         initialValue = -320f,

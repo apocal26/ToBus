@@ -507,20 +507,10 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
             pendingViewportRouteRefit = !hasRealViewportSize
         }
 
-        val shouldApplyFixedCamera = updated.cameraMode == WidgetCameraMode.FIXED_AREA &&
-            (lineChanged || updated.fixedCamera != previousState.settings.fixedCamera)
-        val cameraFlyReq = if (shouldApplyFixedCamera) {
-            CameraFlyRequest(target = updated.fixedCamera, id = ++cameraFlySeq, instant = false)
-        } else {
-            null
-        }
-
         _uiState.update { state ->
             state.copy(
                 settings = updated,
                 lineSelectionEpoch = nextEpoch,
-                camera = if (shouldApplyFixedCamera) updated.fixedCamera else state.camera,
-                cameraFlyRequest = cameraFlyReq ?: state.cameraFlyRequest,
                 lineVehicles = if (lineChanged) emptyList() else state.lineVehicles,
                 routePatterns = if (lineChanged) emptyList() else state.routePatterns,
                 isLoadingInitialRoute = if (lineChanged) updated.hasSelectedLine else state.isLoadingInitialRoute,

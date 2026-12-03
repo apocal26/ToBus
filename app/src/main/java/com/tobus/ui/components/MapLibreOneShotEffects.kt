@@ -1,0 +1,276 @@
+package com.tobus.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.TransitStop
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+
+private const val ONE_SHOT_JNI_THROTTLE_NS = 32_000_000L
+
+/**
+ * Installs a dedicated zero-idle-cost CircleLayer for one-shot tap feedback ripples.
+ * Must be installed above routes/stops and below bus markers inside [installTransitLayers].
+ */
+internal fun installTapRippleLayer(style: Style) {
+    if (style.getSource(MapLibreTransitIds.TAP_RIPPLE_SOURCE) == null) {
+        style.addSource(GeoJsonSource(MapLibreTransitIds.TAP_RIPPLE_SOURCE))
+    }
+    if (style.getLayer(MapLibreTransitIds.TAP_RIPPLE_LAYER) == null) {
+        style.addLayer(
+            CircleLayer(MapLibreTransitIds.TAP_RIPPLE_LAYER, MapLibreTransitIds.TAP_RIPPLE_SOURCE).withProperties(
+                PropertyFactory.circleColor("#FFB300"),
+                PropertyFactory.circleRadius(8f),
+                PropertyFactory.circleOpacity(0f),
+                PropertyFactory.circleStrokeColor("#FFB300"),
+                PropertyFactory.circleStrokeWidth(1.5f),
+                PropertyFactory.circleStrokeOpacity(0f),
+            ),
+        )
+    }
+}
+
+internal fun buildMainRouteOpacityExpr(factor: Float): Expression {
+    val safeFactor = factor.coerceIn(0f, 1f)
+    val isRouteDimmed = Expression.eq(Expression.get("dimmed"), Expression.literal(true))
+    return Expression.switchCase(
+        isRouteDimmed,
+        Expression.literal(0.18f * safeFactor),
+        Expression.literal(1.0f * safeFactor),
+    )
+}
+
+internal fun buildMainRouteGlowOpacityExpr(factor: Float): Expression {
+    val safeFactor = factor.coerceIn(0f, 1f)
+    val isRouteDimmed = Expression.eq(Expression.get("dimmed"), Expression.literal(true))
+    val isRouteHighlighted = Expression.eq(Expression.get("highlighted"), Expression.literal(true))
+    return Expression.switchCase(
+        isRouteDimmed,
+        Expression.literal(0.06f * safeFactor),
+        isRouteHighlighted,
+        Expression.literal(1.0f * safeFactor),
+        Expression.literal(0.75f * safeFactor),
+    )
+}
+
+/**
+ * Fires a single 420ms expanding accent ripple ring under the newly selected vehicle or stop.
+ * Leaves `circleOpacity = 0f` upon completion/cancellation so idle rendering cost is zero.
+ */
+@Composable
+internal fun MapTapRippleEffect(
+    activeStyle: Style?,
+    styleReadyTick: Int,
+    selectedVehicleId: String?,
+    selectedStopId: String?,
+    selectedStop: TransitStop?,
+    visibleStops: List<TransitStop>,
+    allAnimatableVehicles: List<BusVehicle>,
+    activeExternalBus: BusVehicle?,
+    resolvedDirectionById: Map<String, Int?>,
+    colorByDirection: Boolean,
+    routeColorPalette: RouteColorPalette,
+    isForegroundActive: Boolean,
+    isReducedMotion: Boolean,
+    currentPoseForBus: (BusVehicle) -> Triple<Double, Double, Float?>,
+) {
+    val selectionKey = remember(selectedVehicleId, selectedStopId) {
+        when {
+            selectedVehicleId != null -> "bus:$selectedVehicleId"
+            selectedStopId != null -> "stop:$selectedStopId"
+            else -> null
+        }
+    }
+    var lastRippledKey by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(activeStyle, styleReadyTick, selectionKey, isForegroundActive, isReducedMotion) {
+        val style = activeStyle ?: return@LaunchedEffect
+        if (!style.isFullyLoaded) return@LaunchedEffect
+        val rippleLayer = style.getLayerAs<CircleLayer>(MapLibreTransitIds.TAP_RIPPLE_LAYER) ?: return@LaunchedEffect
+        val rippleSource = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.TAP_RIPPLE_SOURCE) ?: return@LaunchedEffect
+
+        if (selectionKey == null) {
+            lastRippledKey = null
+            rippleLayer.setProperties(
+                PropertyFactory.circleOpacity(0f),
+                PropertyFactory.circleStrokeOpacity(0f),
+            )
+            return@LaunchedEffect
+        }
+
+        if (selectionKey == lastRippledKey) return@LaunchedEffect
+        lastRippledKey = selectionKey
+
+        if (isReducedMotion || !isForegroundActive) {
+            rippleLayer.setProperties(
+                PropertyFactory.circleOpacity(0f),
+                PropertyFactory.circleStrokeOpacity(0f),
+            )
+            return@LaunchedEffect
+        }
+
+        val target: Triple<Double, Double, String>? = if (selectedVehicleId != null) {
+            val vehicle = allAnimatableVehicles.firstOrNull { it.vehicleId == selectedVehicleId }
+            if (vehicle != null) {
+                val (lat, lon, _) = currentPoseForBus(vehicle)
+                val isExternal = activeExternalBus?.vehicleId == vehicle.vehicleId
+                val dirId = resolvedDirectionById[vehicle.vehicleId] ?: vehicle.directionId
+                val hex = when {
+                    isExternal -> "#10B981"
+                    colorByDirection && dirId == 1 -> routeColorPalette.secondaryHex
+                    else -> routeColorPalette.primaryHex
+                }
+                Triple(lat, lon, hex)
+            } else {
+                null
+            }
+        } else {
+            val stop = selectedStop?.takeIf { it.stopId == selectedStopId }
+                ?: visibleStops.firstOrNull { it.stopId == selectedStopId }
+            if (stop != null) {
+                val hex = if (colorByDirection && stop.directionId == 1) {
+                    routeColorPalette.secondaryHex
+                } else {
+                    routeColorPalette.primaryHex
+                }
+                Triple(stop.lat, stop.lon, hex)
+            } else {
+                null
+            }
+        }
+
+        if (target == null) return@LaunchedEffect
+        val (lat, lon, rippleHex) = target
+
+        rippleSource.setGeoJson(
+            FeatureCollection.fromFeature(
+                Feature.fromGeometry(Point.fromLngLat(lon, lat)),
+            ),
+        )
+        rippleLayer.setProperties(
+            PropertyFactory.circleColor(rippleHex),
+            PropertyFactory.circleStrokeColor(rippleHex),
+            PropertyFactory.circleRadius(8f),
+            PropertyFactory.circleOpacity(0.45f),
+            PropertyFactory.circleStrokeOpacity(0.55f),
+        )
+
+        val progress = Animatable(0f)
+        var lastPushNs = 0L
+        try {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 420, easing = LinearOutSlowInEasing),
+            ) {
+                val nowNs = System.nanoTime()
+                if (style.isFullyLoaded && (nowNs - lastPushNs >= ONE_SHOT_JNI_THROTTLE_NS || value >= 0.999f)) {
+                    lastPushNs = nowNs
+                    val radius = 8f + value * 18f
+                    val fillAlpha = ((1f - value) * 0.45f).coerceIn(0f, 0.45f)
+                    val strokeAlpha = ((1f - value) * 0.55f).coerceIn(0f, 0.55f)
+                    rippleLayer.setProperties(
+                        PropertyFactory.circleRadius(radius),
+                        PropertyFactory.circleOpacity(fillAlpha),
+                        PropertyFactory.circleStrokeOpacity(strokeAlpha),
+                    )
+                }
+            }
+        } finally {
+            if (style.isFullyLoaded) {
+                rippleLayer.setProperties(
+                    PropertyFactory.circleOpacity(0f),
+                    PropertyFactory.circleStrokeOpacity(0f),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Brief one-shot 240ms fade-in on route layers when switching to a new line (in harmony with
+ * `StartupGlassLoadingOverlay`), preserving exact direction-dimming opacity ratios (`0.18f` / `0.06f`).
+ */
+@Composable
+internal fun MapRouteRevealEffect(
+    activeStyle: Style?,
+    styleReadyTick: Int,
+    routePatterns: List<RoutePattern>,
+    showRouteLine: Boolean,
+    showStartupOverlay: Boolean,
+    isReducedMotion: Boolean,
+) {
+    val routeSignature = remember(routePatterns) {
+        routePatterns.joinToString(separator = "|") { it.id }.takeIf { it.isNotEmpty() }
+    }
+    var lastRevealedSignature by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(activeStyle, styleReadyTick, routeSignature, showStartupOverlay, showRouteLine, isReducedMotion) {
+        val style = activeStyle ?: return@LaunchedEffect
+        if (!style.isFullyLoaded || routeSignature == null || !showRouteLine) return@LaunchedEffect
+
+        // Cold start: mark initial route without fading it out first.
+        if (lastRevealedSignature == null) {
+            lastRevealedSignature = routeSignature
+            return@LaunchedEffect
+        }
+        if (routeSignature == lastRevealedSignature) return@LaunchedEffect
+        // Wait until StartupGlassLoadingOverlay clears so the reveal is smoothly visible to the user.
+        if (showStartupOverlay) return@LaunchedEffect
+
+        lastRevealedSignature = routeSignature
+        val coreLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CORE_LAYER)
+        val casingLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CASING_LAYER)
+        val glowLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_GLOW_LAYER)
+        if (coreLayer == null && casingLayer == null && glowLayer == null) return@LaunchedEffect
+
+        fun applyOpacityFactor(factor: Float) {
+            if (!style.isFullyLoaded) return
+            val mainExpr = buildMainRouteOpacityExpr(factor)
+            val glowExpr = buildMainRouteGlowOpacityExpr(factor)
+            casingLayer?.setProperties(PropertyFactory.lineOpacity(mainExpr))
+            coreLayer?.setProperties(PropertyFactory.lineOpacity(mainExpr))
+            glowLayer?.setProperties(PropertyFactory.lineOpacity(glowExpr))
+        }
+
+        if (isReducedMotion) {
+            applyOpacityFactor(1f)
+            return@LaunchedEffect
+        }
+
+        val reveal = Animatable(0f)
+        var lastPushNs = 0L
+        try {
+            applyOpacityFactor(0f)
+            reveal.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+            ) {
+                val nowNs = System.nanoTime()
+                if (nowNs - lastPushNs >= ONE_SHOT_JNI_THROTTLE_NS || value >= 0.999f) {
+                    lastPushNs = nowNs
+                    applyOpacityFactor(value)
+                }
+            }
+        } finally {
+            applyOpacityFactor(1f)
+        }
+    }
+}

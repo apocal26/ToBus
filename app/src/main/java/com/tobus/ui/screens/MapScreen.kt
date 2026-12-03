@@ -57,6 +57,7 @@ import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.ui.components.CreditsAndLicensesDialog
 import com.tobus.ui.components.InteractiveTurinMap
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.LightMapScrimBottom
 import com.tobus.ui.theme.LightMapScrimTop
@@ -161,7 +162,7 @@ fun MapScreen(
         }
     }
 
-    BackHandler(enabled = uiState.selectedVehicle != null || uiState.selectedStop != null) {
+    BackHandler(enabled = isForegroundActive && (uiState.selectedVehicle != null || uiState.selectedStop != null)) {
         performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
         if (onNavigateBackFromInspector != null) {
             onNavigateBackFromInspector()
@@ -323,8 +324,9 @@ fun MapScreen(
             )
     }
 
+    val isReducedMotion = LocalToBusReducedMotion.current
     val startupBlurDp by animateDpAsState(
-        targetValue = if (showStartupOverlay) 14.dp else 0.dp,
+        targetValue = if (showStartupOverlay && !isReducedMotion) 14.dp else 0.dp,
         animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "startup_map_blur",
     )
@@ -347,6 +349,7 @@ fun MapScreen(
             favoriteStopIds = uiState.favoriteStopIds,
             nowMillis = uiState.nowMillis,
             isForegroundActive = isForegroundActive,
+            showStartupOverlay = showStartupOverlay,
             showVehicleLabels = uiState.settings.showVehicleLabels,
             showRouteLine = uiState.settings.showRouteLine,
             showStopsOnMap = uiState.settings.showStopsOnMap,
@@ -367,7 +370,7 @@ fun MapScreen(
             },
             onVehicleTap = handleSelectVehicle,
             onStopTap = handleSelectStop,
-            modifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && startupBlurDp > 0.5.dp) {
+            modifier = if (!isReducedMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && startupBlurDp > 0.5.dp) {
                 Modifier.blur(startupBlurDp)
             } else {
                 Modifier

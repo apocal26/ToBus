@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
+import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
@@ -108,10 +109,10 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
         val initialDraftConfig = existingConfig ?: existingLine?.let { line ->
             WidgetMapConfig(
                 lineCode = line,
-                directionFilter = currentSettings.widgetDirectionFilter,
-                cameraMode = currentSettings.cameraMode,
-                framingRadius = currentSettings.widgetFramingRadius,
-                anchorStopId = currentSettings.widgetAnchorStopId,
+                directionFilter = WidgetDirectionFilter.BOTH,
+                cameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
+                framingRadius = WidgetFramingRadius.BALANCED,
+                anchorStopId = null,
             )
         }
 
@@ -193,22 +194,17 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                                 lineCatalogError = errorMessage,
                                 onSelectLine = { chosenLine ->
                                     val prev = draftConfig
-                                    val sameLine = prev != null && prev.lineCode.equals(chosenLine, ignoreCase = true)
-                                    val sameAsStudio = chosenLine.equals(currentSettings.selectedLine, ignoreCase = true)
-                                    draftConfig = if (sameLine && prev != null) {
+                                    draftConfig = if (prev != null && prev.lineCode.equals(chosenLine, ignoreCase = true)) {
                                         prev
                                     } else {
-                                        val defaultCam = prev?.cameraMode
-                                            ?: if (currentSettings.cameraMode == WidgetCameraMode.FIXED_AREA && !sameAsStudio) {
-                                                WidgetCameraMode.AUTO_FIT_BUSES
-                                            } else {
-                                                currentSettings.cameraMode
-                                            }
+                                        val inheritedCam = prev?.cameraMode
+                                            ?.takeUnless { it == WidgetCameraMode.FIXED_AREA }
+                                            ?: WidgetCameraMode.AUTO_FIT_BUSES
                                         WidgetMapConfig(
                                             lineCode = chosenLine,
                                             directionFilter = WidgetDirectionFilter.BOTH,
-                                            cameraMode = defaultCam,
-                                            framingRadius = prev?.framingRadius ?: currentSettings.widgetFramingRadius,
+                                            cameraMode = inheritedCam,
+                                            framingRadius = prev?.framingRadius ?: WidgetFramingRadius.BALANCED,
                                             anchorStopId = null,
                                         )
                                     }

@@ -212,6 +212,13 @@ fun CompactDynamicIslandDockAndInspector(
                 renderedTarget = MapInspectorTarget.None
             }
         },
+        onSwipeDismiss = {
+            when (renderedTarget) {
+                is MapInspectorTarget.Bus -> onCloseBus()
+                is MapInspectorTarget.Stop -> onCloseStop()
+                MapInspectorTarget.None -> Unit
+            }
+        },
         dockContent = dockContent,
         expandedContent = {
             AnimatedContent(

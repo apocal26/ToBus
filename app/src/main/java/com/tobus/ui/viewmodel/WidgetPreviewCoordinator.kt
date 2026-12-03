@@ -1,14 +1,14 @@
 package com.tobus.ui.viewmodel
 
 import android.content.Context
-import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.RefreshInterval
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.WidgetCameraMode
+import com.tobus.data.model.WidgetDirectionFilter
+import com.tobus.data.model.WidgetFramingRadius
+import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.network.GttRealtimeRepository
-import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.map.TransitMapBitmapRenderer
-import com.tobus.map.WidgetMapCameraAndScale
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
@@ -220,15 +220,13 @@ internal class WidgetPreviewCoordinator(
             val widthPx = (state.previewSize.widthDp * density).toInt()
             val heightPx = (state.previewSize.heightDp * density).toInt()
 
-            val previewUserLocation = if (state.settings.cameraMode == WidgetCameraMode.AROUND_ME) {
-                state.userLocation?.let { GeoPoint(it.lat, it.lon) }
-                    ?: WidgetMapCameraAndScale.resolveBestLastKnownTurinLocation(
-                        context = appContext,
-                        prefs = ToBusPreferences.getInstance(appContext),
-                    )
-            } else {
-                null
-            }
+            val neutralPreviewConfig = WidgetMapConfig(
+                lineCode = state.settings.selectedLine,
+                directionFilter = WidgetDirectionFilter.BOTH,
+                cameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
+                framingRadius = WidgetFramingRadius.BALANCED,
+                anchorStopId = null,
+            )
 
             val bitmap = runSuspendCatching {
                 TransitMapBitmapRenderer.renderWidgetMap(
@@ -241,7 +239,8 @@ internal class WidgetPreviewCoordinator(
                     routePatterns = state.routePatterns,
                     favoriteStops = state.favoriteStops,
                     isCompactSquare = state.previewSize.isSquare,
-                    userLocation = previewUserLocation,
+                    widgetConfig = neutralPreviewConfig,
+                    userLocation = null,
                 )
             }.getOrNull()
 

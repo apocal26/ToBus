@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -87,6 +88,13 @@ import androidx.compose.ui.platform.LocalView
  * Exact spring physics spec: stiffness = 380f, dampingRatio = 0.86f.
  */
 fun <T> glassSpring() = spring<T>(dampingRatio = 0.86f, stiffness = 380f)
+
+/**
+ * Adaptive reduced-motion profile: enabled ONLY on low-RAM devices (`ActivityManager.isLowRamDevice`)
+ * or when system animations are explicitly disabled (`ANIMATOR_DURATION_SCALE == 0f`).
+ * On normal/mid/high-end devices this stays `false` with zero visual degradation.
+ */
+val LocalToBusReducedMotion = staticCompositionLocalOf { false }
 
 /**
  * Snappy, ultra-responsive tactile spring for press/release and micro-interactions.
