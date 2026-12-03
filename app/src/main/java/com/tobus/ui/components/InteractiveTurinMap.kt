@@ -1,6 +1,7 @@
 package com.tobus.ui.components
 
 import android.util.Log
+import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box

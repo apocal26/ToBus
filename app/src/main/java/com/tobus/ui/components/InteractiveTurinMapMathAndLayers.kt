@@ -532,7 +532,7 @@ internal fun MapLayerAndBusMotionEffects(
                 AnimatedBusPose(
                     lat = prevFrom.lat + (prevTo.lat - prevFrom.lat) * prevT.toDouble(),
                     lon = prevFrom.lon + (prevTo.lon - prevFrom.lon) * prevT.toDouble(),
-                    bearing = lerpAngleDeg(prevFrom.bearing, toPoseById[id]?.bearing, prevT),
+                    bearing = lerpAngleDeg(prevFrom.bearing, prevTo.bearing, prevT),
                 )
             } else {
                 prevTo
