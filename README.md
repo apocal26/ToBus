@@ -16,16 +16,16 @@
 
 </div>
 
-> **Trasparenza sul progetto:** **ToBus** è un progetto personale, gratuito e open-source realizzato anche con sviluppo assistito da **AI**, nato per l'uso quotidiano senza pubblicità, senza account e senza tracciamento.
+> **Trasparenza sul progetto:** **ToBus** è un progetto personale, gratuito e open-source realizzato con sviluppo assistito da **AI**, nato per l'uso quotidiano senza pubblicità, senza account e senza tracciamento.
 > **Non è un'app ufficiale** e **non ha alcuna affiliazione** con GTT S.p.A., 5T, Muoversi a Torino (MaTO) o il Comune di Torino.
 
 ---
 
-## Perché ToBus (cosa la distingue dalle altre app GTT)
+## Cosa distingue ToBus da altre app
 
-- **Posizioni davvero affidabili (addio bus fantasma):** incrocia in automatico più fonti pubbliche in tempo reale (con aggiornamenti fino a ogni pochi secondi) e riconosce i mezzi fermi in deposito, duplicati o bloccati da ore che su altre app fanno aspettare alla fermata a vuoto.
-- **Avviso di arrivo in diretta sulla schermata di blocco:** attiva una notifica con barra GPS che segue il tuo bus fermata dopo fermata — al volo con un tocco dalla palina oppure solo nei giorni e negli orari in cui ti serve, senza consumare batteria fuori fascia.
-- **4 widget Home nativi e davvero utili:** mappa live configurabile per singola linea, direzione o zona, tabellone delle fermate preferite e riepilogo degli avvisi GTT, tutti sincronizzati col tuo tema.
+- **Posizioni davvero affidabili:** incrocia in automatico più fonti pubbliche in tempo reale (con aggiornamenti fino a ogni pochi secondi) e riconosce i mezzi fermi in deposito, duplicati o bloccati per evitare di aspettare in fermata a vuoto.
+- **Avviso di arrivo in diretta sulla schermata di blocco:** attiva una notifica con barra GPS che segue il tuo bus fermata dopo fermata, al volo con un tocco dalla palina oppure solo nei giorni e negli orari in cui ti serve, senza consumare batteria fuori fascia.
+- **Widget Home nativi e davvero utili:** mappa live configurabile per singola linea, direzione o zona, tabellone delle fermate preferite e riepilogo degli avvisi GTT, tutti sincronizzati col tuo tema.
 - **Gratis, open-source e zero pubblicità:** nessun banner invasivo, nessun abbonamento, esportazione/ripristino delle tue impostazioni in locale e aggiornamenti diretti dall'app.
 
 ---
@@ -54,14 +54,14 @@ Toccando un bus o una fermata sulla mappa si aprono subito i pannelli in tempo r
 </div>
 
 - **Incrocio multi-fonte automatico:** unifica lo stesso veicolo tra più fonti pubbliche eliminando duplicati, mezzi fuori servizio o segnali vecchi (con indicazione opzionale dei mezzi fermi in deposito).
-- **Navigazione comoda dalla fermata:** tocca un passaggio `Live` per agganciare quel bus sulla mappa e usa il gesto **Indietro** per tornare subito alla fermata; dalla stessa scheda puoi aprire la **palina esatta su Google Maps** (senza confondere la direzione opposta) oppure attivare un **avviso rapido** per il prossimo passaggio.
+- **Navigazione comoda dalla fermata:** tocca un passaggio `Live` per agganciare quel bus sulla mappa e usa il gesto **Indietro** per tornare subito alla fermata; dalla stessa scheda puoi aprire la **palina esatta su Google Maps** oppure attivare un **avviso rapido** per il prossimo passaggio.
 - **Preferiti sempre a portata di mano:** linee e fermate preferite accessibili con un tocco dalla barra in alto sulla mappa.
 
 ---
 
 ### Selezione linee e ricerca fermate
 
-Dal pannello in basso puoi cambiare linea al volo o cercare qualsiasi fermata di Torino per nome o numero di palina:
+Dal pannello in alto puoi cambiare linea al volo o cercare qualsiasi fermata di Torino per nome o numero di palina:
 
 <div align="center">
 <table>
@@ -119,7 +119,7 @@ La campanella in alto raccoglie gli avvisi di servizio GTT su scioperi, deviazio
 
 Puoi seguire l'avvicinamento del tuo bus direttamente dalla schermata di blocco in due modi:
 
-1. **Al volo dalla fermata:** tocca la campanella accanto a qualsiasi linea nel pop-up di una fermata per attivare un avviso singolo sul prossimo bus in arrivo (funziona subito alla massima fluidità anche a schermo spento).
+1. **Al volo dalla fermata:** tocca la campanella accanto a qualsiasi linea nel pop-up di una fermata per attivare un avviso singolo sul prossimo bus in arrivo (funziona subito anche a schermo spento).
 2. **Programmato per fascia oraria:** da **Impostazioni → Notifiche e Avvisi → Avvisi di arrivo bus** imposti i giorni e la fascia oraria in cui prendi il pullman (uguale tutta la settimana o diversa giorno per giorno).
 
 <div align="center">
@@ -181,7 +181,7 @@ In **Impostazioni → Aspetto e Tema** puoi cambiare lo stile della mappa (con s
 
 ### Widget per la schermata Home
 
-ToBus include **4 widget Android nativi** (`Mappa 2×2`, `Mappa 4×2`, `Fermate Live` e `Avvisi Preferite`) aggiornabili con un tocco e sincronizzati con il tema scelto:
+ToBus include **3 widget Android nativi** (`Mappa 2×2`, `Fermate Live` e `Avvisi Preferite`) aggiornabili con un tocco e sincronizzati con il tema scelto:
 
 <div align="center">
 <table>
@@ -189,7 +189,7 @@ ToBus include **4 widget Android nativi** (`Mappa 2×2`, `Mappa 4×2`, `Fermate 
     <td align="center" width="50%" valign="middle">
       <img src="docs/images/widget_map_4x2.png" alt="Widget Home Mappa 4x2" width="380" />
       <br />
-      <sub><b>Widget Mappa (4×2 e 2×2)</b>: mostra la linea scelta in tempo reale; puoi mettere più widget diversi sulla Home, ognuno con la sua linea, direzione singola o doppia e inquadratura (tutta la linea, intorno a una fermata preferita o intorno a te).</sub>
+      <sub><b>Widget Mappa </b>: mostra la linea scelta in tempo reale; puoi mettere più widget diversi sulla Home, ognuno con la sua linea, direzione singola o doppia e inquadratura (tutta la linea, intorno a una fermata preferita o intorno a te).</sub>
     </td>
     <td align="center" width="50%" valign="middle">
       <img src="docs/images/widget_stops_live.png" alt="Widget Home Fermate Live" width="360" />
@@ -209,10 +209,10 @@ ToBus include **4 widget Android nativi** (`Mappa 2×2`, `Mappa 4×2`, `Fermate 
 
 ToBus è distribuita gratuitamente qui su GitHub (non è sul Play Store):
 
-1. Apri la pagina [**GitHub Releases**](https://github.com/apocal26/ToBus/releases/latest) dal telefono.
+1. Apri la pagina [**GitHub Releases**](https://github.com/apocal26/ToBus/releases/latest) dal telefono o tablet.
 2. Scarica l'APK **`arm64-v8a`** (va bene per quasi tutti gli smartphone Android recenti). Se il telefono è molto vecchio o dice che il pacchetto non è compatibile, scarica **`universal`**.
 3. Apri il file scaricato e conferma l'installazione.
-   - *Nota:* essendo un'app installata fuori dal Play Store, Android o Play Protect mostrano il normale avviso sulle "origini sconosciute". Il codice sorgente è completamente pubblico qui su GitHub e gli APK vengono compilati automaticamente tramite GitHub Actions ad ogni release.
+   - *Nota:* essendo un'app installata fuori dal Play Store, Android o Play Protect mostrano il normale avviso sulle "origini sconosciute". Il codice sorgente è completamente pubblico qui su GitHub e gli APK vengono compilati automaticamente tramite GitHub Actions ad ogni release per la totale trasparenza.
 4. **Aggiornamenti futuri automatici:** non serve tornare su GitHub ogni volta. ToBus controlla opzionalmente le nuove versioni, scarica in app il pacchetto giusto per il tuo telefono, ne verifica l'integrità e apre la normale schermata di conferma di Android.
 
 *Requisiti:* Android **7.0 o superiore** (Live Updates nativi su schermata di blocco su **Android 16+**).
@@ -225,7 +225,7 @@ ToBus è un progetto indipendente, **gratuito, senza pubblicità, senza tracciam
 
 ### Privacy
 - **Nessun account e nessun server proprietario:** linee preferite, fermate, impostazioni e regole avvisi restano esclusivamente sul tuo dispositivo (con supporto opzionale al backup di sistema Android o esportazione manuale in JSON).
-- **Nessun analytics né SDK pubblicitari:** l'app non integra strumenti di profilazione, annunci o API Gemini (`metadata.json` e `.env.example` presenti nel repository sono solo file residui del template di sviluppo).
+- **Nessun analytics né SDK pubblicitari:** l'app non integra strumenti di profilazione o annunci.
 - **Posizione GPS:** usata solo su tua richiesta per centrare la mappa o inquadrare il widget "Intorno a me"; non viene mai salvata o inviata a server di terze parti.
 - **Connessioni dirette:** per funzionare, il telefono contatta direttamente le fonti pubbliche di trasporto, mappe e GitHub Releases (esponendo solo il normale indirizzo IP di connessione verso quei servizi).
 
