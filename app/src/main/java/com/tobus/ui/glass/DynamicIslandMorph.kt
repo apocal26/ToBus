@@ -55,7 +55,11 @@ import com.tobus.ui.theme.OverlayCardLightBottom
 import com.tobus.ui.theme.OverlayCardLightTop
 import com.tobus.ui.theme.OverlayPillLightMapFill
 import com.tobus.ui.theme.SmokedGlassFill
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -64,11 +68,11 @@ import kotlin.math.roundToInt
  */
 val LocalDynamicIslandHeaderDragModifier = compositionLocalOf<Modifier> { Modifier }
 
-private class DynamicIslandTargetSizeState {
-    var targetWidth: Int = -1
-    var targetHeight: Int = -1
-    var wasExpanded: Boolean = false
-}
+private data class DynamicIslandTargetSize(
+    val widthPx: Int,
+    val heightPx: Int,
+    val isExpanded: Boolean,
+)
 
 private val IslandOpenSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 410f)
 private val IslandCloseSpring = spring<Float>(dampingRatio = 0.74f, stiffness = 435f)
@@ -106,6 +110,7 @@ fun DynamicIslandMorphContainer(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val latestOnSwipeDismiss by rememberUpdatedState(onSwipeDismiss)
+    val latestOnCollapseSettled by rememberUpdatedState(onCollapseSettled)
 
     val outerAlignment = when (horizontalAnchor) {
         Alignment.End -> Alignment.BottomEnd
@@ -141,12 +146,15 @@ fun DynamicIslandMorphContainer(
         }
         val dragOffsetY = remember { Animatable(0f) }
         val isReducedMotion = LocalToBusReducedMotion.current
+        val latestIsReducedMotion by rememberUpdatedState(isReducedMotion)
+        val latestAnimateInitialExpand by rememberUpdatedState(animateInitialExpand)
+        val latestDockWidthPx by rememberUpdatedState(dockWidthPx)
+        val latestDockHeightPx by rememberUpdatedState(dockHeightPx)
         val dismissThresholdPx = remember(density) { with(density) { 72.dp.toPx() } }
         val flingVelocityThresholdPx = remember(density) { with(density) { 880.dp.toPx() } }
         val minFlingDragPx = remember(density) { with(density) { 18.dp.toPx() } }
-        val sizeState = remember { DynamicIslandTargetSizeState() }
-        var requestedTargetWidth by remember { mutableIntStateOf(-1) }
-        var requestedTargetHeight by remember { mutableIntStateOf(-1) }
+        val targetSizeFlow = remember { MutableStateFlow<DynamicIslandTargetSize?>(null) }
+        var sizeSettledTick by remember { mutableIntStateOf(0) }
 
         LaunchedEffect(isExpanded, isReducedMotion) {
             if (!isExpanded && dragOffsetY.value != 0f) {
@@ -160,41 +168,88 @@ fun DynamicIslandMorphContainer(
             }
         }
 
-        LaunchedEffect(requestedTargetWidth, requestedTargetHeight, isExpanded, isReducedMotion) {
-            if (requestedTargetWidth < 0 || requestedTargetHeight < 0) return@LaunchedEffect
-            val desiredW = requestedTargetWidth
-            val desiredH = requestedTargetHeight
-            if (sizeState.targetWidth < 0) {
-                sizeState.targetWidth = desiredW
-                sizeState.targetHeight = desiredH
-                sizeState.wasExpanded = isExpanded
-                if (desiredW != dockWidthPx || desiredH != dockHeightPx) {
-                    if (animateInitialExpand && isExpanded && !isReducedMotion) {
-                        launch { widthAnim.animateTo(desiredW.toFloat(), IslandOpenSpring) }
-                        launch { heightAnim.animateTo(desiredH.toFloat(), IslandOpenSpring) }
+        // Collapse target is known immediately without waiting for an extra layout pass.
+        LaunchedEffect(isExpanded, dockWidthPx, dockHeightPx) {
+            if (!isExpanded) {
+                targetSizeFlow.value = DynamicIslandTargetSize(
+                    widthPx = dockWidthPx,
+                    heightPx = dockHeightPx,
+                    isExpanded = false,
+                )
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            var initialized = false
+            var wasExpanded = false
+            var sizeAnimJob: Job? = null
+
+            targetSizeFlow.filterNotNull().collect { target ->
+                val desiredW = target.widthPx.toFloat()
+                val desiredH = target.heightPx.toFloat()
+                val reduced = latestIsReducedMotion
+
+                if (!initialized) {
+                    initialized = true
+                    wasExpanded = target.isExpanded
+                    if (target.widthPx != latestDockWidthPx || target.heightPx != latestDockHeightPx) {
+                        sizeAnimJob?.cancel()
+                        sizeAnimJob = launch {
+                            val wJob = launch {
+                                if (latestAnimateInitialExpand && target.isExpanded && !reduced) {
+                                    widthAnim.animateTo(desiredW, IslandOpenSpring)
+                                } else {
+                                    widthAnim.snapTo(desiredW)
+                                }
+                            }
+                            val hJob = launch {
+                                if (latestAnimateInitialExpand && target.isExpanded && !reduced) {
+                                    heightAnim.animateTo(desiredH, IslandOpenSpring)
+                                } else {
+                                    heightAnim.snapTo(desiredH)
+                                }
+                            }
+                            wJob.join()
+                            hJob.join()
+                            sizeSettledTick++
+                        }
                     } else {
-                        launch { widthAnim.snapTo(desiredW.toFloat()) }
-                        launch { heightAnim.snapTo(desiredH.toFloat()) }
+                        sizeSettledTick++
+                    }
+                } else {
+                    val spec = when {
+                        !wasExpanded && target.isExpanded -> IslandOpenSpring
+                        !target.isExpanded -> IslandCloseSpring
+                        else -> IslandResizeSpring
+                    }
+                    wasExpanded = target.isExpanded
+                    val needsWidth = widthAnim.targetValue != desiredW || abs(widthAnim.value - desiredW) > 0.5f
+                    val needsHeight = heightAnim.targetValue != desiredH || abs(heightAnim.value - desiredH) > 0.5f
+                    if (needsWidth || needsHeight) {
+                        sizeAnimJob?.cancel()
+                        sizeAnimJob = launch {
+                            val wJob = launch {
+                                if (reduced) {
+                                    widthAnim.snapTo(desiredW)
+                                } else {
+                                    widthAnim.animateTo(desiredW, spec)
+                                }
+                            }
+                            val hJob = launch {
+                                if (reduced) {
+                                    heightAnim.snapTo(desiredH)
+                                } else {
+                                    heightAnim.animateTo(desiredH, spec)
+                                }
+                            }
+                            wJob.join()
+                            hJob.join()
+                            sizeSettledTick++
+                        }
+                    } else {
+                        sizeSettledTick++
                     }
                 }
-            } else if (desiredW != sizeState.targetWidth || desiredH != sizeState.targetHeight) {
-                val spec = when {
-                    !sizeState.wasExpanded && isExpanded -> IslandOpenSpring
-                    !isExpanded -> IslandCloseSpring
-                    else -> IslandResizeSpring
-                }
-                sizeState.targetWidth = desiredW
-                sizeState.targetHeight = desiredH
-                sizeState.wasExpanded = isExpanded
-                if (isReducedMotion) {
-                    launch { widthAnim.snapTo(desiredW.toFloat()) }
-                    launch { heightAnim.snapTo(desiredH.toFloat()) }
-                } else {
-                    launch { widthAnim.animateTo(desiredW.toFloat(), spec) }
-                    launch { heightAnim.animateTo(desiredH.toFloat(), spec) }
-                }
-            } else {
-                sizeState.wasExpanded = isExpanded
             }
         }
 
@@ -275,17 +330,21 @@ fun DynamicIslandMorphContainer(
             inspectorAlphaAnim.isRunning,
             widthAnim.isRunning,
             heightAnim.isRunning,
+            sizeSettledTick,
         ) {
             val shellCleared = !hideShellWhenCollapsed ||
                 (shellAlphaAnim.value <= 0.005f && !shellAlphaAnim.isRunning)
+            val sizeAtDock = abs(widthAnim.value - dockWidthPx) <= 2f &&
+                abs(heightAnim.value - dockHeightPx) <= 2f
             if (!isExpanded &&
                 shellCleared &&
+                sizeAtDock &&
                 inspectorAlphaAnim.value <= 0.005f &&
                 !inspectorAlphaAnim.isRunning &&
                 !widthAnim.isRunning &&
                 !heightAnim.isRunning
             ) {
-                onCollapseSettled()
+                latestOnCollapseSettled()
             }
         }
 
@@ -577,11 +636,13 @@ fun DynamicIslandMorphContainer(
                 dockHeightPx
             }
 
-            if (requestedTargetWidth != desiredW) {
-                requestedTargetWidth = desiredW
-            }
-            if (requestedTargetHeight != desiredH) {
-                requestedTargetHeight = desiredH
+            val nextTarget = DynamicIslandTargetSize(
+                widthPx = desiredW,
+                heightPx = desiredH,
+                isExpanded = isExpanded,
+            )
+            if (targetSizeFlow.value != nextTarget) {
+                targetSizeFlow.value = nextTarget
             }
 
             val currentW = widthAnim.value.roundToInt().coerceAtLeast(minWidthFloor)

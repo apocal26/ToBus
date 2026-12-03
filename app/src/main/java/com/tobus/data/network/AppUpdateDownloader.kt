@@ -100,10 +100,14 @@ object AppUpdateDownloader {
     }
 
     fun buildUnknownSourcesSettingsIntent(context: Context): Intent {
-        return Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${context.packageName}"),
-        )
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            )
+        } else {
+            Intent(Settings.ACTION_SECURITY_SETTINGS)
+        }
     }
 
     fun buildInstallApkIntent(context: Context, apkFile: File): Intent {

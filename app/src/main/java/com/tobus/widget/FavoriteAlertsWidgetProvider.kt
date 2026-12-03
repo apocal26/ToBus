@@ -188,7 +188,6 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             if (favOrdered.isEmpty() || alerts.isEmpty()) return emptyList()
             val favSet = favOrdered.toSet()
 
-            val dayFmt = SimpleDateFormat("dd/MM", Locale.ITALY)
             val seenContent = HashSet<String>()
             val out = mutableListOf<WidgetFavoriteAlertRow>()
 

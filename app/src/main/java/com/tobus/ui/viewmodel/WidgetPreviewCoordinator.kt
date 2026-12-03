@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Coordinates Home Screen AppWidget update broadcasts and live Studio preview rendering
@@ -39,9 +40,9 @@ internal class WidgetPreviewCoordinator(
     private var previewRenderJob: Job? = null
     private var stopPreviewJob: Job? = null
     private var widgetUpdateJob: Job? = null
-    private var pendingMapUpdate = false
-    private var pendingStopsUpdate = false
-    private var pendingAlertsUpdate = false
+    private val pendingMapUpdate = AtomicBoolean(false)
+    private val pendingStopsUpdate = AtomicBoolean(false)
+    private val pendingAlertsUpdate = AtomicBoolean(false)
 
     fun setStudioTabActive(active: Boolean) {
         isStudioTabActive = active
@@ -61,9 +62,9 @@ internal class WidgetPreviewCoordinator(
         if (rescheduleInterval != null) {
             BusMapWidgetProvider.schedulePeriodicUpdates(appContext, rescheduleInterval)
         }
-        pendingMapUpdate = pendingMapUpdate || includeMap
-        pendingStopsUpdate = pendingStopsUpdate || includeStops
-        pendingAlertsUpdate = pendingAlertsUpdate || includeAlerts
+        if (includeMap) pendingMapUpdate.set(true)
+        if (includeStops) pendingStopsUpdate.set(true)
+        if (includeAlerts) pendingAlertsUpdate.set(true)
         val doForce = forceNetwork || rescheduleInterval != null
 
         widgetUpdateJob?.cancel()
@@ -71,12 +72,9 @@ internal class WidgetPreviewCoordinator(
             if (!doForce) {
                 delay(550L)
             }
-            val doMap = pendingMapUpdate
-            val doStops = pendingStopsUpdate
-            val doAlerts = pendingAlertsUpdate
-            pendingMapUpdate = false
-            pendingStopsUpdate = false
-            pendingAlertsUpdate = false
+            val doMap = pendingMapUpdate.getAndSet(false)
+            val doStops = pendingStopsUpdate.getAndSet(false)
+            val doAlerts = pendingAlertsUpdate.getAndSet(false)
 
             val cachedSnapshot = repository.getLastCachedSnapshot()
             val hasFreshCache = cachedSnapshot != null &&

@@ -227,6 +227,7 @@ internal fun MapRouteRevealEffect(
         routePatterns.joinToString(separator = "|") { it.id }.takeIf { it.isNotEmpty() }
     }
     var lastRevealedSignature by remember { mutableStateOf<String?>(null) }
+    var isPreZeroed by remember(activeStyle, styleReadyTick) { mutableStateOf(false) }
 
     LaunchedEffect(
         activeStyle,
@@ -240,17 +241,9 @@ internal fun MapRouteRevealEffect(
         val style = activeStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded || routeSignature == null || !showRouteLine) return@LaunchedEffect
 
-        // Cold start: mark initial route without fading it out first.
-        if (lastRevealedSignature == null) {
-            lastRevealedSignature = routeSignature
-            return@LaunchedEffect
-        }
-        if (routeSignature == lastRevealedSignature) return@LaunchedEffect
-
         val coreLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CORE_LAYER)
         val casingLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CASING_LAYER)
         val glowLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_GLOW_LAYER)
-        if (coreLayer == null && casingLayer == null && glowLayer == null) return@LaunchedEffect
 
         fun applyOpacityFactor(factor: Float) {
             if (!style.isFullyLoaded) return
@@ -261,8 +254,28 @@ internal fun MapRouteRevealEffect(
             glowLayer?.setProperties(PropertyFactory.lineOpacity(glowExpr))
         }
 
+        // Cold start: mark initial route without fading it out first.
+        if (lastRevealedSignature == null) {
+            lastRevealedSignature = routeSignature
+            if (isPreZeroed) {
+                isPreZeroed = false
+                applyOpacityFactor(1f)
+            }
+            return@LaunchedEffect
+        }
+        if (routeSignature == lastRevealedSignature) {
+            if (isPreZeroed) {
+                isPreZeroed = false
+                applyOpacityFactor(1f)
+            }
+            return@LaunchedEffect
+        }
+
+        if (coreLayer == null && casingLayer == null && glowLayer == null) return@LaunchedEffect
+
         if (isReducedMotion) {
             lastRevealedSignature = routeSignature
+            isPreZeroed = false
             applyOpacityFactor(1f)
             return@LaunchedEffect
         }
@@ -270,11 +283,13 @@ internal fun MapRouteRevealEffect(
         // Pre-zero newly switched route while covered by startup overlay or modal sheet so
         // it never flashes 1 -> 0 -> 1 before smoothly revealing once visible.
         if (showStartupOverlay || !isForegroundActive) {
+            isPreZeroed = true
             applyOpacityFactor(0f)
             return@LaunchedEffect
         }
 
         lastRevealedSignature = routeSignature
+        isPreZeroed = true
         val reveal = Animatable(0f)
         var lastPushNs = 0L
         try {
@@ -290,6 +305,7 @@ internal fun MapRouteRevealEffect(
                 }
             }
         } finally {
+            isPreZeroed = false
             applyOpacityFactor(1f)
         }
     }

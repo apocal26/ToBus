@@ -240,10 +240,11 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                             .widthIn(max = 600.dp)
                             .fillMaxSize(),
                     ) { isLineStep ->
-                        if (isLineStep || draftConfig == null) {
+                        val currentConfig = draftConfig
+                        if (isLineStep || currentConfig == null) {
                             WidgetLinePickerContent(
                                 widgetSizeBadge = sizeBadge,
-                                currentWidgetLine = draftConfig?.lineCode ?: existingLine,
+                                currentWidgetLine = currentConfig?.lineCode ?: existingLine,
                                 appSelectedLine = appSelectedLine,
                                 activeLines = lines,
                                 favoriteLines = favoriteLines,
@@ -282,7 +283,7 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                         } else {
                             WidgetMapConfigStep(
                                 widgetSizeBadge = sizeBadge,
-                                initialConfig = draftConfig!!,
+                                initialConfig = currentConfig,
                                 favoriteStops = favoriteStops,
                                 colorByDirection = currentSettings.colorByDirection,
                                 palette = activePalette,

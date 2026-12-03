@@ -48,6 +48,7 @@ import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.FavoriteAlertsScheduler
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.theme.AccentCyan
 import com.tobus.ui.theme.AccentGold
@@ -193,10 +194,11 @@ fun HiddenDebugMenuDialog(
                         color = AccentGold,
                     )
                 }
+                val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
                 GlassCircleIconButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = "Chiudi menu debug",
-                    onClick = onDismiss,
+                    onClick = dismissModal,
                     modifier = Modifier.testTag("close_debug_dialog"),
                 )
             }

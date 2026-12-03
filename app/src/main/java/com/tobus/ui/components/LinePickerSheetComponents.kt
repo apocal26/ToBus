@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -741,11 +740,12 @@ private fun GlassLineTile(
                 onClick = { onSelectLine(summary.lineCode) },
             )
             .testTag("line_tile_${summary.lineCode}"),
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -777,19 +777,18 @@ private fun GlassLineTile(
             )
         }
 
-        // Top-right favorite star toggle — 48dp touch target preserving visual 32dp top-right star placement
+        // Top-right favorite star toggle — crisp 32dp corner hit target matching sharedStarPath
+        // so it never overlaps the centered line number or steals line-selection taps.
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(48.dp)
+                .size(32.dp)
                 .semantics { contentDescription = starContentDesc }
                 .drawBehind {
-                    translate(left = size.width - 32.dp.toPx(), top = 0f) {
-                        if (isFavorite) {
-                            drawPath(path = starPath, color = primaryAccent)
-                        } else {
-                            drawPath(path = starPath, color = TextTertiary, style = starOutlineStroke)
-                        }
+                    if (isFavorite) {
+                        drawPath(path = starPath, color = primaryAccent)
+                    } else {
+                        drawPath(path = starPath, color = TextTertiary, style = starOutlineStroke)
                     }
                 }
                 .clickable(

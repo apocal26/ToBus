@@ -80,6 +80,7 @@ import com.tobus.ui.theme.OverlayPillFill
 import com.tobus.ui.theme.OverlayPillPressedFill
 import com.tobus.ui.theme.TextPrimary
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 
 private val DirectionBadgeShape = RoundedCornerShape(10.dp)
 private val ModalDialogShape = RoundedCornerShape(28.dp)
@@ -353,18 +354,22 @@ fun GlassModalDialog(
         val endInset = barInsets.calculateEndPadding(layoutDirection)
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawRect(Color.Black.copy(alpha = (0.72f * scrimAlpha.value).coerceIn(0f, 1f)))
-                }
-                .clickable(
-                    interactionSource = scrimInteraction,
-                    indication = null,
-                    enabled = dismissOnClickOutside && !isDismissing,
-                    onClick = { triggerAnimatedDismiss() },
-                ),
+            modifier = Modifier.fillMaxSize(),
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(Color.Black.copy(alpha = (0.72f * scrimAlpha.value).coerceIn(0f, 1f)))
+                    }
+                    .clickable(
+                        interactionSource = scrimInteraction,
+                        indication = null,
+                        enabled = dismissOnClickOutside && !isDismissing,
+                        onClick = { triggerAnimatedDismiss() },
+                    )
+                    .testTag("glass_modal_scrim"),
+            )
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()

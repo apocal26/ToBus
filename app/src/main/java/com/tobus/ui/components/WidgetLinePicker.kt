@@ -139,16 +139,20 @@ fun WidgetLinePickerSheet(
 
     val scrimInteraction = remember { MutableInteractionSource() }
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color(0xB805070C))
-            .clickable(
-                interactionSource = scrimInteraction,
-                indication = null,
-                onClick = onDismiss,
-            ),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xB805070C))
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null,
+                    onClick = onDismiss,
+                )
+                .testTag("widget_line_picker_scrim"),
+        )
         Surface(
             modifier = Modifier
                 .widthIn(max = 600.dp)

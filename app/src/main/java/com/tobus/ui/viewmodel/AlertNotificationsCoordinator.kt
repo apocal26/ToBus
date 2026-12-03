@@ -125,7 +125,7 @@ internal class AlertNotificationsCoordinator(
                 statusToast = if (added) {
                     tr("Linea $cleaned aggiunta ai preferiti", "Line $cleaned added to favorites")
                 } else {
-                    tr("Linea $cleaned rimossa dai preferiti", "Line $cleaned removed to favorites")
+                    tr("Linea $cleaned rimossa dai preferiti", "Line $cleaned removed from favorites")
                 },
             )
         }

@@ -8,6 +8,7 @@ import android.util.Log
 import android.util.LruCache
 import com.tobus.BuildConfig
 import com.tobus.data.model.MapStyle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -167,12 +168,17 @@ class MapTileManager private constructor(context: Context) {
                         result = bitmap
                         break
                     }
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (e: Exception) {
                     Log.d(TAG, "Tile skip $url: ${e.message}")
                 }
             }
             deferred.complete(result)
             result
+        } catch (ce: CancellationException) {
+            deferred.complete(null)
+            throw ce
         } catch (t: Throwable) {
             deferred.complete(null)
             null

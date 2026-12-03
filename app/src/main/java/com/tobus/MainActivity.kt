@@ -778,16 +778,22 @@ private fun ToBusApp(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black)
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent(PointerEventPass.Main)
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    }
-                                },
+                                .background(Color.Black),
                         ) {
+                            // Sibling touch-blocker behind Settings so stray touches never pass through
+                            // to MapView underneath while Settings owns 100% of scroll & tap gestures.
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                event.changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    },
+                            )
                             AmbientGlowBackground(accentColor = ambientAccent)
                             renderWidgetStudio()
                         }

@@ -36,6 +36,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Full-board Favorite Stop Home Screen Widget ("ToBus · Fermate Live"):
@@ -263,7 +264,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
 
             // Fetch ALL lines arriving at each active widget's stop in parallel, distinguishing
             // network/timeout failures (null) from genuine 0-bus responses (emptyList)
-            var anyStopTimedOut = false
+            val anyStopTimedOut = AtomicBoolean(false)
             val arrivalsByStopId: Map<String, List<StopArrival>> = coroutineScope {
                 distinctStops.map { fav ->
                     async {
@@ -280,7 +281,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                             }.getOrNull()
                         }
                         if (fetchedOrNull == null) {
-                            anyStopTimedOut = true
+                            anyStopTimedOut.set(true)
                         }
                         fav.stopId to fetchedOrNull.orEmpty()
                     }
@@ -291,11 +292,12 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             // vehicle snapshot still existed), keep previous cached rows intact instead of blanking the widget.
             val allEmpty = arrivalsByStopId.values.all { it.isEmpty() }
             val snapStale = snap == null || (fetchNow - snap.fetchedAtMillis > 5 * 60_000L)
-            if (!showLoading && allEmpty && (anyStopTimedOut || snapStale)) {
+            val timedOut = anyStopTimedOut.get()
+            if (!showLoading && allEmpty && (timedOut || snapStale)) {
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.WIDGET,
                     message = "Stops widget preserva board precedente (timeout rete)",
-                    detail = "stops=${distinctStops.joinToString(",") { it.stopCode }} timedOut=$anyStopTimedOut snapStale=$snapStale -> JobScheduler retry",
+                    detail = "stops=${distinctStops.joinToString(",") { it.stopCode }} timedOut=$timedOut snapStale=$snapStale -> JobScheduler retry",
                     severity = DiagSeverity.WARN,
                 )
                 WidgetRefreshJobScheduler.scheduleNetworkRetry(context)
