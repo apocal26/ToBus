@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.GttFleetAnalyzer
@@ -43,11 +44,7 @@ import com.tobus.data.model.LivePollInterval
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RefreshInterval
 import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
@@ -76,11 +73,6 @@ internal fun WidgetControlsColumn(
     uiState: ToBusUiState,
     onOpenLinePicker: () -> Unit,
     onSelectMapStyle: (MapStyle) -> Unit,
-    onSelectCameraMode: (WidgetCameraMode) -> Unit,
-    onSelectWidgetFramingRadius: (WidgetFramingRadius) -> Unit = {},
-    onSelectWidgetDirectionFilter: (WidgetDirectionFilter) -> Unit = {},
-    onSelectWidgetAnchorStopId: (String?) -> Unit = {},
-    onCaptureCurrentMapArea: () -> Unit,
     onToggleVehicleLabels: (Boolean) -> Unit,
     onToggleRouteLine: (Boolean) -> Unit,
     onToggleStopsOnMap: (Boolean) -> Unit = {},
@@ -126,7 +118,250 @@ internal fun WidgetControlsColumn(
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         // ═══════════════════════════════════════════════════════════════════════
-        // 1. LINEA E FERMATE PREFERITE
+        // 1. ASPETTO E MAPPA (stile basemap, palette, colori direzione e opzioni mappa)
+        // ═══════════════════════════════════════════════════════════════════════
+        SettingsSection(
+            title = tr("ASPETTO E MAPPA", "APPEARANCE & MAP"),
+            icon = ToBusIcons.AutoAwesome,
+            accent = primaryAccent,
+        ) {
+            Text(
+                text = tr("Stile mappa", "Map style"),
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = tr("Tema grafico della mappa nell'app e nei widget.", "Map visual theme in the app and Home widgets."),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            val styles = MapStyle.entries
+            SlidingGlassSegmentedControl(
+                items = styles,
+                selectedIndex = styles.indexOf(settings.mapStyle),
+                labelProvider = { it.labelIt },
+                onSelect = { _, item -> onSelectMapStyle(item) },
+                tagPrefix = "map_style",
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            RoutePalettePickerRow(
+                selected = settings.routeColorPalette,
+                onSelect = onSelectRouteColorPalette,
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(4.dp))
+
+            val dir0Short = uiState.terminusForDirection(0)?.let(::shortTurinPlaceName)
+            val dir1Short = uiState.terminusForDirection(1)?.let(::shortTurinPlaceName)
+            DirectionColorsToggleRow(
+                dir0Name = dir0Short,
+                dir1Name = dir1Short,
+                palette = settings.routeColorPalette,
+                checked = settings.colorByDirection,
+                onCheckedChange = onToggleColorByDirection,
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(4.dp))
+
+            GlassToggleRow(
+                title = tr("Percorso linea", "Route line"),
+                subtitle = tr("Mostra il tracciato sotto ai mezzi", "Show the route line under vehicles"),
+                icon = ToBusIcons.MapRounded,
+                iconAccent = secondaryAccent,
+                checked = settings.showRouteLine,
+                onCheckedChange = onToggleRouteLine,
+                testTag = "toggle_route_line",
+            )
+            SettingsRowDivider()
+            GlassToggleRow(
+                title = tr("Fermate sul percorso", "Stops along route"),
+                subtitle = tr("Mostra i punti fermata sulla mappa", "Show stop markers on the map"),
+                icon = Icons.Rounded.Place,
+                iconAccent = secondaryAccent,
+                checked = settings.showStopsOnMap,
+                onCheckedChange = onToggleStopsOnMap,
+                testTag = "toggle_stops_on_map",
+            )
+            SettingsRowDivider()
+            GlassToggleRow(
+                title = tr("Numero vettura sui mezzi", "Fleet numbers on vehicles"),
+                subtitle = tr("Mostra la matricola GTT sulla mappa", "Show GTT fleet ID on the map"),
+                icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+                iconAccent = secondaryAccent,
+                checked = settings.showVehicleLabels,
+                onCheckedChange = onToggleVehicleLabels,
+                testTag = "toggle_vehicle_labels",
+            )
+            SettingsRowDivider()
+            GlassToggleRow(
+                title = tr("Nascondi mezzi fermi", "Hide inactive vehicles"),
+                subtitle = tr("Esclude dalla mappa mezzi fermi o in deposito", "Hide stopped or depot vehicles from the map"),
+                icon = ToBusIcons.MyLocation,
+                iconAccent = secondaryAccent,
+                checked = settings.hideInactiveOnMap,
+                onCheckedChange = onToggleHideInactiveOnMap,
+                testTag = "toggle_hide_inactive_map",
+            )
+            SettingsRowDivider()
+            GlassToggleRow(
+                title = tr("Depositi GTT sulla mappa", "GTT depots on map"),
+                subtitle = tr("Evidenzia i piazzali e depositi di Torino", "Highlight Turin GTT yards and depots"),
+                icon = ToBusIcons.DirectionsBus,
+                iconAccent = primaryAccent,
+                checked = settings.showDepotsOnMap,
+                onCheckedChange = onToggleDepotsOnMap,
+                testTag = "toggle_depots_on_map",
+            )
+            SettingsRowDivider()
+            GlassToggleRow(
+                title = tr("Schermo sempre acceso", "Keep screen on"),
+                subtitle = tr("Evita lo spegnimento mentre aspetti il mezzo", "Prevent screen timeout while waiting"),
+                icon = ToBusIcons.AutoAwesome,
+                iconAccent = secondaryAccent,
+                checked = settings.keepScreenOn,
+                onCheckedChange = onToggleKeepScreenOn,
+                testTag = "toggle_keep_screen_on",
+            )
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // 2. NOTIFICHE E AVVISI
+        // ═══════════════════════════════════════════════════════════════════════
+        val totalCategories = ServiceAlertCategory.entries.size
+        val activeCategoriesCount = settings.notifyAlertCategories.size
+        val enabledArrivalRules = uiState.stopArrivalAlertRules.count { it.enabled }
+        val hasLiveTracking = uiState.activeLiveAlertRuleIds.isNotEmpty()
+        SettingsSection(
+            title = tr("NOTIFICHE E AVVISI", "NOTIFICATIONS & ALERTS"),
+            icon = ToBusIcons.NotificationsActive,
+            accent = AccentOrange,
+            trailingBadge = when {
+                enabledArrivalRules > 0 -> tr("$enabledArrivalRules attivi", "$enabledArrivalRules active")
+                !settings.notifyFavoriteLineAlerts -> null
+                activeCategoriesCount == totalCategories -> tr("Tutte", "All")
+                activeCategoriesCount == 0 -> tr("Nessuna", "None")
+                else -> "$activeCategoriesCount/$totalCategories ${tr("tipi", "types")}"
+            },
+        ) {
+            val nextArrivalLabel = remember(uiState.stopArrivalAlertRules) {
+                ArrivalScheduleCalculator.formatNextTriggerLabel(
+                    rules = uiState.stopArrivalAlertRules,
+                    nowMillis = System.currentTimeMillis(),
+                )
+            }
+            val arrivalAlertsSubtitle = when {
+                hasLiveTracking -> tr(
+                    "$enabledArrivalRules attivi · Live Update in corso",
+                    "$enabledArrivalRules active · Live Update active",
+                )
+                enabledArrivalRules == 0 -> tr(
+                    "Avvisi programmati Live GPS per le tue fermate",
+                    "Scheduled Live GPS arrival alerts for your stops",
+                )
+                nextArrivalLabel != null -> tr(
+                    "$enabledArrivalRules attivi · prossimo $nextArrivalLabel",
+                    "$enabledArrivalRules active · next $nextArrivalLabel",
+                )
+                else -> tr(
+                    "$enabledArrivalRules regole attive",
+                    "$enabledArrivalRules active rules",
+                )
+            }
+            val arrivalAlertsInt = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .glassInteractive(arrivalAlertsInt, onClick = onOpenArrivalAlerts)
+                    .padding(vertical = 8.dp)
+                    .testTag("settings_open_arrival_alerts_row"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AccentIconBadge(
+                    icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+                    accent = if (hasLiveTracking) AccentEmerald else secondaryAccent,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Avvisi di arrivo alla fermata", "Stop arrival alerts"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = arrivalAlertsSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (hasLiveTracking) AccentEmerald else TextSubtitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = tr("Apri avvisi di arrivo alla fermata", "Open stop arrival alerts"),
+                    tint = TextSubtitle,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            SettingsRowDivider()
+            GlassToggleRow(
+                title = tr("Avvisi e deviazioni GTT", "GTT alerts & diversions"),
+                subtitle = tr("Mostra gli avvisi sulla mappa e controlla le deviazioni", "Show alerts on the map and monitor diversions"),
+                icon = ToBusIcons.WarningAmber,
+                iconAccent = AccentOrange,
+                checked = settings.showServiceAlerts,
+                onCheckedChange = onToggleShowServiceAlerts,
+                testTag = "toggle_service_alerts",
+            )
+            SettingsRowDivider()
+            val favLinesPreview = if (uiState.favoriteLines.isEmpty()) {
+                tr(
+                    "Aggiungi almeno una linea ai preferiti (★) per ricevere notifiche",
+                    "Add at least one favorite line (★) to receive notifications",
+                )
+            } else {
+                val head = uiState.favoriteLines.take(5).joinToString(", ")
+                val suffix = if (uiState.favoriteLines.size > 5) "…" else ""
+                tr(
+                    "Solo nuovi avvisi per $head$suffix (senza ripetizioni)",
+                    "Only new alerts for $head$suffix (no duplicates)",
+                )
+            }
+            GlassToggleRow(
+                title = tr("Notifiche linee preferite", "Favorite line notifications"),
+                subtitle = favLinesPreview,
+                icon = ToBusIcons.NotificationsActive,
+                iconAccent = primaryAccent,
+                checked = settings.notifyFavoriteLineAlerts,
+                onCheckedChange = onToggleNotifyFavoriteLineAlerts,
+                testTag = "toggle_notify_favorite_alerts",
+            )
+            AnimatedVisibility(visible = settings.notifyFavoriteLineAlerts) {
+                NotifyAlertCategoriesChecklist(
+                    selectedCategories = settings.notifyAlertCategories,
+                    onToggleCategory = onToggleNotifyAlertCategory,
+                    onToggleAll = onToggleAllNotifyAlertCategories,
+                )
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // 3. LINEA E PREFERITI
         // ═══════════════════════════════════════════════════════════════════════
         SettingsSection(
             title = tr("LINEA E PREFERITI", "LINE & FAVORITES"),
@@ -134,7 +369,6 @@ internal fun WidgetControlsColumn(
             accent = primaryAccent,
             trailingBadge = if (uiState.favoriteStops.isNotEmpty()) "${uiState.favoriteStops.size}/6 ${tr("fermate", "stops")}" else null,
         ) {
-            // Active line picker card
             val lineInt = remember { MutableInteractionSource() }
             GlassCard(
                 modifier = Modifier
@@ -315,260 +549,8 @@ internal fun WidgetControlsColumn(
             }
         }
 
-        // ═══════════════════════════════════════════════════════════════════════
-        // 2. MAPPA (solo opzioni dedicate alla mappa interattiva)
-        // ═══════════════════════════════════════════════════════════════════════
-        SettingsSection(
-            title = tr("MAPPA", "MAP"),
-            icon = ToBusIcons.MapRounded,
-            accent = secondaryAccent,
-        ) {
-            GlassToggleRow(
-                title = tr("Percorso linea", "Route line"),
-                subtitle = tr("Mostra il tracciato GTT sotto ai mezzi", "Show the GTT route line under buses"),
-                icon = ToBusIcons.MapRounded,
-                iconAccent = secondaryAccent,
-                checked = settings.showRouteLine,
-                onCheckedChange = onToggleRouteLine,
-                testTag = "toggle_route_line",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Pallini delle fermate", "Stop markers"),
-                subtitle = tr("Mostra le fermate lungo il percorso", "Show stops along the route"),
-                icon = Icons.Rounded.Place,
-                iconAccent = secondaryAccent,
-                checked = settings.showStopsOnMap,
-                onCheckedChange = onToggleStopsOnMap,
-                testTag = "toggle_stops_on_map",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Depositi GTT sulla mappa", "GTT depots on map"),
-                subtitle = tr("Evidenzia i piazzali e depositi GTT di Torino", "Highlight Turin GTT yards and depots"),
-                icon = ToBusIcons.DirectionsBus,
-                iconAccent = primaryAccent,
-                checked = settings.showDepotsOnMap,
-                onCheckedChange = onToggleDepotsOnMap,
-                testTag = "toggle_depots_on_map",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Numero vettura sui mezzi", "Fleet numbers on vehicles"),
-                subtitle = tr("Mostra la matricola GTT sulla mappa interattiva", "Show GTT fleet ID on the interactive map"),
-                icon = ToBusIcons.vehicleForLine(settings.selectedLine),
-                iconAccent = secondaryAccent,
-                checked = settings.showVehicleLabels,
-                onCheckedChange = onToggleVehicleLabels,
-                testTag = "toggle_vehicle_labels",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Nascondi mezzi fermi", "Hide inactive vehicles"),
-                subtitle = tr("Esclude dalla mappa mezzi in deposito o con GPS vecchio", "Hide vehicles in depot or with stale GPS from the map"),
-                icon = ToBusIcons.MyLocation,
-                iconAccent = secondaryAccent,
-                checked = settings.hideInactiveOnMap,
-                onCheckedChange = onToggleHideInactiveOnMap,
-                testTag = "toggle_hide_inactive_map",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Schermo sempre acceso", "Keep screen on"),
-                subtitle = tr("Evita lo spegnimento mentre aspetti il mezzo", "Prevent screen timeout while waiting"),
-                icon = ToBusIcons.AutoAwesome,
-                iconAccent = secondaryAccent,
-                checked = settings.keepScreenOn,
-                onCheckedChange = onToggleKeepScreenOn,
-                testTag = "toggle_keep_screen_on",
-            )
-        }
-
-        // ═══════════════════════════════════════════════════════════════════════
-        // 3. ASPETTO E TEMA (stile basemap e colori direzione)
-        // ═══════════════════════════════════════════════════════════════════════
-        SettingsSection(
-            title = tr("ASPETTO E TEMA", "APPEARANCE & THEME"),
-            icon = ToBusIcons.AutoAwesome,
-            accent = primaryAccent,
-        ) {
-            Text(
-                text = tr("Stile mappa", "Map style"),
-                style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary,
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = tr("Tema grafico della mappa nell'app e nei widget.", "Map visual theme in the app and Home widgets."),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSubtitle,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            val styles = MapStyle.entries
-            SlidingGlassSegmentedControl(
-                items = styles,
-                selectedIndex = styles.indexOf(settings.mapStyle),
-                labelProvider = { it.labelIt },
-                onSelect = { _, item -> onSelectMapStyle(item) },
-                tagPrefix = "map_style",
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = GlassBandBorder)
-            Spacer(modifier = Modifier.height(12.dp))
-
-            RoutePalettePickerRow(
-                selected = settings.routeColorPalette,
-                onSelect = onSelectRouteColorPalette,
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = GlassBandBorder)
-            Spacer(modifier = Modifier.height(4.dp))
-
-            val dir0Short = uiState.terminusForDirection(0)?.let(::shortTurinPlaceName)
-            val dir1Short = uiState.terminusForDirection(1)?.let(::shortTurinPlaceName)
-            DirectionColorsToggleRow(
-                dir0Name = dir0Short,
-                dir1Name = dir1Short,
-                palette = settings.routeColorPalette,
-                checked = settings.colorByDirection,
-                onCheckedChange = onToggleColorByDirection,
-            )
-        }
-
-        // ═══════════════════════════════════════════════════════════════════════
-        // 4. NOTIFICHE E AVVISI
-        // ═══════════════════════════════════════════════════════════════════════
-        val totalCategories = ServiceAlertCategory.entries.size
-        val activeCategoriesCount = settings.notifyAlertCategories.size
-        SettingsSection(
-            title = tr("NOTIFICHE E AVVISI", "NOTIFICATIONS & ALERTS"),
-            icon = ToBusIcons.NotificationsActive,
-            accent = AccentOrange,
-            trailingBadge = when {
-                !settings.notifyFavoriteLineAlerts -> null
-                activeCategoriesCount == totalCategories -> tr("Tutte", "All")
-                activeCategoriesCount == 0 -> tr("Nessuna", "None")
-                else -> "$activeCategoriesCount/$totalCategories ${tr("tipi", "types")}"
-            },
-        ) {
-            val favLinesPreview = if (uiState.favoriteLines.isEmpty()) {
-                tr(
-                    "Aggiungi almeno una linea ai preferiti (★) per ricevere notifiche",
-                    "Add at least one favorite line (★) to receive notifications",
-                )
-            } else {
-                val head = uiState.favoriteLines.take(5).joinToString(", ")
-                val suffix = if (uiState.favoriteLines.size > 5) "…" else ""
-                tr(
-                    "Solo nuovi avvisi per $head$suffix (senza ripetizioni)",
-                    "Only new alerts for $head$suffix (no duplicates)",
-                )
-            }
-            GlassToggleRow(
-                title = tr("Notifiche linee preferite", "Favorite line notifications"),
-                subtitle = favLinesPreview,
-                icon = ToBusIcons.NotificationsActive,
-                iconAccent = primaryAccent,
-                checked = settings.notifyFavoriteLineAlerts,
-                onCheckedChange = onToggleNotifyFavoriteLineAlerts,
-                testTag = "toggle_notify_favorite_alerts",
-            )
-            AnimatedVisibility(visible = settings.notifyFavoriteLineAlerts) {
-                NotifyAlertCategoriesChecklist(
-                    selectedCategories = settings.notifyAlertCategories,
-                    onToggleCategory = onToggleNotifyAlertCategory,
-                    onToggleAll = onToggleAllNotifyAlertCategories,
-                )
-            }
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Avvisi e deviazioni GTT", "GTT alerts & diversions"),
-                subtitle = tr("Mostra il pulsante avvisi in mappa e controlla le deviazioni", "Show the alerts button on the map and monitor diversions"),
-                icon = ToBusIcons.WarningAmber,
-                iconAccent = AccentOrange,
-                checked = settings.showServiceAlerts,
-                onCheckedChange = onToggleShowServiceAlerts,
-                testTag = "toggle_service_alerts",
-            )
-            SettingsRowDivider()
-            val enabledArrivalRules = uiState.stopArrivalAlertRules.count { it.enabled }
-            val hasLiveTracking = uiState.activeLiveAlertRuleIds.isNotEmpty()
-            val nextArrivalLabel = remember(uiState.stopArrivalAlertRules) {
-                ArrivalScheduleCalculator.formatNextTriggerLabel(
-                    rules = uiState.stopArrivalAlertRules,
-                    nowMillis = System.currentTimeMillis(),
-                )
-            }
-            val arrivalAlertsSubtitle = when {
-                hasLiveTracking -> tr(
-                    "Live Update attiva ora · tocca per gestire",
-                    "Live Update active now · tap to manage",
-                )
-                enabledArrivalRules == 0 -> tr(
-                    "Avvisi programmati Live GPS per le tue fermate",
-                    "Scheduled Live GPS arrival alerts for your stops",
-                )
-                nextArrivalLabel != null -> tr(
-                    "$enabledArrivalRules attivi · prossimo $nextArrivalLabel",
-                    "$enabledArrivalRules active · next $nextArrivalLabel",
-                )
-                else -> tr(
-                    "$enabledArrivalRules avvisi attivi",
-                    "$enabledArrivalRules active alerts",
-                )
-            }
-            val arrivalAlertsInt = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .glassInteractive(arrivalAlertsInt, onClick = onOpenArrivalAlerts)
-                    .padding(vertical = 8.dp)
-                    .testTag("settings_open_arrival_alerts_row"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AccentIconBadge(
-                    icon = ToBusIcons.vehicleForLine(settings.selectedLine),
-                    accent = if (hasLiveTracking) AccentEmerald else secondaryAccent,
-                    size = 38.dp,
-                    iconSize = 19.dp,
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr("Avvisi di arrivo", "Arrival alerts"),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = arrivalAlertsSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (hasLiveTracking) AccentEmerald else TextSubtitle,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = tr("Apri avvisi di arrivo", "Open arrival alerts"),
-                    tint = TextSubtitle,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-
         SettingsAdvancedSections(
             uiState = uiState,
-            onSelectCameraMode = onSelectCameraMode,
-            onSelectWidgetAnchorStopId = onSelectWidgetAnchorStopId,
-            onSelectWidgetFramingRadius = onSelectWidgetFramingRadius,
-            onSelectWidgetDirectionFilter = onSelectWidgetDirectionFilter,
-            onCaptureCurrentMapArea = onCaptureCurrentMapArea,
             onToggleRouteInWidget = onToggleRouteInWidget,
             onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
             onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,

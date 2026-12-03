@@ -77,9 +77,7 @@ import com.tobus.data.model.RefreshInterval
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.isTurinTramLine
-import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -120,11 +118,6 @@ fun WidgetStudioScreen(
     leftRailClearance: Dp = 0.dp,
     onOpenLinePicker: () -> Unit,
     onSelectMapStyle: (MapStyle) -> Unit,
-    onSelectCameraMode: (WidgetCameraMode) -> Unit,
-    onSelectWidgetFramingRadius: (WidgetFramingRadius) -> Unit = {},
-    onSelectWidgetDirectionFilter: (WidgetDirectionFilter) -> Unit = {},
-    onSelectWidgetAnchorStopId: (String?) -> Unit = {},
-    onCaptureCurrentMapArea: () -> Unit,
     onToggleVehicleLabels: (Boolean) -> Unit,
     onToggleRouteLine: (Boolean) -> Unit,
     onToggleStopsOnMap: (Boolean) -> Unit = {},
@@ -326,11 +319,6 @@ fun WidgetStudioScreen(
                         uiState = uiState,
                         onOpenLinePicker = onOpenLinePicker,
                         onSelectMapStyle = onSelectMapStyle,
-                        onSelectCameraMode = onSelectCameraMode,
-                        onSelectWidgetFramingRadius = onSelectWidgetFramingRadius,
-                        onSelectWidgetDirectionFilter = onSelectWidgetDirectionFilter,
-                        onSelectWidgetAnchorStopId = onSelectWidgetAnchorStopId,
-                        onCaptureCurrentMapArea = onCaptureCurrentMapArea,
                         onToggleVehicleLabels = onToggleVehicleLabels,
                         onToggleRouteLine = onToggleRouteLine,
                         onToggleStopsOnMap = onToggleStopsOnMap,
@@ -393,11 +381,6 @@ fun WidgetStudioScreen(
                         uiState = uiState,
                         onOpenLinePicker = onOpenLinePicker,
                         onSelectMapStyle = onSelectMapStyle,
-                        onSelectCameraMode = onSelectCameraMode,
-                        onSelectWidgetFramingRadius = onSelectWidgetFramingRadius,
-                        onSelectWidgetDirectionFilter = onSelectWidgetDirectionFilter,
-                        onSelectWidgetAnchorStopId = onSelectWidgetAnchorStopId,
-                        onCaptureCurrentMapArea = onCaptureCurrentMapArea,
                         onToggleVehicleLabels = onToggleVehicleLabels,
                         onToggleRouteLine = onToggleRouteLine,
                         onToggleStopsOnMap = onToggleStopsOnMap,

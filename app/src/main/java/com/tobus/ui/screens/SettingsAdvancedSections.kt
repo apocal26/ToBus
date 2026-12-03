@@ -1,7 +1,9 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,20 +26,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,15 +50,8 @@ import com.tobus.BuildConfig
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.LivePollInterval
 import com.tobus.data.model.RefreshInterval
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.tr
 import com.tobus.ui.components.ConfigBackupIcon
-import com.tobus.ui.components.WidgetAnchorStopSelector
-import com.tobus.ui.components.WidgetDirectionFilterSelector
-import com.tobus.ui.components.WidgetFramingRadiusSelector
-import com.tobus.ui.components.widgetCameraModeIcon
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
@@ -63,7 +61,6 @@ import com.tobus.ui.theme.AccentRed
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
-import com.tobus.ui.theme.GlassRowActiveFill
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextBody
@@ -75,11 +72,6 @@ import com.tobus.ui.viewmodel.ToBusUiState
 @Composable
 internal fun SettingsAdvancedSections(
     uiState: ToBusUiState,
-    onSelectCameraMode: (WidgetCameraMode) -> Unit,
-    onSelectWidgetAnchorStopId: (String?) -> Unit,
-    onSelectWidgetFramingRadius: (WidgetFramingRadius) -> Unit,
-    onSelectWidgetDirectionFilter: (WidgetDirectionFilter) -> Unit,
-    onCaptureCurrentMapArea: () -> Unit,
     onToggleRouteInWidget: (Boolean) -> Unit,
     onToggleFavoriteStopsInWidget: (Boolean) -> Unit,
     onToggleHideInactiveInWidget: (Boolean) -> Unit,
@@ -97,9 +89,10 @@ internal fun SettingsAdvancedSections(
     val settings = uiState.settings
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 5. WIDGET HOME (inquadratura, filtri widget e frequenza aggiornamento)
+    // 4. WIDGET HOME (solo opzioni globali per tutti i widget sulla Home)
     // ═══════════════════════════════════════════════════════════════════════
     SettingsSection(
         title = tr("WIDGET HOME", "HOME WIDGETS"),
@@ -107,146 +100,27 @@ internal fun SettingsAdvancedSections(
         accent = secondaryAccent,
     ) {
         Text(
-            text = tr("Inquadratura mappa", "Map framing"),
+            text = tr("Frequenza aggiornamento widget", "Widget refresh rate"),
             style = MaterialTheme.typography.titleSmall,
             color = TextPrimary,
         )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = tr(
+                "Intervallo di aggiornamento in background dei widget sulla Home.",
+                "Background refresh interval for Home Screen widgets.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSubtitle,
+        )
         Spacer(modifier = Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            WidgetCameraMode.entries.forEach { mode ->
-                val isSelected = settings.cameraMode == mode
-                val interaction = remember { MutableInteractionSource() }
-                val shape = RoundedCornerShape(14.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                        .glassInteractive(interaction) { onSelectCameraMode(mode) }
-                        .background(if (isSelected) GlassRowActiveFill else GlassRowFill, shape)
-                        .border(
-                            1.dp,
-                            if (isSelected) secondaryAccent.copy(alpha = 0.50f) else GlassRowBorder,
-                            shape,
-                        )
-                        .padding(12.dp)
-                        .testTag("camera_mode_${mode.id}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AccentIconBadge(
-                        icon = widgetCameraModeIcon(mode),
-                        accent = if (isSelected) secondaryAccent else TextSubtitle,
-                        size = 36.dp,
-                        iconSize = 18.dp,
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = mode.labelIt,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
-                        )
-                        Text(
-                            text = mode.descriptionIt,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSubtitle,
-                        )
-                    }
-                }
-            }
-
-            AnimatedVisibility(visible = settings.cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    WidgetAnchorStopSelector(
-                        lineCode = settings.selectedLine,
-                        favoriteStops = uiState.favoriteStops,
-                        selectedStopId = settings.widgetAnchorStopId,
-                        directionFilter = settings.widgetDirectionFilter,
-                        colorByDirection = settings.colorByDirection,
-                        palette = settings.routeColorPalette,
-                        onSelectStopId = onSelectWidgetAnchorStopId,
-                        tagPrefix = "studio_anchor_stop",
-                    )
-                    WidgetFramingRadiusSelector(
-                        selectedRadius = settings.widgetFramingRadius,
-                        onSelectRadius = onSelectWidgetFramingRadius,
-                        tagPrefix = "studio_framing_radius",
-                    )
-                }
-            }
-
-            AnimatedVisibility(visible = settings.cameraMode == WidgetCameraMode.AROUND_ME) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    WidgetFramingRadiusSelector(
-                        selectedRadius = settings.widgetFramingRadius,
-                        onSelectRadius = onSelectWidgetFramingRadius,
-                        tagPrefix = "studio_framing_radius",
-                    )
-                    Text(
-                        text = tr(
-                            "Usa l'ultima posizione nota a Torino (senza GPS continuo in background). Se non disponibile mostra tutta la linea.",
-                            "Uses your last known Turin position (no continuous background GPS). Falls back to the whole line if unavailable.",
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSubtitle,
-                    )
-                }
-            }
-
-            if (settings.cameraMode == WidgetCameraMode.FIXED_AREA) {
-                val capInt = remember { MutableInteractionSource() }
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .glassInteractive(capInt, onClick = onCaptureCurrentMapArea)
-                        .testTag("capture_map_area_button"),
-                    shape = RoundedCornerShape(999.dp),
-                    color = GlassPillFill,
-                    border = BorderStroke(1.dp, GlassPillBorder),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = ToBusIcons.CropFree,
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = tr("Usa inquadratura attuale della Mappa", "Use current Map area"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary,
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        HorizontalDivider(color = GlassBandBorder)
-        Spacer(modifier = Modifier.height(12.dp))
-
-        WidgetDirectionFilterSelector(
-            selectedFilter = settings.widgetDirectionFilter,
-            dir0Name = uiState.terminusForDirection(0),
-            dir1Name = uiState.terminusForDirection(1),
-            colorByDirection = settings.colorByDirection,
-            palette = settings.routeColorPalette,
-            onSelectFilter = onSelectWidgetDirectionFilter,
-            tagPrefix = "studio_widget_direction",
+        val intervals = RefreshInterval.entries
+        SlidingGlassSegmentedControl(
+            items = intervals,
+            selectedIndex = intervals.indexOf(settings.refreshInterval),
+            labelProvider = { it.labelIt },
+            onSelect = { _, item -> onSelectRefreshInterval(item) },
+            tagPrefix = "refresh_interval",
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -274,8 +148,8 @@ internal fun SettingsAdvancedSections(
         )
         SettingsRowDivider()
         GlassToggleRow(
-            title = tr("Nascondi mezzi fermi nel widget", "Hide inactive vehicles in widget"),
-            subtitle = tr("Esclude dal widget mezzi in deposito o con GPS vecchio", "Hide vehicles in depot or with stale GPS from the widget"),
+            title = tr("Nascondi mezzi fermi nei widget", "Hide inactive vehicles in widgets"),
+            subtitle = tr("Esclude dal widget mezzi in deposito o fermi", "Hide vehicles in depot or stopped from the widget"),
             icon = ToBusIcons.Widgets,
             iconAccent = secondaryAccent,
             checked = settings.hideInactiveInWidget,
@@ -283,55 +157,91 @@ internal fun SettingsAdvancedSections(
             testTag = "toggle_hide_inactive_widget",
         )
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = GlassBandBorder)
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = tr("Aggiornamento automatico", "Auto refresh"),
-            style = MaterialTheme.typography.titleSmall,
-            color = TextPrimary,
-        )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = tr(
-                "Intervallo di aggiornamento in background dei widget sulla Home.",
-                "Background refresh interval for Home Screen widgets.",
+                "Linea, direzione e inquadratura si scelgono per ogni singolo widget quando lo aggiungi dalla scheda Widget o dalla Home.",
+                "Line, direction and framing are configured individually for each widget when adding it from the Widget tab or Home screen.",
             ),
             style = MaterialTheme.typography.bodySmall,
             color = TextSubtitle,
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        val intervals = RefreshInterval.entries
-        SlidingGlassSegmentedControl(
-            items = intervals,
-            selectedIndex = intervals.indexOf(settings.refreshInterval),
-            labelProvider = { it.labelIt },
-            onSelect = { _, item -> onSelectRefreshInterval(item) },
-            tagPrefix = "refresh_interval",
-        )
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 6. DATI LIVE E PRESTAZIONI
+    // 5. IMPOSTAZIONI AVANZATE (card collassabile chiusa di default)
     // ═══════════════════════════════════════════════════════════════════════
     SettingsSection(
-        title = tr("DATI E PRESTAZIONI", "DATA & PERFORMANCE"),
+        title = tr("AVANZATE", "ADVANCED"),
         icon = ToBusIcons.Sensors,
         accent = AccentEmerald,
         trailingBadge = if (settings.dataSourceMode.isFixed) tr("Fissa", "Fixed") else "Auto",
     ) {
+        val advancedInt = remember { MutableInteractionSource() }
+        val chevronRotation by animateFloatAsState(
+            targetValue = if (showAdvanced) 180f else 0f,
+            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+            label = "advanced_chevron_rotation",
+        )
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .glassInteractive(advancedInt, enableHoverScale = false) { showAdvanced = !showAdvanced }
+                .padding(vertical = 4.dp)
+                .testTag("settings_advanced_toggle"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            AccentIconBadge(
+                icon = ToBusIcons.Sensors,
+                accent = AccentEmerald,
+                size = 38.dp,
+                iconSize = 19.dp,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = tr("Fonte dati live", "Live data source"),
+                    text = tr("Impostazioni avanzate", "Advanced settings"),
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                 )
+                Text(
+                    text = "${settings.dataSourceMode.shortLabelIt} · ${settings.livePollInterval.labelIt}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (showAdvanced) {
+                    tr("Comprimi impostazioni avanzate", "Collapse advanced settings")
+                } else {
+                    tr("Espandi impostazioni avanzate", "Expand advanced settings")
+                },
+                tint = TextSubtitle,
+                modifier = Modifier
+                    .size(22.dp)
+                    .rotate(chevronRotation),
+            )
+        }
+
+        AnimatedVisibility(visible = showAdvanced) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                HorizontalDivider(color = GlassBandBorder)
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = tr("Fonte dati", "Data source"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = if (settings.dataSourceMode.isFixed) {
                         tr("Fonte fissa · nessun fallback automatico", "Fixed source · no automatic fallback")
@@ -341,229 +251,164 @@ internal fun SettingsAdvancedSections(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSubtitle,
                 )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        val modes = DataSourceMode.entries
-        SlidingGlassSegmentedControl(
-            items = modes,
-            selectedIndex = modes.indexOf(settings.dataSourceMode).coerceAtLeast(0),
-            labelProvider = { it.shortLabelIt },
-            onSelect = { _, item -> onSelectDataSourceMode(item) },
-            tagPrefix = "data_source_mode",
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(GlassRowFill, RoundedCornerShape(14.dp))
-                .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = settings.dataSourceMode.descriptionIt,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextBody,
-            )
-            val vehicleStatuses = remember(uiState.sourceStatuses) {
-                uiState.sourceStatuses.filter {
-                    it.id == "mato_live" || it.id == "gtt_official" || it.id == "busone_proxy"
+                Spacer(modifier = Modifier.height(10.dp))
+                val modes = DataSourceMode.entries
+                SlidingGlassSegmentedControl(
+                    items = modes,
+                    selectedIndex = modes.indexOf(settings.dataSourceMode).coerceAtLeast(0),
+                    labelProvider = { it.shortLabelIt },
+                    onSelect = { _, item -> onSelectDataSourceMode(item) },
+                    tagPrefix = "data_source_mode",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(GlassRowFill, RoundedCornerShape(14.dp))
+                        .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = settings.dataSourceMode.descriptionIt,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextBody,
+                    )
+                    val vehicleStatuses = remember(uiState.sourceStatuses) {
+                        uiState.sourceStatuses.filter {
+                            it.id == "mato_live" || it.id == "gtt_official" || it.id == "busone_proxy"
+                        }
+                    }
+                    if (vehicleStatuses.isNotEmpty()) {
+                        HorizontalDivider(color = GlassBandBorder)
+                        vehicleStatuses.forEach { st ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .background(
+                                            color = if (st.isOnline) AccentEmerald else AccentRed,
+                                            shape = CircleShape,
+                                        ),
+                                )
+                                Text(
+                                    text = st.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary,
+                                )
+                                Spacer(modifier = Modifier.weight(1f))
+                                Text(
+                                    text = st.detail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSubtitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-            if (vehicleStatuses.isNotEmpty()) {
+
+                Spacer(modifier = Modifier.height(16.dp))
                 HorizontalDivider(color = GlassBandBorder)
-                vehicleStatuses.forEach { st ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .background(
-                                    color = if (st.isOnline) AccentEmerald else AccentRed,
-                                    shape = CircleShape,
-                                ),
-                        )
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AccentIconBadge(
+                        icon = ToBusIcons.BatterySaver,
+                        accent = AccentEmerald,
+                        size = 34.dp,
+                        iconSize = 17.dp,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = st.name,
-                            style = MaterialTheme.typography.labelMedium,
+                            text = tr("Frequenza aggiornamento mappa", "Map update rate"),
+                            style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                         )
-                        Spacer(modifier = Modifier.weight(1f))
                         Text(
-                            text = st.detail,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = tr("Bilancia reattività in app e autonomia della batteria.", "Balance in-app responsiveness and battery life."),
+                            style = MaterialTheme.typography.bodySmall,
                             color = TextSubtitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                val liveIntervals = LivePollInterval.entries
+                SlidingGlassSegmentedControl(
+                    items = liveIntervals,
+                    selectedIndex = liveIntervals.indexOf(settings.livePollInterval).coerceAtLeast(0),
+                    labelProvider = { it.labelIt },
+                    onSelect = { _, item -> onSelectLivePollInterval(item) },
+                    tagPrefix = "live_poll_interval",
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+                HorizontalDivider(color = GlassBandBorder)
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AccentIconBadge(
+                        icon = Icons.Rounded.Delete,
+                        accent = primaryAccent,
+                        size = 38.dp,
+                        iconSize = 19.dp,
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("Cache percorsi e linee", "Routes & lines cache"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = tr("Ricarica tracciati e fermate GTT aggiornati", "Reload updated GTT routes and stops"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSubtitle,
+                        )
+                    }
+                    val clearInt = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .widthIn(min = 48.dp)
+                            .heightIn(min = 48.dp)
+                            .glassInteractive(clearInt, enableHoverScale = false, onClick = onClearAppCaches)
+                            .background(GlassPillFill, RoundedCornerShape(999.dp))
+                            .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("clear_cache_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tr("Svuota", "Clear"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary,
                         )
                     }
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        HorizontalDivider(color = GlassBandBorder)
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AccentIconBadge(
-                icon = ToBusIcons.BatterySaver,
-                accent = AccentEmerald,
-                size = 34.dp,
-                iconSize = 17.dp,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr("Frequenza mappa live", "Live map poll rate"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                )
-                Text(
-                    text = tr("Bilancia reattività in app e autonomia della batteria.", "Balance in-app responsiveness and battery life."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        val liveIntervals = LivePollInterval.entries
-        SlidingGlassSegmentedControl(
-            items = liveIntervals,
-            selectedIndex = liveIntervals.indexOf(settings.livePollInterval).coerceAtLeast(0),
-            labelProvider = { it.labelIt },
-            onSelect = { _, item -> onSelectLivePollInterval(item) },
-            tagPrefix = "live_poll_interval",
-        )
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 7. APP E MANUTENZIONE (aggiornamenti, repo GitHub, cache & debug nascosto)
+    // 6. APP, BACKUP E SUPPORTO (backup, aggiornamenti + debug 7-tap, segnalazioni)
     // ═══════════════════════════════════════════════════════════════════════
     SettingsSection(
-        title = tr("APP E MANUTENZIONE", "APP & MAINTENANCE"),
+        title = tr("APP, BACKUP E SUPPORTO", "APP, BACKUP & SUPPORT"),
         icon = ToBusIcons.SystemUpdate,
         accent = TextSubtitle,
         trailingBadge = "v${BuildConfig.VERSION_NAME}",
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AccentIconBadge(
-                icon = ToBusIcons.SystemUpdate,
-                accent = secondaryAccent,
-                size = 38.dp,
-                iconSize = 19.dp,
-            )
-            var versionTapCount by remember { mutableIntStateOf(0) }
-            var lastVersionTapMillis by remember { mutableLongStateOf(0L) }
-            val silentVersionInteraction = remember { MutableInteractionSource() }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(
-                        interactionSource = silentVersionInteraction,
-                        indication = null,
-                    ) {
-                        val now = System.currentTimeMillis()
-                        val nextCount = if (now - lastVersionTapMillis <= 1_800L) versionTapCount + 1 else 1
-                        lastVersionTapMillis = now
-                        if (nextCount >= 7) {
-                            versionTapCount = 0
-                            onOpenHiddenDebugMenu()
-                        } else {
-                            versionTapCount = nextCount
-                        }
-                    },
-            ) {
-                Text(
-                    text = tr("Aggiornamenti app", "App updates"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                )
-                Text(
-                    text = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val checkInt = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .glassInteractive(checkInt, enableHoverScale = false, onClick = onCheckUpdates)
-                    .background(GlassPillFill, RoundedCornerShape(999.dp))
-                    .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("check_updates_button"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (uiState.isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = GlassBandBorder)
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AccentIconBadge(
-                icon = Icons.Rounded.Delete,
-                accent = primaryAccent,
-                size = 38.dp,
-                iconSize = 19.dp,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr("Cache percorsi e linee", "Routes & lines cache"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                )
-                Text(
-                    text = tr("Ricarica tracciati e fermate GTT aggiornati", "Reload updated GTT routes and stops"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
-                )
-            }
-            val clearInt = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .glassInteractive(clearInt, enableHoverScale = false, onClick = onClearAppCaches)
-                    .background(GlassPillFill, RoundedCornerShape(999.dp))
-                    .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("clear_cache_button"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = tr("Svuota", "Clear"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = GlassBandBorder)
-        Spacer(modifier = Modifier.height(10.dp))
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -635,6 +480,73 @@ internal fun SettingsAdvancedSections(
                         color = TextPrimary,
                     )
                 }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = GlassBandBorder)
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AccentIconBadge(
+                icon = ToBusIcons.SystemUpdate,
+                accent = secondaryAccent,
+                size = 38.dp,
+                iconSize = 19.dp,
+            )
+            var versionTapCount by remember { mutableIntStateOf(0) }
+            var lastVersionTapMillis by remember { mutableLongStateOf(0L) }
+            val silentVersionInteraction = remember { MutableInteractionSource() }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(
+                        interactionSource = silentVersionInteraction,
+                        indication = null,
+                    ) {
+                        val now = System.currentTimeMillis()
+                        val nextCount = if (now - lastVersionTapMillis <= 1_800L) versionTapCount + 1 else 1
+                        lastVersionTapMillis = now
+                        if (nextCount >= 7) {
+                            versionTapCount = 0
+                            onOpenHiddenDebugMenu()
+                        } else {
+                            versionTapCount = nextCount
+                        }
+                    },
+            ) {
+                Text(
+                    text = tr("Aggiornamenti app", "App updates"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                )
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val checkInt = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .glassInteractive(checkInt, enableHoverScale = false, onClick = onCheckUpdates)
+                    .background(GlassPillFill, RoundedCornerShape(999.dp))
+                    .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag("check_updates_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (uiState.isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextPrimary,
+                )
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
