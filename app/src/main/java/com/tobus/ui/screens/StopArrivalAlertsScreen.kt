@@ -165,6 +165,7 @@ fun StopArrivalAlertsScreen(
     val nextTriggerText = remember(rules) {
         ArrivalScheduleCalculator.formatNextTriggerLabel(rules, System.currentTimeMillis())
     }
+    val sortedRules = remember(rules) { rules.sortedByDescending { it.isOneShot } }
 
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientGlowBackground(accentColor = if (activeLiveRuleIds.isNotEmpty()) AccentEmerald else primaryAccent)
@@ -297,7 +298,6 @@ fun StopArrivalAlertsScreen(
                         )
                     }
                 } else {
-                    val sortedRules = remember(rules) { rules.sortedByDescending { it.isOneShot } }
                     items(sortedRules, key = { it.id }) { rule ->
                         val isLiveActive = rule.id in activeLiveRuleIds
                         StopArrivalRuleCard(
