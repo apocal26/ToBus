@@ -209,7 +209,7 @@ fun CreditsAndLicensesDialog(
                 )
                 CreditsDivider()
                 CreditStaticItem(
-                    title = "Outfit · Plus Jakarta Sans · Space Grotesk · JetBrains Mono",
+                    title = "Outfit",
                     subtitle = "SIL Open Font License 1.1 (OFL-1.1)",
                 )
                 CreditsDivider()

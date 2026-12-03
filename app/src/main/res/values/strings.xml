@@ -9,17 +9,10 @@
     <string name="widget_description_stops">Real-time arrivals at your favorite GTT stops in Turin.</string>
     <string name="widget_description_alerts">Active GTT service alerts and detours on your favorite Turin lines.</string>
     <string name="widget_configure_title">Choose widget line</string>
-    <string name="tab_map">Map</string>
-    <string name="tab_widget">Settings</string>
     <string name="cd_refresh_map">Refresh vehicle positions</string>
     <string name="cd_user_location">Show my GPS location</string>
     <string name="cd_gtt_alerts">GTT Alerts</string>
     <string name="cd_select_line">Change GTT line</string>
-    <string name="cd_fit_buses">Fit map to line</string>
-    <string name="cd_zoom_in">Zoom in</string>
-    <string name="cd_zoom_out">Zoom out</string>
-    <string name="cd_open_infomezzi">Open Infomezzi in browser</string>
-    <string name="cd_sources_info">Data sources status</string>
     <string name="cd_favorite_stop">Save stop to favorites</string>
     <string name="cd_open_stop_in_maps">Open exact stop in Google Maps</string>
     <string name="cd_close">Close</string>
@@ -27,8 +20,6 @@
     <string name="cd_pin_widget">Add widget to Home screen</string>
     <string name="widget_tap_to_refresh">Refresh widget</string>
     <string name="widget_loading">Updating…</string>
-    <string name="widget_no_buses">No vehicles</string>
-    <string name="widget_error">Offline</string>
     <string name="widget_stop_live_title">Live Stop</string>
     <string name="widget_updating_long">Updating…</string>
     <string name="widget_stop_empty_prompt">Tap any stop on the ToBus Map and press ★ to see all incoming departures here.</string>

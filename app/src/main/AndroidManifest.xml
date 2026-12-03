@@ -71,7 +71,6 @@
             android:label="@string/widget_label_square">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.tobus.ACTION_WIDGET_REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -85,7 +84,6 @@
             android:label="@string/widget_label_wide">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.tobus.ACTION_WIDGET_REFRESH" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
@@ -101,8 +99,6 @@
             android:label="@string/widget_label_stops">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.tobus.ACTION_STOP_WIDGET_REFRESH" />
-                <action android:name="com.tobus.ACTION_STOP_WIDGET_NEXT_FAV" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -116,7 +112,6 @@
             android:label="@string/widget_label_alerts">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.tobus.ACTION_ALERTS_WIDGET_REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

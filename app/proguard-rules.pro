@@ -2,10 +2,6 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# App metadata & updater FileProvider
--keep class com.tobus.BuildConfig { *; }
--keep class androidx.core.content.FileProvider { *; }
-
 # Android AppWidget providers & RemoteViewsService
 -keep public class com.tobus.widget.** { *; }
 
