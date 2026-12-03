@@ -13,43 +13,59 @@ import androidx.compose.ui.unit.sp
 import com.tobus.R
 
 @OptIn(ExperimentalTextApi::class)
-private fun outfitFamily(varWeight: Int, fallback: FontWeight): FontFamily {
+private fun outfitVariableFont(varWeight: Int, weight: FontWeight): Font {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        FontFamily(
-            Font(
-                resId = R.font.outfit,
-                weight = fallback,
-                variationSettings = FontVariation.Settings(
-                    FontVariation.weight(varWeight),
-                ),
+        Font(
+            resId = R.font.outfit,
+            weight = weight,
+            variationSettings = FontVariation.Settings(
+                FontVariation.weight(varWeight),
             ),
         )
     } else {
-        FontFamily(Font(R.font.outfit, fallback))
+        Font(R.font.outfit, weight)
     }
 }
 
-val OutfitUltraThin = outfitFamily(120, FontWeight.Thin)
-val OutfitHeroLight = outfitFamily(250, FontWeight.ExtraLight)
-val OutfitSubtitle = outfitFamily(300, FontWeight.Light)
-val OutfitRegular = outfitFamily(400, FontWeight.Normal)
-val OutfitMedium = outfitFamily(500, FontWeight.Medium)
-val OutfitSemiBold = outfitFamily(600, FontWeight.SemiBold)
+val OutfitFontFamily: FontFamily = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    FontFamily(
+        outfitVariableFont(120, FontWeight.Thin),
+        outfitVariableFont(250, FontWeight.ExtraLight),
+        outfitVariableFont(300, FontWeight.Light),
+        outfitVariableFont(400, FontWeight.Normal),
+        outfitVariableFont(500, FontWeight.Medium),
+        outfitVariableFont(600, FontWeight.SemiBold),
+        outfitVariableFont(700, FontWeight.Bold),
+    )
+} else {
+    FontFamily(Font(R.font.outfit, FontWeight.Normal))
+}
 
 private val CompactPlatformStyle = PlatformTextStyle(includeFontPadding = false)
 
 val AppTypography = Typography(
     // Display / Giant KPIs / Clocks — Outfit 120
     displayLarge = TextStyle(
-        fontFamily = OutfitUltraThin,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Thin,
         fontSize = 48.sp,
         lineHeight = 52.sp,
         letterSpacing = (-1.0).sp,
         color = TextPrimary,
         platformStyle = CompactPlatformStyle,
     ),
+    displayMedium = TextStyle(
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Thin,
+        fontSize = 42.sp,
+        lineHeight = 46.sp,
+        letterSpacing = (-0.8).sp,
+        color = TextPrimary,
+        platformStyle = CompactPlatformStyle,
+    ),
     displaySmall = TextStyle(
-        fontFamily = OutfitUltraThin,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Thin,
         fontSize = 36.sp,
         lineHeight = 40.sp,
         letterSpacing = (-0.6).sp,
@@ -58,7 +74,8 @@ val AppTypography = Typography(
     ),
     // Hero Titles / Screen Headers (28sp-38sp) — Outfit 250
     headlineLarge = TextStyle(
-        fontFamily = OutfitHeroLight,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.ExtraLight,
         fontSize = 34.sp,
         lineHeight = 38.sp,
         letterSpacing = (-0.4).sp,
@@ -66,7 +83,8 @@ val AppTypography = Typography(
         platformStyle = CompactPlatformStyle,
     ),
     headlineMedium = TextStyle(
-        fontFamily = OutfitHeroLight,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.ExtraLight,
         fontSize = 28.sp,
         lineHeight = 32.sp,
         letterSpacing = (-0.3).sp,
@@ -74,7 +92,8 @@ val AppTypography = Typography(
         platformStyle = CompactPlatformStyle,
     ),
     headlineSmall = TextStyle(
-        fontFamily = OutfitHeroLight,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.ExtraLight,
         fontSize = 22.sp,
         lineHeight = 26.sp,
         color = TextHero,
@@ -82,21 +101,24 @@ val AppTypography = Typography(
     ),
     // Subtitles & Metadata (15sp-18sp) — Outfit 300
     titleLarge = TextStyle(
-        fontFamily = OutfitSubtitle,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Light,
         fontSize = 19.sp,
         lineHeight = 23.sp,
         color = TextHero,
         platformStyle = CompactPlatformStyle,
     ),
     titleMedium = TextStyle(
-        fontFamily = OutfitSubtitle,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Light,
         fontSize = 16.sp,
         lineHeight = 20.sp,
         color = TextBody,
         platformStyle = CompactPlatformStyle,
     ),
     titleSmall = TextStyle(
-        fontFamily = OutfitRegular,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 18.sp,
         color = TextBody,
@@ -104,40 +126,46 @@ val AppTypography = Typography(
     ),
     // Body / Labels / Chips / Buttons (12sp-15sp) — Outfit 400
     bodyLarge = TextStyle(
-        fontFamily = OutfitRegular,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 21.sp,
         color = TextBody,
     ),
     bodyMedium = TextStyle(
-        fontFamily = OutfitSubtitle,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Light,
         fontSize = 14.sp,
         lineHeight = 19.sp,
         color = TextSubtitle,
     ),
     bodySmall = TextStyle(
-        fontFamily = OutfitRegular,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         color = TextSubtitle,
     ),
     // Micro-badges & High-contrast CTAs — Outfit 500-600
     labelLarge = TextStyle(
-        fontFamily = OutfitMedium,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 18.sp,
         color = TextPrimary,
         platformStyle = CompactPlatformStyle,
     ),
     labelMedium = TextStyle(
-        fontFamily = OutfitRegular,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         color = TextBody,
         platformStyle = CompactPlatformStyle,
     ),
     labelSmall = TextStyle(
-        fontFamily = OutfitMedium,
+        fontFamily = OutfitFontFamily,
+        fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         letterSpacing = 0.2.sp,

@@ -19,7 +19,9 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -411,9 +413,10 @@ internal fun FloatingGlassBottomBarContent(
             .padding(5.dp),
     ) {
         val density = LocalDensity.current
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val slotW = maxWidth / entries.size
         val slotWidthPx = with(density) { slotW.toPx() }
-        val indicatorOffsetPx by animateFloatAsState(
+        val indicatorOffsetState = animateFloatAsState(
             targetValue = slotWidthPx * selectedIdx,
             animationSpec = glassSpring(),
             label = "bottom_nav_slider_x",
@@ -433,7 +436,10 @@ internal fun FloatingGlassBottomBarContent(
             modifier = Modifier
                 .width(slotW)
                 .fillMaxHeight()
-                .graphicsLayer { translationX = indicatorOffsetPx }
+                .graphicsLayer {
+                    val x = indicatorOffsetState.value
+                    translationX = if (isRtl) -x else x
+                }
                 .background(sliderAccentBrush, NavSliderShape)
                 .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape),
         )

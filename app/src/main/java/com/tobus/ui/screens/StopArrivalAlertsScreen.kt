@@ -791,9 +791,9 @@ private fun StopArrivalRuleCard(
                             }
                         }
                     }
-                    val dirLabel = rule.terminusName
+                    val subtitleText = rule.terminusName
                         ?.takeIf { it.isNotBlank() }
-                        ?.let { "→ ${shortTurinPlaceName(it)}" }
+                        ?.let { "→ ${shortTurinPlaceName(it)} · #${rule.stopCode}" }
                         ?: "#${rule.stopCode}"
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -806,7 +806,7 @@ private fun StopArrivalRuleCard(
                             modifier = Modifier.size(13.dp),
                         )
                         Text(
-                            text = "$dirLabel · #${rule.stopCode}",
+                            text = subtitleText,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSubtitle,
                             maxLines = 1,

@@ -291,6 +291,7 @@ Column(
             RefreshProgressGlassButton(
                 pollProgressFlow = pollProgressFlow,
                 isRefreshing = uiState.isRefreshing && isForegroundActive,
+                isForegroundActive = isForegroundActive,
                 isLightBasemap = isLightBasemap,
                 onClick = {
                     performLightHaptic(view, LightHapticKind.TAP_SOFT)

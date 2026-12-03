@@ -9,9 +9,6 @@ import com.tobus.data.model.LivePollInterval
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RefreshInterval
 import com.tobus.data.model.RouteColorPalette
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusConfigBackup
@@ -137,56 +134,6 @@ internal fun ToBusViewModel.navigateBackFromInspectorImpl() {
 internal fun ToBusViewModel.setMapStyleImpl(style: MapStyle) {
     val updated = preferences.updateSettings { it.copy(mapStyle = style) }
     _uiState.update { it.copy(settings = updated) }
-    regenerateWidgetPreview()
-    requestWidgetUpdatesAsync(includeMap = true)
-}
-
-internal fun ToBusViewModel.setCameraModeImpl(mode: WidgetCameraMode) {
-    val updated = preferences.updateSettings { it.copy(cameraMode = mode) }
-    _uiState.update { it.copy(settings = updated) }
-    regenerateWidgetPreview()
-    requestWidgetUpdatesAsync(includeMap = true)
-}
-
-internal fun ToBusViewModel.setWidgetFramingRadiusImpl(radius: WidgetFramingRadius) {
-    if (_uiState.value.settings.widgetFramingRadius == radius) return
-    val updated = preferences.updateSettings { it.copy(widgetFramingRadius = radius) }
-    _uiState.update { it.copy(settings = updated) }
-    regenerateWidgetPreview()
-    requestWidgetUpdatesAsync(includeMap = true)
-}
-
-internal fun ToBusViewModel.setWidgetDirectionFilterImpl(filter: WidgetDirectionFilter) {
-    if (_uiState.value.settings.widgetDirectionFilter == filter) return
-    val updated = preferences.updateSettings { it.copy(widgetDirectionFilter = filter) }
-    _uiState.update { it.copy(settings = updated) }
-    regenerateWidgetPreview()
-    requestWidgetUpdatesAsync(includeMap = true)
-}
-
-internal fun ToBusViewModel.setWidgetAnchorStopIdImpl(stopId: String?) {
-    val normalized = stopId?.trim()?.takeIf { it.isNotEmpty() }
-    if (_uiState.value.settings.widgetAnchorStopId == normalized) return
-    val updated = preferences.updateSettings { it.copy(widgetAnchorStopId = normalized) }
-    _uiState.update { it.copy(settings = updated) }
-    regenerateWidgetPreview()
-    requestWidgetUpdatesAsync(includeMap = true)
-}
-
-internal fun ToBusViewModel.saveCurrentMapAsWidgetAreaImpl() {
-    val currentCam = _uiState.value.camera
-    val updated = preferences.updateSettings {
-        it.copy(
-            cameraMode = WidgetCameraMode.FIXED_AREA,
-            fixedCamera = currentCam,
-        )
-    }
-    _uiState.update {
-        it.copy(
-            settings = updated,
-            statusToast = tr("Inquadratura salvata per il widget", "Map framing saved for widget"),
-        )
-    }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true)
 }

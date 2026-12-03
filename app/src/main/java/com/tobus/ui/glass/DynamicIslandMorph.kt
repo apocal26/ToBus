@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -136,14 +137,19 @@ fun DynamicIslandMorphContainer(
             Animatable(if (isExpanded && !animateInitialExpand) 1f else 0f)
         }
         val dragOffsetY = remember { Animatable(0f) }
+        val isReducedMotion = LocalToBusReducedMotion.current
         val dismissThresholdPx = remember(density) { with(density) { 72.dp.toPx() } }
         val flingVelocityThresholdPx = remember(density) { with(density) { 880.dp.toPx() } }
         val minFlingDragPx = remember(density) { with(density) { 18.dp.toPx() } }
         val sizeState = remember { DynamicIslandTargetSizeState() }
 
-        LaunchedEffect(isExpanded) {
+        LaunchedEffect(isExpanded, isReducedMotion) {
             if (!isExpanded && dragOffsetY.value != 0f) {
-                dragOffsetY.animateTo(0f, animationSpec = glassTactileSpring())
+                if (isReducedMotion) {
+                    dragOffsetY.snapTo(0f)
+                } else {
+                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 560f))
+                }
             } else if (isExpanded && dragOffsetY.value != 0f) {
                 dragOffsetY.snapTo(0f)
             }
@@ -322,43 +328,53 @@ fun DynamicIslandMorphContainer(
             dismissThresholdPx,
             flingVelocityThresholdPx,
             minFlingDragPx,
+            isReducedMotion,
         ) {
             if (isExpanded && onSwipeDismiss != null) {
-                Modifier.pointerInput(dismissThresholdPx) {
+                Modifier.pointerInput(dismissThresholdPx, isReducedMotion) {
                     var velocityTracker: VelocityTracker? = null
+                    var accumulatedRawY = 0f
+                    var currentDragY = 0f
                     detectVerticalDragGestures(
                         onDragStart = {
                             velocityTracker = VelocityTracker()
+                            accumulatedRawY = 0f
+                            currentDragY = dragOffsetY.value.coerceAtLeast(0f)
                         },
                         onVerticalDrag = { change, dragAmount ->
-                            velocityTracker?.addPosition(change.uptimeMillis, change.position)
-                            val current = dragOffsetY.value
-                            val resistance = if (current > dismissThresholdPx) 0.42f else 0.88f
-                            val next = (current + dragAmount * resistance).coerceAtLeast(0f)
-                            scope.launch { dragOffsetY.snapTo(next) }
+                            change.consume()
+                            accumulatedRawY += dragAmount
+                            velocityTracker?.addPosition(change.uptimeMillis, Offset(0f, accumulatedRawY))
+                            val resistance = if (currentDragY > dismissThresholdPx) 0.42f else 0.88f
+                            currentDragY = (currentDragY + dragAmount * resistance).coerceAtLeast(0f)
+                            scope.launch { dragOffsetY.snapTo(currentDragY) }
                         },
                         onDragEnd = {
                             val vy = velocityTracker?.calculateVelocity()?.y ?: 0f
                             velocityTracker = null
-                            val dragged = dragOffsetY.value
+                            val dragged = currentDragY
                             val shouldDismiss = dragged >= dismissThresholdPx ||
                                 (vy >= flingVelocityThresholdPx && dragged >= minFlingDragPx)
                             if (shouldDismiss) {
                                 performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
                                 latestOnSwipeDismiss?.invoke()
-                                scope.launch {
-                                    dragOffsetY.animateTo(0f, animationSpec = glassTactileSpring())
-                                }
-                            } else {
-                                scope.launch {
-                                    dragOffsetY.animateTo(0f, animationSpec = glassTactileSpring())
+                            }
+                            scope.launch {
+                                if (isReducedMotion) {
+                                    dragOffsetY.snapTo(0f)
+                                } else {
+                                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 560f))
                                 }
                             }
                         },
                         onDragCancel = {
                             velocityTracker = null
                             scope.launch {
-                                dragOffsetY.animateTo(0f, animationSpec = glassTactileSpring())
+                                if (isReducedMotion) {
+                                    dragOffsetY.snapTo(0f)
+                                } else {
+                                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 560f))
+                                }
                             }
                         },
                     )

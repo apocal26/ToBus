@@ -426,8 +426,13 @@ fun InteractiveTurinMap(
         }
     }
 
-    // Pause MapLibre OpenGL RenderThread while full-screen overlays (e.g. LinePickerSheet) cover the map
+    // Pause MapLibre OpenGL RenderThread and hide native view from accessibility while covered
     LaunchedEffect(isForegroundActive, isLifecycleResumed, mapView) {
+        mapView.importantForAccessibility = if (isForegroundActive) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
         val shouldBeResumed = isForegroundActive && isLifecycleResumed
         if (shouldBeResumed && !isMapResumed) {
             mapView.onResume()

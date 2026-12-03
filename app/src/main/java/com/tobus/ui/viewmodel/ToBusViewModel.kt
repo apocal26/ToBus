@@ -18,9 +18,6 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
-import com.tobus.data.model.WidgetCameraMode
-import com.tobus.data.model.WidgetDirectionFilter
-import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusConfigBackup
@@ -484,16 +481,6 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun openFavoriteStopById(stopId: String) = stopFocusCoordinator.openFavoriteStopById(stopId)
 
     fun setMapStyle(style: MapStyle) = setMapStyleImpl(style)
-
-    fun setCameraMode(mode: WidgetCameraMode) = setCameraModeImpl(mode)
-
-    fun setWidgetFramingRadius(radius: WidgetFramingRadius) = setWidgetFramingRadiusImpl(radius)
-
-    fun setWidgetDirectionFilter(filter: WidgetDirectionFilter) = setWidgetDirectionFilterImpl(filter)
-
-    fun setWidgetAnchorStopId(stopId: String?) = setWidgetAnchorStopIdImpl(stopId)
-
-    fun saveCurrentMapAsWidgetArea() = saveCurrentMapAsWidgetAreaImpl()
 
     fun setShowVehicleLabels(show: Boolean) = setShowVehicleLabelsImpl(show)
 

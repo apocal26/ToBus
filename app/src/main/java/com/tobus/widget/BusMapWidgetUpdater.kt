@@ -453,7 +453,7 @@ internal object BusMapWidgetUpdater {
             WidgetMapConfig(lineCode = lineCode)
         }
         val effectiveDirection = effectiveWidgetConfig.directionFilter
-        val effectiveCameraMode = effectiveWidgetConfig.cameraMode ?: settings.cameraMode
+        val effectiveCameraMode = effectiveWidgetConfig.cameraMode ?: WidgetCameraMode.AUTO_FIT_BUSES
         val effectiveSettings = settings.copy(selectedLine = lineCode)
         val snapshot: LiveFeedSnapshot?
         val failed: Boolean

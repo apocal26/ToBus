@@ -58,7 +58,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -436,9 +438,10 @@ fun <T> SlidingGlassSegmentedControl(
             .padding(4.dp),
     ) {
         val density = LocalDensity.current
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val slotWidth = maxWidth / items.size
         val slotWidthPx = with(density) { slotWidth.toPx() }
-        val indicatorOffsetPx by animateFloatAsState(
+        val indicatorOffsetState = animateFloatAsState(
             targetValue = slotWidthPx * clampedIndex,
             animationSpec = glassSpring(),
             label = "segment_indicator_x",
@@ -448,7 +451,10 @@ fun <T> SlidingGlassSegmentedControl(
         // Sliding translucent glass indicator with vertical specular reflection + theme accent tint
         Box(
             modifier = Modifier
-                .graphicsLayer { translationX = indicatorOffsetPx }
+                .graphicsLayer {
+                    val x = indicatorOffsetState.value
+                    translationX = if (isRtl) -x else x
+                }
                 .width(slotWidth)
                 .fillMaxHeight()
                 .background(
@@ -532,6 +538,7 @@ fun GlassProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val clamped = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
@@ -544,7 +551,7 @@ fun GlassProgressBar(
                 .fillMaxSize()
                 .graphicsLayer {
                     scaleX = clamped
-                    transformOrigin = TransformOrigin(0f, 0.5f)
+                    transformOrigin = TransformOrigin(if (isRtl) 1f else 0f, 0.5f)
                 }
                 .background(Color(0xE6FFFFFF), ProgressPillShape),
         )

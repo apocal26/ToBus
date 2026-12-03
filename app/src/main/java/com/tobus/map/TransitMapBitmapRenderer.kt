@@ -18,6 +18,8 @@ import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.WidgetCameraMode
+import com.tobus.data.model.WidgetDirectionFilter
+import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -66,10 +68,10 @@ object TransitMapBitmapRenderer {
         val scale = density.coerceIn(1.5f, 3.0f)
         val nowMillis = System.currentTimeMillis()
 
-        val effectiveDirection = widgetConfig?.directionFilter ?: settings.widgetDirectionFilter
-        val effectiveCameraMode = widgetConfig?.cameraMode ?: settings.cameraMode
-        val effectiveRadius = widgetConfig?.framingRadius ?: settings.widgetFramingRadius
-        val effectiveAnchorStopId = widgetConfig?.anchorStopId ?: settings.widgetAnchorStopId
+        val effectiveDirection = widgetConfig?.directionFilter ?: WidgetDirectionFilter.BOTH
+        val effectiveCameraMode = widgetConfig?.cameraMode ?: WidgetCameraMode.AUTO_FIT_BUSES
+        val effectiveRadius = widgetConfig?.framingRadius ?: WidgetFramingRadius.BALANCED
+        val effectiveAnchorStopId = widgetConfig?.anchorStopId
 
         val visibleVehicles = WidgetMapCameraAndScale.filterVehiclesForWidget(
             vehicles = vehicles,

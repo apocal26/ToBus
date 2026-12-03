@@ -101,7 +101,42 @@ internal fun MapTapRippleEffect(
     }
     var lastRippledKey by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(activeStyle, styleReadyTick, selectionKey, isForegroundActive, isReducedMotion) {
+    val target: Triple<Double, Double, String>? = when {
+        selectedVehicleId != null -> {
+            val vehicle = allAnimatableVehicles.firstOrNull { it.vehicleId == selectedVehicleId }
+            if (vehicle != null) {
+                val (lat, lon, _) = currentPoseForBus(vehicle)
+                val isExternal = activeExternalBus?.vehicleId == vehicle.vehicleId
+                val dirId = resolvedDirectionById[vehicle.vehicleId] ?: vehicle.directionId
+                val hex = when {
+                    isExternal -> "#10B981"
+                    colorByDirection && dirId == 1 -> routeColorPalette.secondaryHex
+                    else -> routeColorPalette.primaryHex
+                }
+                Triple(lat, lon, hex)
+            } else {
+                null
+            }
+        }
+        selectedStopId != null -> {
+            val stop = selectedStop?.takeIf { it.stopId == selectedStopId }
+                ?: visibleStops.firstOrNull { it.stopId == selectedStopId }
+            if (stop != null) {
+                val hex = if (colorByDirection && stop.directionId == 1) {
+                    routeColorPalette.secondaryHex
+                } else {
+                    routeColorPalette.primaryHex
+                }
+                Triple(stop.lat, stop.lon, hex)
+            } else {
+                null
+            }
+        }
+        else -> null
+    }
+    val hasResolvedTarget = target != null
+
+    LaunchedEffect(activeStyle, styleReadyTick, selectionKey, hasResolvedTarget, isForegroundActive, isReducedMotion) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded) return@LaunchedEffect
         val rippleLayer = style.getLayerAs<CircleLayer>(MapLibreTransitIds.TAP_RIPPLE_LAYER) ?: return@LaunchedEffect
@@ -117,7 +152,6 @@ internal fun MapTapRippleEffect(
         }
 
         if (selectionKey == lastRippledKey) return@LaunchedEffect
-        lastRippledKey = selectionKey
 
         if (isReducedMotion || !isForegroundActive) {
             rippleLayer.setProperties(
@@ -127,38 +161,9 @@ internal fun MapTapRippleEffect(
             return@LaunchedEffect
         }
 
-        val target: Triple<Double, Double, String>? = if (selectedVehicleId != null) {
-            val vehicle = allAnimatableVehicles.firstOrNull { it.vehicleId == selectedVehicleId }
-            if (vehicle != null) {
-                val (lat, lon, _) = currentPoseForBus(vehicle)
-                val isExternal = activeExternalBus?.vehicleId == vehicle.vehicleId
-                val dirId = resolvedDirectionById[vehicle.vehicleId] ?: vehicle.directionId
-                val hex = when {
-                    isExternal -> "#10B981"
-                    colorByDirection && dirId == 1 -> routeColorPalette.secondaryHex
-                    else -> routeColorPalette.primaryHex
-                }
-                Triple(lat, lon, hex)
-            } else {
-                null
-            }
-        } else {
-            val stop = selectedStop?.takeIf { it.stopId == selectedStopId }
-                ?: visibleStops.firstOrNull { it.stopId == selectedStopId }
-            if (stop != null) {
-                val hex = if (colorByDirection && stop.directionId == 1) {
-                    routeColorPalette.secondaryHex
-                } else {
-                    routeColorPalette.primaryHex
-                }
-                Triple(stop.lat, stop.lon, hex)
-            } else {
-                null
-            }
-        }
-
-        if (target == null) return@LaunchedEffect
-        val (lat, lon, rippleHex) = target
+        val resolvedTarget = target ?: return@LaunchedEffect
+        val (lat, lon, rippleHex) = resolvedTarget
+        lastRippledKey = selectionKey
 
         rippleSource.setGeoJson(
             FeatureCollection.fromFeature(
@@ -215,6 +220,7 @@ internal fun MapRouteRevealEffect(
     routePatterns: List<RoutePattern>,
     showRouteLine: Boolean,
     showStartupOverlay: Boolean,
+    isForegroundActive: Boolean,
     isReducedMotion: Boolean,
 ) {
     val routeSignature = remember(routePatterns) {
@@ -222,7 +228,15 @@ internal fun MapRouteRevealEffect(
     }
     var lastRevealedSignature by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(activeStyle, styleReadyTick, routeSignature, showStartupOverlay, showRouteLine, isReducedMotion) {
+    LaunchedEffect(
+        activeStyle,
+        styleReadyTick,
+        routeSignature,
+        showStartupOverlay,
+        isForegroundActive,
+        showRouteLine,
+        isReducedMotion,
+    ) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!style.isFullyLoaded || routeSignature == null || !showRouteLine) return@LaunchedEffect
 
@@ -232,10 +246,7 @@ internal fun MapRouteRevealEffect(
             return@LaunchedEffect
         }
         if (routeSignature == lastRevealedSignature) return@LaunchedEffect
-        // Wait until StartupGlassLoadingOverlay clears so the reveal is smoothly visible to the user.
-        if (showStartupOverlay) return@LaunchedEffect
 
-        lastRevealedSignature = routeSignature
         val coreLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CORE_LAYER)
         val casingLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CASING_LAYER)
         val glowLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_GLOW_LAYER)
@@ -251,10 +262,19 @@ internal fun MapRouteRevealEffect(
         }
 
         if (isReducedMotion) {
+            lastRevealedSignature = routeSignature
             applyOpacityFactor(1f)
             return@LaunchedEffect
         }
 
+        // Pre-zero newly switched route while covered by startup overlay or modal sheet so
+        // it never flashes 1 -> 0 -> 1 before smoothly revealing once visible.
+        if (showStartupOverlay || !isForegroundActive) {
+            applyOpacityFactor(0f)
+            return@LaunchedEffect
+        }
+
+        lastRevealedSignature = routeSignature
         val reveal = Animatable(0f)
         var lastPushNs = 0L
         try {

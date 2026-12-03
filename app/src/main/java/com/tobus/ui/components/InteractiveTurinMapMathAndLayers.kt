@@ -513,11 +513,12 @@ internal fun MapLayerAndBusMotionEffects(
         routePatterns = routePatterns,
         showRouteLine = showRouteLine,
         showStartupOverlay = showStartupOverlay,
+        isForegroundActive = isForegroundActive,
         isReducedMotion = isReducedMotion,
     )
 
     // Smooth 1-second GPU bus glide whenever vehicle positions or headings update
-    LaunchedEffect(allAnimatableVehicles) {
+    LaunchedEffect(allAnimatableVehicles, isForegroundActive) {
         val prevT = busMotionProgress.value
         val activeIds = HashSet<String>(allAnimatableVehicles.size)
         var anyMoved = false
@@ -531,7 +532,7 @@ internal fun MapLayerAndBusMotionEffects(
                 AnimatedBusPose(
                     lat = prevFrom.lat + (prevTo.lat - prevFrom.lat) * prevT.toDouble(),
                     lon = prevFrom.lon + (prevTo.lon - prevFrom.lon) * prevT.toDouble(),
-                    bearing = lerpAngleDeg(prevFrom.bearing, prevTo.bearing, prevT),
+                    bearing = lerpAngleDeg(prevFrom.bearing, toPoseById[id]?.bearing, prevT),
                 )
             } else {
                 prevTo
@@ -564,7 +565,7 @@ internal fun MapLayerAndBusMotionEffects(
         fromPoseById.keys.retainAll(activeIds)
         toPoseById.keys.retainAll(activeIds)
 
-        if (anyMoved) {
+        if (anyMoved && isForegroundActive) {
             busMotionProgress.snapTo(0f)
             var lastBusPushNs = 0L
             val busPushThrottleNs = if (isReducedMotion) 55_000_000L else 32_000_000L

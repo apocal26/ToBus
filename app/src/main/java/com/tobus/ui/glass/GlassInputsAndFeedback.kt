@@ -31,10 +31,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.selection.toggleable
@@ -47,6 +49,7 @@ import com.tobus.ui.theme.OverlayShimmerBase
 import com.tobus.ui.theme.OverlayShimmerHighlight
 import com.tobus.ui.theme.ToBusThemeTokens
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 
 private val SwitchThumbCheckedBrush = Brush.verticalGradient(
@@ -69,11 +72,12 @@ fun LiquidGlassSwitch(
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
     val thumbTravelPx = remember(density) { with(density) { 22.dp.toPx() } }
-    val thumbOffsetPx by animateFloatAsState(
+    val thumbOffsetPxState = animateFloatAsState(
         targetValue = if (checked) thumbTravelPx else 0f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = 520f),
         label = "liquid_switch_thumb_x",
@@ -142,6 +146,7 @@ fun LiquidGlassSwitch(
             modifier = Modifier
                 .width(52.dp)
                 .height(30.dp)
+                .clip(PillShape)
                 .background(trackBrush, PillShape)
                 .border(
                     width = if (checked) 1.25.dp else 1.dp,
@@ -154,7 +159,8 @@ fun LiquidGlassSwitch(
                 modifier = Modifier
                     .size(24.dp)
                     .graphicsLayer {
-                        translationX = thumbOffsetPx
+                        val rawOffset = thumbOffsetPxState.value
+                        translationX = if (isRtl) -rawOffset else rawOffset
                         scaleX = thumbScaleX
                         scaleY = thumbScaleY
                     }

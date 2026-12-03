@@ -64,6 +64,7 @@ import com.tobus.data.model.tr
 import com.tobus.ui.glass.GlassProgressBar
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassRimBrush
 import com.tobus.ui.glass.rememberGlassShimmerBrush
@@ -593,7 +594,8 @@ internal fun UserLocationGlassButton(
         )
     }
 
-    val locatingAlpha = if (isLocating) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val locatingAlpha = if (isLocating && !isReducedMotion) {
         val transition = rememberInfiniteTransition(label = "gps_locating_pulse")
         val a by transition.animateFloat(
             initialValue = 0.42f,
@@ -605,6 +607,8 @@ internal fun UserLocationGlassButton(
             label = "gps_locating_alpha",
         )
         a
+    } else if (isLocating) {
+        0.78f
     } else {
         1f
     }
@@ -650,18 +654,20 @@ internal fun UserLocationGlassButton(
 internal fun RefreshProgressGlassButton(
     pollProgressFlow: StateFlow<Float>,
     isRefreshing: Boolean,
+    isForegroundActive: Boolean = true,
     isLightBasemap: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isReducedMotion = LocalToBusReducedMotion.current
     val progress by pollProgressFlow.collectAsStateWithLifecycle()
     val interaction = remember { MutableInteractionSource() }
     val clampedProgress = progress.coerceIn(0f, 1f)
     val fillColor = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
     val smoothProgress = remember { Animatable(clampedProgress) }
 
-    LaunchedEffect(clampedProgress) {
-        if (clampedProgress < smoothProgress.value - 0.12f) {
+    LaunchedEffect(clampedProgress, isForegroundActive, isReducedMotion) {
+        if (!isForegroundActive || isReducedMotion || clampedProgress < smoothProgress.value - 0.12f) {
             smoothProgress.snapTo(clampedProgress)
         } else {
             smoothProgress.animateTo(
@@ -671,7 +677,7 @@ internal fun RefreshProgressGlassButton(
         }
     }
 
-    val rotation = if (isRefreshing) {
+    val rotation = if (isRefreshing && isForegroundActive && !isReducedMotion) {
         val transition = rememberInfiniteTransition(label = "refresh_icon_spin")
         val angle by transition.animateFloat(
             initialValue = 0f,

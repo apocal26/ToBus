@@ -137,18 +137,18 @@ internal fun SelectedBusInspectorCard(
     }
 
     val busCardContent: @Composable () -> Unit = {
+        val headerDragModifier = LocalDynamicIslandHeaderDragModifier.current
         Column(
-            modifier = Modifier.padding(vertical = 14.dp),
+            modifier = Modifier.padding(bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 1. Clean Header: Fleet # + Line + Direction subtitle + Ghost Actions (symmetric visual margin)
             val isTramVehicle = bus.isTram()
-            val headerDragModifier = LocalDynamicIslandHeaderDragModifier.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(headerDragModifier)
-                    .padding(start = 16.dp, end = 7.dp),
+                    .padding(start = 16.dp, top = 14.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AccentIconBadge(

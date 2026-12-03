@@ -443,7 +443,7 @@ fun MapScreen(
 
         val selBus = uiState.selectedVehicle
         val selStop = uiState.selectedStop
-        val wideInspectorTarget: MapInspectorTarget = if (!isWideScreen) {
+        val wideInspectorTarget: MapInspectorTarget = if (!isWideScreen || !isForegroundActive) {
             MapInspectorTarget.None
         } else {
             when {
