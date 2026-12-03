@@ -117,6 +117,7 @@ fun LinePickerSheet(
     isLoadingLines: Boolean = false,
     lineCatalogError: String? = null,
     userLocation: UserLocationState?,
+    isGlobalLineCountsUpstreamEmpty: Boolean = false,
     onSelectLine: (String) -> Unit,
     onToggleFavoriteLine: (String) -> Unit = {},
     onSearchStops: (String) -> Unit,
@@ -216,8 +217,9 @@ fun LinePickerSheet(
     // (0 live-tracked lines total), display the catalog directly.
     val hasActiveAny = activeRegularLines.any { it.activeVehicleCount > 0 } ||
         favoriteSummaries.any { it.activeVehicleCount > 0 }
-    val primaryRegularLines = if (hasActiveAny) activeRegularLines else regularLines
-    val bottomInactiveLines = if (hasActiveAny) inactiveRegularLines else emptyList()
+    val collapseZeroCountLines = hasActiveAny && !isGlobalLineCountsUpstreamEmpty
+    val primaryRegularLines = if (collapseZeroCountLines) activeRegularLines else regularLines
+    val bottomInactiveLines = if (collapseZeroCountLines) inactiveRegularLines else emptyList()
     val isInactiveExpanded = showInactiveLines || cleanedLineQuery.isNotEmpty()
     val exactMatchExists = remember(filteredLines, favoriteSummaries, cleanedLineQuery, normalizedLineQuery) {
         cleanedLineQuery.isNotEmpty() &&
@@ -361,7 +363,7 @@ fun LinePickerSheet(
                         Text(
                             text = if (activeTab == PickerTab.LINES) {
                                 when {
-                                    isInitialSetup && activeNowCount > 0 ->
+                                    isInitialSetup && !isGlobalLineCountsUpstreamEmpty && activeNowCount > 0 ->
                                         tr(
                                             "$activeNowCount linee attive ora · usata su mappa e widget",
                                             "$activeNowCount active lines now · used on map & widgets",
@@ -373,7 +375,7 @@ fun LinePickerSheet(
                                         )
                                     isInitialSetup ->
                                         tr("Seleziona la linea da seguire su mappa e widget", "Select the line to track on map and widgets")
-                                    activeNowCount > 0 ->
+                                    !isGlobalLineCountsUpstreamEmpty && activeNowCount > 0 ->
                                         tr("$activeNowCount linee attive ora su Torino", "$activeNowCount active lines in Turin now")
                                     stableActiveLines.isNotEmpty() ->
                                         tr("${stableActiveLines.size} linee GTT disponibili · tocca o cerca", "${stableActiveLines.size} GTT lines available · tap or search")
@@ -726,6 +728,16 @@ fun LinePickerSheet(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 20.dp),
                         ) {
+                            if (isGlobalLineCountsUpstreamEmpty && cleanedLineQuery.isEmpty()) {
+                                item(
+                                    key = "upstream_global_counts_notice",
+                                    contentType = "upstream_notice",
+                                ) {
+                                    UpstreamGlobalCountsNoticeBanner(
+                                        modifier = Modifier.testTag("upstream_global_counts_notice"),
+                                    )
+                                }
+                            }
                             if (favoriteRows.isNotEmpty()) {
                                 item(
                                     key = "header_favorites",
@@ -749,6 +761,7 @@ fun LinePickerSheet(
                                         selectedLine = selectedLine,
                                         isFavoriteRow = true,
                                         isInactiveRow = false,
+                                        isGlobalCountsUnavailable = isGlobalLineCountsUpstreamEmpty,
                                         starPath = sharedStarPath,
                                         starOutlineStroke = sharedStarOutlineStroke,
                                         onSelectLine = selectAndDismiss,
@@ -761,7 +774,7 @@ fun LinePickerSheet(
                                         contentType = "section_header",
                                     ) {
                                         LineSectionHeader(
-                                            title = if (hasActiveAny) tr("Tutte le linee attive", "All active lines") else tr("Tutte le linee", "All lines"),
+                                            title = if (collapseZeroCountLines) tr("Tutte le linee attive", "All active lines") else tr("Tutte le linee", "All lines"),
                                             count = primaryRegularLines.size,
                                             isFavoriteHeader = false,
                                             modifier = Modifier.padding(top = 6.dp),
@@ -781,6 +794,7 @@ fun LinePickerSheet(
                                     selectedLine = selectedLine,
                                     isFavoriteRow = false,
                                     isInactiveRow = false,
+                                    isGlobalCountsUnavailable = isGlobalLineCountsUpstreamEmpty,
                                     starPath = sharedStarPath,
                                     starOutlineStroke = sharedStarOutlineStroke,
                                     onSelectLine = selectAndDismiss,

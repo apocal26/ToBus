@@ -1,10 +1,12 @@
 package com.tobus
 
 import com.tobus.data.model.DataSourceMode
+import com.tobus.data.model.DataSourceStatus
 import com.tobus.data.model.LivePollInterval
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.network.GttVehicleMergeEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -103,5 +105,132 @@ class DataSourceAndSettingsTest {
         } finally {
             com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.AUTO)
         }
+    }
+
+    @Test
+    fun globalLineCountsUpstreamEmptyDetectsStrictUpstreamDropWithoutHidingRealErrors() {
+        fun status(id: String, online: Boolean, count: Int) = DataSourceStatus(
+            id = id,
+            name = id,
+            isOnline = online,
+            latencyMs = 30L,
+            itemCount = count,
+            detail = "$count",
+        )
+
+        // Exact diagnostic scenario: GTT & BusOne return HTTP 200 with 0 vehicles, while TripUpdates & MaTO confirm active service
+        assertTrue(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("mato_live", online = true, count = 4),
+                    status("gtt_official", online = true, count = 0),
+                    status("busone_proxy", online = true, count = 0),
+                    status("gtt_trip_updates", online = true, count = 139),
+                ),
+                dataSourceMode = DataSourceMode.AUTO,
+            ),
+        )
+
+        // TripUpdates alone (e.g. opened a 0-bus line so MaTO is 0) still proves upstream GTFS-RT empty vs night 0-service
+        assertTrue(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("mato_live", online = true, count = 0),
+                    status("gtt_official", online = true, count = 0),
+                    status("busone_proxy", online = true, count = 0),
+                    status("gtt_trip_updates", online = true, count = 140),
+                ),
+                dataSourceMode = DataSourceMode.AUTO,
+            ),
+        )
+
+        // Must stay FALSE if GTT Official or BusOne failed (HTTP/network/parser error) -> NEVER hide real errors
+        assertFalse(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("mato_live", online = true, count = 4),
+                    status("gtt_official", online = false, count = 0),
+                    status("busone_proxy", online = true, count = 0),
+                    status("gtt_trip_updates", online = true, count = 139),
+                ),
+                dataSourceMode = DataSourceMode.AUTO,
+            ),
+        )
+        assertFalse(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("mato_live", online = true, count = 4),
+                    status("gtt_official", online = true, count = 0),
+                    status("busone_proxy", online = false, count = 0),
+                    status("gtt_trip_updates", online = true, count = 139),
+                ),
+                dataSourceMode = DataSourceMode.AUTO,
+            ),
+        )
+
+        // Must stay FALSE at 3 AM when Torino genuinely has 0 active trips and 0 MaTO vehicles
+        assertFalse(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("mato_live", online = true, count = 0),
+                    status("gtt_official", online = true, count = 0),
+                    status("busone_proxy", online = true, count = 0),
+                    status("gtt_trip_updates", online = true, count = 0),
+                ),
+                dataSourceMode = DataSourceMode.AUTO,
+            ),
+        )
+
+        // Must stay FALSE when any global source returns vehicles, when poll is incomplete, or in fixed MaTO mode
+        assertFalse(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("mato_live", online = true, count = 4),
+                    status("gtt_official", online = true, count = 12),
+                    status("busone_proxy", online = true, count = 0),
+                    status("gtt_trip_updates", online = true, count = 139),
+                ),
+                dataSourceMode = DataSourceMode.AUTO,
+            ),
+        )
+        assertFalse(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("mato_live", online = true, count = 4),
+                ),
+                dataSourceMode = DataSourceMode.AUTO,
+            ),
+        )
+        assertFalse(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("mato_live", online = true, count = 4),
+                    status("gtt_official", online = true, count = 0),
+                    status("busone_proxy", online = true, count = 0),
+                    status("gtt_trip_updates", online = true, count = 139),
+                ),
+                dataSourceMode = DataSourceMode.MATO_LIVE,
+            ),
+        )
+
+        // Fixed GTT Official mode triggers only when GTT Official is online with 0 and TripUpdates/MaTO is active
+        assertTrue(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("gtt_official", online = true, count = 0),
+                    status("gtt_trip_updates", online = true, count = 85),
+                ),
+                dataSourceMode = DataSourceMode.GTT_OFFICIAL,
+            ),
+        )
+        assertFalse(
+            GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = listOf(
+                    status("gtt_official", online = false, count = 0),
+                    status("gtt_trip_updates", online = true, count = 85),
+                ),
+                dataSourceMode = DataSourceMode.GTT_OFFICIAL,
+            ),
+        )
     }
 }

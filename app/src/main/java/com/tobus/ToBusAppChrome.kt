@@ -341,6 +341,7 @@ private fun LinePickerHost(
         isLoadingLines = pickerState.isLoadingLines,
         lineCatalogError = pickerState.lineCatalogError,
         userLocation = pickerState.userLocation,
+        isGlobalLineCountsUpstreamEmpty = pickerState.isGlobalLineCountsUpstreamEmpty,
         onSelectLine = viewModel::selectLine,
         onToggleFavoriteLine = viewModel::toggleFavoriteLine,
         onSearchStops = viewModel::searchStops,

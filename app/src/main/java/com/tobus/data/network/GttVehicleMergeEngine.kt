@@ -1,6 +1,8 @@
 package com.tobus.data.network
 
 import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.DataSourceMode
+import com.tobus.data.model.DataSourceStatus
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.TripDelayInfo
 
@@ -848,4 +850,37 @@ internal object GttVehicleMergeEngine {
 
     fun initialBearingDeg(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
         GttVehicleMergeKinematics.initialBearingDeg(lat1, lon1, lat2, lon2)
+
+    /**
+     * Returns `true` ONLY when there is positive, corroborated proof that citywide line counts
+     * are missing strictly because GTT/BusOne upstream `VehiclePositions` feeds returned empty
+     * (never masking app, network, or parsing failures, user-locked MaTO mode, or 0-service night hours).
+     */
+    fun isGlobalLineCountsUpstreamEmpty(
+        sourceStatuses: List<DataSourceStatus>,
+        dataSourceMode: DataSourceMode,
+    ): Boolean {
+        if (dataSourceMode == DataSourceMode.MATO_LIVE) return false
+        val gttStatus = sourceStatuses.firstOrNull { it.id == "gtt_official" }
+        val busOneStatus = sourceStatuses.firstOrNull { it.id == "busone_proxy" }
+        val requiredGlobalFeeds = when (dataSourceMode) {
+            DataSourceMode.AUTO -> {
+                if (gttStatus == null || busOneStatus == null) return false
+                listOf(gttStatus, busOneStatus)
+            }
+            DataSourceMode.GTT_OFFICIAL -> listOfNotNull(gttStatus)
+            DataSourceMode.BUSONE_PROXY -> listOfNotNull(busOneStatus)
+            DataSourceMode.MATO_LIVE -> return false
+        }
+        if (requiredGlobalFeeds.isEmpty()) return false
+        if (!requiredGlobalFeeds.all { it.isOnline && it.itemCount == 0 }) return false
+
+        val tripUpdatesAlive = sourceStatuses.any {
+            it.id == "gtt_trip_updates" && it.isOnline && it.itemCount > 0
+        }
+        val matoLiveAlive = sourceStatuses.any {
+            it.id == "mato_live" && it.isOnline && it.itemCount > 0
+        }
+        return tripUpdatesAlive || matoLiveAlive
+    }
 }

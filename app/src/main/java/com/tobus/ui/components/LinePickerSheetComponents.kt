@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Star
@@ -580,12 +581,44 @@ internal fun InactiveLinesSectionHeader(
 }
 
 @Composable
+internal fun UpstreamGlobalCountsNoticeBanner(
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(RegularTileFill, LineTileShape)
+            .border(1.dp, RegularTileBorder, LineTileShape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Info,
+            contentDescription = null,
+            tint = TextSubtitle,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = tr(
+                "Conteggi linee non disponibili dai server GTT in questo momento. Tocca una linea per vedere i mezzi live su mappa.",
+                "Line vehicle counts are temporarily unavailable from GTT servers. Tap any line to view live vehicles on the map.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSubtitle,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
 internal fun LineTileRow(
     row: LineRowItems,
     columnCount: Int,
     selectedLine: String,
     isFavoriteRow: Boolean,
     isInactiveRow: Boolean,
+    isGlobalCountsUnavailable: Boolean = false,
     starPath: Path,
     starOutlineStroke: Stroke,
     onSelectLine: (String) -> Unit,
@@ -606,6 +639,7 @@ internal fun LineTileRow(
                     isFavorite = isFavoriteRow,
                     highlightedFavorite = isFavoriteRow,
                     isInactive = isInactiveRow,
+                    isGlobalCountsUnavailable = isGlobalCountsUnavailable,
                     starPath = starPath,
                     starOutlineStroke = starOutlineStroke,
                     onToggleFavorite = onToggleFavorite,
@@ -632,6 +666,7 @@ private fun GlassLineTile(
     isFavorite: Boolean,
     highlightedFavorite: Boolean,
     isInactive: Boolean,
+    isGlobalCountsUnavailable: Boolean,
     starPath: Path,
     starOutlineStroke: Stroke,
     onToggleFavorite: (String) -> Unit,
@@ -643,6 +678,7 @@ private fun GlassLineTile(
     val isTramLine = isTurinTramLine(summary.lineCode)
     val countLabel = when {
         isNonLiveLine -> tr("Orari stimati", "Scheduled")
+        summary.activeVehicleCount == 0 && isGlobalCountsUnavailable -> tr("N/D · MaTO", "N/A · MaTO")
         isTramLine && summary.activeVehicleCount == 0 -> tr("0 tram", "0 trams")
         isTramLine && summary.activeVehicleCount == 1 -> tr("1 tram", "1 tram")
         isTramLine -> "${summary.activeVehicleCount} ${tr("tram", "trams")}"

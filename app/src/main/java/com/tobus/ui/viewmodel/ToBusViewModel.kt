@@ -221,6 +221,10 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             isLoadingLines = s.isLoadingLines,
             lineCatalogError = s.lineCatalogError,
             userLocation = s.userLocation,
+            isGlobalLineCountsUpstreamEmpty = com.tobus.data.network.GttVehicleMergeEngine.isGlobalLineCountsUpstreamEmpty(
+                sourceStatuses = s.sourceStatuses,
+                dataSourceMode = s.settings.dataSourceMode,
+            ),
         )
         if (_linePickerState.value != next) {
             _linePickerState.value = next

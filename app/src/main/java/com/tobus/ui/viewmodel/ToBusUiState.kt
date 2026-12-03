@@ -62,6 +62,7 @@ data class LinePickerUiState(
     val isLoadingLines: Boolean = false,
     val lineCatalogError: String? = null,
     val userLocation: UserLocationState? = null,
+    val isGlobalLineCountsUpstreamEmpty: Boolean = false,
 )
 
 @androidx.compose.runtime.Immutable
