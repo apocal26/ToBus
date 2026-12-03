@@ -30,6 +30,27 @@
 
 ---
 
+## In azione
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/demo_live_map.gif" alt="Mappa live Linea 10 e dettaglio vetture su ToBus" width="300" />
+      <br />
+      <sub><b>Mappa live e dettaglio vetture</b>: mezzi aggiornati in tempo reale con stato del segnale, capolinea reale e fonti di conferma.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/demo_stop_to_bus.gif" alt="Passaggi in fermata Politecnico e aggancio bus in diretta su ToBus" width="300" />
+      <br />
+      <sub><b>Dalla fermata al bus in un tocco</b>: tabellone arrivi in tempo reale, aggancio diretto del mezzo sulla mappa e ritorno rapido alla fermata.</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+---
+
 ## Funzionalità principali
 
 ### Mappa live, dettaglio mezzi e passaggi in fermata
