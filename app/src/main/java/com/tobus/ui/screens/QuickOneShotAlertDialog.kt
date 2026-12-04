@@ -39,7 +39,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,7 +101,10 @@ internal fun QuickOneShotAlertDialog(
         headsign?.trim()?.takeIf { it.isNotEmpty() }?.let(::shortTurinPlaceName)
     }
 
-    if (existingOneShotRule != null) {
+    val openedInCreateMode = remember(stop.stopId, lineCode) { existingOneShotRule == null }
+    var hasSubmittedCreate by remember(stop.stopId, lineCode) { mutableStateOf(false) }
+
+    if (!openedInCreateMode && existingOneShotRule != null) {
         val isWindowCurrentlyOpen = remember(existingOneShotRule, nowMillis) {
             ArrivalScheduleCalculator.findActiveWindow(existingOneShotRule, nowMillis) != null
         }
@@ -282,7 +284,7 @@ internal fun QuickOneShotAlertDialog(
                 val cancelInt = remember { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier
-                        .weight(1.25f)
+                        .weight(1f)
                         .height(48.dp)
                         .glassInteractive(cancelInt) {
                             onCancelExisting(existingOneShotRule.id)
@@ -290,13 +292,14 @@ internal fun QuickOneShotAlertDialog(
                         }
                         .testTag("quick_alert_cancel_existing_button"),
                     shape = RoundedCornerShape(999.dp),
-                    color = AccentRed,
+                    color = AccentRed.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, AccentRed.copy(alpha = 0.55f)),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = tr("Annulla avviso", "Cancel alert"),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = AccentRed,
                         )
                     }
                 }
@@ -713,12 +716,15 @@ internal fun QuickOneShotAlertDialog(
                 .fillMaxWidth()
                 .height(48.dp)
                 .glassInteractive(confirmInt) {
-                    onStartOneShot(
-                        startNow,
-                        if (startNow) null else scheduledMinuteOfDay,
-                        selectedLeadMinutes,
-                    )
-                    dismissModal()
+                    if (!hasSubmittedCreate) {
+                        hasSubmittedCreate = true
+                        onStartOneShot(
+                            startNow,
+                            if (startNow) null else scheduledMinuteOfDay,
+                            selectedLeadMinutes,
+                        )
+                        dismissModal()
+                    }
                 }
                 .testTag("quick_alert_confirm_button"),
             shape = RoundedCornerShape(999.dp),
