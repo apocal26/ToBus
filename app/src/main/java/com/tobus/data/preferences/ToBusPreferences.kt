@@ -443,6 +443,13 @@ class ToBusPreferences private constructor(context: Context) {
         }
     }
 
+    fun getLastFavoriteAlertCheckMillis(): Long =
+        prefs.getLong(KEY_LAST_FAV_ALERT_CHECK_MS, 0L)
+
+    fun setLastFavoriteAlertCheckMillis(millis: Long) {
+        prefs.edit().putLong(KEY_LAST_FAV_ALERT_CHECK_MS, millis).apply()
+    }
+
     fun getLastWidgetRefreshAttemptMillis(): Long =
         prefs.getLong(KEY_LAST_WIDGET_REFRESH_MS, 0L)
 
@@ -712,6 +719,7 @@ class ToBusPreferences private constructor(context: Context) {
         internal const val KEY_NOTIFY_ALERT_CATEGORIES = "notify_alert_categories_v1"
         private const val KEY_SEEN_ALERT_FINGERPRINTS = "seen_alert_fingerprints_v1"
         private const val KEY_ALERT_BASELINE_SEEDED = "alert_baseline_seeded_v1"
+        private const val KEY_LAST_FAV_ALERT_CHECK_MS = "last_favorite_alert_check_ms"
         internal const val KEY_HIDE_INACTIVE_MAP = "hide_inactive_map"
         internal const val KEY_FAVORITE_STOPS = "favorite_stops_v1"
         internal const val KEY_FAVORITE_LINES = "favorite_lines_v1"

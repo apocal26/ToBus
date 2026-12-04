@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp"
+    android:height="220dp"
+    android:viewportWidth="220"
+    android:viewportHeight="220">
+
+    <!-- Dark obsidian map canvas -->
+    <path
+        android:fillColor="#FF0F141D"
+        android:pathData="M0,0H220V220H0Z" />
+
+    <!-- Soft ambient urban blocks proportioned for 1:1 square card -->
+    <path
+        android:fillColor="#161D29"
+        android:pathData="M14,26H62V68H14Z M76,18H134V58H76Z M148,30H194V76H148Z M18,86H74V132H18Z M88,78H142V124H88Z M152,96H198V146H152Z M24,148H86V192H24Z M102,144H156V188H102Z" />
+
+    <!-- Stylized Turin orthogonal Roman street grid -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M0,44H220 M0,88H220 M0,132H220 M0,176H220 M44,0V220 M88,0V220 M132,0V220 M176,0V220"
+        android:strokeWidth="1.2"
+        android:strokeColor="#1D94A3B8" />
+
+    <!-- Diagonal Corso avenues -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M0,186L172,0 M12,24L198,220"
+        android:strokeWidth="2.1"
+        android:strokeColor="#2994A3B8" />
+
+    <!-- Stylized Po river glow & flow on east side -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M174,220C184,174 202,142 194,96C188,58 202,26 212,0"
+        android:strokeWidth="13"
+        android:strokeColor="#1E38BDF8"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M174,220C184,174 202,142 194,96C188,58 202,26 212,0"
+        android:strokeWidth="5"
+        android:strokeColor="#4D38BDF8"
+        android:strokeLineCap="round" />
+
+    <!-- Highlighted GTT transit route glow + crisp core polyline -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M24,166C54,146 72,134 98,118C124,102 144,96 168,74C180,62 190,52 198,42"
+        android:strokeWidth="9"
+        android:strokeColor="#38FBBF24"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M24,166C54,146 72,134 98,118C124,102 144,96 168,74C180,62 190,52 198,42"
+        android:strokeWidth="2.6"
+        android:strokeColor="#FFFBBF24"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Perfectly circular route stops -->
+    <path
+        android:fillColor="#FF0F141D"
+        android:pathData="M48,150m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0 M104,114m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0 M138,96m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0 M184,58m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FFFDE68A" />
+
+    <!-- Live GPS vehicles along the route (true 1:1 circles) -->
+    <path
+        android:fillColor="#40FBBF24"
+        android:pathData="M74,133m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <path
+        android:fillColor="#FFFBBF24"
+        android:pathData="M74,133m-5.5,0a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF" />
+
+    <path
+        android:fillColor="#4038BDF8"
+        android:pathData="M158,82m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <path
+        android:fillColor="#FF38BDF8"
+        android:pathData="M158,82m-5.5,0a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FFFFFFFF" />
+</vector>

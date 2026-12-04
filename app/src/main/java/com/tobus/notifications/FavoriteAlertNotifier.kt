@@ -1,6 +1,7 @@
 package com.tobus.notifications
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,6 +12,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -531,20 +534,54 @@ object FavoriteAlertNotifier {
 }
 
 /**
- * Zero-dependency, Doze-friendly periodic background scheduler using native Android [JobScheduler].
- * Runs roughly every 30 minutes only when network is available, notifications are enabled, AND
- * the user has at least one favorite line. Automatically persists across reboots.
+ * Dual-engine, zero-extra-permission, Doze-resilient periodic background scheduler:
+ * 1. Primary: Self-rescheduling [AlarmManager.setAndAllowWhileIdle] (`ELAPSED_REALTIME_WAKEUP`)
+ *    every 30 minutes (60 min in Battery Saver) so Pixel / Android 12-16 Doze & App Standby
+ *    buckets cannot defer favorite-line and GTT strike notifications for hours until app open.
+ * 2. Secondary & Network Recovery: Native [JobScheduler] periodic backup (`JOB_ID`) + one-shot
+ *    network-constrained retry (`RETRY_JOB_ID`) that fires the instant connectivity resumes if
+ *    an alarm woke while offline.
+ * Both engines share a persisted dedup timestamp (`MIN_BACKGROUND_CHECK_GAP_MS`) so they never
+ * double-fetch or waste battery, and automatically survive reboots and app updates.
  */
 object FavoriteAlertsScheduler {
 
     private const val TAG = "ToBusAlertScheduler"
     const val JOB_ID = 42_017
-    private const val PERIODIC_INTERVAL_MS = 30L * 60L * 1_000L
+    const val RETRY_JOB_ID = 42_018
+    private const val ALARM_REQUEST_CODE = 42_019
+    const val ACTION_FAVORITE_ALERTS_CHECK = "com.tobus.ACTION_FAVORITE_ALERTS_CHECK"
+    internal const val PERIODIC_INTERVAL_MS = 30L * 60L * 1_000L
+    internal const val POWER_SAVE_INTERVAL_MS = 60L * 60L * 1_000L
     private const val FLEX_INTERVAL_MS = 10L * 60L * 1_000L
+    internal const val MIN_BACKGROUND_CHECK_GAP_MS = 18L * 60L * 1_000L
 
     fun isJobScheduled(context: Context): Boolean {
-        val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return false
+        val scheduler = context.applicationContext
+            .getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return false
         return scheduler.getPendingJob(JOB_ID) != null
+    }
+
+    fun isAlarmScheduled(context: Context): Boolean {
+        val appContext = context.applicationContext
+        val flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        val existing = PendingIntent.getBroadcast(
+            appContext,
+            ALARM_REQUEST_CODE,
+            buildAlarmIntent(appContext),
+            flags,
+        )
+        return existing != null
+    }
+
+    fun syncScheduleFromPrefs(context: Context) {
+        val appContext = context.applicationContext
+        val prefs = ToBusPreferences.getInstance(appContext)
+        syncSchedule(
+            context = appContext,
+            enabled = prefs.currentSettings().notifyFavoriteLineAlerts,
+            hasFavoriteLines = prefs.currentFavoriteLines().isNotEmpty(),
+        )
     }
 
     fun syncSchedule(
@@ -552,24 +589,134 @@ object FavoriteAlertsScheduler {
         enabled: Boolean,
         hasFavoriteLines: Boolean,
     ) {
-        val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
+        val appContext = context.applicationContext
+        val scheduler = appContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
         val shouldSchedule = enabled && hasFavoriteLines
         if (!shouldSchedule) {
-            scheduler.cancel(JOB_ID)
+            scheduler?.cancel(JOB_ID)
+            scheduler?.cancel(RETRY_JOB_ID)
+            cancelAlarm(appContext)
             return
         }
-        val alreadyScheduled = scheduler.getPendingJob(JOB_ID) != null
-        if (alreadyScheduled) return
 
-        val component = ComponentName(context, FavoriteAlertsJobService::class.java)
-        val jobInfo = JobInfo.Builder(JOB_ID, component)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setPeriodic(PERIODIC_INTERVAL_MS, FLEX_INTERVAL_MS)
-            .setPersisted(true)
-            .build()
-        val result = runCatching { scheduler.schedule(jobInfo) }.getOrDefault(JobScheduler.RESULT_FAILURE)
-        if (result != JobScheduler.RESULT_SUCCESS) {
-            Log.w(TAG, "Scheduling FavoriteAlertsJobService non riuscito (code=$result)")
+        // 1. Keep AlarmManager chain armed (survives Pixel Adaptive Battery & Doze)
+        ensureAlarmScheduled(appContext)
+
+        // 2. Keep JobScheduler periodic job armed as network-aware backup & self-healer
+        if (scheduler != null && scheduler.getPendingJob(JOB_ID) == null) {
+            val component = ComponentName(appContext, FavoriteAlertsJobService::class.java)
+            val jobInfo = JobInfo.Builder(JOB_ID, component)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(PERIODIC_INTERVAL_MS, FLEX_INTERVAL_MS)
+                .setPersisted(true)
+                .build()
+            val result = runCatching { scheduler.schedule(jobInfo) }.getOrDefault(JobScheduler.RESULT_FAILURE)
+            if (result != JobScheduler.RESULT_SUCCESS) {
+                Log.w(TAG, "Scheduling FavoriteAlertsJobService non riuscito (code=$result)")
+            }
         }
+    }
+
+    fun ensureAlarmScheduled(context: Context) {
+        val appContext = context.applicationContext
+        if (!isAlarmScheduled(appContext)) {
+            scheduleNextAlarm(appContext)
+        }
+    }
+
+    fun scheduleNextAlarm(context: Context, delayMsOverride: Long? = null) {
+        val appContext = context.applicationContext
+        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intervalMs = delayMsOverride ?: computeAlarmIntervalMs(appContext)
+        val triggerAtElapsed = SystemClock.elapsedRealtime() + intervalMs
+        val pi = buildAlarmPendingIntent(appContext)
+        alarmManager.cancel(pi)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    triggerAtElapsed,
+                    pi,
+                )
+            } else {
+                alarmManager.set(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    triggerAtElapsed,
+                    pi,
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Fallback AlarmManager.set per avvisi: ${e.message}")
+            runCatching {
+                alarmManager.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAtElapsed, pi)
+            }
+        }
+    }
+
+    fun cancelAlarm(context: Context) {
+        val appContext = context.applicationContext
+        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        val existing = PendingIntent.getBroadcast(
+            appContext,
+            ALARM_REQUEST_CODE,
+            buildAlarmIntent(appContext),
+            flags,
+        )
+        if (existing != null) {
+            alarmManager?.cancel(existing)
+            existing.cancel()
+        }
+    }
+
+    fun scheduleNetworkRetry(context: Context) {
+        val appContext = context.applicationContext
+        val prefs = ToBusPreferences.getInstance(appContext)
+        if (!prefs.currentSettings().notifyFavoriteLineAlerts || prefs.currentFavoriteLines().isEmpty()) return
+        val scheduler = appContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
+        if (scheduler.getPendingJob(RETRY_JOB_ID) != null) return
+        val component = ComponentName(appContext, FavoriteAlertsJobService::class.java)
+        val jobInfo = JobInfo.Builder(RETRY_JOB_ID, component)
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setMinimumLatency(5_000L)
+            .setOverrideDeadline(20L * 60L * 1_000L)
+            .build()
+        runCatching { scheduler.schedule(jobInfo) }
+    }
+
+    fun cancelNetworkRetry(context: Context) {
+        val scheduler = context.applicationContext
+            .getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
+        scheduler.cancel(RETRY_JOB_ID)
+    }
+
+    internal fun shouldSkipAsRecentlyChecked(
+        lastCheckMillis: Long,
+        nowMillis: Long,
+        minGapMs: Long = MIN_BACKGROUND_CHECK_GAP_MS,
+    ): Boolean {
+        if (lastCheckMillis <= 0L) return false
+        val elapsed = nowMillis - lastCheckMillis
+        return elapsed in 0L until minGapMs
+    }
+
+    private fun computeAlarmIntervalMs(context: Context): Long {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        return if (pm?.isPowerSaveMode == true) POWER_SAVE_INTERVAL_MS else PERIODIC_INTERVAL_MS
+    }
+
+    private fun buildAlarmIntent(context: Context): Intent =
+        Intent(context, FavoriteAlertsReceiver::class.java).apply {
+            action = ACTION_FAVORITE_ALERTS_CHECK
+        }
+
+    private fun buildAlarmPendingIntent(context: Context): PendingIntent {
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return PendingIntent.getBroadcast(
+            context,
+            ALARM_REQUEST_CODE,
+            buildAlarmIntent(context),
+            flags,
+        )
     }
 }

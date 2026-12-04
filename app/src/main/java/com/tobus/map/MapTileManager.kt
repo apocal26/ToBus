@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -44,7 +45,12 @@ class MapTileManager private constructor(context: Context) {
     }
 
     private val httpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 48
+            maxRequestsPerHost = 20
+        }
         OkHttpClient.Builder()
+            .dispatcher(dispatcher)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .build()
@@ -116,6 +122,52 @@ class MapTileManager private constructor(context: Context) {
             val fallbackOsm = loadTile(z, wrappedX, y)
             fallbackOsm to true
         }
+
+    /**
+     * Cache-only (RAM + disk, zero network) lookup for a widget tile.
+     * Used by [TransitMapBitmapRenderer] to draw a cached parent-zoom quadrant if an edge tile
+     * ever times out on slow mobile data, preventing bare vertical strips at widget borders.
+     */
+    suspend fun getCachedWidgetTile(z: Int, x: Int, y: Int, style: MapStyle): Pair<Bitmap, Boolean>? =
+        withContext(Dispatchers.IO) {
+            val maxTile = 1 shl z
+            if (z < 0 || z > 19 || y < 0 || y >= maxTile) return@withContext null
+            val wrappedX = ((x % maxTile) + maxTile) % maxTile
+
+            val primaryCandidates: List<Pair<String, Boolean>> = when (style) {
+                MapStyle.VOYAGER -> listOf(tileKey("osm", z, wrappedX, y) to false)
+                MapStyle.SATELLITE -> listOf(
+                    tileKey("esrisat", z, wrappedX, y) to false,
+                    tileKey("wdark", z, wrappedX, y) to false,
+                    tileKey("osm", z, wrappedX, y) to true,
+                )
+                MapStyle.DARK -> listOf(
+                    tileKey("wdark", z, wrappedX, y) to false,
+                    tileKey("osm", z, wrappedX, y) to true,
+                )
+                MapStyle.POSITRON -> listOf(
+                    tileKey("wlight", z, wrappedX, y) to false,
+                    tileKey("osm", z, wrappedX, y) to true,
+                )
+            }
+            for ((key, needsFilter) in primaryCandidates) {
+                readCachedTile(key)?.let { return@withContext (it to needsFilter) }
+            }
+            null
+        }
+
+    private fun readCachedTile(key: String): Bitmap? {
+        memoryCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+        val diskFile = tileFile(key)
+        if (!diskFile.exists()) return null
+        val decoded = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
+        if (decoded != null) {
+            memoryCache.put(key, decoded)
+            return decoded
+        }
+        runCatching { diskFile.delete() }
+        return null
+    }
 
     private suspend fun loadWithDeduplication(
         key: String,
@@ -207,11 +259,13 @@ class MapTileManager private constructor(context: Context) {
             listOf(
                 // Minimalist dark architectural canvas with ZERO text/district labels
                 "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/$z/$y/$x",
+                "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/$z/$y/$x",
             )
         } else {
             listOf(
                 // Minimalist light architectural canvas with ZERO text/district labels
                 "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/$z/$y/$x",
+                "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/$z/$y/$x",
             )
         }
     }

@@ -166,6 +166,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                     }
                     if (currentSettings.notifyFavoriteLineAlerts && snapshot.alerts.isNotEmpty()) {
                         viewModelScope.launch(Dispatchers.IO) {
+                            preferences.setLastFavoriteAlertCheckMillis(evalNowMillis)
                             FavoriteAlertNotifier.processFetchedAlerts(
                                 context = appContext,
                                 alerts = snapshot.alerts,

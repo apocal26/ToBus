@@ -282,7 +282,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         private const val PERIODIC_REQUEST_CODE = 4041
         private const val PIN_CALLBACK_REQUEST_CODE_BASE = 5100
         internal const val WIDGET_NETWORK_TIMEOUT_MS = 7_500L
-        internal const val WIDGET_RENDER_TIMEOUT_MS = 3_000L
+        internal const val WIDGET_RENDER_TIMEOUT_MS = 4_500L
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         internal val widgetRefreshMutex = Mutex()

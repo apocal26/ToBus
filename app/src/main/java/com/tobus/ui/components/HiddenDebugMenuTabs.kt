@@ -72,6 +72,8 @@ internal data class DebugDiagnosticSnapshot(
     val permissionGranted: Boolean = false,
     val notifyEnabled: Boolean = false,
     val jobScheduled: Boolean = false,
+    val alarmScheduled: Boolean = false,
+    val lastAlertCheckMillis: Long = 0L,
     val baselineSeeded: Boolean = false,
     val seenFingerprintCount: Int = 0,
     val favoriteLines: List<String> = emptyList(),
@@ -289,9 +291,14 @@ internal fun DebugStatusAndSourcesTab(
                 value = "$activeLinesCount attive · $inactiveLinesCount a 0 mezzi",
                 accent = AccentCyan,
             )
+            val lastCheckLabel = if (snapshot.lastAlertCheckMillis > 0L) {
+                " · ultimo ${SimpleDateFormat("HH:mm", Locale.ITALY).format(java.util.Date(snapshot.lastAlertCheckMillis))}"
+            } else {
+                ""
+            }
             DebugStatusRow(
                 label = "Notifiche preferite",
-                value = "${if (snapshot.permissionGranted) "Permesso OK" else "No perm."} · ${if (snapshot.notifyEnabled) "ON" else "OFF"} · Job ${if (snapshot.jobScheduled) "#${FavoriteAlertsScheduler.JOB_ID}" else "no"}",
+                value = "${if (snapshot.permissionGranted) "Permesso OK" else "No perm."} · ${if (snapshot.notifyEnabled) "ON" else "OFF"} · Alarm ${if (snapshot.alarmScheduled) "OK" else "no"} · Job ${if (snapshot.jobScheduled) "#${FavoriteAlertsScheduler.JOB_ID}" else "no"}$lastCheckLabel",
                 accent = if (snapshot.permissionGranted && snapshot.notifyEnabled) AccentEmerald else TextSubtitle,
             )
             DebugStatusRow(

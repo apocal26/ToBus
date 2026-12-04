@@ -7,6 +7,7 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import com.tobus.data.model.BusVehicle
@@ -25,7 +26,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.pow
@@ -176,12 +176,14 @@ object TransitMapBitmapRenderer {
         val bitmap = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        val clipPath = Path().apply {
-            val r = cornerRadiusDp * scale
-            addRoundRect(RectF(0f, 0f, safeW.toFloat(), safeH.toFloat()), r, r, Path.Direction.CW)
-        }
         canvas.save()
-        canvas.clipPath(clipPath)
+        if (cornerRadiusDp > 0f) {
+            val clipPath = Path().apply {
+                val r = cornerRadiusDp * scale
+                addRoundRect(RectF(0f, 0f, safeW.toFloat(), safeH.toFloat()), r, r, Path.Direction.CW)
+            }
+            canvas.clipPath(clipPath)
+        }
 
         // 1. Minimalist base background
         drawBaseCanvas(canvas, safeW, safeH, settings.mapStyle)
@@ -276,7 +278,9 @@ object TransitMapBitmapRenderer {
         style: MapStyle,
     ) {
         val bg = when (style) {
-            MapStyle.DARK -> 0xFF0E1117.toInt()
+            // Harmonize with Esri Dark Gray Canvas (#2E3033 composited at alpha 215)
+            // so even total-offline rendering never shows a harsh black strip.
+            MapStyle.DARK -> 0xFF22252A.toInt()
             MapStyle.POSITRON -> 0xFFECEFF3.toInt()
             MapStyle.VOYAGER -> 0xFFF2EFE9.toInt()
             MapStyle.SATELLITE -> 0xFF0B1218.toInt()
@@ -284,17 +288,27 @@ object TransitMapBitmapRenderer {
         canvas.drawColor(bg)
     }
 
-    private suspend fun drawCleanMapTiles(
-        context: Context,
-        canvas: Canvas,
+    internal data class TileGridSpec(
+        val tileZoom: Int,
+        val drawnTileSize: Double,
+        val topLeftWorldX: Double,
+        val topLeftWorldY: Double,
+        val minTileX: Int,
+        val maxTileX: Int,
+        val minTileY: Int,
+        val maxTileY: Int,
+    ) {
+        val tileCount: Int
+            get() = (maxTileX - minTileX + 1).coerceAtLeast(0) * (maxTileY - minTileY + 1).coerceAtLeast(0)
+    }
+
+    internal fun computeVisibleTileGrid(
+        camera: CameraState,
         widthPx: Int,
         heightPx: Int,
-        camera: CameraState,
-        style: MapStyle,
-    ) {
-        val tileManager = MapTileManager.getInstance(context)
-        // Pick higher tile zoom so 256px tiles are downsampled (razor-sharp HiDPI) instead of upscaled/blurry
-        val tileZoom = (camera.zoom + 0.65).roundToInt().coerceIn(11, 16)
+    ): TileGridSpec {
+        // Slight HiDPI oversampling (+0.25) keeps tiles crisp without exploding into 35-45 HTTP requests
+        val tileZoom = (camera.zoom + 0.25).roundToInt().coerceIn(11, 16)
         val zoomScale = 2.0.pow(camera.zoom - tileZoom)
         val drawnTileSize = WebMercator.TILE_SIZE * zoomScale
 
@@ -306,14 +320,42 @@ object TransitMapBitmapRenderer {
         val topLeftWorldX = centerWorldX - widthPx / 2.0
         val topLeftWorldY = centerWorldY - heightPx / 2.0
 
+        val maxTileIndex = (1 shl tileZoom) - 1
         val minTileX = floor(topLeftWorldX / drawnTileSize).toInt()
-        val maxTileX = ceil((topLeftWorldX + widthPx) / drawnTileSize).toInt()
-        val minTileY = floor(topLeftWorldY / drawnTileSize).toInt()
-        val maxTileY = ceil((topLeftWorldY + heightPx) / drawnTileSize).toInt()
+        val maxTileX = floor((topLeftWorldX + widthPx - 0.01) / drawnTileSize).toInt()
+        val minTileY = floor(topLeftWorldY / drawnTileSize).toInt().coerceIn(0, maxTileIndex)
+        val maxTileY = floor((topLeftWorldY + heightPx - 0.01) / drawnTileSize).toInt().coerceIn(0, maxTileIndex)
 
-        val coords = mutableListOf<Pair<Int, Int>>()
-        for (ty in minTileY..maxTileY) {
-            for (tx in minTileX..maxTileX) {
+        return TileGridSpec(
+            tileZoom = tileZoom,
+            drawnTileSize = drawnTileSize,
+            topLeftWorldX = topLeftWorldX,
+            topLeftWorldY = topLeftWorldY,
+            minTileX = minTileX,
+            maxTileX = maxTileX,
+            minTileY = minTileY,
+            maxTileY = maxTileY,
+        )
+    }
+
+    private suspend fun drawCleanMapTiles(
+        context: Context,
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        camera: CameraState,
+        style: MapStyle,
+    ) {
+        val tileManager = MapTileManager.getInstance(context)
+        val grid = computeVisibleTileGrid(camera = camera, widthPx = widthPx, heightPx = heightPx)
+        val tileZoom = grid.tileZoom
+        val drawnTileSize = grid.drawnTileSize
+        val topLeftWorldX = grid.topLeftWorldX
+        val topLeftWorldY = grid.topLeftWorldY
+
+        val coords = ArrayList<Pair<Int, Int>>(grid.tileCount)
+        for (ty in grid.minTileY..grid.maxTileY) {
+            for (tx in grid.minTileX..grid.maxTileX) {
                 coords.add(tx to ty)
             }
         }
@@ -321,7 +363,7 @@ object TransitMapBitmapRenderer {
         val tiles = coroutineScope {
             coords.map { (tx, ty) ->
                 async {
-                    val loaded = withTimeoutOrNull(1_800L) {
+                    val loaded = withTimeoutOrNull(2_800L) {
                         tileManager.loadCleanWidgetTile(tileZoom, tx, ty, style)
                     }
                     QuadTile(tx, ty, loaded?.first, loaded?.second ?: false)
@@ -340,8 +382,6 @@ object TransitMapBitmapRenderer {
         }
 
         for (t in tiles) {
-            val bmp = t.bitmap
-            if (bmp == null || bmp.isRecycled) continue
             val left = (t.tx * drawnTileSize - topLeftWorldX).toFloat()
             val top = (t.ty * drawnTileSize - topLeftWorldY).toFloat()
             val dst = RectF(
@@ -350,7 +390,41 @@ object TransitMapBitmapRenderer {
                 (left + drawnTileSize).toFloat() + 0.5f,
                 (top + drawnTileSize).toFloat() + 0.5f,
             )
-            canvas.drawBitmap(bmp, null, dst, if (t.needsFilter) filteredPaint else nativePaint)
+            val bmp = t.bitmap
+            if (bmp != null && !bmp.isRecycled) {
+                canvas.drawBitmap(bmp, null, dst, if (t.needsFilter) filteredPaint else nativePaint)
+                continue
+            }
+
+            // Fallback: if an edge tile timed out on flaky mobile data, render the exact quadrant
+            // from any cached parent-zoom tile so no vertical dark gap ever appears along widget edges.
+            for (deltaZoom in 1..2) {
+                val parentZoom = tileZoom - deltaZoom
+                if (parentZoom < 10) break
+                val div = 1 shl deltaZoom
+                val parentX = Math.floorDiv(t.tx, div)
+                val parentY = Math.floorDiv(t.ty, div)
+                val cachedParent = tileManager.getCachedWidgetTile(parentZoom, parentX, parentY, style) ?: continue
+                val (parentBmp, parentNeedsFilter) = cachedParent
+                if (parentBmp.isRecycled) continue
+                val subX = Math.floorMod(t.tx, div)
+                val subY = Math.floorMod(t.ty, div)
+                val srcW = parentBmp.width / div
+                val srcH = parentBmp.height / div
+                val src = Rect(
+                    subX * srcW,
+                    subY * srcH,
+                    (subX + 1) * srcW,
+                    (subY + 1) * srcH,
+                )
+                canvas.drawBitmap(
+                    parentBmp,
+                    src,
+                    dst,
+                    if (parentNeedsFilter) filteredPaint else nativePaint,
+                )
+                break
+            }
         }
     }
 

@@ -3,9 +3,7 @@ package com.tobus.notifications
 import android.app.job.JobParameters
 import android.app.job.JobService
 import android.util.Log
-import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusPreferences
-import com.tobus.widget.FavoriteAlertsWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,11 +11,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Lightweight periodic background job that checks GTT GTFS-RT service alerts for the user's
- * favorite lines and posts a notification strictly for brand-new unseen alerts.
+ * Network-aware periodic backup & connectivity-recovery [JobService] for favorite-line and
+ * GTT network service alerts. Runs alongside [FavoriteAlertsReceiver]'s AlarmManager chain,
+ * automatically self-healing the alarm chain if Android ever cleared it, and delivering alerts
+ * the instant connectivity returns after offline periods.
  */
 class FavoriteAlertsJobService : JobService() {
 
@@ -25,39 +24,50 @@ class FavoriteAlertsJobService : JobService() {
     private var activeJob: Job? = null
 
     override fun onStartJob(params: JobParameters?): Boolean {
-        val prefs = ToBusPreferences.getInstance(applicationContext)
+        val appContext = applicationContext
+        val prefs = ToBusPreferences.getInstance(appContext)
         val settings = prefs.currentSettings()
         val favorites = prefs.currentFavoriteLines()
+        val isNetworkRetry = params?.jobId == FavoriteAlertsScheduler.RETRY_JOB_ID
+
         if (!settings.notifyFavoriteLineAlerts || favorites.isEmpty()) {
             FavoriteAlertsScheduler.syncSchedule(
-                context = applicationContext,
+                context = appContext,
                 enabled = settings.notifyFavoriteLineAlerts,
                 hasFavoriteLines = favorites.isNotEmpty(),
             )
             return false
         }
 
+        // Self-heal the AlarmManager chain whenever JobScheduler wakes
+        FavoriteAlertsScheduler.ensureAlarmScheduled(appContext)
+
+        if (!isNetworkRetry && FavoriteAlertsScheduler.shouldSkipAsRecentlyChecked(
+                lastCheckMillis = prefs.getLastFavoriteAlertCheckMillis(),
+                nowMillis = System.currentTimeMillis(),
+            )
+        ) {
+            return false
+        }
+
         activeJob?.cancel()
         activeJob = serviceScope.launch {
+            var succeeded = true
             try {
-                val repo = GttRealtimeRepository.getInstance(applicationContext)
-                val alerts = withTimeoutOrNull(14_000L) {
-                    repo.fetchServiceAlertsNow()
-                }
-                if (alerts != null) {
-                    FavoriteAlertNotifier.processFetchedAlerts(
-                        context = applicationContext,
-                        alerts = alerts,
-                        postNotifications = true,
-                    )
-                    FavoriteAlertsWidgetProvider.syncWithAlerts(applicationContext, alerts)
-                }
+                succeeded = FavoriteAlertsBackgroundRunner.runBackgroundCheck(
+                    context = appContext,
+                    triggerTag = if (isNetworkRetry) "JOB-RETRY" else "JOB",
+                    bypassRecentDedup = isNetworkRetry,
+                    totalTimeoutMs = 14_000L,
+                )
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
                 Log.d(TAG, "Controllo avvisi background saltato: ${e.message}")
+                succeeded = false
             } finally {
-                jobFinished(params, false)
+                // Retry with system backoff on one-shot recovery jobs if network failed transiently
+                jobFinished(params, isNetworkRetry && !succeeded)
             }
         }
         return true
@@ -66,7 +76,7 @@ class FavoriteAlertsJobService : JobService() {
     override fun onStopJob(params: JobParameters?): Boolean {
         activeJob?.cancel()
         activeJob = null
-        return false
+        return params?.jobId == FavoriteAlertsScheduler.RETRY_JOB_ID
     }
 
     override fun onDestroy() {

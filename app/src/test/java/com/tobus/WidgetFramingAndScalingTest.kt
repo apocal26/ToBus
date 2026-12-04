@@ -1,6 +1,7 @@
 package com.tobus
 
 import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.CameraState
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.RoutePattern
@@ -9,6 +10,7 @@ import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
+import com.tobus.map.TransitMapBitmapRenderer
 import com.tobus.map.WidgetMapCameraAndScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -289,5 +291,38 @@ class WidgetFramingAndScalingTest {
         assertEquals(0, WidgetDirectionFilter.DIR_0.directionId)
         assertEquals(1, WidgetDirectionFilter.DIR_1.directionId)
         assertNull(WidgetDirectionFilter.BOTH.directionId)
+    }
+
+    @Test
+    fun visibleTileGrid_coversFullWidgetEdgesWithoutOffByOneOrOverFetch() {
+        // Exact Metro M1 4x2 widget scenario (where old +0.65 zoom & ceil() fetched 40+ tiles and starved the left edge)
+        val camera = CameraState(centerLat = 45.051, centerLon = 7.648, zoom = 11.93)
+        val widthPx = 947
+        val heightPx = 437
+        val grid = TransitMapBitmapRenderer.computeVisibleTileGrid(
+            camera = camera,
+            widthPx = widthPx,
+            heightPx = heightPx,
+        )
+
+        val leftEdge = grid.minTileX * grid.drawnTileSize - grid.topLeftWorldX
+        val rightEdge = (grid.maxTileX + 1) * grid.drawnTileSize - grid.topLeftWorldX
+        val topEdge = grid.minTileY * grid.drawnTileSize - grid.topLeftWorldY
+        val bottomEdge = (grid.maxTileY + 1) * grid.drawnTileSize - grid.topLeftWorldY
+
+        // 100% edge-to-edge coverage (no uncovered border strips)
+        assertTrue("Left edge not covered: $leftEdge", leftEdge <= 0.0)
+        assertTrue("Right edge not covered: $rightEdge < $widthPx", rightEdge >= widthPx.toDouble())
+        assertTrue("Top edge not covered: $topEdge", topEdge <= 0.0)
+        assertTrue("Bottom edge not covered: $bottomEdge < $heightPx", bottomEdge >= heightPx.toDouble())
+
+        // No wasted completely off-screen trailing column/row
+        val lastColLeft = grid.maxTileX * grid.drawnTileSize - grid.topLeftWorldX
+        val lastRowTop = grid.maxTileY * grid.drawnTileSize - grid.topLeftWorldY
+        assertTrue("Extra off-screen right tile fetched (starts at $lastColLeft >= $widthPx)", lastColLeft < widthPx.toDouble())
+        assertTrue("Extra off-screen bottom tile fetched (starts at $lastRowTop >= $heightPx)", lastRowTop < heightPx.toDouble())
+
+        // Bounded concurrency: 4x2 widget must stay well under OkHttp's per-host pool (<= 20 tiles)
+        assertTrue("Tile count ${grid.tileCount} too high for 4x2 widget", grid.tileCount in 6..20)
     }
 }

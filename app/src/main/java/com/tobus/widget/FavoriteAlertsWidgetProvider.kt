@@ -303,6 +303,15 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             }
 
             val nowMillis = System.currentTimeMillis()
+            if (preloadedAlerts == null && fetchedAlerts != null && prefs.currentSettings().notifyFavoriteLineAlerts) {
+                prefs.setLastFavoriteAlertCheckMillis(nowMillis)
+                FavoriteAlertNotifier.processFetchedAlerts(
+                    context = context,
+                    alerts = fetchedAlerts,
+                    postNotifications = true,
+                    nowMillis = nowMillis,
+                )
+            }
             val timeStr = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(nowMillis))
             val rows = if (favorites.isEmpty()) {
                 emptyList()

@@ -620,6 +620,7 @@ internal object BusMapWidgetUpdater {
                     routePatterns = patterns,
                     favoriteStops = favorites,
                     isCompactSquare = compactVisual,
+                    cornerRadiusDp = 0f,
                     widgetConfig = effectiveWidgetConfig,
                     userLocation = widgetUserLocation,
                 )

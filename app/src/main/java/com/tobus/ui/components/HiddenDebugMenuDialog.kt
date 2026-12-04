@@ -123,6 +123,8 @@ fun HiddenDebugMenuDialog(
                 permissionGranted = FavoriteAlertNotifier.hasNotificationPermission(context),
                 notifyEnabled = prefs.currentSettings().notifyFavoriteLineAlerts,
                 jobScheduled = FavoriteAlertsScheduler.isJobScheduled(context),
+                alarmScheduled = FavoriteAlertsScheduler.isAlarmScheduled(context),
+                lastAlertCheckMillis = prefs.getLastFavoriteAlertCheckMillis(),
                 baselineSeeded = prefs.isAlertBaselineSeeded(),
                 seenFingerprintCount = prefs.getSeenAlertFingerprints().size,
                 favoriteLines = prefs.currentFavoriteLines(),
