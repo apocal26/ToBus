@@ -759,18 +759,18 @@ class VehicleTrackingLifecycleTest {
                       "type": "way",
                       "role": "outer",
                       "geometry": [
-                        {"lat": 45.0335, "lon": 7.5998},
-                        {"lat": 45.0335, "lon": 7.6026},
-                        {"lat": 45.0355, "lon": 7.6026}
+                        {"lat": 45.0383, "lon": 7.5868},
+                        {"lat": 45.0383, "lon": 7.5896},
+                        {"lat": 45.0403, "lon": 7.5896}
                       ]
                     },
                     {
                       "type": "way",
                       "role": "outer",
                       "geometry": [
-                        {"lat": 45.0355, "lon": 7.6026},
-                        {"lat": 45.0355, "lon": 7.5998},
-                        {"lat": 45.0335, "lon": 7.5998}
+                        {"lat": 45.0403, "lon": 7.5896},
+                        {"lat": 45.0403, "lon": 7.5868},
+                        {"lat": 45.0383, "lon": 7.5868}
                       ]
                     }
                   ]
@@ -884,6 +884,11 @@ class VehicleTrackingLifecycleTest {
         assertTrue(sanPaolo.radiusMeters > 75.0)
         val gerbido = parsed.first { it.name == "Deposito Gerbido" }
         assertTrue("Stitched relation outer ring must be valid", gerbido.hasVerifiedPolygon)
+
+        // Verify Overpass query uses fast quadtree bounding boxes (no slow around: scans) covering real Gerbido
+        val ql = GttDepotGeometryService.OVERPASS_DEPOTS_QL
+        assertFalse("Overpass query should avoid slow around: scans", ql.contains("around:"))
+        assertTrue("Overpass query should include Gerbido Via Paolo Gorini 26 bbox", ql.contains("45.0348,7.5817,45.0438,7.5947"))
     }
 
     @Test

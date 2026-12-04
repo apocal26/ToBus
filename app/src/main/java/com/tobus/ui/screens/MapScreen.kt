@@ -432,6 +432,7 @@ fun MapScreen(
                 }
             },
             onOpenLinePicker = onOpenLinePicker,
+            onSelectLine = onSelectLine,
             onOpenAlertsDialog = { showAlertsDialog = true },
             onUserLocationTap = handleUserLocationTap,
             onRefresh = onRefresh,
@@ -480,6 +481,8 @@ fun MapScreen(
                         health = health,
                         terminusName = terminusName,
                         currentStopName = currentStop?.name,
+                        terminusDeparture = uiState.selectedBusTerminusDeparture
+                            ?.takeIf { it.vehicleId == selBus.vehicleId },
                     )
                 }
 

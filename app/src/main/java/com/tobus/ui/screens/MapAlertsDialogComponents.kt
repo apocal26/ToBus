@@ -750,7 +750,7 @@ internal fun AlertsHeaderGhostButton(
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(30.dp)
                 .background(backdropFill, CircleShape)
                 .border(0.75.dp, backdropBorder, CircleShape),
             contentAlignment = Alignment.Center,

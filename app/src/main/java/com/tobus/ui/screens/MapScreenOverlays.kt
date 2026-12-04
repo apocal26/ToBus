@@ -359,6 +359,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             health = target.health,
                             terminusName = target.terminusName,
                             currentStopName = target.currentStopName,
+                            terminusDeparture = target.terminusDeparture,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,
                             routeColorPalette = palette,

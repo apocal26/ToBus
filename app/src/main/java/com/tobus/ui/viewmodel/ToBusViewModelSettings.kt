@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
+import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.LivePollInterval
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RefreshInterval
@@ -15,6 +16,7 @@ import com.tobus.data.preferences.ToBusConfigBackup
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.notifications.FavoriteAlertsScheduler
 import com.tobus.notifications.StopArrivalAlertScheduler
+import com.tobus.util.AppShortcutsManager
 import com.tobus.util.runSuspendCatching
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -101,10 +103,43 @@ internal fun ToBusViewModel.selectVehicleImpl(vehicle: BusVehicle?) {
     } else {
         null
     }
+    val evalNow = System.currentTimeMillis()
+    val currentSnapshot = _uiState.value
+    val instantDeparture = if (vehicle != null) {
+        val isExternal = currentSnapshot.focusedExternalVehicle?.vehicleId == vehicle.vehicleId &&
+            currentSnapshot.lineVehicles.none { it.vehicleId == vehicle.vehicleId }
+        val activePatterns = if (isExternal) {
+            currentSnapshot.focusedExternalRoutePatterns
+        } else {
+            currentSnapshot.routePatterns
+        }
+        if (activePatterns.isNotEmpty()) {
+            val health = GttFleetAnalyzer.assess(vehicle, activePatterns, evalNow)
+            if (health.isAtTerminus && !health.isInactiveOrSuspicious) {
+                val resolvedDir = GttFleetAnalyzer.resolveDirectionId(vehicle, activePatterns) ?: vehicle.directionId
+                val departingStop = GttFleetAnalyzer.findDepartingTerminusStop(vehicle, activePatterns, resolvedDir)
+                departingStop?.let { stop ->
+                    repository.resolveTerminusDepartureFast(
+                        bus = vehicle,
+                        departingStopId = stop.stopId,
+                        nowMillis = evalNow,
+                    )
+                }
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+    } else {
+        null
+    }
     _uiState.update { state ->
         val keepExternal = vehicle != null && state.focusedExternalVehicle?.vehicleId == vehicle.vehicleId
+        val keepDeparture = vehicle != null && state.selectedBusTerminusDeparture?.vehicleId == vehicle.vehicleId
         state.copy(
             selectedVehicleId = vehicle?.vehicleId,
+            selectedBusTerminusDeparture = instantDeparture ?: if (keepDeparture) state.selectedBusTerminusDeparture else null,
             focusedExternalVehicle = if (keepExternal) state.focusedExternalVehicle else null,
             focusedExternalTerminus = if (keepExternal) state.focusedExternalTerminus else null,
             focusedExternalRoutePatterns = if (keepExternal) state.focusedExternalRoutePatterns else emptyList(),
@@ -112,8 +147,96 @@ internal fun ToBusViewModel.selectVehicleImpl(vehicle: BusVehicle?) {
             stopArrivals = if (vehicle != null) emptyList() else state.stopArrivals,
             isLoadingStopArrivals = if (vehicle != null) false else state.isLoadingStopArrivals,
             cameraFlyRequest = flyReq ?: state.cameraFlyRequest,
-            nowMillis = System.currentTimeMillis(),
+            nowMillis = evalNow,
         )
+    }
+    syncSelectedBusTerminusDepartureImpl()
+}
+
+internal fun ToBusViewModel.syncSelectedBusTerminusDepartureImpl() {
+    val state = _uiState.value
+    val bus = state.selectedVehicle
+    if (bus == null) {
+        terminusDepartureJob?.cancel()
+        terminusDepartureJob = null
+        lastTerminusDepartureQueryKey = null
+        if (state.selectedBusTerminusDeparture != null) {
+            _uiState.update { it.copy(selectedBusTerminusDeparture = null) }
+        }
+        return
+    }
+    val isExternal = state.focusedExternalVehicle?.vehicleId == bus.vehicleId &&
+        state.lineVehicles.none { it.vehicleId == bus.vehicleId }
+    val activePatterns = if (isExternal) state.focusedExternalRoutePatterns else state.routePatterns
+    if (activePatterns.isEmpty()) {
+        if (state.selectedBusTerminusDeparture != null) {
+            _uiState.update { it.copy(selectedBusTerminusDeparture = null) }
+        }
+        return
+    }
+    val evalNow = System.currentTimeMillis()
+    val health = GttFleetAnalyzer.assess(bus, activePatterns, evalNow)
+    if (!health.isAtTerminus || health.isInactiveOrSuspicious) {
+        terminusDepartureJob?.cancel()
+        terminusDepartureJob = null
+        lastTerminusDepartureQueryKey = null
+        if (state.selectedBusTerminusDeparture != null) {
+            _uiState.update { it.copy(selectedBusTerminusDeparture = null) }
+        }
+        return
+    }
+    val resolvedDir = GttFleetAnalyzer.resolveDirectionId(bus, activePatterns) ?: bus.directionId
+    val departingStop = GttFleetAnalyzer.findDepartingTerminusStop(bus, activePatterns, resolvedDir)
+    if (departingStop == null) {
+        terminusDepartureJob?.cancel()
+        terminusDepartureJob = null
+        lastTerminusDepartureQueryKey = null
+        if (state.selectedBusTerminusDeparture != null) {
+            _uiState.update { it.copy(selectedBusTerminusDeparture = null) }
+        }
+        return
+    }
+    val minuteBucket = evalNow / 60_000L
+    val queryKey = "${bus.vehicleId}|${bus.lineCode}|${bus.tripId.orEmpty()}|${departingStop.stopId}|$minuteBucket"
+    if (queryKey == lastTerminusDepartureQueryKey &&
+        (terminusDepartureJob?.isActive == true || state.selectedBusTerminusDeparture?.vehicleId == bus.vehicleId)
+    ) {
+        return
+    }
+    // Check instant RAM/live cache before spawning any IO coroutine
+    val fastResolved = repository.resolveTerminusDepartureFast(
+        bus = bus,
+        departingStopId = departingStop.stopId,
+        nowMillis = evalNow,
+    )
+    if (fastResolved != null) {
+        lastTerminusDepartureQueryKey = queryKey
+        terminusDepartureJob?.cancel()
+        terminusDepartureJob = null
+        if (state.selectedBusTerminusDeparture != fastResolved) {
+            _uiState.update { current ->
+                if (current.selectedVehicleId != bus.vehicleId) current else current.copy(selectedBusTerminusDeparture = fastResolved)
+            }
+        }
+        return
+    }
+    lastTerminusDepartureQueryKey = queryKey
+    terminusDepartureJob?.cancel()
+    terminusDepartureJob = viewModelScope.launch(Dispatchers.IO) {
+        val resolved = runSuspendCatching {
+            repository.resolveTerminusDeparture(
+                bus = bus,
+                departingStopId = departingStop.stopId,
+                nowMillis = evalNow,
+            )
+        }.getOrNull()
+        _uiState.update { current ->
+            if (current.selectedVehicleId != bus.vehicleId) {
+                current
+            } else {
+                current.copy(selectedBusTerminusDeparture = resolved)
+            }
+        }
     }
 }
 
@@ -462,6 +585,7 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
                 routePatterns = if (lineChanged) emptyList() else state.routePatterns,
                 isLoadingInitialRoute = if (lineChanged) updated.hasSelectedLine else state.isLoadingInitialRoute,
                 selectedVehicleId = if (lineChanged) null else state.selectedVehicleId,
+                selectedBusTerminusDeparture = if (lineChanged) null else state.selectedBusTerminusDeparture,
                 focusedExternalVehicle = if (lineChanged) null else state.focusedExternalVehicle,
                 focusedExternalTerminus = if (lineChanged) null else state.focusedExternalTerminus,
                 focusedExternalRoutePatterns = if (lineChanged) emptyList() else state.focusedExternalRoutePatterns,
@@ -507,6 +631,11 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
                 hasFavoriteLines = lines.isNotEmpty(),
             )
             StopArrivalAlertScheduler.syncSchedule(appContext)
+            AppShortcutsManager.syncDynamicShortcuts(
+                context = appContext,
+                favoriteStops = stops,
+                favoriteLines = lines,
+            )
         }
         requestWidgetUpdatesAsync(
             includeMap = true,

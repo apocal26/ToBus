@@ -48,7 +48,7 @@ object GttFleetAnalyzer {
      * NEVER rendered as guessed circles on the map (see [GttDepot.hasVerifiedPolygon]).
      */
     val DEFAULT_TURIN_DEPOTS: List<GttDepot> = listOf(
-        GttDepot("Deposito Gerbido", 45.0345, 7.6012, 160.0),    // Via Paolo Gorini 26
+        GttDepot("Deposito Gerbido", 45.0393, 7.5882, 200.0),    // Via Paolo Gorini 26
         GttDepot("Deposito San Paolo", 45.0642, 7.6328, 105.0),  // Corso Trapani 154 / Via Monginevro
         GttDepot("Deposito Venaria", 45.1321, 7.6254, 150.0),    // Via Gaetano Amati 178, Venaria Reale
         GttDepot("Deposito Tortona", 45.0746, 7.7047, 105.0),    // Corso Tortona 53/55
@@ -230,6 +230,39 @@ object GttFleetAnalyzer {
         nowMillis: Long,
     ): VehicleHealthAssessment {
         return assessWithSpatial(bus, assessSpatial(bus, routePatterns, nowMillis), nowMillis)
+    }
+
+    /**
+     * Resolves the departing terminus stop (the first stop of a route pattern) near a bus
+     * sitting at a terminus. Prefers [resolvedDirectionId] when its starting terminus is within
+     * [TERMINUS_ONROUTE_LOOP_METERS], otherwise falls back to the nearest starting terminus
+     * (commonly the reverse direction when a bus finishes its trip and prepares to turn around).
+     */
+    fun findDepartingTerminusStop(
+        bus: BusVehicle,
+        routePatterns: List<RoutePattern>,
+        resolvedDirectionId: Int? = null,
+    ): TransitStop? {
+        if (routePatterns.isEmpty()) return null
+        var preferredStop: TransitStop? = null
+        var preferredDist = Double.MAX_VALUE
+        var nearestStop: TransitStop? = null
+        var nearestDist = Double.MAX_VALUE
+
+        for (pattern in routePatterns) {
+            val startStop = pattern.stops.firstOrNull() ?: continue
+            val d = haversineMeters(bus.latitude, bus.longitude, startStop.lat, startStop.lon)
+            if (d > TERMINUS_ONROUTE_LOOP_METERS) continue
+            if (resolvedDirectionId != null && pattern.directionId == resolvedDirectionId && d < preferredDist) {
+                preferredDist = d
+                preferredStop = startStop
+            }
+            if (d < nearestDist) {
+                nearestDist = d
+                nearestStop = startStop
+            }
+        }
+        return preferredStop ?: nearestStop
     }
 
     fun isMatoOnlySource(bus: BusVehicle): Boolean =

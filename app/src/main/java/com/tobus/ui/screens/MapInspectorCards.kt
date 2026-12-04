@@ -54,6 +54,7 @@ import com.tobus.R
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.TerminusDepartureInfo
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.data.model.VehicleHealthAssessment
 import com.tobus.data.model.shortTurinPlaceName
@@ -86,6 +87,7 @@ internal fun SelectedBusInspectorCard(
     health: VehicleHealthAssessment,
     terminusName: String?,
     currentStopName: String?,
+    terminusDeparture: TerminusDepartureInfo? = null,
     nowMillis: Long,
     colorByDirection: Boolean,
     routeColorPalette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
@@ -300,6 +302,9 @@ internal fun SelectedBusInspectorCard(
                 } else {
                     tr("Al capolinea", "At terminus")
                 }
+                val departureHint = remember(terminusDeparture, nowMillis / 15_000L) {
+                    terminusDeparture?.let { formatTerminusDepartureHint(it, nowMillis) }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -316,14 +321,28 @@ internal fun SelectedBusInspectorCard(
                         tint = badgeAccent,
                         modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                        text = terminusLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Column(
                         modifier = Modifier.weight(1f),
-                    )
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        Text(
+                            text = terminusLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (departureHint != null) {
+                            Text(
+                                text = departureHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSubtitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("bus_terminus_departure_hint"),
+                            )
+                        }
+                    }
                 }
             } else if (shortCurrentStop != null) {
                 Row(
@@ -548,3 +567,28 @@ internal fun formatDetailedAge(seconds: Long): String {
         else -> "${seconds / 3600L}h $suffix"
     }
 }
+
+internal fun formatTerminusDepartureHint(
+    info: TerminusDepartureInfo,
+    nowMillis: Long,
+): String? {
+    val minutes = info.minutesUntil(nowMillis)
+    if (minutes !in -1..60) return null
+    val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).apply {
+        timeZone = java.util.TimeZone.getTimeZone("Europe/Rome")
+    }.format(java.util.Date(info.departureEpochSeconds * 1000L))
+    val rel = if (minutes <= 0) {
+        tr("a breve", "soon")
+    } else {
+        tr("tra $minutes min", "in $minutes min")
+    }
+    return when {
+        info.isExactVehicleTrip && info.isRealtime ->
+            tr("Partenza stimata · $clock ($rel)", "Est. departure · $clock ($rel)")
+        info.isExactVehicleTrip ->
+            tr("Partenza corsa · $clock ($rel)", "Trip departure · $clock ($rel)")
+        else ->
+            tr("Partenza prevista · $clock ($rel)", "Scheduled departure · $clock ($rel)")
+    }
+}
+

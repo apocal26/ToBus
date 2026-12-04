@@ -564,6 +564,8 @@ fun WidgetMapConfigStep(
                     GlassCircleIconButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = tr("Torna alla scelta linea", "Back to line picker"),
+                        tint = TextPrimary,
+                        iconSize = 18.dp,
                         onClick = onChangeLine,
                         modifier = Modifier.testTag("widget_config_back_button"),
                     )

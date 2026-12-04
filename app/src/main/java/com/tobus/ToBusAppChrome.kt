@@ -2,6 +2,7 @@ package com.tobus
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -58,12 +59,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -90,15 +93,25 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusViewModel
 import com.tobus.data.model.ArrivalScheduleCalculator
+import com.tobus.data.model.FavoriteStop
+import com.tobus.data.model.WidgetStopConfig
 import com.tobus.data.model.tr
+import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.ui.components.WidgetLinePickerSheet
+import com.tobus.ui.components.WidgetStopConfigurator
+import com.tobus.ui.components.sortStopWidgetLineCodes
+import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.screens.QuickOneShotAlertDialog
 import com.tobus.ui.screens.QuickOneShotAlertRequest
 import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.viewmodel.WidgetPreviewSize
 import com.tobus.widget.BusMapWidgetProvider
+import com.tobus.widget.StopArrivalsWidgetProvider
 import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.data.model.StopSearchEntry
+import com.tobus.util.runSuspendCatching
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal enum class AppDestination(
     val route: String,
@@ -121,6 +134,8 @@ internal fun ToBusAppOverlays(
     showLinePicker: Boolean,
     pendingPinMapPreviewSize: WidgetPreviewSize?,
     onDismissPinMapWidget: () -> Unit,
+    showPinStopWidgetConfigurator: Boolean = false,
+    onDismissPinStopWidget: () -> Unit = {},
     showArrivalAlertsScreen: Boolean,
     onDismissArrivalAlertsScreen: () -> Unit,
     quickAlertRequest: QuickOneShotAlertRequest?,
@@ -176,6 +191,31 @@ internal fun ToBusAppOverlays(
                 onDismiss = { onDismissPinMapWidget() },
             )
         }
+    }
+
+    AnimatedVisibility(
+        visible = showPinStopWidgetConfigurator,
+        enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
+            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
+            slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 4 },
+        exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
+            scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
+            slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        WidgetStopConfiguratorHost(
+            favoriteStops = uiState.favoriteStops,
+            favoriteLines = uiState.favoriteLines,
+            onAddFavoriteStop = { newStop -> viewModel.toggleFavoriteStop(newStop.toTransitStop()) },
+            onConfirmConfig = { chosenConfig ->
+                onDismissPinStopWidget()
+                StopArrivalsWidgetProvider.requestPinWidget(
+                    context = appContext,
+                    config = chosenConfig,
+                )
+            },
+            onDismiss = onDismissPinStopWidget,
+        )
     }
 
     AnimatedVisibility(
@@ -350,6 +390,7 @@ private fun LinePickerHost(
         isGlobalLineCountsUpstreamEmpty = pickerState.isGlobalLineCountsUpstreamEmpty,
         onSelectLine = viewModel::selectLine,
         onToggleFavoriteLine = viewModel::toggleFavoriteLine,
+        onReorderFavoriteLines = viewModel::reorderFavoriteLines,
         onSearchStops = viewModel::searchStops,
         onSelectStop = onSelectStop,
         onRetryLoadLines = { viewModel.ensureLineCatalogLoaded(force = true) },
@@ -386,6 +427,81 @@ private fun WidgetLinePickerHost(
         onRetryLoadLines = { viewModel.ensureLineCatalogLoaded(force = true) },
         onDismiss = onDismiss,
     )
+}
+
+@Composable
+private fun WidgetStopConfiguratorHost(
+    favoriteStops: List<FavoriteStop>,
+    favoriteLines: List<String>,
+    onAddFavoriteStop: (FavoriteStop) -> Unit,
+    onConfirmConfig: (WidgetStopConfig) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var stopSearchIndex by remember { mutableStateOf<List<StopSearchEntry>>(emptyList()) }
+    var availableLinesByStopId by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    var isLoadingStopLines by remember { mutableStateOf(true) }
+
+    BackHandler(onBack = onDismiss)
+
+    LaunchedEffect(favoriteStops) {
+        isLoadingStopLines = true
+        val loaded = withContext(Dispatchers.IO) {
+            val repo = GttRealtimeRepository.getInstance(context.applicationContext)
+            val index = runSuspendCatching { repo.getStopSearchIndex() }.getOrDefault(emptyList())
+            val indexById = index.associateBy { it.stopId.trim().lowercase() }
+            val indexByCode = index.associateBy { it.stopCode.trim().lowercase() }
+            val byId = HashMap<String, List<String>>(favoriteStops.size)
+
+            for (fav in favoriteStops) {
+                val set = LinkedHashSet<String>()
+                val entry = indexById[fav.stopId.trim().lowercase()]
+                    ?: indexByCode[fav.stopCode.trim().lowercase()]
+                entry?.lines?.forEach { set.add(it) }
+                if (fav.lineCode.isNotBlank()) set.add(fav.lineCode)
+                if (set.size <= 1) {
+                    val liveArrivals = runSuspendCatching {
+                        repo.fetchStopArrivals(
+                            stop = fav.toTransitStop(),
+                            preferredLine = fav.lineCode,
+                            liveVehicles = emptyList(),
+                        )
+                    }.getOrDefault(emptyList())
+                    liveArrivals.forEach { set.add(it.lineCode) }
+                }
+                byId[fav.stopId] = sortStopWidgetLineCodes(set)
+            }
+            index to byId
+        }
+        stopSearchIndex = loaded.first
+        availableLinesByStopId = loaded.second
+        isLoadingStopLines = false
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xF505070B)),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        AmbientGlowBackground(accentColor = ToBusThemeTokens.secondaryAccent)
+        WidgetStopConfigurator(
+            favoriteStops = favoriteStops,
+            favoriteLines = favoriteLines,
+            availableLinesByStopId = availableLinesByStopId,
+            isLoadingStopLines = isLoadingStopLines,
+            initialConfig = null,
+            isReconfiguring = false,
+            stopSearchCandidates = stopSearchIndex,
+            onAddFavoriteStop = onAddFavoriteStop,
+            onConfirm = onConfirmConfig,
+            onClose = onDismiss,
+            applyStatusBarPadding = true,
+            modifier = Modifier
+                .widthIn(max = 600.dp)
+                .fillMaxSize(),
+        )
+    }
 }
 
 private val NavSliderShape = RoundedCornerShape(999.dp)

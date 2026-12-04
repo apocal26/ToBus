@@ -103,6 +103,23 @@ private val SheetTopRimBrush = Brush.verticalGradient(
     colors = listOf(Color(0x38FFFFFF), Color(0x10FFFFFF), Color.Transparent),
 )
 
+internal fun moveFavoriteLineByStep(
+    favoriteLines: List<String>,
+    lineCode: String,
+    delta: Int,
+): List<String>? {
+    if (delta == 0 || favoriteLines.size < 2) return null
+    val cleanTarget = lineCode.trim()
+    val idx = favoriteLines.indexOfFirst { it.equals(cleanTarget, ignoreCase = true) }
+    if (idx < 0) return null
+    val nextIdx = idx + delta
+    if (nextIdx !in favoriteLines.indices) return null
+    val updated = favoriteLines.toMutableList()
+    val moved = updated.removeAt(idx)
+    updated.add(nextIdx, moved)
+    return updated
+}
+
 /**
  * In-window Line & Stop Picker sheet designed for locked 90/120fps scrolling:
  * - Lives directly inside the main Activity window (NO translucent ModalBottomSheet Dialog window).
@@ -124,6 +141,7 @@ fun LinePickerSheet(
     isGlobalLineCountsUpstreamEmpty: Boolean = false,
     onSelectLine: (String) -> Unit,
     onToggleFavoriteLine: (String) -> Unit = {},
+    onReorderFavoriteLines: (List<String>) -> Unit = {},
     onSearchStops: (String) -> Unit,
     onSelectStop: (StopSearchEntry) -> Unit,
     onRetryLoadLines: () -> Unit = {},
@@ -135,6 +153,7 @@ fun LinePickerSheet(
     var lineQuery by remember { mutableStateOf("") }
     var stopQuery by remember { mutableStateOf("") }
     var showInactiveLines by remember { mutableStateOf(false) }
+    var reorderingLineCode by remember { mutableStateOf<String?>(null) }
 
     // Freeze activeLines snapshot while the picker is open so background telemetry never causes
     // grid recompositions mid-scroll; allow upgrade from empty, single-line, larger catalog, or 0-count fallback.
@@ -237,8 +256,20 @@ fun LinePickerSheet(
                 })
     }
 
+    val canReorderFavorites = favoriteCodesNormalized.size >= 2 && cleanedLineQuery.isEmpty()
+    LaunchedEffect(canReorderFavorites, favoriteSet, activeTab) {
+        if (!canReorderFavorites || activeTab != PickerTab.LINES ||
+            (reorderingLineCode != null && !favoriteSet.contains(reorderingLineCode!!.uppercase()))
+        ) {
+            reorderingLineCode = null
+        }
+    }
+    val favoriteOrderMap = remember(favoriteCodesNormalized) {
+        favoriteCodesNormalized.mapIndexed { idx, code -> code.uppercase() to idx }.toMap()
+    }
     val latestOnSelectLine by rememberUpdatedState(onSelectLine)
     val latestOnToggleFavoriteLine by rememberUpdatedState(onToggleFavoriteLine)
+    val latestOnReorderFavoriteLines by rememberUpdatedState(onReorderFavoriteLines)
     val latestOnSelectStop by rememberUpdatedState(onSelectStop)
     val latestOnRetryLoadLines by rememberUpdatedState(onRetryLoadLines)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
@@ -263,6 +294,7 @@ fun LinePickerSheet(
     val stopListState = rememberLazyListState()
 
     BackHandler(enabled = !isInitialSetup, onBack = latestOnDismiss)
+    BackHandler(enabled = reorderingLineCode != null) { reorderingLineCode = null }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -691,8 +723,8 @@ fun LinePickerSheet(
                             ((maxWidth - 40.dp + 10.dp) / 104.dp).toInt().coerceIn(3, 5)
                         }
                         val favoriteRows = remember(favoriteSummaries, columnCount) {
-                            favoriteSummaries.chunked(columnCount).map { row ->
-                                LineRowItems(key = "fav_row_${row.first().lineCode}", items = row)
+                            favoriteSummaries.chunked(columnCount).mapIndexed { rowIdx, row ->
+                                LineRowItems(key = "fav_row_$rowIdx", items = row)
                             }
                         }
                         val regularRows = remember(primaryRegularLines, columnCount) {
@@ -726,6 +758,18 @@ fun LinePickerSheet(
                                 latestOnToggleFavoriteLine(code)
                             }
                         }
+                        val pickFavoriteForReorder = remember(view, canReorderFavorites) {
+                            { code: String ->
+                                if (canReorderFavorites) {
+                                    val entering = reorderingLineCode == null
+                                    performLightHaptic(
+                                        view,
+                                        if (entering) LightHapticKind.TOGGLE_ON else LightHapticKind.TAP_SOFT,
+                                    )
+                                    reorderingLineCode = code.uppercase()
+                                }
+                            }
+                        }
 
                         // Pre-chunked LazyColumn cuts lazy subcomposition slots by 3x-5x during flings
                         // compared to LazyVerticalGrid, keeping scrolling locked at 90/120fps from frame 1.
@@ -748,6 +792,8 @@ fun LinePickerSheet(
                                 }
                             }
                             if (favoriteRows.isNotEmpty()) {
+                                val activeReorderCode = reorderingLineCode
+                                val isFavoriteReorderActive = canReorderFavorites && activeReorderCode != null
                                 item(
                                     key = "header_favorites",
                                     contentType = "section_header",
@@ -756,8 +802,45 @@ fun LinePickerSheet(
                                         title = tr("Linee preferite", "Favorite lines"),
                                         count = favoriteSummaries.size,
                                         isFavoriteHeader = true,
+                                        trailingHint = if (canReorderFavorites) {
+                                            tr("Tieni premuto per ordinare", "Hold to reorder")
+                                        } else {
+                                            null
+                                        },
+                                        isReorderMode = isFavoriteReorderActive,
+                                        onDoneReorder = { reorderingLineCode = null },
                                         modifier = Modifier.testTag("favorite_lines_section_header"),
                                     )
+                                }
+                                if (isFavoriteReorderActive) {
+                                    val activeReorderIdx = favoriteOrderMap[activeReorderCode.uppercase()] ?: -1
+                                    if (activeReorderIdx >= 0) {
+                                        item(
+                                            key = "favorite_reorder_bar",
+                                            contentType = "favorite_reorder_bar",
+                                        ) {
+                                            FavoriteLineReorderBar(
+                                                lineCode = activeReorderCode,
+                                                currentIndex = activeReorderIdx,
+                                                totalCount = favoriteCodesNormalized.size,
+                                                onMoveLeft = {
+                                                    moveFavoriteLineByStep(
+                                                        favoriteLines = favoriteCodesNormalized,
+                                                        lineCode = activeReorderCode,
+                                                        delta = -1,
+                                                    )?.let(latestOnReorderFavoriteLines)
+                                                },
+                                                onMoveRight = {
+                                                    moveFavoriteLineByStep(
+                                                        favoriteLines = favoriteCodesNormalized,
+                                                        lineCode = activeReorderCode,
+                                                        delta = 1,
+                                                    )?.let(latestOnReorderFavoriteLines)
+                                                },
+                                                modifier = Modifier.testTag("favorite_reorder_bar"),
+                                            )
+                                        }
+                                    }
                                 }
                                 items(
                                     items = favoriteRows,
@@ -771,10 +854,14 @@ fun LinePickerSheet(
                                         isFavoriteRow = true,
                                         isInactiveRow = false,
                                         isGlobalCountsUnavailable = isGlobalLineCountsUpstreamEmpty,
+                                        isReorderMode = isFavoriteReorderActive,
+                                        reorderingLineCode = activeReorderCode,
+                                        favoriteOrderMap = favoriteOrderMap,
                                         starPath = sharedStarPath,
                                         starOutlineStroke = sharedStarOutlineStroke,
                                         onSelectLine = selectAndDismiss,
                                         onToggleFavorite = toggleFavoriteStable,
+                                        onLongPressFavorite = if (canReorderFavorites) pickFavoriteForReorder else null,
                                     )
                                 }
                                 if (regularRows.isNotEmpty()) {

@@ -1,0 +1,206 @@
+package com.tobus.widget
+
+import android.app.ActivityManager
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.tobus.data.model.FavoriteStop
+import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.WidgetStopConfig
+import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.ui.components.WidgetStopConfigurator
+import com.tobus.ui.components.sortStopWidgetLineCodes
+import com.tobus.ui.glass.AmbientGlowBackground
+import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.theme.ToBusTheme
+import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.util.AppShortcutsManager
+import com.tobus.util.runSuspendCatching
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Configuration Activity launched by Android whenever the user places a ToBus Stops Widget
+ * from the Home Screen — or reconfigures an existing Stops Widget on Android 9+.
+ *
+ * Mirrors [BusMapWidgetConfigureActivity] so the user gets a clear, guided choice of:
+ * - Target favorite stop (or cycle-all mode)
+ * - All lines vs selected lines filter
+ */
+class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
+
+    private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        setResult(RESULT_CANCELED)
+
+        appWidgetId = intent?.extras?.getInt(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID,
+        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finish()
+            return
+        }
+
+        val prefs = ToBusPreferences.getInstance(applicationContext)
+        val existingConfig = prefs.getStopWidgetConfig(appWidgetId)
+
+        // Honor a configuration just completed in-app right before pinning without asking twice
+        if (existingConfig == null) {
+            val freshInAppConfig = prefs.consumePendingPinStopWidgetConfigIfFresh()
+            if (freshInAppConfig != null) {
+                completeConfiguration(freshInAppConfig)
+                return
+            }
+        }
+
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+        )
+
+        val currentSettings = prefs.currentSettings()
+        val activePalette = currentSettings.routeColorPalette
+        val favoriteLines = prefs.currentFavoriteLines()
+        val repo = GttRealtimeRepository.getInstance(applicationContext)
+        val isReconfiguring = existingConfig != null
+
+        val isReducedMotion = run {
+            val activityManager = applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val isLowRam = activityManager?.isLowRamDevice == true
+            val isAnimatorDisabled = runCatching {
+                Settings.Global.getFloat(
+                    contentResolver,
+                    Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f,
+                ) == 0f
+            }.getOrDefault(false)
+            isLowRam || isAnimatorDisabled
+        }
+
+        setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
+                ToBusTheme(palette = activePalette) {
+                    var favoriteStops by remember { mutableStateOf(prefs.currentFavoriteStops()) }
+                    var stopSearchIndex by remember { mutableStateOf<List<StopSearchEntry>>(emptyList()) }
+                    var availableLinesByStopId by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+                    var isLoadingStopLines by remember { mutableStateOf(true) }
+
+                    LaunchedEffect(favoriteStops) {
+                        isLoadingStopLines = true
+                        val loaded = withContext(Dispatchers.IO) {
+                            val index = runSuspendCatching { repo.getStopSearchIndex() }
+                                .getOrDefault(emptyList())
+                            val byId = HashMap<String, MutableSet<String>>(favoriteStops.size)
+                            val indexById = index.associateBy { it.stopId.trim().lowercase() }
+                            val indexByCode = index.associateBy { it.stopCode.trim().lowercase() }
+
+                            for (fav in favoriteStops) {
+                                val set = LinkedHashSet<String>()
+                                val entry = indexById[fav.stopId.trim().lowercase()]
+                                    ?: indexByCode[fav.stopCode.trim().lowercase()]
+                                entry?.lines?.forEach { set.add(it) }
+                                if (fav.lineCode.isNotBlank()) set.add(fav.lineCode)
+
+                                // If static index has no lines for this stop yet, peek live arrivals once
+                                if (set.size <= 1) {
+                                    val liveArrivals = runSuspendCatching {
+                                        repo.fetchStopArrivals(
+                                            stop = fav.toTransitStop(),
+                                            preferredLine = fav.lineCode,
+                                            liveVehicles = emptyList(),
+                                        )
+                                    }.getOrDefault(emptyList())
+                                    liveArrivals.forEach { set.add(it.lineCode) }
+                                }
+                                byId[fav.stopId] = set
+                            }
+                            index to byId.mapValues { (_, lines) -> sortStopWidgetLineCodes(lines) }
+                        }
+                        stopSearchIndex = loaded.first
+                        availableLinesByStopId = loaded.second
+                        isLoadingStopLines = false
+                    }
+
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        AmbientGlowBackground(accentColor = ToBusThemeTokens.secondaryAccent)
+                        WidgetStopConfigurator(
+                            favoriteStops = favoriteStops,
+                            favoriteLines = favoriteLines,
+                            availableLinesByStopId = availableLinesByStopId,
+                            isLoadingStopLines = isLoadingStopLines,
+                            initialConfig = existingConfig,
+                            isReconfiguring = isReconfiguring,
+                            stopSearchCandidates = stopSearchIndex,
+                            onAddFavoriteStop = { newStop: FavoriteStop ->
+                                val (updated, _) = prefs.toggleFavoriteStop(newStop)
+                                favoriteStops = updated
+                                AppShortcutsManager.syncDynamicShortcuts(
+                                    context = applicationContext,
+                                    favoriteStops = updated,
+                                    favoriteLines = favoriteLines,
+                                )
+                            },
+                            onConfirm = { confirmedConfig ->
+                                completeConfiguration(confirmedConfig)
+                            },
+                            onClose = {
+                                setResult(RESULT_CANCELED)
+                                finish()
+                            },
+                            applyStatusBarPadding = true,
+                            modifier = Modifier
+                                .widthIn(max = 600.dp)
+                                .fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun completeConfiguration(config: WidgetStopConfig) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            setResult(RESULT_CANCELED)
+            finish()
+            return
+        }
+        val prefs = ToBusPreferences.getInstance(applicationContext)
+        prefs.setStopWidgetConfig(appWidgetId, config)
+        StopArrivalsWidgetProvider.updateConfiguredWidget(
+            context = applicationContext,
+            appWidgetId = appWidgetId,
+            config = config,
+        )
+        val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        setResult(RESULT_OK, resultValue)
+        finish()
+    }
+}

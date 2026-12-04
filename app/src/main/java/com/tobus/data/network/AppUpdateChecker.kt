@@ -151,34 +151,59 @@ object AppUpdateChecker {
         return "$owner/$repo"
     }
 
+    private data class ParsedVersion(
+        val numericParts: List<Int>,
+        val isPreRelease: Boolean,
+    )
+
     /**
-     * Compares semantic/dotted numeric versions (e.g. `1.0` vs `v1.1.0`, `1.9` vs `1.10.0`).
-     * Returns `true` strictly when [remoteTag] is higher than [currentVersion].
+     * Compares semantic/dotted numeric versions (e.g. `1.0` vs `v1.1.0`, `1.9` vs `1.10.0`,
+     * and installed prereleases like `1.0.1_beta_1` or `1.0.1-rc.1` vs stable `v1.0.1`).
+     * Never considers a remote prerelease tag as a valid update target.
      */
     internal fun isRemoteNewer(currentVersion: String, remoteTag: String): Boolean {
-        val currentParts = parseNumericVersionParts(currentVersion)
-        val remoteParts = parseNumericVersionParts(remoteTag)
-        if (remoteParts.isEmpty()) return false
-        if (currentParts.isEmpty()) return true
-        val maxLen = maxOf(currentParts.size, remoteParts.size)
+        val current = parseVersion(currentVersion)
+        val remote = parseVersion(remoteTag)
+        if (remote.numericParts.isEmpty() || remote.isPreRelease) return false
+        if (current.numericParts.isEmpty()) return true
+        val maxLen = maxOf(current.numericParts.size, remote.numericParts.size)
         for (i in 0 until maxLen) {
-            val cur = currentParts.getOrElse(i) { 0 }
-            val rem = remoteParts.getOrElse(i) { 0 }
+            val cur = current.numericParts.getOrElse(i) { 0 }
+            val rem = remote.numericParts.getOrElse(i) { 0 }
             if (rem != cur) return rem > cur
         }
-        return false
+        return current.isPreRelease
     }
 
-    private fun parseNumericVersionParts(raw: String): List<Int> {
-        val stripped = raw.trim()
+    private fun parseVersion(raw: String): ParsedVersion {
+        val withoutBuild = raw.trim()
             .removePrefix("v")
             .removePrefix("V")
-            .substringBefore('-')
             .substringBefore('+')
-        if (stripped.isEmpty()) return emptyList()
-        return stripped.split('.').mapNotNull { seg ->
-            seg.filter { it.isDigit() }.toIntOrNull()
+            .trim()
+        if (withoutBuild.isEmpty()) return ParsedVersion(emptyList(), isPreRelease = false)
+
+        val sepIdx = withoutBuild.indexOfFirst { it == '-' || it == '_' }
+        val coreRaw = if (sepIdx >= 0) withoutBuild.substring(0, sepIdx) else withoutBuild
+        val hasSeparatorSuffix = sepIdx >= 0 && withoutBuild.substring(sepIdx + 1).isNotBlank()
+
+        var hasInlineAlphaSuffix = false
+        val parts = mutableListOf<Int>()
+        for (seg in coreRaw.split('.')) {
+            val trimmedSeg = seg.trim()
+            if (trimmedSeg.isEmpty()) continue
+            val leadingDigits = trimmedSeg.takeWhile { it.isDigit() }
+            if (leadingDigits.length < trimmedSeg.length) {
+                hasInlineAlphaSuffix = true
+            }
+            leadingDigits.toIntOrNull()?.let { parts.add(it) }
+            if (leadingDigits.length < trimmedSeg.length) break
         }
+
+        return ParsedVersion(
+            numericParts = parts,
+            isPreRelease = hasSeparatorSuffix || hasInlineAlphaSuffix,
+        )
     }
 
     internal fun currentDeviceAbis(): List<String> = runCatching {

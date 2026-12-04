@@ -64,6 +64,17 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".widget.StopArrivalsWidgetConfigureActivity"
+            android:exported="true"
+            android:label="@string/widget_configure_stops_title"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.ToBus">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Widget 2x2 Quadrato -->
         <receiver
             android:name=".widget.BusMapWidgetSquareProvider"

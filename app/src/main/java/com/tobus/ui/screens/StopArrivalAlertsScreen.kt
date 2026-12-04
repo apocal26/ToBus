@@ -188,6 +188,8 @@ fun StopArrivalAlertsScreen(
                 GlassCircleIconButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = tr("Indietro", "Back"),
+                    tint = TextPrimary,
+                    iconSize = 18.dp,
                     onClick = onDismiss,
                     modifier = Modifier.testTag("arrival_alerts_back_button"),
                 )

@@ -573,7 +573,7 @@ private fun StopArrivalsCardHeader(
                         icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
                         contentDescription = stringResource(R.string.cd_favorite_stop),
                         tint = if (isFavorite) favoriteAccent else TextSubtitle.copy(alpha = 0.78f),
-                        iconSize = 19.dp,
+                        iconSize = 18.dp,
                         buttonSize = 40.dp,
                         activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
                         iconScaleProvider = { favIconBounceScale.value },

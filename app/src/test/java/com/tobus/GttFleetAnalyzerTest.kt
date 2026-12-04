@@ -51,12 +51,18 @@ class GttFleetAnalyzerTest {
     fun detectsGerbidoDepotVehicle() {
         GttFleetAnalyzer.resetDepotsForTest()
         val now = 1_700_000_000_000L
-        val bus = sampleBus("2411", 45.0345, 7.6012, (now / 1000L) - 10L)
+        val bus = sampleBus("2411", 45.0393, 7.5882, (now / 1000L) - 10L)
         val health = GttFleetAnalyzer.assess(bus, emptyList(), now)
         assertTrue(health.isInDepot)
         assertEquals("Deposito Gerbido", health.depotName)
         assertFalse(health.isReliableLive)
         assertNotNull(health.warningMessage())
+
+        // Old offset point (~1.15 km southeast of Via Paolo Gorini 26) must NOT be flagged as Gerbido
+        val oldOffsetBus = sampleBus("2413", 45.0345, 7.6012, (now / 1000L) - 10L)
+        val oldOffsetHealth = GttFleetAnalyzer.assess(oldOffsetBus, emptyList(), now)
+        assertFalse(oldOffsetHealth.isInDepot)
+        assertNull(oldOffsetHealth.depotName)
 
         // Verify Borgo San Paolo residential area (Via Tolmino / Via Malta) is NEVER flagged as a depot
         val residentialBus = sampleBus("2412", 45.0598, 7.6463, (now / 1000L) - 10L)

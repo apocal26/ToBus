@@ -1,0 +1,458 @@
+package com.tobus
+
+import android.content.Context
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.test.core.app.ApplicationProvider
+import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.FavoriteStop
+import com.tobus.data.model.GeoPoint
+import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopTimePrediction
+import com.tobus.data.model.TerminusDepartureInfo
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.TripDelayInfo
+import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.model.WidgetStopConfig
+import com.tobus.data.network.GtfsStaticScheduleAndSearch
+import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.ui.components.moveFavoriteLineByStep
+import com.tobus.ui.components.sortStopWidgetLineCodes
+import com.tobus.ui.screens.computeFavoritePillDots
+import com.tobus.ui.screens.formatTerminusDepartureHint
+import com.tobus.ui.screens.resolveNextFavoriteLineOnSwipe
+import com.tobus.util.AppShortcutKind
+import com.tobus.util.AppShortcutsManager
+import com.tobus.widget.BusMapWidgetProvider
+import com.tobus.widget.StopArrivalsWidgetProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.Calendar
+import java.util.TimeZone
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class BrainstormFeaturesCoreTest {
+
+    // -------------------------------------------------------------------------
+    // Idea 1.1: Swipe favorite-line cycling on top pill
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun resolveNextFavoriteLineOnSwipe_cyclesWrapAroundAndHandlesEdgeCases() {
+        val favs = listOf("12", "55", "5B", "12", "  ")
+        assertEquals("55", resolveNextFavoriteLineOnSwipe(favs, "12", step = +1))
+        assertEquals("5B", resolveNextFavoriteLineOnSwipe(favs, "12", step = -1))
+        assertEquals("12", resolveNextFavoriteLineOnSwipe(favs, "5B", step = +1))
+        // Current line not in favorites: +1 picks first, -1 picks last
+        assertEquals("12", resolveNextFavoriteLineOnSwipe(favs, "4", step = +1))
+        assertEquals("5B", resolveNextFavoriteLineOnSwipe(favs, "4", step = -1))
+        // Single favorite: switches if on a different line, null if already on it
+        assertEquals("12", resolveNextFavoriteLineOnSwipe(listOf("12"), "4", step = +1))
+        assertNull(resolveNextFavoriteLineOnSwipe(listOf("12"), "12", step = +1))
+        // Empty favorites -> null
+        assertNull(resolveNextFavoriteLineOnSwipe(emptyList(), "12", step = +1))
+    }
+
+    @Test
+    fun computeFavoritePillDots_andFavoriteLineReordering_workCleanly() {
+        // Fewer than 2 distinct favorites -> no dots
+        assertEquals(0 to -1, computeFavoritePillDots(emptyList(), "12"))
+        assertEquals(0 to -1, computeFavoritePillDots(listOf("12", "12"), "12"))
+
+        // 3 favorites -> exact dot count & active index
+        assertEquals(3 to 0, computeFavoritePillDots(listOf("12", "55", "5B"), "12"))
+        assertEquals(3 to 2, computeFavoritePillDots(listOf("12", "55", "5B"), "5b"))
+        assertEquals(3 to -1, computeFavoritePillDots(listOf("12", "55", "5B"), "4"))
+
+        // > 5 favorites -> capped at 5 dots with clamped mapped position
+        val sevenFavs = listOf("4", "5", "5B", "12", "15", "55", "68")
+        assertEquals(5 to 0, computeFavoritePillDots(sevenFavs, "4"))
+        assertEquals(5 to 4, computeFavoritePillDots(sevenFavs, "68"))
+
+        // Step helper boundaries & moves
+        assertNull(moveFavoriteLineByStep(listOf("12", "55", "5B"), "12", delta = -1))
+        assertNull(moveFavoriteLineByStep(listOf("12", "55", "5B"), "5B", delta = +1))
+        assertEquals(
+            listOf("55", "12", "5B"),
+            moveFavoriteLineByStep(listOf("12", "55", "5B"), "12", delta = +1),
+        )
+        assertEquals(
+            listOf("12", "5B", "55"),
+            moveFavoriteLineByStep(listOf("12", "55", "5B"), "5B", delta = -1),
+        )
+
+        // Preferences persistence preserves reordered sequence and never drops omitted lines
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = ToBusPreferences.getInstance(context)
+        prefs.currentFavoriteLines().forEach { prefs.toggleFavoriteLine(it) }
+        prefs.toggleFavoriteLine("5B")
+        prefs.toggleFavoriteLine("55")
+        prefs.toggleFavoriteLine("12")
+        // Most recent added is first -> [12, 55, 5B]
+        assertEquals(listOf("12", "55", "5B"), prefs.currentFavoriteLines())
+
+        val reordered = prefs.reorderFavoriteLines(listOf("5B", "12"))
+        assertEquals(listOf("5B", "12", "55"), reordered)
+        assertEquals(listOf("5B", "12", "55"), prefs.currentFavoriteLines())
+    }
+
+    // -------------------------------------------------------------------------
+    // Idea 1.2: Dynamic launcher App Shortcuts
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun appShortcuts_buildShortcutSpecs_balancesStopsAndLinesWithinQuota() {
+        val stops = listOf(
+            FavoriteStop("310", "310", "Fermata 310 - OMEGNA", 45.04, 7.64, "12", 0),
+            FavoriteStop("400", "400", "Politecnico", 45.06, 7.66, "55", 1),
+            FavoriteStop("500", "500", "Porta Nuova", 45.06, 7.67, "4", 0),
+        )
+        val lines = listOf("4", "12", "55", "5B")
+
+        val specs = AppShortcutsManager.buildShortcutSpecs(stops, lines, maxCount = 4)
+        assertEquals(4, specs.size)
+        // Balanced: 2 stops + 2 lines
+        assertEquals(AppShortcutKind.STOP, specs[0].kind)
+        assertEquals("310", specs[0].targetValue)
+        assertEquals("Omegna", specs[0].shortLabel)
+        assertEquals("Omegna (#310)", specs[0].longLabel)
+        assertTrue(specs[0].shortLabel.length <= 18)
+        assertEquals(AppShortcutKind.STOP, specs[1].kind)
+        assertEquals("400", specs[1].targetValue)
+        assertEquals(AppShortcutKind.LINE, specs[2].kind)
+        assertEquals("4", specs[2].targetValue)
+        assertTrue(specs[2].isTram)
+        assertEquals("Tram 4", specs[2].longLabel)
+        assertEquals(AppShortcutKind.LINE, specs[3].kind)
+        assertEquals("12", specs[3].targetValue)
+        assertFalse(specs[3].isTram)
+        assertFalse(specs[3].longLabel.contains("live", ignoreCase = true))
+        assertFalse(specs[3].longLabel.contains("tempo reale", ignoreCase = true))
+
+        // 1 stop + 4 lines -> 1 stop + 3 lines (no wasted slot)
+        val oneStopSpecs = AppShortcutsManager.buildShortcutSpecs(stops.take(1), lines, maxCount = 4)
+        assertEquals(4, oneStopSpecs.size)
+        assertEquals(1, oneStopSpecs.count { it.kind == AppShortcutKind.STOP })
+        assertEquals(3, oneStopSpecs.count { it.kind == AppShortcutKind.LINE })
+
+        // Empty -> empty
+        assertTrue(AppShortcutsManager.buildShortcutSpecs(emptyList(), emptyList()).isEmpty())
+    }
+
+    @Test
+    fun appShortcuts_syncDynamicShortcuts_publishesAndClearsShortcutsWithProperIntents() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val stops = listOf(
+            FavoriteStop("317", "317", "Santa Rita", 45.04, 7.64, "12", 0),
+        )
+        val lines = listOf("4", "12")
+
+        AppShortcutsManager.syncDynamicShortcuts(context, stops, lines)
+        val published = ShortcutManagerCompat.getDynamicShortcuts(context).sortedBy { it.rank }
+        assertEquals(3, published.size)
+        assertEquals(
+            "317",
+            published[0].intent.getStringExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID),
+        )
+        assertEquals(
+            "4",
+            published[1].intent.getStringExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE),
+        )
+        assertEquals(
+            "12",
+            published[2].intent.getStringExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE),
+        )
+
+        // Clearing favorites removes all dynamic shortcuts
+        AppShortcutsManager.syncDynamicShortcuts(context, emptyList(), emptyList())
+        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty())
+    }
+
+    // -------------------------------------------------------------------------
+    // Idea 3.2: Honest Terminus Departure Resolution
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun findDepartingTerminusStop_matchesReverseTurnaroundStopNearBus() {
+        val dir0Start = TransitStop("100", "100", "Allamano", 45.0380, 7.6150, directionId = 0)
+        val dir0End = TransitStop("200", "200", "Vittorio Emanuele", 45.0650, 7.6850, directionId = 0)
+        val dir1Start = TransitStop("201", "201", "Vittorio Emanuele Cap", 45.0652, 7.6851, directionId = 1)
+        val dir1End = TransitStop("101", "101", "Allamano Cap", 45.0382, 7.6152, directionId = 1)
+
+        val patterns = listOf(
+            RoutePattern("p0", "Dir 0", 0, listOf(listOf(GeoPoint(45.0380, 7.6150), GeoPoint(45.0650, 7.6850))), listOf(dir0Start, dir0End)),
+            RoutePattern("p1", "Dir 1", 1, listOf(listOf(GeoPoint(45.0652, 7.6851), GeoPoint(45.0382, 7.6152))), listOf(dir1Start, dir1End)),
+        )
+        // Bus arrived on dir 0 at Vittorio Emanuele (~20m from dir1Start)
+        val busAtEndOfDir0 = BusVehicle(
+            entityId = "e1",
+            vehicleId = "9007",
+            label = "9007",
+            lineCode = "12",
+            rawRouteId = "12U",
+            directionId = 0,
+            latitude = 45.0651,
+            longitude = 7.6850,
+            bearing = 180f,
+            speedKmh = 0f,
+            timestampSeconds = 1_700_000_000L,
+            tripId = "T_TURN",
+            stopId = "200",
+            status = VehicleStopStatus.STOPPED_AT,
+        )
+        val departing = GttFleetAnalyzer.findDepartingTerminusStop(busAtEndOfDir0, patterns, resolvedDirectionId = 0)
+        assertNotNull(departing)
+        assertEquals("201", departing!!.stopId)
+
+        // Bus far from any terminus -> null
+        val busMidRoute = busAtEndOfDir0.copy(latitude = 45.0500, longitude = 7.6500)
+        assertNull(GttFleetAnalyzer.findDepartingTerminusStop(busMidRoute, patterns, resolvedDirectionId = 0))
+    }
+
+    @Test
+    fun extractTerminusDepartureFromZip_resolvesExactTripFallbackAndRejectsExpiredCalendar() {
+        val rome = TimeZone.getTimeZone("Europe/Rome")
+        val nowMillis = Calendar.getInstance(rome).apply {
+            set(2026, Calendar.NOVEMBER, 24, 10, 10, 0) // Tuesday
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val zipFile = File.createTempFile("gtt_term_dep_", ".zip")
+        try {
+            ZipOutputStream(zipFile.outputStream()).use { zos ->
+                fun put(name: String, content: String) {
+                    zos.putNextEntry(ZipEntry(name))
+                    zos.write(content.toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+                }
+                put(
+                    "calendar.txt",
+                    """
+                    service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+                    WD,1,1,1,1,1,0,0,20260101,20261231
+                    SUN,0,0,0,0,0,0,1,20260101,20261231
+                    """.trimIndent(),
+                )
+                put(
+                    "routes.txt",
+                    """
+                    route_id,route_short_name
+                    12U,12
+                    """.trimIndent(),
+                )
+                put(
+                    "trips.txt",
+                    """
+                    route_id,service_id,trip_id
+                    12U,WD,T_EXACT
+                    12U,WD,T_NEXT
+                    12U,WD,T_DROPOFF
+                    12U,SUN,T_SUNDAY
+                    """.trimIndent(),
+                )
+                put(
+                    "stop_times.txt",
+                    """
+                    trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type
+                    T_DROPOFF,10:12:00,10:12:00,3428,1,1
+                    T_SUNDAY,10:13:00,10:13:00,3428,1,0
+                    T_NEXT,10:18:00,10:18:00,3428,1,0
+                    T_EXACT,10:22:00,10:22:00,3428,1,0
+                    """.trimIndent(),
+                )
+            }
+
+            // 1. Exact tripId match -> isExactVehicleTrip = true at 10:22 (12 min away)
+            val exact = GtfsStaticScheduleAndSearch.extractTerminusDepartureFromZip(
+                zipFile = zipFile,
+                departingStopId = "3428",
+                lineCode = "12",
+                tripId = "T_EXACT",
+                nowMillis = nowMillis,
+            )
+            assertNotNull(exact)
+            assertTrue(exact!!.isExactVehicleTrip)
+            assertFalse(exact.isRealtime)
+            assertEquals(12, exact.minutesUntil(nowMillis))
+
+            // 2. Unknown tripId -> falls back to earliest active non-dropoff departure (T_NEXT at 10:18, skipping T_DROPOFF & T_SUNDAY)
+            val fallback = GtfsStaticScheduleAndSearch.extractTerminusDepartureFromZip(
+                zipFile = zipFile,
+                departingStopId = "3428",
+                lineCode = "12",
+                tripId = "T_OTHER",
+                nowMillis = nowMillis,
+            )
+            assertNotNull(fallback)
+            assertFalse(fallback!!.isExactVehicleTrip)
+            assertEquals(8, fallback.minutesUntil(nowMillis))
+
+            // 3. Cached LineTerminusScheduleIndex resolves multiple stops in-memory with identical honesty
+            val index = GtfsStaticScheduleAndSearch.extractLineTerminusScheduleFromZip(
+                zipFile = zipFile,
+                lineCode = "12",
+                nowMillis = nowMillis,
+            )
+            assertNotNull(index)
+            val fromIndexExact = index!!.resolve("3428", "T_EXACT", nowMillis)
+            assertNotNull(fromIndexExact)
+            assertTrue(fromIndexExact!!.isExactVehicleTrip)
+            assertEquals(12, fromIndexExact.minutesUntil(nowMillis))
+            val fromIndexFallback = index.resolve("3428", null, nowMillis)
+            assertNotNull(fromIndexFallback)
+            assertFalse(fromIndexFallback!!.isExactVehicleTrip)
+            assertEquals(8, fromIndexFallback.minutesUntil(nowMillis))
+
+            // 4. Expired calendar year (2027) -> must return null
+            val expiredNow = Calendar.getInstance(rome).apply {
+                set(2027, Calendar.JANUARY, 12, 10, 10, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            assertNull(
+                GtfsStaticScheduleAndSearch.extractTerminusDepartureFromZip(
+                    zipFile = zipFile,
+                    departingStopId = "3428",
+                    lineCode = "12",
+                    tripId = "T_EXACT",
+                    nowMillis = expiredNow,
+                ),
+            )
+        } finally {
+            zipFile.delete()
+        }
+    }
+
+    @Test
+    fun resolveRealtimeTerminusDeparture_prefersExactTripAndFormatsHonestly() {
+        val nowMillis = 1_764_000_000_000L
+        val nowSec = nowMillis / 1000L
+        val bus = BusVehicle(
+            entityId = "e1",
+            vehicleId = "9007",
+            label = "9007",
+            lineCode = "12",
+            rawRouteId = "12U",
+            directionId = 0,
+            latitude = 45.0385,
+            longitude = 7.6158,
+            bearing = 175f,
+            speedKmh = 0f,
+            timestampSeconds = nowSec,
+            tripId = "TRIP_LIVE_1",
+            stopId = "3428",
+            status = VehicleStopStatus.STOPPED_AT,
+        )
+        val updates = listOf(
+            TripDelayInfo(
+                tripId = "TRIP_LIVE_1",
+                vehicleId = "9007",
+                routeId = "12U",
+                delaySeconds = 60,
+                nextStopId = "3428",
+                timestampSeconds = nowSec,
+                stopPredictions = listOf(
+                    StopTimePrediction(
+                        stopId = "3428",
+                        arrivalEpochSeconds = nowSec + 300L,
+                        departureEpochSeconds = nowSec + 360L,
+                        delaySeconds = 60,
+                    ),
+                ),
+            ),
+        )
+        val resolved = GttRealtimeRepository.resolveRealtimeTerminusDeparture(
+            bus = bus,
+            departingStopId = "3428",
+            tripUpdates = updates,
+            nowMillis = nowMillis,
+        )
+        assertNotNull(resolved)
+        assertTrue(resolved!!.isRealtime)
+        assertTrue(resolved.isExactVehicleTrip)
+        assertEquals(6, resolved.minutesUntil(nowMillis))
+
+        val hint = formatTerminusDepartureHint(resolved, nowMillis)
+        assertNotNull(hint)
+        assertTrue(hint!!.contains("6 min"))
+
+        val scheduledOnly = resolved.copy(isRealtime = false, isExactVehicleTrip = false)
+        val scheduledHint = formatTerminusDepartureHint(scheduledOnly, nowMillis)
+        assertNotNull(scheduledHint)
+        assertTrue(
+            scheduledHint!!.startsWith("Partenza prevista") ||
+                scheduledHint.startsWith("Scheduled departure"),
+        )
+
+        // Out-of-window departure (>60m) produces null hint
+        val farAway = resolved.copy(departureEpochSeconds = nowSec + 7200L)
+        assertNull(formatTerminusDepartureHint(farAway, nowMillis))
+    }
+
+    // -------------------------------------------------------------------------
+    // Idea 4.1: Stops Widget Configuration & Line Filter
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun stopWidgetConfig_persistsRoundTripAndFiltersArrivalsCleanly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = ToBusPreferences.getInstance(context)
+        val widgetId = 7781
+
+        val saved = WidgetStopConfig(
+            stopId = "317",
+            selectedLines = setOf("12", "55", "5b"),
+        )
+        prefs.setStopWidgetConfig(widgetId, saved)
+
+        val restored = prefs.getStopWidgetConfig(widgetId)
+        assertNotNull(restored)
+        assertEquals("317", restored!!.stopId)
+        assertEquals(setOf("12", "55", "5B"), restored.selectedLines)
+
+        // Pending pin bridge fresh vs expired
+        val baseNow = 1_764_000_000_000L
+        prefs.setPendingPinStopWidgetConfig(saved, nowMillis = baseNow)
+        val fresh = prefs.consumePendingPinStopWidgetConfigIfFresh(nowMillis = baseNow + 2_000L)
+        assertEquals(restored, fresh)
+        // Consumed once -> second call returns null
+        assertNull(prefs.consumePendingPinStopWidgetConfigIfFresh(nowMillis = baseNow + 3_000L))
+
+        // Expired pending pin -> null
+        prefs.setPendingPinStopWidgetConfig(saved, nowMillis = baseNow)
+        assertNull(prefs.consumePendingPinStopWidgetConfigIfFresh(nowMillis = baseNow + 60_000L))
+
+        // Cleanup on delete
+        prefs.clearStopWidgetPrefs(widgetId)
+        assertNull(prefs.getStopWidgetConfig(widgetId))
+
+        // Arrival filtering
+        val arrivals = listOf(
+            StopArrival("12", "Allamano", 1000L, true),
+            StopArrival("55", "Vanchiglia", 1100L, true),
+            StopArrival("5B", "Cittadella", 1200L, false),
+            StopArrival("4", "Falchera", 1300L, true),
+        )
+        assertEquals(4, StopArrivalsWidgetProvider.filterArrivalsForWidgetConfig(arrivals, emptySet()).size)
+        val filtered = StopArrivalsWidgetProvider.filterArrivalsForWidgetConfig(arrivals, setOf("12", "5b"))
+        assertEquals(listOf("12", "5B"), filtered.map { it.lineCode })
+
+        // Natural numeric line sorting
+        assertEquals(
+            listOf("4", "5", "5B", "12", "55", "VE1"),
+            sortStopWidgetLineCodes(listOf("55", "VE1", "5b", "12", "4", "5")),
+        )
+    }
+}

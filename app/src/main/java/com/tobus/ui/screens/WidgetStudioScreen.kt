@@ -150,6 +150,7 @@ fun WidgetStudioScreen(
     onApplyConfigBackup: (ToBusConfigBackup) -> Unit = {},
     onDebugStateChanged: (Boolean) -> Unit = {},
     onRequestPinMapWidget: (WidgetPreviewSize) -> Unit = {},
+    onRequestPinStopWidget: () -> Unit = {},
     onOpenArrivalAlerts: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -253,7 +254,9 @@ fun WidgetStudioScreen(
     val pinSelectedWidget = {
         when (uiState.previewSize) {
             WidgetPreviewSize.STOPS_LIVE -> {
-                if (!StopArrivalsWidgetProvider.requestPinWidget(context)) {
+                if (StopArrivalsWidgetProvider.isPinWidgetSupported(context)) {
+                    onRequestPinStopWidget()
+                } else {
                     notifyPinUnsupported()
                 }
             }

@@ -16,6 +16,7 @@ import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
+import com.tobus.data.model.WidgetStopConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -49,6 +50,36 @@ internal fun ToBusPreferences.parseWidgetMapConfigJson(raw: String): WidgetMapCo
         cameraMode = cam,
         framingRadius = rad,
         anchorStopId = stopId,
+    )
+}.getOrNull()
+
+internal fun ToBusPreferences.serializeWidgetStopConfigJson(config: WidgetStopConfig): String {
+    val arr = JSONArray()
+    config.selectedLines
+        .mapNotNull { normalizeLineCode(it) }
+        .distinct()
+        .sorted()
+        .forEach { arr.put(it) }
+    return JSONObject()
+        .put("stopId", config.stopId?.trim().orEmpty())
+        .put("lines", arr)
+        .toString()
+}
+
+internal fun ToBusPreferences.parseWidgetStopConfigJson(raw: String): WidgetStopConfig? = runCatching {
+    val obj = JSONObject(raw)
+    val stopId = obj.optString("stopId", "").trim().takeIf { it.isNotEmpty() }
+    val linesArr = obj.optJSONArray("lines")
+    val lines = LinkedHashSet<String>()
+    if (linesArr != null) {
+        for (i in 0 until linesArr.length()) {
+            val cleaned = normalizeLineCode(linesArr.optString(i, ""))
+            if (cleaned != null) lines.add(cleaned)
+        }
+    }
+    WidgetStopConfig(
+        stopId = stopId,
+        selectedLines = lines,
     )
 }.getOrNull()
 

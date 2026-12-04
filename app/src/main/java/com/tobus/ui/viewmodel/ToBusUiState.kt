@@ -13,6 +13,7 @@ import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.TerminusDepartureInfo
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.formatTurinLabel
@@ -84,6 +85,7 @@ data class ToBusUiState(
     val lineAlerts: List<ServiceAlertInfo> = emptyList(),
     val isRefreshingAlerts: Boolean = false,
     val selectedVehicleId: String? = null,
+    val selectedBusTerminusDeparture: TerminusDepartureInfo? = null,
     val focusedExternalVehicle: BusVehicle? = null,
     val focusedExternalTerminus: String? = null,
     val focusedExternalRoutePatterns: List<RoutePattern> = emptyList(),

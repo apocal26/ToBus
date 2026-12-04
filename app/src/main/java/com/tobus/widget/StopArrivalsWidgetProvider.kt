@@ -16,9 +16,11 @@ import com.tobus.MainActivity
 import com.tobus.R
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.StopArrival
+import com.tobus.data.model.WidgetStopConfig
 import com.tobus.data.model.isGenericDirectionLabel
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.ui.components.sortStopWidgetLineCodes
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GttRealtimeRepository
@@ -55,7 +57,16 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
     ) {
         if (appWidgetIds.isEmpty()) return
         val appContext = context.applicationContext
-        val interval = ToBusPreferences.getInstance(appContext).currentSettings().refreshInterval
+        val prefs = ToBusPreferences.getInstance(appContext)
+        for (id in appWidgetIds) {
+            if (prefs.getStopWidgetConfig(id) == null) {
+                val pending = prefs.consumePendingPinStopWidgetConfigIfFresh()
+                if (pending != null) {
+                    prefs.setStopWidgetConfig(id, pending)
+                }
+            }
+        }
+        val interval = prefs.currentSettings().refreshInterval
         BusMapWidgetProvider.schedulePeriodicUpdates(appContext, interval)
 
         val pendingResult = goAsync()
@@ -90,7 +101,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         super.onDeleted(context, appWidgetIds)
         val prefs = ToBusPreferences.getInstance(context.applicationContext)
         for (id in appWidgetIds) {
-            prefs.clearStopWidgetIndex(id)
+            prefs.clearStopWidgetPrefs(id)
             StopWidgetRowCache.clearWidget(context.applicationContext, id)
         }
     }
@@ -141,6 +152,33 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     }
                 }
             }
+
+            ACTION_STOP_WIDGET_PINNED -> {
+                val targetId = intent.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID,
+                )
+                if (targetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    val stopId = intent.getStringExtra(EXTRA_PINNED_STOP_ID)?.trim()?.takeIf { it.isNotEmpty() }
+                    val lines = intent.getStringArrayListExtra(EXTRA_PINNED_STOP_LINES)
+                        ?.map { it.trim().uppercase() }
+                        ?.filter { it.isNotEmpty() }
+                        ?.toSet()
+                        .orEmpty()
+                    val config = WidgetStopConfig(stopId = stopId, selectedLines = lines)
+                    val prefs = ToBusPreferences.getInstance(appContext)
+                    prefs.setStopWidgetConfig(targetId, config)
+                    prefs.clearPendingPinStopWidgetConfig()
+                    val pendingResult = goAsync()
+                    widgetScope.launch {
+                        try {
+                            refreshAllStopWidgets(appContext, showLoading = true, onlyWidgetId = targetId)
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -166,7 +204,11 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         private const val TAG = "StopArrivalsWidget"
         const val ACTION_STOP_WIDGET_REFRESH = "com.tobus.ACTION_STOP_WIDGET_REFRESH"
         const val ACTION_STOP_WIDGET_NEXT_FAV = "com.tobus.ACTION_STOP_WIDGET_NEXT_FAV"
+        const val ACTION_STOP_WIDGET_PINNED = "com.tobus.ACTION_STOP_WIDGET_PINNED"
         const val EXTRA_OPEN_STOP_ID = "extra_open_stop_id"
+        private const val EXTRA_PINNED_STOP_ID = "extra_pinned_stop_id"
+        private const val EXTRA_PINNED_STOP_LINES = "extra_pinned_stop_lines"
+        private const val STOP_PIN_CALLBACK_REQ_CODE_BASE = 8400
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -175,6 +217,33 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             widgetScope.launch {
                 refreshAllStopWidgets(appContext, showLoading = false)
             }
+        }
+
+        fun updateConfiguredWidget(
+            context: Context,
+            appWidgetId: Int,
+            config: WidgetStopConfig,
+        ) {
+            val appContext = context.applicationContext
+            val prefs = ToBusPreferences.getInstance(appContext)
+            prefs.setStopWidgetConfig(appWidgetId, config)
+            BusMapWidgetProvider.schedulePeriodicUpdates(appContext, prefs.currentSettings().refreshInterval)
+            widgetScope.launch {
+                refreshAllStopWidgets(appContext, showLoading = true, onlyWidgetId = appWidgetId)
+            }
+        }
+
+        internal fun filterArrivalsForWidgetConfig(
+            arrivals: List<StopArrival>,
+            selectedLines: Set<String>,
+        ): List<StopArrival> {
+            if (selectedLines.isEmpty()) return arrivals
+            val wanted = selectedLines
+                .map { it.trim().uppercase() }
+                .filter { it.isNotEmpty() }
+                .toHashSet()
+            if (wanted.isEmpty()) return arrivals
+            return arrivals.filter { it.lineCode.trim().uppercase() in wanted }
         }
 
         suspend fun refreshAllStopWidgets(
@@ -203,17 +272,41 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 return
             }
 
-            // Map each placed widget to its currently selected favorite stop
-            val stopByWidgetId = HashMap<Int, Pair<Int, FavoriteStop>>(targetIds.size)
+            // Map each placed widget to its configured stop (pinned or cycling) and line filter
+            data class ResolvedStopWidgetTarget(
+                val favIndex: Int,
+                val stop: FavoriteStop,
+                val isPinnedStop: Boolean,
+                val selectedLines: Set<String>,
+            )
+
+            val targetByWidgetId = HashMap<Int, ResolvedStopWidgetTarget>(targetIds.size)
             for (id in targetIds) {
-                val idx = prefs.getStopWidgetIndex(id) % favorites.size
-                stopByWidgetId[id] = idx to favorites[idx]
+                val config = prefs.getStopWidgetConfig(id)
+                val pinnedId = config?.stopId?.trim()?.takeIf { it.isNotEmpty() }
+                val pinnedIdx = if (pinnedId != null) {
+                    favorites.indexOfFirst { it.stopId.equals(pinnedId, ignoreCase = true) }
+                } else {
+                    -1
+                }
+                val (idx, isPinned) = if (pinnedIdx >= 0) {
+                    pinnedIdx to true
+                } else {
+                    (prefs.getStopWidgetIndex(id) % favorites.size) to false
+                }
+                targetByWidgetId[id] = ResolvedStopWidgetTarget(
+                    favIndex = idx,
+                    stop = favorites[idx],
+                    isPinnedStop = isPinned,
+                    selectedLines = config?.selectedLines.orEmpty(),
+                )
             }
 
             if (showLoading) {
                 val palette = settings.routeColorPalette
                 for (id in targetIds) {
-                    val (idx, fav) = stopByWidgetId[id] ?: continue
+                    val target = targetByWidgetId[id] ?: continue
+                    val fav = target.stop
                     val loading = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
                     loading.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
                     loading.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
@@ -221,9 +314,11 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         R.id.stop_widget_subtitle,
                         "#${fav.stopCode} · ${tr("aggiorno…", "updating…")}",
                     )
-                    if (favorites.size > 1) {
+                    if (!target.isPinnedStop && favorites.size > 1) {
                         loading.setViewVisibility(R.id.stop_widget_switch_btn, View.VISIBLE)
-                        loading.setTextViewText(R.id.stop_widget_switch_btn, "${idx + 1}/${favorites.size} ›")
+                        loading.setTextViewText(R.id.stop_widget_switch_btn, "${target.favIndex + 1}/${favorites.size} ›")
+                    } else {
+                        loading.setViewVisibility(R.id.stop_widget_switch_btn, View.GONE)
                     }
                     manager.partiallyUpdateAppWidget(id, loading)
                 }
@@ -242,7 +337,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 return
             }
 
-            val distinctStops = stopByWidgetId.values.map { it.second }.distinctBy { it.stopId }
+            val distinctStops = targetByWidgetId.values.map { it.stop }.distinctBy { it.stopId }
             val repo = GttRealtimeRepository.getInstance(context)
             val fetchNow = System.currentTimeMillis()
             val cached = repo.getLastCachedSnapshot()
@@ -320,11 +415,14 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             val timeStr = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(nowMillis))
 
             for (id in targetIds) {
-                val (favIdx, fav) = stopByWidgetId[id] ?: continue
+                val target = targetByWidgetId[id] ?: continue
+                val favIdx = target.favIndex
+                val fav = target.stop
                 val rawArrivals = arrivalsByStopId[fav.stopId].orEmpty()
+                val filteredArrivals = filterArrivalsForWidgetConfig(rawArrivals, target.selectedLines)
                 val groupedRows = buildGroupedLineRows(
                     fav = fav,
-                    arrivals = rawArrivals,
+                    arrivals = filteredArrivals,
                     colorByDirection = settings.colorByDirection,
                 )
 
@@ -334,15 +432,26 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(R.id.stop_widget_star, settings.routeColorPalette.primaryArgb)
                 views.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
 
-                val lineCountPart = when (groupedRows.size) {
-                    0 -> tr("nessun arrivo", "no arrivals")
-                    1 -> tr("1 linea", "1 line")
-                    else -> "${groupedRows.size} ${tr("linee", "lines")}"
+                val sortedFilterLines = if (target.selectedLines.isNotEmpty()) {
+                    sortStopWidgetLineCodes(target.selectedLines)
+                } else {
+                    emptyList()
                 }
-                views.setTextViewText(R.id.stop_widget_subtitle, "#${fav.stopCode} · $lineCountPart · $timeStr")
+                val lineInfoPart = if (sortedFilterLines.isNotEmpty()) {
+                    val preview = sortedFilterLines.take(3).joinToString(",")
+                    val extra = if (sortedFilterLines.size > 3) "+${sortedFilterLines.size - 3}" else ""
+                    "L.$preview$extra"
+                } else {
+                    when (groupedRows.size) {
+                        0 -> tr("nessun arrivo", "no arrivals")
+                        1 -> tr("1 linea", "1 line")
+                        else -> "${groupedRows.size} ${tr("linee", "lines")}"
+                    }
+                }
+                views.setTextViewText(R.id.stop_widget_subtitle, "#${fav.stopCode} · $lineInfoPart · $timeStr")
 
-                // Switcher button between saved favorite stops (1/N ›)
-                if (favorites.size > 1) {
+                // Switcher button between saved favorite stops (1/N ›) — hidden when pinned to a single stop
+                if (!target.isPinnedStop && favorites.size > 1) {
                     views.setViewVisibility(R.id.stop_widget_switch_btn, View.VISIBLE)
                     views.setTextViewText(R.id.stop_widget_switch_btn, "${favIdx + 1}/${favorites.size} ›")
                     val nextIntent = Intent(context, StopArrivalsWidgetProvider::class.java).apply {
@@ -368,13 +477,19 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 @Suppress("DEPRECATION")
                 views.setRemoteAdapter(R.id.stop_widget_list, serviceIntent)
                 views.setEmptyView(R.id.stop_widget_list, R.id.stop_widget_empty_text)
-                views.setTextViewText(
-                    R.id.stop_widget_empty_text,
+                val emptyMessage = if (sortedFilterLines.isNotEmpty()) {
+                    val filterSummary = sortedFilterLines.take(4).joinToString(", ")
+                    tr(
+                        "Nessun passaggio imminente per L.$filterSummary a ${shortTurinPlaceName(fav.name)}.",
+                        "No upcoming departures for L.$filterSummary at ${shortTurinPlaceName(fav.name)}.",
+                    )
+                } else {
                     tr(
                         "Nessun passaggio imminente rilevato per ${shortTurinPlaceName(fav.name)}.",
                         "No upcoming departures detected for ${shortTurinPlaceName(fav.name)}.",
-                    ),
-                )
+                    )
+                }
+                views.setTextViewText(R.id.stop_widget_empty_text, emptyMessage)
 
                 val options = manager.getAppWidgetOptions(id)
                 val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160)
@@ -517,12 +632,53 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             return views
         }
 
-        fun requestPinWidget(context: Context): Boolean {
+        fun isPinWidgetSupported(context: Context): Boolean {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-            val manager = AppWidgetManager.getInstance(context)
+            val manager = AppWidgetManager.getInstance(context.applicationContext)
+            return manager.isRequestPinAppWidgetSupported
+        }
+
+        fun requestPinWidget(
+            context: Context,
+            config: WidgetStopConfig? = null,
+        ): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+            val appContext = context.applicationContext
+            val manager = AppWidgetManager.getInstance(appContext)
             if (!manager.isRequestPinAppWidgetSupported) return false
-            val provider = ComponentName(context, StopArrivalsWidgetProvider::class.java)
-            return manager.requestPinAppWidget(provider, null, null)
+            val provider = ComponentName(appContext, StopArrivalsWidgetProvider::class.java)
+            val prefs = ToBusPreferences.getInstance(appContext)
+            val successCallback = if (config != null) {
+                prefs.setPendingPinStopWidgetConfig(config)
+                val callbackIntent = Intent(appContext, StopArrivalsWidgetProvider::class.java).apply {
+                    action = ACTION_STOP_WIDGET_PINNED
+                    config.stopId?.let { putExtra(EXTRA_PINNED_STOP_ID, it) }
+                    putStringArrayListExtra(
+                        EXTRA_PINNED_STOP_LINES,
+                        ArrayList(sortStopWidgetLineCodes(config.selectedLines)),
+                    )
+                }
+                val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PendingIntent.FLAG_MUTABLE
+                } else {
+                    0
+                }
+                val reqCode = STOP_PIN_CALLBACK_REQ_CODE_BASE +
+                    ((config.stopId.orEmpty().hashCode() xor config.selectedLines.hashCode()) and 0x7F)
+                PendingIntent.getBroadcast(
+                    appContext,
+                    reqCode,
+                    callbackIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or mutableFlag,
+                )
+            } else {
+                null
+            }
+            val requested = manager.requestPinAppWidget(provider, null, successCallback)
+            if (!requested && config != null) {
+                prefs.clearPendingPinStopWidgetConfig()
+            }
+            return requested
         }
     }
 }

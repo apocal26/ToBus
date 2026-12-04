@@ -6,14 +6,17 @@ import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.TerminusDepartureInfo
 import com.tobus.data.model.TransitStop
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,6 +60,19 @@ class GttStaticRouteStore(context: Context) {
     private var cachedLineCatalog: List<LineSummary>? = null
     @Volatile
     private var cachedLineCatalogZipStamp: String = ""
+
+    private class CachedTerminusSchedule(
+        val index: GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex?,
+    )
+
+    private val terminusScheduleCacheLock = Any()
+    private val terminusScheduleCache = object : LinkedHashMap<String, CachedTerminusSchedule>(12, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedTerminusSchedule>?): Boolean {
+            return size > 8
+        }
+    }
+    private val inFlightTerminusSchedules =
+        ConcurrentHashMap<String, CompletableDeferred<GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex?>>()
 
     private val downloadClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         OkHttpClient.Builder()
@@ -159,6 +175,103 @@ class GttStaticRouteStore(context: Context) {
             Log.d(TAG, "Orari statici non disponibili per fermata ${stop.stopId}: ${e.message}")
             emptyList()
         }
+    }
+
+    private fun buildTerminusScheduleCacheKey(normLine: String, nowMillis: Long): String {
+        val zipStamp = "${gtfsZipFile.lastModified()}_${gtfsZipFile.length()}"
+        val dayKey = GtfsStaticScheduleAndSearch.terminusScheduleDayKey(nowMillis)
+        return "$zipStamp|$dayKey|$normLine"
+    }
+
+    /**
+     * Zero-IO O(1) RAM lookup for terminus departures when the active line's schedule index
+     * has already been pre-warmed. Safe to call synchronously on bus tap for frame-1 display.
+     */
+    fun getTerminusDepartureFastIfInRam(
+        departingStopId: String,
+        lineCode: String,
+        tripId: String?,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): TerminusDepartureInfo? {
+        val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
+        if (normLine.isEmpty() || !hasCachedGtfsZip()) return null
+        val key = buildTerminusScheduleCacheKey(normLine, nowMillis)
+        val cached = synchronized(terminusScheduleCacheLock) { terminusScheduleCache[key] } ?: return null
+        return cached.index?.resolve(
+            departingStopId = departingStopId,
+            tripId = tripId,
+            nowMillis = nowMillis,
+        )
+    }
+
+    /**
+     * Proactively warms the tiny (~8 KB) in-memory terminus departure index for [lineCode]
+     * from an already-cached local GTFS archive so tapping a bus at a terminus resolves instantly.
+     */
+    suspend fun prefetchTerminusScheduleForLine(
+        lineCode: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) = withContext(Dispatchers.IO) {
+        val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
+        if (normLine.isEmpty() || !hasCachedGtfsZip()) return@withContext
+        loadOrGetTerminusScheduleIndex(normLine, nowMillis)
+    }
+
+    private suspend fun loadOrGetTerminusScheduleIndex(
+        normLine: String,
+        nowMillis: Long,
+    ): GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex? {
+        if (!hasCachedGtfsZip()) return null
+        val key = buildTerminusScheduleCacheKey(normLine, nowMillis)
+        synchronized(terminusScheduleCacheLock) {
+            terminusScheduleCache[key]?.let { return it.index }
+        }
+        val ownDeferred = CompletableDeferred<GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex?>()
+        val existing = inFlightTerminusSchedules.putIfAbsent(key, ownDeferred)
+        if (existing != null) {
+            return existing.await()
+        }
+        return try {
+            val built = try {
+                GtfsStaticScheduleAndSearch.extractLineTerminusScheduleFromZip(
+                    zipFile = gtfsZipFile,
+                    lineCode = normLine,
+                    nowMillis = nowMillis,
+                )
+            } catch (e: Exception) {
+                Log.d(TAG, "Indice partenze capolinea non risolto per $normLine: ${e.message}")
+                null
+            }
+            synchronized(terminusScheduleCacheLock) {
+                terminusScheduleCache[key] = CachedTerminusSchedule(built)
+            }
+            ownDeferred.complete(built)
+            built
+        } catch (t: Throwable) {
+            ownDeferred.complete(null)
+            throw t
+        } finally {
+            inFlightTerminusSchedules.remove(key, ownDeferred)
+        }
+    }
+
+    /**
+     * Resolves a terminus departure strictly from an already-cached local GTFS archive
+     * (using the RAM schedule cache when warm). Never triggers a 17 MB network download.
+     */
+    suspend fun getTerminusDepartureIfCached(
+        departingStopId: String,
+        lineCode: String,
+        tripId: String?,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): TerminusDepartureInfo? = withContext(Dispatchers.IO) {
+        val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
+        if (normLine.isEmpty() || !hasCachedGtfsZip()) return@withContext null
+        loadOrGetTerminusScheduleIndex(normLine, nowMillis)?.resolve(
+            departingStopId = departingStopId,
+            tripId = tripId,
+            nowMillis = nowMillis,
+        )
     }
 
     suspend fun resolveStopNames(stopIds: Set<String>): Map<String, String> = withContext(Dispatchers.IO) {

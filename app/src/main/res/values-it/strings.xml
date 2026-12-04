@@ -9,6 +9,7 @@
     <string name="widget_description_stops">Passaggi in tempo reale alle tue fermate preferite GTT di Torino.</string>
     <string name="widget_description_alerts">Avvisi e deviazioni GTT attivi sulle tue linee preferite di Torino.</string>
     <string name="widget_configure_title">Scegli linea widget</string>
+    <string name="widget_configure_stops_title">Configura widget fermata</string>
     <string name="cd_refresh_map">Aggiorna posizione bus</string>
     <string name="cd_user_location">Mostra la mia posizione GPS</string>
     <string name="cd_gtt_alerts">Avvisi GTT</string>

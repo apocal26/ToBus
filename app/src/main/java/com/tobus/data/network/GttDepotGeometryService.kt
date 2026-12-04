@@ -47,6 +47,9 @@ internal class GttDepotGeometryService(
     private var memoryFetchedAtMillis: Long = 0L
 
     @Volatile
+    private var memoryCacheSchemaVersion: Int = 0
+
+    @Volatile
     private var lastAttemptAtMillis: Long = 0L
 
     /**
@@ -60,6 +63,7 @@ internal class GttDepotGeometryService(
         if (parsed != null && parsed.depots.isNotEmpty()) {
             memoryCache = parsed.depots
             memoryFetchedAtMillis = parsed.fetchedAtMillis
+            memoryCacheSchemaVersion = parsed.schemaVersion
             GttFleetAnalyzer.updateResolvedDepots(parsed.depots)
             return parsed.depots
         }
@@ -74,13 +78,21 @@ internal class GttDepotGeometryService(
         forceRefresh: Boolean = false,
         nowMillis: Long = System.currentTimeMillis(),
     ): List<GttDepot> = withContext(Dispatchers.IO) {
-        if (!forceRefresh && memoryCache.isNotEmpty() && (nowMillis - memoryFetchedAtMillis) < CACHE_TTL_MS) {
+        if (!forceRefresh &&
+            memoryCache.isNotEmpty() &&
+            memoryCacheSchemaVersion == CACHE_SCHEMA_VERSION &&
+            (nowMillis - memoryFetchedAtMillis) < CACHE_TTL_MS
+        ) {
             return@withContext memoryCache
         }
 
         fetchMutex.withLock {
             val now = System.currentTimeMillis()
-            if (!forceRefresh && memoryCache.isNotEmpty() && (now - memoryFetchedAtMillis) < CACHE_TTL_MS) {
+            if (!forceRefresh &&
+                memoryCache.isNotEmpty() &&
+                memoryCacheSchemaVersion == CACHE_SCHEMA_VERSION &&
+                (now - memoryFetchedAtMillis) < CACHE_TTL_MS
+            ) {
                 return@withLock memoryCache
             }
 
@@ -89,6 +101,7 @@ internal class GttDepotGeometryService(
                 if (disk != null && disk.depots.isNotEmpty()) {
                     memoryCache = disk.depots
                     memoryFetchedAtMillis = disk.fetchedAtMillis
+                    memoryCacheSchemaVersion = disk.schemaVersion
                     GttFleetAnalyzer.updateResolvedDepots(disk.depots)
                     return@withLock disk.depots
                 }
@@ -105,6 +118,7 @@ internal class GttDepotGeometryService(
                 if (fetched.isNotEmpty()) {
                     memoryCache = fetched
                     memoryFetchedAtMillis = now
+                    memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
                     GttFleetAnalyzer.updateResolvedDepots(fetched)
                     writeCacheToDisk(fetched, now)
                     val msg = "Loaded ${fetched.size} verified OSM GTT depot polygons: ${fetched.joinToString(", ") { it.name }}"
@@ -119,11 +133,12 @@ internal class GttDepotGeometryService(
                     "All Overpass endpoints returned 0 validated GTT depot polygons; will retry after ${FAILURE_RETRY_COOLDOWN_MS / 1000}s",
                 )
 
-                // Fallback to expired disk cache if Overpass is temporarily unreachable
+                // Fallback to expired/older-schema disk cache if Overpass is temporarily unreachable
                 val staleDisk = readCacheFromDisk(now, allowExpired = true)
                 if (staleDisk != null && staleDisk.depots.isNotEmpty()) {
                     memoryCache = staleDisk.depots
                     memoryFetchedAtMillis = staleDisk.fetchedAtMillis
+                    memoryCacheSchemaVersion = staleDisk.schemaVersion
                     GttFleetAnalyzer.updateResolvedDepots(staleDisk.depots)
                     return@withLock staleDisk.depots
                 }
@@ -134,6 +149,7 @@ internal class GttDepotGeometryService(
         fun clearCache(): Int {
             memoryCache = emptyList()
             memoryFetchedAtMillis = 0L
+            memoryCacheSchemaVersion = 0
             lastAttemptAtMillis = 0L
             return runCatching {
                 val f = cacheFileProvider()
@@ -198,6 +214,7 @@ internal class GttDepotGeometryService(
         }
 
     private data class DiskDepotCache(
+        val schemaVersion: Int,
         val fetchedAtMillis: Long,
         val depots: List<GttDepot>,
     )
@@ -207,10 +224,12 @@ internal class GttDepotGeometryService(
             val file = cacheFileProvider()
             if (!file.exists() || file.length() <= 0L) return null
             val root = MinimalJsonParser.parseObject(file.readText(Charsets.UTF_8)) ?: return null
-            if (root.optLong("version", 0L).toInt() != CACHE_SCHEMA_VERSION) return null
+            val schemaVersion = root.optLong("version", 0L).toInt()
+            if (schemaVersion !in MIN_COMPATIBLE_CACHE_VERSION..CACHE_SCHEMA_VERSION) return null
             val fetchedAt = root.optLong("fetchedAtMillis", 0L)
             if (fetchedAt <= 0L) return null
-            if (!allowExpired && (nowMillis - fetchedAt) > CACHE_TTL_MS) return null
+            val isSchemaOutdated = schemaVersion < CACHE_SCHEMA_VERSION
+            if (!allowExpired && (isSchemaOutdated || (nowMillis - fetchedAt) > CACHE_TTL_MS)) return null
             val arr = root.optArray("depots") ?: return null
             val depots = ArrayList<GttDepot>(arr.size)
             for (item in arr) {
@@ -243,7 +262,7 @@ internal class GttDepotGeometryService(
                     )
                 }
             }
-            if (depots.isEmpty()) null else DiskDepotCache(fetchedAt, depots)
+            if (depots.isEmpty()) null else DiskDepotCache(schemaVersion, fetchedAt, depots)
         }.getOrNull()
     }
 
@@ -286,7 +305,8 @@ internal class GttDepotGeometryService(
     companion object {
         private const val TAG = "GttDepotGeometry"
         internal const val CACHE_FILE_NAME = "gtt_depots_osm_v1.json"
-        private const val CACHE_SCHEMA_VERSION = 2
+        private const val MIN_COMPATIBLE_CACHE_VERSION = 2
+        private const val CACHE_SCHEMA_VERSION = 3
         private const val CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1000L
         private const val FAILURE_RETRY_COOLDOWN_MS = 30_000L
 
@@ -308,7 +328,7 @@ internal class GttDepotGeometryService(
         )
 
         private val CANONICAL_SEEDS = listOf(
-            CanonicalDepotSeed("Deposito Gerbido", listOf("gerbido", "gorini"), 45.0345, 7.6012),
+            CanonicalDepotSeed("Deposito Gerbido", listOf("gerbido", "gorini"), 45.0393, 7.5882),
             CanonicalDepotSeed("Deposito San Paolo", listOf("san paolo", "s. paolo", "trapani", "monginevro"), 45.0642, 7.6328),
             CanonicalDepotSeed("Deposito Venaria", listOf("venaria", "amati"), 45.1321, 7.6254),
             CanonicalDepotSeed("Deposito Tortona", listOf("tortona", "officina centrale", "officine centrali", "manin"), 45.0746, 7.7047),
@@ -318,27 +338,23 @@ internal class GttDepotGeometryService(
             CanonicalDepotSeed("Deposito Sassi", listOf("sassi", "modena"), 45.0789, 7.7347),
         )
 
-        // Fast indexed city-wide selectors + targeted around:650 spatial pockets around each canonical
-        // GTT depot (avoids multi-second full-city name regex scans that frequently hit Overpass timeouts).
-        private val OVERPASS_DEPOTS_QL: String = buildString {
-            append("[out:json][timeout:14];\n(\n")
-            append("  way[\"landuse\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  relation[\"landuse\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  way[\"building\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  relation[\"building\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  way[\"public_transport\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  relation[\"public_transport\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  way[\"depot\"~\"bus|tram|public_transport|trolleybus\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  relation[\"depot\"~\"bus|tram|public_transport|trolleybus\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  way[\"operator\"~\"GTT|G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  relation[\"operator\"~\"GTT|G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+        // Fast quadtree-indexed Overpass query: exact city-wide depot/GTT tag lookups plus tiny
+        // ~1km² per-depot bounding boxes (avoids slow `around:` spherical scans & city-wide regexes
+        // that frequently hit Overpass 504/429 timeouts).
+        internal val OVERPASS_DEPOTS_QL: String = buildString {
+            append("[out:json][timeout:16];\n(\n")
+            append("  wr[\"landuse\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+            append("  wr[\"building\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+            append("  wr[\"public_transport\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+            append("  wr[\"operator\"=\"GTT\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
             for (seed in CANONICAL_SEEDS) {
-                val a = "around:650,${seed.lat},${seed.lon}"
-                append("  way($a)[\"landuse\"~\"depot|industrial|commercial\"];\n")
-                append("  relation($a)[\"landuse\"~\"depot|industrial|commercial\"];\n")
-                append("  way($a)[\"amenity\"=\"bus_station\"];\n")
-                append("  way($a)[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|GTT\",i];\n")
-                append("  relation($a)[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|GTT\",i];\n")
+                val s = String.format(Locale.US, "%.4f", seed.lat - 0.0045)
+                val w = String.format(Locale.US, "%.4f", seed.lon - 0.0065)
+                val n = String.format(Locale.US, "%.4f", seed.lat + 0.0045)
+                val e = String.format(Locale.US, "%.4f", seed.lon + 0.0065)
+                val bb = "$s,$w,$n,$e"
+                append("  wr[\"landuse\"~\"^(depot|industrial)$\"]($bb);\n")
+                append("  wr[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|GTT\",i]($bb);\n")
             }
             append(");\nout tags geom;")
         }
@@ -449,6 +465,7 @@ internal class GttDepotGeometryService(
             val subway = tags.optString("subway", "").trim().lowercase(Locale.ROOT)
             val amenity = tags.optString("amenity", "").trim().lowercase(Locale.ROOT)
             val publicTransport = tags.optString("public_transport", "").trim().lowercase(Locale.ROOT)
+            val barrier = tags.optString("barrier", "").trim().lowercase(Locale.ROOT)
             val operator = tags.optString("operator", "").trim()
             val brand = tags.optString("brand", "").trim()
             val network = tags.optString("network", "").trim()
@@ -518,7 +535,18 @@ internal class GttDepotGeometryService(
                 amenity == "bus_station" ||
                 publicTransport == "station" ||
                 hasDepotWordInName ||
-                (hasExplicitGtt && (landuse == "industrial" || building == "industrial" || building == "yes"))
+                (
+                    hasExplicitGtt && (
+                        landuse == "industrial" ||
+                            building == "industrial" ||
+                            building == "warehouse" ||
+                            building == "transportation" ||
+                            building == "service" ||
+                            building == "yes" ||
+                            barrier.isNotEmpty() ||
+                            nameLower.contains("officin")
+                        )
+                    )
             if (!hasDepotTag) return null
 
             // 3. Match to canonical Turin GTT depot
@@ -561,7 +589,8 @@ internal class GttDepotGeometryService(
 
             return ParsedDepotCandidate(
                 canonicalName = resolvedName,
-                isOuterLanduse = landuse == "depot" || (building.isEmpty() && isBusOrTramDepotTag),
+                isOuterLanduse = landuse == "depot" ||
+                    (building.isEmpty() && (isBusOrTramDepotTag || landuse == "industrial" || barrier.isNotEmpty())),
                 hasExplicitGtt = hasExplicitGtt,
                 areaSqm = geom.areaSqm,
                 depot = GttDepot(

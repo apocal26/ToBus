@@ -112,6 +112,7 @@ private data class PendingArrivalAlertDeepLink(
 
 class MainActivity : ComponentActivity() {
     private val pendingOpenStopId = mutableStateOf<String?>(null)
+    private val pendingOpenStopSeq = mutableLongStateOf(0L)
     private val pendingOpenAlertsLine = mutableStateOf<String?>(null)
     private val pendingOpenAlertsSeq = mutableLongStateOf(0L)
     private val pendingOpenWidgetLine = mutableStateOf<String?>(null)
@@ -129,6 +130,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             ToBusApp(
                 pendingOpenStopId = pendingOpenStopId.value,
+                pendingOpenStopSeq = pendingOpenStopSeq.longValue,
                 onConsumedOpenStopId = { pendingOpenStopId.value = null },
                 pendingOpenAlertsLine = pendingOpenAlertsLine.value,
                 pendingOpenAlertsSeq = pendingOpenAlertsSeq.longValue,
@@ -153,6 +155,7 @@ class MainActivity : ComponentActivity() {
         val stopId = intent?.getStringExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID)?.trim()
         if (!stopId.isNullOrEmpty()) {
             pendingOpenStopId.value = stopId
+            pendingOpenStopSeq.longValue += 1L
             intent.removeExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID)
         }
         val openAlerts = intent?.getBooleanExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_DIALOG, false) == true
@@ -191,6 +194,7 @@ class MainActivity : ComponentActivity() {
 private fun ToBusApp(
     viewModel: ToBusViewModel = viewModel(),
     pendingOpenStopId: String? = null,
+    pendingOpenStopSeq: Long = 0L,
     onConsumedOpenStopId: () -> Unit = {},
     pendingOpenAlertsLine: String? = null,
     pendingOpenAlertsSeq: Long = 0L,
@@ -211,9 +215,15 @@ private fun ToBusApp(
     var isForegroundActive by remember { mutableStateOf(true) }
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.MAP) }
     var showLinePicker by rememberSaveable {
-        mutableStateOf(!uiState.settings.hasSelectedLine && pendingOpenWidgetLine.isNullOrBlank())
+        mutableStateOf(
+            !uiState.settings.hasSelectedLine &&
+                pendingOpenWidgetLine.isNullOrBlank() &&
+                pendingOpenStopId.isNullOrBlank() &&
+                pendingArrivalAlertTarget == null,
+        )
     }
     var pendingPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
+    var showPinStopWidgetConfigurator by remember { mutableStateOf(false) }
     var showArrivalAlertsScreen by rememberSaveable { mutableStateOf(false) }
     var isFollowingSelectedBus by remember { mutableStateOf(false) }
     var quickAlertRequest by remember { mutableStateOf<QuickOneShotAlertRequest?>(null) }
@@ -277,10 +287,14 @@ private fun ToBusApp(
         }
     }
 
-    LaunchedEffect(pendingOpenStopId) {
+    LaunchedEffect(pendingOpenStopSeq) {
+        if (pendingOpenStopSeq <= 0L) return@LaunchedEffect
         val targetStopId = pendingOpenStopId ?: return@LaunchedEffect
         currentTab = AppDestination.MAP
         showLinePicker = false
+        pendingPinMapPreviewSize = null
+        showPinStopWidgetConfigurator = false
+        showArrivalAlertsScreen = false
         viewModel.openFavoriteStopById(targetStopId)
         onConsumedOpenStopId()
     }
@@ -307,6 +321,7 @@ private fun ToBusApp(
             currentTab = AppDestination.MAP
             showLinePicker = false
             pendingPinMapPreviewSize = null
+            showPinStopWidgetConfigurator = false
             showArrivalAlertsScreen = false
             viewModel.selectLine(targetLine)
         }
@@ -320,6 +335,7 @@ private fun ToBusApp(
             currentTab = AppDestination.MAP
             showLinePicker = false
             pendingPinMapPreviewSize = null
+            showPinStopWidgetConfigurator = false
             showArrivalAlertsScreen = false
             viewModel.openStopArrivalAlertTarget(
                 lineCode = target.lineCode,
@@ -715,6 +731,9 @@ private fun ToBusApp(
                         viewModel.ensureLineCatalogLoaded(force = false)
                         pendingPinMapPreviewSize = previewSize
                     },
+                    onRequestPinStopWidget = {
+                        showPinStopWidgetConfigurator = true
+                    },
                     onOpenArrivalAlerts = {
                         viewModel.ensureLineCatalogLoaded(force = false)
                         showArrivalAlertsScreen = true
@@ -863,6 +882,8 @@ private fun ToBusApp(
             showLinePicker = showLinePicker,
             pendingPinMapPreviewSize = pendingPinMapPreviewSize,
             onDismissPinMapWidget = { pendingPinMapPreviewSize = null },
+            showPinStopWidgetConfigurator = showPinStopWidgetConfigurator,
+            onDismissPinStopWidget = { showPinStopWidgetConfigurator = false },
             showArrivalAlertsScreen = showArrivalAlertsScreen,
             onDismissArrivalAlertsScreen = { showArrivalAlertsScreen = false },
             quickAlertRequest = quickAlertRequest,

@@ -26,6 +26,7 @@ import com.tobus.map.WebMercator
 import com.tobus.notifications.FavoriteAlertsScheduler
 import com.tobus.notifications.StopArrivalAlertScheduler
 import com.tobus.widget.BusMapWidgetProvider
+import com.tobus.util.AppShortcutsManager
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -97,6 +98,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     private var foregroundPollingJob: Job? = null
     private var clockTickerJob: Job? = null
     internal var depotLoadJob: Job? = null
+    internal var terminusDepartureJob: Job? = null
+    internal var lastTerminusDepartureQueryKey: String? = null
     internal var lastDepotAttemptMillis: Long = 0L
     internal var lastWidgetSyncMillis: Long = 0L
     internal var lastMatoLiveAlertSyncMillis: Long = 0L
@@ -193,6 +196,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 hasFavoriteLines = preferences.currentFavoriteLines().isNotEmpty(),
             )
             StopArrivalAlertScheduler.syncSchedule(appContext)
+            AppShortcutsManager.syncDynamicShortcuts(
+                context = appContext,
+                favoriteStops = preferences.currentFavoriteStops(),
+                favoriteLines = preferences.currentFavoriteLines(),
+            )
         }
         viewModelScope.launch {
             preferences.stopArrivalAlertRules.collect { rules ->
@@ -475,6 +483,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun removeFavoriteStop(stopId: String) = alertCoordinator.removeFavoriteStop(stopId)
 
     fun toggleFavoriteLine(lineCode: String) = alertCoordinator.toggleFavoriteLine(lineCode)
+
+    fun reorderFavoriteLines(orderedLines: List<String>) = alertCoordinator.reorderFavoriteLines(orderedLines)
 
     fun openFavoriteStop(fav: FavoriteStop) = stopFocusCoordinator.openFavoriteStop(fav)
 

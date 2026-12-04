@@ -219,6 +219,21 @@ data class StopArrival(
 }
 
 @Immutable
+data class TerminusDepartureInfo(
+    val vehicleId: String,
+    val stopId: String,
+    val departureEpochSeconds: Long,
+    val isRealtime: Boolean,
+    val isExactVehicleTrip: Boolean,
+    val delaySeconds: Int? = null,
+) {
+    fun minutesUntil(nowMillis: Long): Int {
+        val diffMs = (departureEpochSeconds * 1000L) - nowMillis
+        return (diffMs / 60_000L).toInt()
+    }
+}
+
+@Immutable
 data class RoutePattern(
     val id: String,
     val name: String,

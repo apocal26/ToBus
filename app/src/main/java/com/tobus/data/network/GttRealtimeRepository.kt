@@ -11,6 +11,7 @@ import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.TerminusDepartureInfo
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.TripDelayInfo
 import com.tobus.util.runSuspendCatching
@@ -185,6 +186,71 @@ class GttRealtimeRepository private constructor(context: Context) {
             return emptyList()
         }
         return lastTripUpdates
+    }
+
+    /**
+     * Synchronous fast-path terminus departure lookup using fresh in-memory TripUpdates
+     * or the pre-warmed static RAM schedule index (< 0.05 ms, zero disk/network I/O).
+     */
+    fun resolveTerminusDepartureFast(
+        bus: BusVehicle,
+        departingStopId: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): TerminusDepartureInfo? {
+        val stopId = departingStopId.trim()
+        if (stopId.isEmpty()) return null
+
+        val realtime = resolveRealtimeTerminusDeparture(
+            bus = bus,
+            departingStopId = stopId,
+            tripUpdates = freshCachedTripUpdates(nowMillis),
+            nowMillis = nowMillis,
+        )
+        if (realtime != null) return realtime
+
+        return staticRouteStore.getTerminusDepartureFastIfInRam(
+            departingStopId = stopId,
+            lineCode = bus.lineCode,
+            tripId = bus.tripId,
+            nowMillis = nowMillis,
+        )?.copy(vehicleId = bus.vehicleId)
+    }
+
+    suspend fun prefetchTerminusScheduleForLine(
+        lineCode: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
+        staticRouteStore.prefetchTerminusScheduleForLine(lineCode, nowMillis)
+    }
+
+    /**
+     * Resolves an honest departure hint for a vehicle sitting at a terminus:
+     * 1. Live GTFS-RT [TripDelayInfo] prediction for the vehicle's exact trip at [departingStopId].
+     * 2. Cached static GTFS exact [BusVehicle.tripId] departure at [departingStopId].
+     * 3. Cached static GTFS active-calendar next departure for [BusVehicle.lineCode] at [departingStopId].
+     */
+    suspend fun resolveTerminusDeparture(
+        bus: BusVehicle,
+        departingStopId: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): TerminusDepartureInfo? {
+        val stopId = departingStopId.trim()
+        if (stopId.isEmpty()) return null
+
+        val realtime = resolveRealtimeTerminusDeparture(
+            bus = bus,
+            departingStopId = stopId,
+            tripUpdates = freshCachedTripUpdates(nowMillis),
+            nowMillis = nowMillis,
+        )
+        if (realtime != null) return realtime
+
+        return staticRouteStore.getTerminusDepartureIfCached(
+            departingStopId = stopId,
+            lineCode = bus.lineCode,
+            tripId = bus.tripId,
+            nowMillis = nowMillis,
+        )?.copy(vehicleId = bus.vehicleId)
     }
 
     @Volatile
@@ -711,5 +777,64 @@ class GttRealtimeRepository private constructor(context: Context) {
         internal fun deduplicateArrivals(
             list: List<StopArrival>,
         ): MutableList<StopArrival> = GttStopArrivalsParser.deduplicateArrivals(list)
+
+        internal fun resolveRealtimeTerminusDeparture(
+            bus: BusVehicle,
+            departingStopId: String,
+            tripUpdates: List<TripDelayInfo>,
+            nowMillis: Long,
+        ): TerminusDepartureInfo? {
+            if (tripUpdates.isEmpty()) return null
+            val targetStop = departingStopId.trim()
+            if (targetStop.isEmpty()) return null
+            val nowSec = nowMillis / 1000L
+            val minEpoch = nowSec - 45L
+            val maxEpoch = nowSec + 3600L
+            val busTrip = bus.tripId?.trim()?.takeIf { it.isNotEmpty() }
+            val busLineKey = GtfsStaticCsvAndCalendar.normalizeLineKey(bus.lineCode)
+
+            var bestTripMatch: TerminusDepartureInfo? = null
+            var bestVehicleMatch: TerminusDepartureInfo? = null
+
+            for (tu in tripUpdates) {
+                if (tu.stopPredictions.isEmpty()) continue
+                val tripMatched = busTrip != null && !tu.tripId.isNullOrBlank() && tu.tripId.trim() == busTrip
+                val vehicleMatched = !tripMatched && !tu.vehicleId.isNullOrBlank() && (
+                    tu.vehicleId.trim().equals(bus.vehicleId, ignoreCase = true) ||
+                        tu.vehicleId.trim().equals(bus.label, ignoreCase = true)
+                    ) && (
+                    tu.routeId.isNullOrBlank() ||
+                        GtfsStaticCsvAndCalendar.normalizeLineKey(
+                            GtfsRtProtobufParser.normalizeGttLineCode(tu.routeId),
+                        ) == busLineKey
+                    )
+                if (!tripMatched && !vehicleMatched) continue
+
+                val pred = tu.stopPredictions.firstOrNull {
+                    it.stopId.trim().equals(targetStop, ignoreCase = true)
+                } ?: continue
+                val depEpoch = pred.departureEpochSeconds ?: pred.arrivalEpochSeconds ?: continue
+                if (depEpoch !in minEpoch..maxEpoch) continue
+
+                val info = TerminusDepartureInfo(
+                    vehicleId = bus.vehicleId,
+                    stopId = targetStop,
+                    departureEpochSeconds = depEpoch,
+                    isRealtime = true,
+                    isExactVehicleTrip = true,
+                    delaySeconds = pred.delaySeconds ?: tu.delaySeconds,
+                )
+                if (tripMatched) {
+                    if (bestTripMatch == null || info.departureEpochSeconds < bestTripMatch.departureEpochSeconds) {
+                        bestTripMatch = info
+                    }
+                } else {
+                    if (bestVehicleMatch == null || info.departureEpochSeconds < bestVehicleMatch.departureEpochSeconds) {
+                        bestVehicleMatch = info
+                    }
+                }
+            }
+            return bestTripMatch ?: bestVehicleMatch
+        }
     }
 }

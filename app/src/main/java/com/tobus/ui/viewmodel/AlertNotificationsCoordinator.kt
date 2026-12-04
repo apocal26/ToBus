@@ -20,6 +20,7 @@ import com.tobus.notifications.FavoriteAlertsScheduler
 import com.tobus.notifications.StopArrivalAlertEngine
 import com.tobus.notifications.StopArrivalAlertScheduler
 import com.tobus.widget.FavoriteAlertsWidgetProvider
+import com.tobus.util.AppShortcutsManager
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +98,14 @@ internal class AlertNotificationsCoordinator(
         widgetCoordinator.regenerateWidgetPreview()
         widgetCoordinator.refreshStopWidgetPreview()
         widgetCoordinator.requestWidgetUpdatesAsync(includeMap = true, includeStops = true)
+        val favLinesSnapshot = uiState.value.favoriteLines
+        scope.launch(Dispatchers.IO) {
+            AppShortcutsManager.syncDynamicShortcuts(
+                context = appContext,
+                favoriteStops = updated,
+                favoriteLines = favLinesSnapshot,
+            )
+        }
     }
 
     fun removeFavoriteStop(stopId: String) {
@@ -111,6 +120,14 @@ internal class AlertNotificationsCoordinator(
         widgetCoordinator.regenerateWidgetPreview()
         widgetCoordinator.refreshStopWidgetPreview()
         widgetCoordinator.requestWidgetUpdatesAsync(includeMap = true, includeStops = true)
+        val favLinesSnapshot = uiState.value.favoriteLines
+        scope.launch(Dispatchers.IO) {
+            AppShortcutsManager.syncDynamicShortcuts(
+                context = appContext,
+                favoriteStops = updated,
+                favoriteLines = favLinesSnapshot,
+            )
+        }
     }
 
     fun toggleFavoriteLine(lineCode: String) {
@@ -151,6 +168,28 @@ internal class AlertNotificationsCoordinator(
             val cachedAlerts = uiState.value.allAlerts.takeIf { it.isNotEmpty() }
                 ?: repository.getLastCachedSnapshot()?.alerts
             FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, cachedAlerts)
+            AppShortcutsManager.syncDynamicShortcuts(
+                context = appContext,
+                favoriteStops = uiState.value.favoriteStops,
+                favoriteLines = updated,
+            )
+        }
+    }
+
+    fun reorderFavoriteLines(orderedLines: List<String>) {
+        val updated = preferences.reorderFavoriteLines(orderedLines)
+        if (updated == uiState.value.favoriteLines) return
+        uiState.update { it.copy(favoriteLines = updated) }
+        syncLinePickerState()
+        scope.launch(Dispatchers.IO) {
+            val cachedAlerts = uiState.value.allAlerts.takeIf { it.isNotEmpty() }
+                ?: repository.getLastCachedSnapshot()?.alerts
+            FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, cachedAlerts)
+            AppShortcutsManager.syncDynamicShortcuts(
+                context = appContext,
+                favoriteStops = uiState.value.favoriteStops,
+                favoriteLines = updated,
+            )
         }
     }
 

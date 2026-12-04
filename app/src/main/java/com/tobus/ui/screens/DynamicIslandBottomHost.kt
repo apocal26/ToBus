@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.StopArrival
+import com.tobus.data.model.TerminusDepartureInfo
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleHealthAssessment
 import com.tobus.ui.glass.DynamicIslandMorphContainer
@@ -51,6 +52,7 @@ internal sealed interface MapInspectorTarget {
         val health: VehicleHealthAssessment,
         val terminusName: String?,
         val currentStopName: String?,
+        val terminusDeparture: TerminusDepartureInfo? = null,
     ) : MapInspectorTarget
 
     data class Stop(
@@ -142,6 +144,8 @@ fun CompactDynamicIslandDockAndInspector(
                 health = health,
                 terminusName = terminusName,
                 currentStopName = currentStop?.name,
+                terminusDeparture = uiState.selectedBusTerminusDeparture
+                    ?.takeIf { it.vehicleId == selBus.vehicleId },
             )
         }
 
@@ -261,6 +265,7 @@ fun CompactDynamicIslandDockAndInspector(
                             health = target.health,
                             terminusName = target.terminusName,
                             currentStopName = target.currentStopName,
+                            terminusDeparture = target.terminusDeparture,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,
                             routeColorPalette = palette,

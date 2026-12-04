@@ -345,7 +345,8 @@ fun RecessedMetricPill(
 }
 
 /**
- * Circular vector-only glass icon button (48dp touch target, GPU rotation when spinning).
+ * Circular vector-only glass icon button with a full 48dp touch target and a calm,
+ * standardized 30dp frosted visual disc matching the bus/stop inspector close buttons.
  */
 @Composable
 fun GlassCircleIconButton(
@@ -354,7 +355,9 @@ fun GlassCircleIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     highContrastOverlay: Boolean = false,
-    tint: Color = TextPrimary,
+    tint: Color = TextSubtitle.copy(alpha = 0.88f),
+    iconSize: androidx.compose.ui.unit.Dp = 16.dp,
+    visualSize: androidx.compose.ui.unit.Dp = 30.dp,
     spinning: Boolean = false,
     isActive: Boolean = false,
 ) {
@@ -365,16 +368,16 @@ fun GlassCircleIconButton(
     val fillColor = when {
         highContrastOverlay && pressed -> OverlayPillPressedFill
         highContrastOverlay -> OverlayPillFill
-        isActive || pressed -> GlassPillActiveFill
-        else -> GlassPillFill
+        isActive || pressed -> Color(0x26FFFFFF)
+        else -> Color(0x14FFFFFF)
     }
     val borderColor = when {
         highContrastOverlay && (pressed || hovered) -> OverlayPillPressedBorder
         highContrastOverlay -> OverlayPillBorder
-        isActive || pressed || hovered -> GlassPillActiveBorder
-        else -> GlassPillBorder
+        isActive || pressed || hovered -> Color(0x38FFFFFF)
+        else -> Color(0x1EFFFFFF)
     }
-    val borderWidth = if (pressed || isActive) 1.5.dp else 1.dp
+    val borderWidth = if (pressed || isActive) 1.dp else 0.75.dp
 
     val isReducedMotion = LocalToBusReducedMotion.current
     val rotationState: State<Float>? = if (spinning && !isReducedMotion) {
@@ -399,19 +402,25 @@ fun GlassCircleIconButton(
                 interactionSource = interactionSource,
                 hapticKind = LightHapticKind.TAP_SOFT,
                 onClick = onClick,
-            )
-            .background(fillColor, CircleShape)
-            .border(borderWidth, borderColor, CircleShape),
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
+        Box(
             modifier = Modifier
-                .size(20.dp)
-                .graphicsLayer { rotationZ = rotationState?.value ?: 0f },
-        )
+                .size(visualSize)
+                .background(fillColor, CircleShape)
+                .border(borderWidth, borderColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer { rotationZ = rotationState?.value ?: 0f },
+            )
+        }
     }
 }
 

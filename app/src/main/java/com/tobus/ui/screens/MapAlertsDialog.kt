@@ -382,7 +382,7 @@ internal fun GttAlertsDialog(
                 icon = Icons.Rounded.Refresh,
                 contentDescription = tr("Aggiorna avvisi GTT", "Refresh GTT alerts"),
                 tint = if (isRefreshing) headerAccent else TextSubtitle.copy(alpha = 0.82f),
-                iconSize = 19.dp,
+                iconSize = 18.dp,
                 spinning = isRefreshing,
                 onClick = {
                     if (!isRefreshing) {
@@ -395,8 +395,8 @@ internal fun GttAlertsDialog(
             AlertsHeaderGhostButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.cd_close),
-                tint = TextSubtitle.copy(alpha = 0.90f),
-                iconSize = 17.dp,
+                tint = TextSubtitle.copy(alpha = 0.88f),
+                iconSize = 16.dp,
                 showSubtleBackdrop = true,
                 onClick = { animatedDismiss() },
                 modifier = Modifier.testTag("close_alerts_dialog_button"),

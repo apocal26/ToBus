@@ -8,6 +8,7 @@ import com.tobus.data.model.ActiveLiveTrackState
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.WidgetMapConfig
+import com.tobus.data.model.WidgetStopConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -281,6 +282,41 @@ class ToBusPreferences private constructor(context: Context) {
         return current to added
     }
 
+    fun reorderFavoriteLines(orderedLines: List<String>): List<String> {
+        val existing = _favoriteLines.value
+        if (existing.size < 2) return existing
+        val normalized = ArrayList<String>(existing.size)
+        for (raw in orderedLines) {
+            val cleaned = raw.trim().uppercase()
+                .takeIf { it.isNotEmpty() }
+                ?.let {
+                    com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(it)
+                        .takeIf { c -> c.isNotBlank() && c != "?" } ?: it
+                }
+                ?: continue
+            if (existing.any { it.equals(cleaned, ignoreCase = true) } &&
+                normalized.none { it.equals(cleaned, ignoreCase = true) }
+            ) {
+                normalized.add(cleaned)
+            }
+        }
+        // Append any existing favorites omitted by caller so reordering never loses lines
+        for (item in existing) {
+            if (normalized.none { it.equals(item, ignoreCase = true) }) {
+                normalized.add(item)
+            }
+        }
+        val capped = if (normalized.size > MAX_FAVORITE_LINES) {
+            normalized.subList(0, MAX_FAVORITE_LINES).toList()
+        } else {
+            normalized
+        }
+        if (capped == existing) return existing
+        saveFavoriteLines(capped)
+        _favoriteLines.value = capped
+        return capped
+    }
+
     fun updateSettings(transform: (UserWidgetSettings) -> UserWidgetSettings): UserWidgetSettings {
         val updated = transform(_settings.value)
         saveSettings(updated)
@@ -355,6 +391,74 @@ class ToBusPreferences private constructor(context: Context) {
 
     fun clearStopWidgetIndex(appWidgetId: Int) {
         prefs.edit().remove("${KEY_STOP_WIDGET_IDX}_$appWidgetId").apply()
+    }
+
+    fun getStopWidgetConfig(appWidgetId: Int): WidgetStopConfig? {
+        if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return null
+        val raw = prefs.getString("${KEY_STOP_WIDGET_CONFIG_PREFIX}$appWidgetId", null) ?: return null
+        return parseWidgetStopConfigJson(raw)
+    }
+
+    fun setStopWidgetConfig(appWidgetId: Int, config: WidgetStopConfig) {
+        if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val normalized = WidgetStopConfig(
+            stopId = config.stopId?.trim()?.takeIf { it.isNotEmpty() },
+            selectedLines = config.selectedLines
+                .mapNotNull { normalizeLineCode(it) }
+                .toSet(),
+        )
+        prefs.edit()
+            .putString("${KEY_STOP_WIDGET_CONFIG_PREFIX}$appWidgetId", serializeWidgetStopConfigJson(normalized))
+            .commit()
+    }
+
+    fun clearStopWidgetPrefs(appWidgetId: Int) {
+        prefs.edit()
+            .remove("${KEY_STOP_WIDGET_IDX}_$appWidgetId")
+            .remove("${KEY_STOP_WIDGET_CONFIG_PREFIX}$appWidgetId")
+            .apply()
+    }
+
+    fun setPendingPinStopWidgetConfig(
+        config: WidgetStopConfig,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
+        val normalized = WidgetStopConfig(
+            stopId = config.stopId?.trim()?.takeIf { it.isNotEmpty() },
+            selectedLines = config.selectedLines
+                .mapNotNull { normalizeLineCode(it) }
+                .toSet(),
+        )
+        synchronized(pendingPinLock) {
+            prefs.edit()
+                .putString(KEY_PENDING_PIN_STOP_WIDGET_CONFIG, serializeWidgetStopConfigJson(normalized))
+                .putLong(KEY_PENDING_PIN_STOP_WIDGET_TS, nowMillis)
+                .commit()
+        }
+    }
+
+    fun consumePendingPinStopWidgetConfigIfFresh(
+        nowMillis: Long = System.currentTimeMillis(),
+    ): WidgetStopConfig? {
+        synchronized(pendingPinLock) {
+            val raw = prefs.getString(KEY_PENDING_PIN_STOP_WIDGET_CONFIG, null) ?: return null
+            val ts = prefs.getLong(KEY_PENDING_PIN_STOP_WIDGET_TS, 0L)
+            prefs.edit()
+                .remove(KEY_PENDING_PIN_STOP_WIDGET_CONFIG)
+                .remove(KEY_PENDING_PIN_STOP_WIDGET_TS)
+                .commit()
+            if (nowMillis - ts !in 0L..PENDING_PIN_LINE_TTL_MS) return null
+            return parseWidgetStopConfigJson(raw)
+        }
+    }
+
+    fun clearPendingPinStopWidgetConfig() {
+        synchronized(pendingPinLock) {
+            prefs.edit()
+                .remove(KEY_PENDING_PIN_STOP_WIDGET_CONFIG)
+                .remove(KEY_PENDING_PIN_STOP_WIDGET_TS)
+                .commit()
+        }
     }
 
     fun getGithubRepo(): String {
@@ -732,9 +836,12 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_MAP_WIDGET_LINE_PREFIX = "map_widget_line_"
         private const val KEY_MAP_WIDGET_RENDERED_LINE_PREFIX = "map_widget_rendered_line_"
         private const val KEY_MAP_WIDGET_CONFIG_PREFIX = "map_widget_config_"
+        private const val KEY_STOP_WIDGET_CONFIG_PREFIX = "stop_widget_config_"
         private const val KEY_PENDING_PIN_WIDGET_LINE = "pending_pin_widget_line"
         private const val KEY_PENDING_PIN_WIDGET_CONFIG = "pending_pin_widget_config"
         private const val KEY_PENDING_PIN_WIDGET_TS = "pending_pin_widget_ts"
+        private const val KEY_PENDING_PIN_STOP_WIDGET_CONFIG = "pending_pin_stop_widget_config"
+        private const val KEY_PENDING_PIN_STOP_WIDGET_TS = "pending_pin_stop_widget_ts"
         internal const val KEY_WIDGET_FRAMING_RADIUS = "widget_framing_radius"
         internal const val KEY_WIDGET_DIRECTION_FILTER = "widget_direction_filter"
         internal const val KEY_WIDGET_ANCHOR_STOP_ID = "widget_anchor_stop_id"

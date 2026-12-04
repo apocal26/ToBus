@@ -148,6 +148,9 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                     }
                     syncLinePickerState()
                     resolveMissingVehicleStopNames(filtered)
+                    if (_uiState.value.selectedVehicleId != null) {
+                        syncSelectedBusTerminusDepartureImpl()
+                    }
                     // Once live vehicles with tripIds arrive on this line, verify route geometry against
                     // the live tripIds so active Sunday/holiday detours match the street immediately!
                     val liveTripIds = filtered.mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }.toSet()
@@ -320,6 +323,9 @@ internal fun ToBusViewModel.onMatoLivePushImpl() {
         }
         syncLinePickerState()
         resolveMissingVehicleStopNames(filtered)
+        if (_uiState.value.selectedVehicleId != null) {
+            syncSelectedBusTerminusDepartureImpl()
+        }
     }
 }
 
@@ -390,6 +396,7 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
             routePatterns = if (isSameLoadedLine) it.routePatterns else emptyList(),
             isLoadingInitialRoute = !isSameLoadedLine,
             selectedVehicleId = null,
+            selectedBusTerminusDeparture = null,
             focusedExternalVehicle = null,
             focusedExternalTerminus = null,
             focusedExternalRoutePatterns = emptyList(),
@@ -445,6 +452,10 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                 return@launch
             }
             if (patterns.isNotEmpty()) {
+                // Pre-warm compact terminus departure index in RAM (~8 KB) so tapping a bus at terminus is instant
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.prefetchTerminusScheduleForLine(lineCode)
+                }
                 val existingPatterns = _uiState.value.routePatterns
                 val isUnchangedRefresh = !isInitialRouteLoad &&
                     !needsRouteRefit &&
@@ -458,6 +469,9 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                             a.points.size == b.points.size
                     }
                 if (isUnchangedRefresh) {
+                    if (_uiState.value.selectedVehicleId != null) {
+                        syncSelectedBusTerminusDepartureImpl()
+                    }
                     return@launch
                 }
                 val shouldRefit = needsRouteRefit &&
@@ -514,6 +528,9 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                         detail = postRouteDrops.joinToString(", ") { (b, r) -> "#${b.vehicleId}:$r" },
                         severity = DiagSeverity.WARN,
                     )
+                }
+                if (_uiState.value.selectedVehicleId != null) {
+                    syncSelectedBusTerminusDepartureImpl()
                 }
                 regenerateWidgetPreview()
             }

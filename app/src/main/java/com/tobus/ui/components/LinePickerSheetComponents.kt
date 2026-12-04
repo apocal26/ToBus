@@ -3,9 +3,11 @@ package com.tobus.ui.components
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +29,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Place
@@ -474,9 +480,13 @@ internal fun LineSectionHeader(
     title: String,
     count: Int,
     isFavoriteHeader: Boolean,
+    trailingHint: String? = null,
+    isReorderMode: Boolean = false,
+    onDoneReorder: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val primaryAccent = ToBusThemeTokens.primaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -511,6 +521,158 @@ internal fun LineSectionHeader(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isFavoriteHeader) primaryAccent else TextSubtitle,
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        if (isReorderMode && onDoneReorder != null) {
+            val doneInteraction = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .glassInteractive(doneInteraction, hapticKind = LightHapticKind.TAP_SOFT, onClick = onDoneReorder)
+                    .background(primaryAccent, PillShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .testTag("done_reorder_favorites_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = onPrimaryAccent,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = tr("Fine", "Done"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onPrimaryAccent,
+                )
+            }
+        } else if (!trailingHint.isNullOrBlank()) {
+            Text(
+                text = trailingHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextTertiary.copy(alpha = 0.80f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun FavoriteLineReorderBar(
+    lineCode: String,
+    currentIndex: Int,
+    totalCount: Int,
+    onMoveLeft: () -> Unit,
+    onMoveRight: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+    val canMoveLeft = currentIndex > 0
+    val canMoveRight = currentIndex in 0 until (totalCount - 1)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(primaryAccent.copy(alpha = 0.10f), LineTileShape)
+            .border(1.dp, primaryAccent.copy(alpha = 0.36f), LineTileShape)
+            .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .background(primaryAccent, PillShape)
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = lineCode,
+                style = MaterialTheme.typography.labelMedium,
+                color = onPrimaryAccent,
+                maxLines = 1,
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = tr(
+                    "Posizione ${currentIndex + 1} di $totalCount",
+                    "Position ${currentIndex + 1} of $totalCount",
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = tr("Tocca un'altra linea o usa le frecce", "Tap another line or use arrows"),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSubtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        ReorderStepCircleButton(
+            icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+            contentDescription = tr("Sposta linea $lineCode prima", "Move line $lineCode earlier"),
+            enabled = canMoveLeft,
+            onClick = onMoveLeft,
+            modifier = Modifier.testTag("move_favorite_left_button"),
+        )
+        ReorderStepCircleButton(
+            icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = tr("Sposta linea $lineCode dopo", "Move line $lineCode later"),
+            enabled = canMoveRight,
+            onClick = onMoveRight,
+            modifier = Modifier.testTag("move_favorite_right_button"),
+        )
+    }
+}
+
+@Composable
+private fun ReorderStepCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val activeModifier = if (enabled) {
+        Modifier.glassInteractive(
+            interactionSource = interactionSource,
+            hapticKind = LightHapticKind.SWITCH_STOP,
+            onClick = onClick,
+        )
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .then(activeModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .background(
+                    color = if (enabled) Color(0x1EFFFFFF) else Color(0x0AFFFFFF),
+                    shape = CircleShape,
+                )
+                .border(
+                    width = 0.75.dp,
+                    color = if (enabled) Color(0x30FFFFFF) else Color(0x12FFFFFF),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) TextPrimary else TextTertiary.copy(alpha = 0.45f),
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -621,10 +783,14 @@ internal fun LineTileRow(
     isFavoriteRow: Boolean,
     isInactiveRow: Boolean,
     isGlobalCountsUnavailable: Boolean = false,
+    isReorderMode: Boolean = false,
+    reorderingLineCode: String? = null,
+    favoriteOrderMap: Map<String, Int> = emptyMap(),
     starPath: Path,
     starOutlineStroke: Stroke,
     onSelectLine: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
+    onLongPressFavorite: ((String) -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -635,6 +801,15 @@ internal fun LineTileRow(
             val item = items.getOrNull(idx)
             if (item != null) {
                 val isSelected = item.lineCode.equals(selectedLine, ignoreCase = true)
+                val isBeingReordered = isFavoriteRow &&
+                    isReorderMode &&
+                    reorderingLineCode != null &&
+                    item.lineCode.equals(reorderingLineCode, ignoreCase = true)
+                val orderNumber = if (isFavoriteRow && isReorderMode) {
+                    favoriteOrderMap[item.lineCode.uppercase()]?.plus(1)
+                } else {
+                    null
+                }
                 GlassLineTile(
                     summary = item,
                     isSelected = isSelected,
@@ -642,10 +817,14 @@ internal fun LineTileRow(
                     highlightedFavorite = isFavoriteRow,
                     isInactive = isInactiveRow,
                     isGlobalCountsUnavailable = isGlobalCountsUnavailable,
+                    isReorderMode = isFavoriteRow && isReorderMode,
+                    isBeingReordered = isBeingReordered,
+                    reorderPositionNumber = orderNumber,
                     starPath = starPath,
                     starOutlineStroke = starOutlineStroke,
                     onToggleFavorite = onToggleFavorite,
                     onSelectLine = onSelectLine,
+                    onLongPressFavorite = if (isFavoriteRow) onLongPressFavorite else null,
                     modifier = Modifier.weight(1f),
                 )
             } else {
@@ -661,6 +840,7 @@ internal fun LineTileRow(
  * - Zero `Icon` / `VectorPainter` allocations (shared pre-built star Path & live status dot rendered directly via Canvas).
  * - Zero `MutableInteractionSource` or Material Ripple allocations during flings.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GlassLineTile(
     summary: LineSummary,
@@ -669,10 +849,14 @@ private fun GlassLineTile(
     highlightedFavorite: Boolean,
     isInactive: Boolean,
     isGlobalCountsUnavailable: Boolean,
+    isReorderMode: Boolean,
+    isBeingReordered: Boolean,
+    reorderPositionNumber: Int?,
     starPath: Path,
     starOutlineStroke: Stroke,
     onToggleFavorite: (String) -> Unit,
     onSelectLine: (String) -> Unit,
+    onLongPressFavorite: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val isNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(summary.lineCode) &&
@@ -691,6 +875,8 @@ private fun GlassLineTile(
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val fillColor = when {
+        isBeingReordered -> primaryAccent.copy(alpha = 0.28f)
+        isReorderMode -> primaryAccent.copy(alpha = 0.08f)
         highlightedFavorite && isSelected -> primaryAccent.copy(alpha = 0.22f)
         highlightedFavorite -> primaryAccent.copy(alpha = 0.12f)
         isSelected -> RegularTileSelectedFill
@@ -698,20 +884,26 @@ private fun GlassLineTile(
         else -> RegularTileFill
     }
     val borderColor = when {
+        isBeingReordered -> primaryAccent
+        isReorderMode -> primaryAccent.copy(alpha = 0.34f)
         isSelected -> primaryAccent.copy(alpha = 0.72f)
         highlightedFavorite -> primaryAccent.copy(alpha = 0.55f)
         isInactive -> InactiveTileBorder
         else -> RegularTileBorder
     }
-    val borderWidthDp = if (isSelected || highlightedFavorite) 1.2.dp else 1.dp
+    val borderWidthDp = when {
+        isBeingReordered -> 1.8.dp
+        isSelected || highlightedFavorite -> 1.2.dp
+        else -> 1.dp
+    }
     val dotColor = when {
         summary.activeVehicleCount > 0 -> AccentEmerald
         isNonLiveLine -> secondaryAccent
         else -> TextTertiary
     }
-    val titleText = if (isSelected) "${summary.lineCode} ✓" else summary.lineCode
+    val titleText = if (isSelected && !isReorderMode) "${summary.lineCode} ✓" else summary.lineCode
     val titleColor = when {
-        isSelected || highlightedFavorite -> primaryAccent
+        isBeingReordered || isSelected || highlightedFavorite -> primaryAccent
         isInactive -> TextBody
         else -> TextPrimary
     }
@@ -720,10 +912,42 @@ private fun GlassLineTile(
     } else {
         tr("Aggiungi linea ${summary.lineCode} alle preferite", "Add line ${summary.lineCode} to favorites")
     }
+    val reorderScale by animateFloatAsState(
+        targetValue = if (isBeingReordered) 1.035f else 1f,
+        animationSpec = glassTactileSpring(),
+        label = "favorite_tile_reorder_scale_${summary.lineCode}",
+    )
+    val tileInteractionModifier = if (onLongPressFavorite != null) {
+        Modifier.combinedClickable(
+            interactionSource = null,
+            indication = null,
+            role = Role.Button,
+            onClick = {
+                if (isReorderMode) {
+                    onLongPressFavorite(summary.lineCode)
+                } else {
+                    onSelectLine(summary.lineCode)
+                }
+            },
+            onLongClick = { onLongPressFavorite(summary.lineCode) },
+        )
+    } else {
+        Modifier.clickable(
+            interactionSource = null,
+            indication = null,
+            role = Role.Button,
+            onClick = { onSelectLine(summary.lineCode) },
+        )
+    }
 
     Box(
         modifier = modifier
             .heightIn(min = 74.dp)
+            .graphicsLayer {
+                scaleX = reorderScale
+                scaleY = reorderScale
+                alpha = if (isReorderMode && !isBeingReordered) 0.76f else 1f
+            }
             .drawWithCache {
                 val radiusPx = 14.dp.toPx()
                 val corner = CornerRadius(radiusPx, radiusPx)
@@ -733,12 +957,7 @@ private fun GlassLineTile(
                     drawRoundRect(color = borderColor, cornerRadius = corner, style = stroke)
                 }
             }
-            .clickable(
-                interactionSource = null,
-                indication = null,
-                role = Role.Button,
-                onClick = { onSelectLine(summary.lineCode) },
-            )
+            .then(tileInteractionModifier)
             .testTag("line_tile_${summary.lineCode}"),
         contentAlignment = Alignment.Center,
     ) {
@@ -777,27 +996,50 @@ private fun GlassLineTile(
             )
         }
 
-        // Top-right favorite star toggle — crisp 32dp corner hit target matching sharedStarPath
-        // so it never overlaps the centered line number or steals line-selection taps.
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .size(32.dp)
-                .semantics { contentDescription = starContentDesc }
-                .drawBehind {
-                    if (isFavorite) {
-                        drawPath(path = starPath, color = primaryAccent)
-                    } else {
-                        drawPath(path = starPath, color = TextTertiary, style = starOutlineStroke)
-                    }
-                }
-                .clickable(
-                    interactionSource = null,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = { onToggleFavorite(summary.lineCode) },
+        if (isReorderMode && reorderPositionNumber != null) {
+            // During reorder mode, replace the star toggle with a calm ordinal badge so users
+            // can see exact order at a glance and never accidentally unfavorite a line.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .background(
+                        color = if (isBeingReordered) primaryAccent else Color(0x22FFFFFF),
+                        shape = PillShape,
+                    )
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                    .testTag("favorite_order_badge_${summary.lineCode}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = reorderPositionNumber.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isBeingReordered) ToBusThemeTokens.onPrimaryAccent else TextSubtitle,
                 )
-                .testTag("favorite_line_toggle_${summary.lineCode}"),
-        )
+            }
+        } else {
+            // Top-right favorite star toggle — crisp 32dp corner hit target matching sharedStarPath
+            // so it never overlaps the centered line number or steals line-selection taps.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(32.dp)
+                    .semantics { contentDescription = starContentDesc }
+                    .drawBehind {
+                        if (isFavorite) {
+                            drawPath(path = starPath, color = primaryAccent)
+                        } else {
+                            drawPath(path = starPath, color = TextTertiary, style = starOutlineStroke)
+                        }
+                    }
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = { onToggleFavorite(summary.lineCode) },
+                    )
+                    .testTag("favorite_line_toggle_${summary.lineCode}"),
+            )
+        }
     }
 }

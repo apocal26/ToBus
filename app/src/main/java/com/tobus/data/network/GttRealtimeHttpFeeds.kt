@@ -237,8 +237,8 @@ internal class GttRealtimeHttpFeeds(
             "https://mato.muoversiatorino.it/otp/routers/default/index/graphql",
         )
         val OVERPASS_ENDPOINTS = listOf(
-            "https://overpass-api.de/api/interpreter",
             "https://overpass.private.coffee/api/interpreter",
+            "https://overpass-api.de/api/interpreter",
         )
     }
 }

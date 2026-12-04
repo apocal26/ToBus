@@ -3,15 +3,20 @@ package com.tobus.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,16 +44,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import com.tobus.R
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.highestAlertCategory
@@ -71,6 +87,70 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.flow.StateFlow
 
+/**
+ * Resolves the target favorite line when swiping horizontally on the top line selector pill.
+ * [step] > 0 corresponds to swiping left (next favorite); [step] < 0 to swiping right (previous).
+ * Returns `null` when no distinct favorite line is available to switch to.
+ */
+internal fun resolveNextFavoriteLineOnSwipe(
+    favoriteLines: List<String>,
+    currentLine: String,
+    step: Int,
+): String? {
+    if (step == 0 || favoriteLines.isEmpty()) return null
+    val cleanFavs = ArrayList<String>(favoriteLines.size)
+    for (raw in favoriteLines) {
+        val code = raw.trim().uppercase()
+        if (code.isNotEmpty() && cleanFavs.none { it.equals(code, ignoreCase = true) }) {
+            cleanFavs.add(code)
+        }
+    }
+    if (cleanFavs.isEmpty()) return null
+    val currentClean = currentLine.trim().uppercase()
+    val currentIdx = cleanFavs.indexOfFirst { it.equals(currentClean, ignoreCase = true) }
+    if (cleanFavs.size == 1) {
+        return if (currentIdx >= 0) null else cleanFavs.first()
+    }
+    return if (currentIdx >= 0) {
+        val normalizedStep = if (step > 0) 1 else -1
+        val nextIdx = (currentIdx + normalizedStep + cleanFavs.size) % cleanFavs.size
+        cleanFavs[nextIdx].takeUnless { it.equals(currentClean, ignoreCase = true) }
+    } else {
+        if (step > 0) cleanFavs.first() else cleanFavs.last()
+    }
+}
+
+/**
+ * Computes the ultra-discrete pager dots `(dotCount, activeDotIndex)` for the top line pill.
+ * Returns `(0, -1)` when fewer than 2 distinct favorite lines exist.
+ */
+internal fun computeFavoritePillDots(
+    favoriteLines: List<String>,
+    currentLine: String,
+    maxDots: Int = 5,
+): Pair<Int, Int> {
+    val cleanFavs = ArrayList<String>(favoriteLines.size)
+    for (raw in favoriteLines) {
+        val code = raw.trim().uppercase()
+        if (code.isNotEmpty() && cleanFavs.none { it.equals(code, ignoreCase = true) }) {
+            cleanFavs.add(code)
+        }
+    }
+    if (cleanFavs.size < 2 || maxDots < 2) return 0 to -1
+    val currentClean = currentLine.trim().uppercase()
+    val currentIdx = cleanFavs.indexOfFirst { it.equals(currentClean, ignoreCase = true) }
+    val count = minOf(cleanFavs.size, maxDots)
+    if (currentIdx < 0) return count to -1
+    val mappedIdx = if (cleanFavs.size <= maxDots) {
+        currentIdx
+    } else {
+        ((currentIdx.toFloat() / (cleanFavs.size - 1).toFloat()) * (count - 1))
+            .toInt()
+            .coerceIn(0, count - 1)
+    }
+    return count to mappedIdx
+}
+
 @Composable
 internal fun MapScreenTopBar(
     uiState: ToBusUiState,
@@ -85,6 +165,7 @@ internal fun MapScreenTopBar(
     focusedDirectionFilter: Int?,
     onCycleDirectionFilter: () -> Unit,
     onOpenLinePicker: () -> Unit,
+    onSelectLine: (String) -> Unit = {},
     onOpenAlertsDialog: () -> Unit,
     onUserLocationTap: () -> Unit,
     onRefresh: () -> Unit,
@@ -93,6 +174,23 @@ internal fun MapScreenTopBar(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
+    val pillSwipeOffset = remember { Animatable(0f) }
+    var lastSwipeDirection by remember { mutableIntStateOf(0) }
+    var lastSwipeAtMillis by remember { mutableLongStateOf(0L) }
+    val latestFavoriteLines by rememberUpdatedState(uiState.favoriteLines)
+    val latestSelectedLine by rememberUpdatedState(uiState.settings.selectedLine)
+    val latestOnSelectLine by rememberUpdatedState(onSelectLine)
+    val canSwipeFavoriteLines = remember(uiState.favoriteLines, uiState.settings.selectedLine) {
+        resolveNextFavoriteLineOnSwipe(
+            favoriteLines = uiState.favoriteLines,
+            currentLine = uiState.settings.selectedLine,
+            step = 1,
+        ) != null
+    }
+    val swipeTriggerPx = remember(density) { with(density) { 32.dp.toPx() } }
+    val maxPillNudgePx = remember(density) { with(density) { 16.dp.toPx() } }
 Column(
     modifier = modifier
         .fillMaxWidth()
@@ -107,144 +205,263 @@ Column(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // High-contrast Liquid Glass Line Selector Pill
+        // High-contrast Liquid Glass Line Selector Pill (supports horizontal swipe across favorite lines)
+        val swipeModifier = if (canSwipeFavoriteLines) {
+            Modifier.pointerInput(canSwipeFavoriteLines, swipeTriggerPx, maxPillNudgePx) {
+                var accumulatedDragPx = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        accumulatedDragPx = 0f
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        accumulatedDragPx += dragAmount
+                        val damped = (accumulatedDragPx * 0.28f).coerceIn(-maxPillNudgePx, maxPillNudgePx)
+                        coroutineScope.launch {
+                            pillSwipeOffset.snapTo(damped)
+                        }
+                    },
+                    onDragCancel = {
+                        accumulatedDragPx = 0f
+                        coroutineScope.launch {
+                            pillSwipeOffset.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 540f),
+                            )
+                        }
+                    },
+                    onDragEnd = {
+                        val drag = accumulatedDragPx
+                        accumulatedDragPx = 0f
+                        if (abs(drag) >= swipeTriggerPx) {
+                            val step = if (drag < 0f) 1 else -1
+                            val targetLine = resolveNextFavoriteLineOnSwipe(
+                                favoriteLines = latestFavoriteLines,
+                                currentLine = latestSelectedLine,
+                                step = step,
+                            )
+                            if (targetLine != null) {
+                                lastSwipeDirection = step
+                                lastSwipeAtMillis = System.currentTimeMillis()
+                                performLightHaptic(view, LightHapticKind.SWITCH_STOP)
+                                latestOnSelectLine(targetLine)
+                            }
+                        }
+                        coroutineScope.launch {
+                            pillSwipeOffset.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 540f),
+                            )
+                        }
+                    },
+                )
+            }
+        } else {
+            Modifier
+        }
+        val (favDotCount, favActiveDotIndex) = remember(uiState.favoriteLines, uiState.settings.selectedLine) {
+            computeFavoritePillDots(
+                favoriteLines = uiState.favoriteLines,
+                currentLine = uiState.settings.selectedLine,
+            )
+        }
+        val showFavoriteDots = favDotCount >= 2
         MapOverlayGlassPill(
             onClick = onOpenLinePicker,
             isLightBasemap = isLightBasemap,
             modifier = Modifier
                 .weight(1f, fill = false)
                 .widthIn(max = 360.dp)
+                .graphicsLayer { translationX = pillSwipeOffset.value }
+                .then(swipeModifier)
                 .testTag("open_line_picker_pill"),
         ) {
-            Row(
-                modifier = Modifier.padding(start = 6.dp, top = 5.dp, end = 12.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val primaryAccent = ToBusThemeTokens.primaryAccent
-                val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
-                val isSelectedNonLiveLine = com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(
-                    uiState.settings.selectedLine,
-                )
-                val animatedStatusDotColor by animateColorAsState(
-                    targetValue = when {
-                        uiState.errorMessage != null -> AccentRed
-                        !uiState.settings.hasSelectedLine -> primaryAccent
-                        isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() -> ToBusThemeTokens.secondaryAccent
-                        activeReliableCount == 0 -> AccentGold
-                        else -> AccentEmerald
-                    },
-                    animationSpec = tween(durationMillis = 220),
-                    label = "top_pill_status_dot",
-                )
-                val animatedLineBadgeBg by animateColorAsState(
-                    targetValue = primaryAccent,
-                    animationSpec = tween(durationMillis = 240),
-                    label = "top_pill_line_badge_bg",
-                )
-                val animatedLineBadgeFg by animateColorAsState(
-                    targetValue = onPrimaryAccent,
-                    animationSpec = tween(durationMillis = 240),
-                    label = "top_pill_line_badge_fg",
-                )
-                Box(
-                    modifier = Modifier
-                        .background(animatedLineBadgeBg, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center,
+            val primaryAccent = ToBusThemeTokens.primaryAccent
+            val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+            Box {
+                Row(
+                    modifier = Modifier.padding(
+                        start = 6.dp,
+                        top = 5.dp,
+                        end = 12.dp,
+                        bottom = if (showFavoriteDots) 8.dp else 5.dp,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AnimatedContent(
-                        targetState = uiState.settings.selectedLine.ifBlank { "—" },
-                        transitionSpec = {
-                            (fadeIn(tween(150)) + scaleIn(
-                                initialScale = 0.84f,
-                                animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
-                            ))
-                                .togetherWith(fadeOut(tween(100)))
-                                .using(SizeTransform(clip = false))
+                    val isSelectedNonLiveLine = com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(
+                        uiState.settings.selectedLine,
+                    )
+                    val animatedStatusDotColor by animateColorAsState(
+                        targetValue = when {
+                            uiState.errorMessage != null -> AccentRed
+                            !uiState.settings.hasSelectedLine -> primaryAccent
+                            isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() -> ToBusThemeTokens.secondaryAccent
+                            activeReliableCount == 0 -> AccentGold
+                            else -> AccentEmerald
                         },
-                        label = "top_pill_line_code",
-                    ) { lineLabel ->
-                        Text(
-                            text = lineLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = animatedLineBadgeFg,
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .background(
-                                    color = animatedStatusDotColor,
-                                    shape = CircleShape,
-                                ),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        val isSelectedTramLine = isTurinTramLine(uiState.settings.selectedLine)
-                        HeroEntranceText(
-                            text = when {
-                                !uiState.settings.hasSelectedLine -> tr("Scegli una linea", "Select a line")
-                                uiState.isLoadingFeed -> tr("Connessione…", "Connecting…")
-                                isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
-                                    tr("Orari stimati", "Scheduled")
-                                uiState.lineVehicles.isEmpty() ->
-                                    if (isSelectedTramLine) tr("Nessun tram", "No trams") else tr("Nessun mezzo", "No buses")
-                                activeReliableCount == 0 && depotCount > 0 -> tr("$depotCount in deposito", "$depotCount in depot")
-                                activeReliableCount == 0 && offRouteCount > 0 -> tr("$offRouteCount fuori linea", "$offRouteCount off-route")
-                                activeReliableCount == 1 ->
-                                    if (isSelectedTramLine) tr("1 tram attivo", "1 active tram") else tr("1 bus attivo", "1 active bus")
-                                else ->
-                                    if (isSelectedTramLine) {
-                                        tr("$activeReliableCount tram attivi", "$activeReliableCount active trams")
-                                    } else {
-                                        tr("$activeReliableCount bus attivi", "$activeReliableCount active buses")
-                                    }
+                        animationSpec = tween(durationMillis = 220),
+                        label = "top_pill_status_dot",
+                    )
+                    val animatedLineBadgeBg by animateColorAsState(
+                        targetValue = primaryAccent,
+                        animationSpec = tween(durationMillis = 240),
+                        label = "top_pill_line_badge_bg",
+                    )
+                    val animatedLineBadgeFg by animateColorAsState(
+                        targetValue = onPrimaryAccent,
+                        animationSpec = tween(durationMillis = 240),
+                        label = "top_pill_line_badge_fg",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .background(animatedLineBadgeBg, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AnimatedContent(
+                            targetState = uiState.settings.selectedLine.ifBlank { "—" },
+                            transitionSpec = {
+                                val isRecentSwipe = lastSwipeDirection != 0 &&
+                                    (System.currentTimeMillis() - lastSwipeAtMillis) in 0L..700L
+                                if (isRecentSwipe) {
+                                    val dir = lastSwipeDirection
+                                    (fadeIn(tween(150)) + slideInHorizontally(
+                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+                                    ) { width -> (width * dir) / 2 })
+                                        .togetherWith(
+                                            fadeOut(tween(100)) + slideOutHorizontally(tween(110)) { width ->
+                                                -(width * dir) / 2
+                                            },
+                                        )
+                                        .using(SizeTransform(clip = false))
+                                } else {
+                                    (fadeIn(tween(150)) + scaleIn(
+                                        initialScale = 0.84f,
+                                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+                                    ))
+                                        .togetherWith(fadeOut(tween(100)))
+                                        .using(SizeTransform(clip = false))
+                                }
                             },
-                            key = "${uiState.settings.selectedLine}_${activeReliableCount}_${depotCount}_$offRouteCount",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary,
+                            label = "top_pill_line_code",
+                        ) { lineLabel ->
+                            Text(
+                                text = lineLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = animatedLineBadgeFg,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(
+                                        color = animatedStatusDotColor,
+                                        shape = CircleShape,
+                                    ),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            val isSelectedTramLine = isTurinTramLine(uiState.settings.selectedLine)
+                            HeroEntranceText(
+                                text = when {
+                                    !uiState.settings.hasSelectedLine -> tr("Scegli una linea", "Select a line")
+                                    uiState.isLoadingFeed -> tr("Connessione…", "Connecting…")
+                                    isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
+                                        tr("Orari stimati", "Scheduled")
+                                    uiState.lineVehicles.isEmpty() ->
+                                        if (isSelectedTramLine) tr("Nessun tram", "No trams") else tr("Nessun mezzo", "No buses")
+                                    activeReliableCount == 0 && depotCount > 0 -> tr("$depotCount in deposito", "$depotCount in depot")
+                                    activeReliableCount == 0 && offRouteCount > 0 -> tr("$offRouteCount fuori linea", "$offRouteCount off-route")
+                                    activeReliableCount == 1 ->
+                                        if (isSelectedTramLine) tr("1 tram attivo", "1 active tram") else tr("1 bus attivo", "1 active bus")
+                                    else ->
+                                        if (isSelectedTramLine) {
+                                            tr("$activeReliableCount tram attivi", "$activeReliableCount active trams")
+                                        } else {
+                                            tr("$activeReliableCount bus attivi", "$activeReliableCount active buses")
+                                        }
+                                },
+                                key = "${uiState.settings.selectedLine}_${activeReliableCount}_${depotCount}_$offRouteCount",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary,
+                            )
+                        }
+                        Text(
+                            text = when {
+                                !uiState.settings.hasSelectedLine ->
+                                    tr("Tocca per scegliere", "Tap to choose line")
+                                isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
+                                    tr("Stazioni e orari", "Stations & schedule")
+                                uiState.settings.dataSourceMode.isFixed ->
+                                    tr("Solo ${uiState.settings.dataSourceMode.labelIt}", "${uiState.settings.dataSourceMode.labelIt} only")
+                                depotCount > 0 && staleOrStuckCount > 0 ->
+                                    tr("$depotCount dep. · $staleOrStuckCount fermi", "$depotCount depot · $staleOrStuckCount stalled")
+                                depotCount > 0 && activeReliableCount > 0 ->
+                                    tr("+$depotCount in deposito", "+$depotCount in depot")
+                                offRouteCount > 0 && activeReliableCount > 0 ->
+                                    tr("+$offRouteCount fuori linea", "+$offRouteCount off-route")
+                                staleOrStuckCount == 1 ->
+                                    tr("1 non aggiornato", "1 outdated")
+                                staleOrStuckCount > 1 ->
+                                    tr("$staleOrStuckCount non aggiornati", "$staleOrStuckCount outdated")
+                                uiState.onlineSourcesCount == 1 ->
+                                    tr("1 fonte live", "1 live feed")
+                                uiState.onlineSourcesCount > 1 ->
+                                    tr("${uiState.onlineSourcesCount} fonti live", "${uiState.onlineSourcesCount} live feeds")
+                                else -> tr("Linee e fermate", "Lines & stops")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (uiState.settings.dataSourceMode.isFixed) primaryAccent else TextSubtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        text = when {
-                            !uiState.settings.hasSelectedLine ->
-                                tr("Tocca per scegliere", "Tap to choose line")
-                            isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
-                                tr("Stazioni e orari", "Stations & schedule")
-                            uiState.settings.dataSourceMode.isFixed ->
-                                tr("Solo ${uiState.settings.dataSourceMode.labelIt}", "${uiState.settings.dataSourceMode.labelIt} only")
-                            depotCount > 0 && staleOrStuckCount > 0 ->
-                                tr("$depotCount dep. · $staleOrStuckCount fermi", "$depotCount depot · $staleOrStuckCount stalled")
-                            depotCount > 0 && activeReliableCount > 0 ->
-                                tr("+$depotCount in deposito", "+$depotCount in depot")
-                            offRouteCount > 0 && activeReliableCount > 0 ->
-                                tr("+$offRouteCount fuori linea", "+$offRouteCount off-route")
-                            staleOrStuckCount == 1 ->
-                                tr("1 non aggiornato", "1 outdated")
-                            staleOrStuckCount > 1 ->
-                                tr("$staleOrStuckCount non aggiornati", "$staleOrStuckCount outdated")
-                            uiState.onlineSourcesCount == 1 ->
-                                tr("1 fonte live", "1 live feed")
-                            uiState.onlineSourcesCount > 1 ->
-                                tr("${uiState.onlineSourcesCount} fonti live", "${uiState.onlineSourcesCount} live feeds")
-                            else -> tr("Linee e fermate", "Lines & stops")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (uiState.settings.dataSourceMode.isFixed) primaryAccent else TextSubtitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.cd_select_line),
+                        tint = TextSubtitle,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.cd_select_line),
-                    tint = TextSubtitle,
-                    modifier = Modifier.size(18.dp),
-                )
+
+                if (showFavoriteDots) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 2.5.dp)
+                            .testTag("favorite_lines_swipe_dots"),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for (dotIndex in 0 until favDotCount) {
+                            val isActiveDot = dotIndex == favActiveDotIndex
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (isActiveDot) 9.dp else 2.5.dp,
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+                                label = "fav_swipe_dot_width_$dotIndex",
+                            )
+                            val dotColor by animateColorAsState(
+                                targetValue = if (isActiveDot) {
+                                    primaryAccent.copy(alpha = 0.80f)
+                                } else {
+                                    TextSubtitle.copy(alpha = 0.34f)
+                                },
+                                animationSpec = tween(durationMillis = 180),
+                                label = "fav_swipe_dot_color_$dotIndex",
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(dotWidth)
+                                    .height(2.5.dp)
+                                    .background(dotColor, CircleShape),
+                            )
+                        }
+                    }
+                }
             }
         }
 

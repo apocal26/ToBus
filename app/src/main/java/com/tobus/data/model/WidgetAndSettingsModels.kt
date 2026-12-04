@@ -235,6 +235,15 @@ data class WidgetMapConfig(
     val anchorStopId: String? = null,
 )
 
+@Immutable
+data class WidgetStopConfig(
+    val stopId: String? = null,
+    val selectedLines: Set<String> = emptySet(),
+) {
+    val hasLineFilter: Boolean
+        get() = selectedLines.isNotEmpty()
+}
+
 enum class RefreshInterval(
     val minutes: Int,
     private val itLabel: String,

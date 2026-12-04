@@ -43,6 +43,31 @@ class ReleaseReadinessTest {
         assertTrue(AppUpdateChecker.isRemoteNewer("1.1.0", "v1.1.1"))
         assertTrue(AppUpdateChecker.isRemoteNewer("1.1.0", "v1.2.0"))
         assertTrue(AppUpdateChecker.isRemoteNewer("1.1.0", "v2.0.0"))
+
+        // Installed prerelease (e.g. 1.0.1_beta_1 / 1.0.1-rc.1) auto-detects matching stable release
+        assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1_beta_1", "v1.0.1"))
+        assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1-beta.1", "v1.0.1"))
+        assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1_rc1", "v1.0.1"))
+        assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1rc1", "v1.0.1"))
+
+        // Remote prereleases are NEVER offered as updates
+        assertFalse(AppUpdateChecker.isRemoteNewer("1.0", "v1.0.1_beta_1"))
+        assertFalse(AppUpdateChecker.isRemoteNewer("1.0", "v1.0.1-beta.1"))
+        assertFalse(AppUpdateChecker.isRemoteNewer("1.0.1", "v1.0.2-rc1"))
+        assertFalse(AppUpdateChecker.isRemoteNewer("1.0.1_beta_1", "v1.0.1_beta_2"))
+
+        // GitHub JSON marked as prerelease is always ignored
+        val prereleaseJson = """
+            {
+              "tag_name": "v1.0.2",
+              "name": "ToBus v1.0.2",
+              "html_url": "https://github.com/apocal26/ToBus/releases/tag/v1.0.2",
+              "draft": false,
+              "prerelease": true,
+              "assets": []
+            }
+        """.trimIndent()
+        assertNull(AppUpdateChecker.parseLatestReleaseJson(prereleaseJson))
     }
 
     @Test
