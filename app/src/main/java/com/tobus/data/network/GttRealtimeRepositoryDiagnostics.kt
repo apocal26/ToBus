@@ -64,6 +64,7 @@ internal fun GttRealtimeRepository.getDebugRuntimeTelemetryImpl(): GttRealtimeRe
         recentDroppedBuses = busDiagnosticTracker.getRecentDroppedBuses(),
         depotPolygonsLoaded = depots.count { it.hasVerifiedPolygon },
         depotTotalCount = depots.size,
+        lastDepotLoadSummary = depotGeometryService.lastDepotLoadSummary,
         verifiedGraceCount = verifiedDropoutGraceCache.size,
         kinematicTrackedCount = kinematicTracker.size,
     )

@@ -434,10 +434,15 @@ internal fun ToBusViewModel.clearAppCachesImpl() {
         repository.clearLocalCaches()
         hasVerifiedLiveRouteForLine = null
         val currentLine = _uiState.value.settings.selectedLine.trim().uppercase()
+        val showDepots = _uiState.value.settings.showDepotsOnMap
         _uiState.update {
             it.copy(
+                depotZones = emptyList(),
                 statusToast = tr("Cache svuotata · percorsi ricaricati", "Cache cleared · routes reloaded"),
             )
+        }
+        if (showDepots) {
+            ensureDepotsLoadedIfMissing(forceImmediate = true)
         }
         if (currentLine.isNotEmpty()) {
             loadRouteGeometry(currentLine, forceRefresh = true)

@@ -202,6 +202,12 @@ internal fun DebugStatusAndSourcesTab(
                     value = "OSM ${runtime.depotPolygonsLoaded}/${runtime.depotTotalCount} · grace=${runtime.verifiedGraceCount} · kin=${runtime.kinematicTrackedCount}",
                     accent = if (runtime.depotPolygonsLoaded > 0) AccentEmerald else AccentGold,
                 )
+                if (runtime.lastDepotLoadSummary.isNotBlank()) {
+                    DebugDetailNote(
+                        text = "Depositi OSM: ${runtime.lastDepotLoadSummary}",
+                        color = if (runtime.depotPolygonsLoaded > 0) AccentEmerald else AccentOrange,
+                    )
+                }
                 DebugDetailNote(
                     text = "Filtri: hideInattiviMap=${uiState.settings.hideInactiveOnMap} · hideInattiviWidget=${uiState.settings.hideInactiveInWidget} · depositi=${uiState.settings.showDepotsOnMap} · fermate=${uiState.settings.showStopsOnMap}",
                 )
@@ -634,7 +640,8 @@ internal fun buildFullDiagnosticReportText(
                 add("Motion: " + runtime.sourceMotion.joinToString(" | ") { "${it.sourceName}:${it.statusLabel} nonDep=${it.observedNonDepot} mov=${it.movingCount} stuck=${it.stuckCount}" })
             }
             add("Percorso: ${runtime.lastRouteLoadSummary} · Fermata: ${runtime.lastStopArrivalsSummary}")
-            add("Cache: RAM=${runtime.routeCacheRamCount} Disco=${runtime.routeCacheDiskCount} Track=${runtime.movementTrackedCount} Kin=${runtime.kinematicTrackedCount} Grace=${runtime.verifiedGraceCount} TU=${runtime.tripUpdatesCount} DepotsOSM=${runtime.depotPolygonsLoaded}/${runtime.depotTotalCount} · ${runtime.staticStoreSummary}")
+            val depotDetailSuffix = runtime.lastDepotLoadSummary.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            add("Cache: RAM=${runtime.routeCacheRamCount} Disco=${runtime.routeCacheDiskCount} Track=${runtime.movementTrackedCount} Kin=${runtime.kinematicTrackedCount} Grace=${runtime.verifiedGraceCount} TU=${runtime.tripUpdatesCount} DepotsOSM=${runtime.depotPolygonsLoaded}/${runtime.depotTotalCount}$depotDetailSuffix · ${runtime.staticStoreSummary}")
 
             val traces = runtime.focusedLineBusTraces
             val keptCount = traces.count { it.isKeptByPipeline }

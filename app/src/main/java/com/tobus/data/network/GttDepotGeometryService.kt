@@ -4,10 +4,16 @@ import android.util.Log
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.GttDepot
 import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.network.GttDepotOsmParsers.optDouble
+import com.tobus.data.network.GttDepotOsmParsers.toFiniteDouble
 import com.tobus.data.network.MinimalJsonParser.optArray
 import com.tobus.data.network.MinimalJsonParser.optLong
 import com.tobus.data.network.MinimalJsonParser.optString
+import java.io.File
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -15,15 +21,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.File
-import java.net.URLEncoder
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.cos
 
 /**
  * Fetches and caches real, wall-accurate OpenStreetMap polygon footprints for Turin's
- * active GTT bus & tram depots via Overpass API.
+ * active GTT bus & tram depots via Overpass API with OSM Nominatim GeoJSON fallback.
  *
  * Design guarantees:
  * - Zero guessed circular overlays: only verified closed OSM polygons (`polygon.size >= 4`)
@@ -37,8 +38,18 @@ internal class GttDepotGeometryService(
     private val httpClientProvider: () -> OkHttpClient,
     private val userAgent: String,
     private val overpassEndpoints: List<String>,
+    private val nominatimSearchUrl: String? = DEFAULT_NOMINATIM_SEARCH_URL,
+    private val nominatimDelayMillis: Long = NOMINATIM_REQUEST_INTERVAL_MS,
 ) {
     private val fetchMutex = Mutex()
+
+    private val fastOsmHttpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        httpClientProvider().newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
+            .build()
+    }
 
     @Volatile
     private var memoryCache: List<GttDepot> = emptyList()
@@ -51,6 +62,9 @@ internal class GttDepotGeometryService(
 
     @Volatile
     private var lastAttemptAtMillis: Long = 0L
+
+    @Volatile
+    internal var lastDepotLoadSummary: String = "In attesa"
 
     /**
      * Synchronous fast hydration from local disk cache (safe on IO thread or cold init).
@@ -65,14 +79,15 @@ internal class GttDepotGeometryService(
             memoryFetchedAtMillis = parsed.fetchedAtMillis
             memoryCacheSchemaVersion = parsed.schemaVersion
             GttFleetAnalyzer.updateResolvedDepots(parsed.depots)
+            lastDepotLoadSummary = "Cache locale (${parsed.depots.size} poligoni)"
             return parsed.depots
         }
         return emptyList()
     }
 
     /**
-     * Ensures real OSM depot polygons are loaded from fresh disk cache or fetched from Overpass.
-     * Thread-safe with mutex deduplication and retry backoff on transient Overpass errors.
+     * Ensures real OSM depot polygons are loaded from fresh disk cache, Overpass mirrors,
+     * or OSM Nominatim GeoJSON fallback. Thread-safe with mutex deduplication and backoff.
      */
     suspend fun fetchOrLoadDepots(
         forceRefresh: Boolean = false,
@@ -103,6 +118,7 @@ internal class GttDepotGeometryService(
                     memoryFetchedAtMillis = disk.fetchedAtMillis
                     memoryCacheSchemaVersion = disk.schemaVersion
                     GttFleetAnalyzer.updateResolvedDepots(disk.depots)
+                    lastDepotLoadSummary = "Cache locale (${disk.depots.size} poligoni)"
                     return@withLock disk.depots
                 }
             }
@@ -114,104 +130,240 @@ internal class GttDepotGeometryService(
             }
             lastAttemptAtMillis = now
 
-                val fetched = queryOverpassTurinDepots()
-                if (fetched.isNotEmpty()) {
-                    memoryCache = fetched
-                    memoryFetchedAtMillis = now
-                    memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
-                    GttFleetAnalyzer.updateResolvedDepots(fetched)
-                    writeCacheToDisk(fetched, now)
-                    val msg = "Loaded ${fetched.size} verified OSM GTT depot polygons: ${fetched.joinToString(", ") { it.name }}"
-                    Log.i(TAG, msg)
-                    ToBusDiagnosticsLog.record(DiagCategory.CACHE, "Depots OSM OK (${fetched.size})", msg)
-                    return@withLock fetched
-                }
-
+            val endpointErrors = mutableListOf<String>()
+            val overpassResult = queryOverpassTurinDepots(endpointErrors)
+            if (overpassResult != null && overpassResult.depots.isNotEmpty()) {
+                val fetched = overpassResult.depots
+                val host = extractHost(overpassResult.sourceUrl)
+                memoryCache = fetched
+                memoryFetchedAtMillis = now
+                memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
+                GttFleetAnalyzer.updateResolvedDepots(fetched)
+                writeCacheToDisk(fetched, now)
+                lastDepotLoadSummary = "OK via $host (${fetched.size} poligoni)"
+                val msg = "Loaded ${fetched.size} verified OSM GTT depot polygons via $host: ${fetched.joinToString(", ") { it.name }}"
+                Log.i(TAG, msg)
                 ToBusDiagnosticsLog.record(
-                    DiagCategory.CACHE,
-                    "Depots OSM empty/unavailable",
-                    "All Overpass endpoints returned 0 validated GTT depot polygons; will retry after ${FAILURE_RETRY_COOLDOWN_MS / 1000}s",
+                    category = DiagCategory.CACHE,
+                    message = "Depots OSM OK via $host (${fetched.size})",
+                    detail = msg,
+                    severity = DiagSeverity.OK,
                 )
-
-                // Fallback to expired/older-schema disk cache if Overpass is temporarily unreachable
-                val staleDisk = readCacheFromDisk(now, allowExpired = true)
-                if (staleDisk != null && staleDisk.depots.isNotEmpty()) {
-                    memoryCache = staleDisk.depots
-                    memoryFetchedAtMillis = staleDisk.fetchedAtMillis
-                    memoryCacheSchemaVersion = staleDisk.schemaVersion
-                    GttFleetAnalyzer.updateResolvedDepots(staleDisk.depots)
-                    return@withLock staleDisk.depots
-                }
-                memoryCache
+                return@withLock fetched
             }
+
+            val nominatimDepots = queryNominatimTurinDepots(endpointErrors)
+            if (nominatimDepots.isNotEmpty()) {
+                memoryCache = nominatimDepots
+                memoryFetchedAtMillis = now
+                memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
+                GttFleetAnalyzer.updateResolvedDepots(nominatimDepots)
+                writeCacheToDisk(nominatimDepots, now)
+                lastDepotLoadSummary = "OK via Nominatim OSM (${nominatimDepots.size} poligoni)"
+                val msg = "Loaded ${nominatimDepots.size} verified OSM GTT depot polygons via Nominatim fallback: ${nominatimDepots.joinToString(", ") { it.name }}"
+                Log.i(TAG, msg)
+                ToBusDiagnosticsLog.record(
+                    category = DiagCategory.CACHE,
+                    message = "Depots OSM OK via Nominatim (${nominatimDepots.size})",
+                    detail = msg,
+                    severity = DiagSeverity.OK,
+                )
+                return@withLock nominatimDepots
+            }
+
+            val errSummary = endpointErrors.joinToString(" · ").ifBlank { "nessun endpoint disponibile" }.take(180)
+            lastDepotLoadSummary = "Fail: $errSummary"
+            ToBusDiagnosticsLog.record(
+                category = DiagCategory.CACHE,
+                message = "Depots OSM non disponibili (retry ${FAILURE_RETRY_COOLDOWN_MS / 1000}s)",
+                detail = errSummary,
+                severity = DiagSeverity.WARN,
+            )
+
+            // Fallback to expired/older-schema disk cache if all OSM endpoints are temporarily unreachable
+            val staleDisk = readCacheFromDisk(now, allowExpired = true)
+            if (staleDisk != null && staleDisk.depots.isNotEmpty()) {
+                memoryCache = staleDisk.depots
+                memoryFetchedAtMillis = staleDisk.fetchedAtMillis
+                memoryCacheSchemaVersion = staleDisk.schemaVersion
+                GttFleetAnalyzer.updateResolvedDepots(staleDisk.depots)
+                lastDepotLoadSummary = "Cache prec. (${staleDisk.depots.size}) · rete KO"
+                return@withLock staleDisk.depots
+            }
+            memoryCache
         }
+    }
 
-        fun clearCache(): Int {
-            memoryCache = emptyList()
-            memoryFetchedAtMillis = 0L
-            memoryCacheSchemaVersion = 0
-            lastAttemptAtMillis = 0L
-            return runCatching {
-                val f = cacheFileProvider()
-                if (f.exists() && f.delete()) 1 else 0
-            }.getOrDefault(0)
-        }
+    fun clearCache(): Int {
+        memoryCache = emptyList()
+        memoryFetchedAtMillis = 0L
+        memoryCacheSchemaVersion = 0
+        lastAttemptAtMillis = 0L
+        lastDepotLoadSummary = "Cache svuotata"
+        return runCatching {
+            val f = cacheFileProvider()
+            if (f.exists() && f.delete()) 1 else 0
+        }.getOrDefault(0)
+    }
 
-        private fun queryOverpassTurinDepots(): List<GttDepot> {
-            val mediaType = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
-            val encodedBody = "data=" + URLEncoder.encode(OVERPASS_DEPOTS_QL, "UTF-8")
-            val client = httpClientProvider()
+    private data class DepotFetchSuccess(
+        val sourceUrl: String,
+        val depots: List<GttDepot>,
+    )
 
-            for (endpoint in overpassEndpoints) {
-                try {
-                    val req = Request.Builder()
-                        .url(endpoint)
-                        .post(encodedBody.toRequestBody(mediaType))
-                        .header("User-Agent", userAgent)
-                        .header("Accept", "application/json")
-                        .build()
+    private fun queryOverpassTurinDepots(endpointErrors: MutableList<String>): DepotFetchSuccess? {
+        if (overpassEndpoints.isEmpty()) return null
+        val mediaType = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
+        val encodedBody = "data=" + URLEncoder.encode(OVERPASS_DEPOTS_QL, "UTF-8")
 
-                    client.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) {
-                            Log.d(TAG, "Overpass depot HTTP ${resp.code} on $endpoint")
-                            ToBusDiagnosticsLog.record(
-                                DiagCategory.CACHE,
-                                "Depots Overpass HTTP ${resp.code}",
-                                endpoint,
-                            )
-                            return@use
-                        }
-                        val body = resp.body?.string() ?: return@use
-                        val root = runCatching { MinimalJsonParser.parseObject(body) }.getOrNull()
-                        val remark = root?.optString("remark", "")?.trim().orEmpty()
-                        val rawCount = root?.optArray("elements")?.size ?: 0
-                        val parsed = parseOverpassDepotsJson(body)
-                        if (parsed.isNotEmpty()) {
-                            return parsed
-                        }
-                        val note = buildString {
-                            append("endpoint=").append(endpoint)
-                            append(" rawElements=").append(rawCount)
-                            if (remark.isNotEmpty()) append(" remark=").append(remark)
-                        }
-                        Log.d(TAG, "Overpass depot 0 parsed ($note)")
+        for (endpoint in overpassEndpoints) {
+            val host = extractHost(endpoint)
+            try {
+                val req = Request.Builder()
+                    .url(endpoint)
+                    .post(encodedBody.toRequestBody(mediaType))
+                    .header("User-Agent", "$userAgent (tobus.support@gmail.com)")
+                    .header("Accept", "application/json, */*")
+                    .build()
+
+                fastOsmHttpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        val err = "$host HTTP ${resp.code}"
+                        endpointErrors.add(err)
+                        Log.d(TAG, "Overpass depot HTTP ${resp.code} on $endpoint")
                         ToBusDiagnosticsLog.record(
-                            DiagCategory.CACHE,
-                            "Depots Overpass 0 matched (raw=$rawCount)",
-                            note,
+                            category = DiagCategory.CACHE,
+                            message = "Depots Overpass HTTP ${resp.code}",
+                            detail = endpoint,
+                            severity = DiagSeverity.WARN,
                         )
+                        return@use
                     }
-                } catch (e: Exception) {
-                    Log.d(TAG, "Overpass depot skip $endpoint: ${e.message}")
+                    val body = resp.body?.string().orEmpty()
+                    val trimmed = body.trimStart()
+                    if (!trimmed.startsWith("{")) {
+                        val contentType = resp.header("Content-Type").orEmpty()
+                        val preview = trimmed.take(48).replace('\n', ' ').replace('\r', ' ')
+                        val err = "$host non-JSON (${contentType.ifBlank { preview }.take(36)})"
+                        endpointErrors.add(err)
+                        Log.d(TAG, "Overpass depot non-JSON on $endpoint: $preview")
+                        ToBusDiagnosticsLog.record(
+                            category = DiagCategory.CACHE,
+                            message = "Depots Overpass risposta non-JSON ($host)",
+                            detail = "ct=$contentType body=$preview",
+                            severity = DiagSeverity.WARN,
+                        )
+                        return@use
+                    }
+                    val root = runCatching { MinimalJsonParser.parseObject(body) }.getOrNull()
+                    if (root == null) {
+                        endpointErrors.add("$host JSON invalido")
+                        return@use
+                    }
+                    val remark = root.optString("remark", "").trim()
+                    val rawCount = root.optArray("elements")?.size ?: 0
+                    val parsed = GttDepotOsmParsers.parseOverpassDepotsRoot(root)
+                    if (parsed.isNotEmpty()) {
+                        return DepotFetchSuccess(sourceUrl = endpoint, depots = parsed)
+                    }
+                    val shortReason = if (remark.isNotEmpty()) {
+                        "$host remark=${remark.take(36)}"
+                    } else {
+                        "$host raw=$rawCount/0 match"
+                    }
+                    endpointErrors.add(shortReason)
+                    val note = buildString {
+                        append("endpoint=").append(endpoint)
+                        append(" rawElements=").append(rawCount)
+                        if (remark.isNotEmpty()) append(" remark=").append(remark)
+                    }
+                    Log.d(TAG, "Overpass depot 0 parsed ($note)")
                     ToBusDiagnosticsLog.record(
-                        DiagCategory.CACHE,
-                        "Depots Overpass error",
-                        "$endpoint -> ${e.message}",
+                        category = DiagCategory.CACHE,
+                        message = "Depots Overpass 0 matched (raw=$rawCount)",
+                        detail = note,
+                        severity = DiagSeverity.WARN,
                     )
                 }
+            } catch (e: Exception) {
+                val msg = e.message?.take(40) ?: e::class.java.simpleName
+                endpointErrors.add("$host $msg")
+                Log.d(TAG, "Overpass depot skip $endpoint: ${e.message}")
+                ToBusDiagnosticsLog.record(
+                    category = DiagCategory.CACHE,
+                    message = "Depots Overpass error ($host)",
+                    detail = "$endpoint -> ${e.message}",
+                    severity = DiagSeverity.WARN,
+                )
             }
-            return emptyList()
         }
+        return null
+    }
+
+    private suspend fun queryNominatimTurinDepots(endpointErrors: MutableList<String>): List<GttDepot> {
+        val baseUrl = nominatimSearchUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        val matchedByKey = LinkedHashMap<String, GttDepot>()
+        var requestCount = 0
+        var rateLimitedOrBlocked = false
+
+        for (seed in GttDepotOsmParsers.CANONICAL_SEEDS) {
+            if (rateLimitedOrBlocked) break
+            val seedKey = seed.displayName.lowercase()
+            for (query in seed.nominatimQueries) {
+                if (rateLimitedOrBlocked || matchedByKey.containsKey(seedKey)) break
+                if (requestCount > 0 && nominatimDelayMillis > 0L) {
+                    delay(nominatimDelayMillis)
+                }
+                requestCount++
+                try {
+                    val encodedQ = URLEncoder.encode(query, "UTF-8")
+                    val url = "$baseUrl?q=$encodedQ&format=jsonv2&polygon_geojson=1&extratags=1&bounded=1&viewbox=7.550,45.160,7.780,45.000&limit=5"
+                    val req = Request.Builder()
+                        .url(url)
+                        .get()
+                        .header("User-Agent", "$userAgent (tobus.support@gmail.com)")
+                        .header("Accept", "application/json")
+                        .header("Accept-Language", "it")
+                        .build()
+
+                    fastOsmHttpClient.newCall(req).execute().use { resp ->
+                        if (resp.code == 429 || resp.code == 403) {
+                            endpointErrors.add("nominatim HTTP ${resp.code}")
+                            ToBusDiagnosticsLog.record(
+                                category = DiagCategory.CACHE,
+                                message = "Depots Nominatim HTTP ${resp.code} (stop)",
+                                detail = url,
+                                severity = DiagSeverity.WARN,
+                            )
+                            rateLimitedOrBlocked = true
+                            return@use
+                        }
+                        if (!resp.isSuccessful) {
+                            endpointErrors.add("nominatim HTTP ${resp.code}")
+                            return@use
+                        }
+                        val body = resp.body?.string().orEmpty()
+                        val depots = GttDepotOsmParsers.parseNominatimDepotsJson(body, expectedSeed = seed)
+                        if (depots.isNotEmpty()) {
+                            matchedByKey[seedKey] = depots.first()
+                        }
+                    }
+                } catch (e: Exception) {
+                    val msg = e.message?.take(36) ?: e::class.java.simpleName
+                    endpointErrors.add("nominatim $msg")
+                    Log.d(TAG, "Nominatim skip ($query): ${e.message}")
+                    if (e.message?.contains("timeout", ignoreCase = true) == true) {
+                        break
+                    }
+                }
+            }
+        }
+
+        if (matchedByKey.isEmpty() && !endpointErrors.any { it.startsWith("nominatim") }) {
+            endpointErrors.add("nominatim 0 match")
+        }
+        return matchedByKey.values.toList()
+    }
 
     private data class DiskDepotCache(
         val schemaVersion: Int,
@@ -305,481 +457,26 @@ internal class GttDepotGeometryService(
     companion object {
         private const val TAG = "GttDepotGeometry"
         internal const val CACHE_FILE_NAME = "gtt_depots_osm_v1.json"
+        internal const val DEFAULT_NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
         private const val MIN_COMPATIBLE_CACHE_VERSION = 2
         private const val CACHE_SCHEMA_VERSION = 3
         private const val CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1000L
         private const val FAILURE_RETRY_COOLDOWN_MS = 30_000L
+        private const val NOMINATIM_REQUEST_INTERVAL_MS = 1_050L
 
-        private const val MIN_LAT = 45.010
-        private const val MAX_LAT = 45.155
-        private const val MIN_LON = 7.560
-        private const val MAX_LON = 7.765
+        internal val OVERPASS_DEPOTS_QL: String
+            get() = GttDepotOsmParsers.OVERPASS_DEPOTS_QL
 
-        private const val MIN_DEPOT_AREA_SQM = 1_500.0
-        private const val MAX_DEPOT_AREA_SQM = 250_000.0
-        private const val CANONICAL_NAME_MAX_DIST_METERS = 2_500.0
-        private const val UNNAMED_DEPOT_MAX_DIST_METERS = 1_200.0
+        internal fun parseOverpassDepotsJson(jsonText: String): List<GttDepot> =
+            GttDepotOsmParsers.parseOverpassDepotsJson(jsonText)
 
-        private data class CanonicalDepotSeed(
-            val displayName: String,
-            val keywords: List<String>,
-            val lat: Double,
-            val lon: Double,
-        )
+        internal fun parseNominatimDepotsJson(
+            jsonText: String,
+            expectedSeed: GttDepotOsmParsers.CanonicalDepotSeed? = null,
+        ): List<GttDepot> = GttDepotOsmParsers.parseNominatimDepotsJson(jsonText, expectedSeed)
 
-        private val CANONICAL_SEEDS = listOf(
-            CanonicalDepotSeed("Deposito Gerbido", listOf("gerbido", "gorini"), 45.0393, 7.5882),
-            CanonicalDepotSeed("Deposito San Paolo", listOf("san paolo", "s. paolo", "trapani", "monginevro"), 45.0642, 7.6328),
-            CanonicalDepotSeed("Deposito Venaria", listOf("venaria", "amati"), 45.1321, 7.6254),
-            CanonicalDepotSeed("Deposito Tortona", listOf("tortona", "officina centrale", "officine centrali", "manin"), 45.0746, 7.7047),
-            CanonicalDepotSeed("Deposito Nizza", listOf("nizza", "bramante", "genova"), 45.0445, 7.6651),
-            CanonicalDepotSeed("Deposito Novara", listOf("novara", "regio parco"), 45.0807, 7.6990),
-            CanonicalDepotSeed("Deposito Fiochetto", listOf("fiochetto"), 45.0761, 7.6891),
-            CanonicalDepotSeed("Deposito Sassi", listOf("sassi", "modena"), 45.0789, 7.7347),
-        )
-
-        // Fast quadtree-indexed Overpass query: exact city-wide depot/GTT tag lookups plus tiny
-        // ~1km² per-depot bounding boxes (avoids slow `around:` spherical scans & city-wide regexes
-        // that frequently hit Overpass 504/429 timeouts).
-        internal val OVERPASS_DEPOTS_QL: String = buildString {
-            append("[out:json][timeout:16];\n(\n")
-            append("  wr[\"landuse\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  wr[\"building\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  wr[\"public_transport\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            append("  wr[\"operator\"=\"GTT\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-            for (seed in CANONICAL_SEEDS) {
-                val s = String.format(Locale.US, "%.4f", seed.lat - 0.0045)
-                val w = String.format(Locale.US, "%.4f", seed.lon - 0.0065)
-                val n = String.format(Locale.US, "%.4f", seed.lat + 0.0045)
-                val e = String.format(Locale.US, "%.4f", seed.lon + 0.0065)
-                val bb = "$s,$w,$n,$e"
-                append("  wr[\"landuse\"~\"^(depot|industrial)$\"]($bb);\n")
-                append("  wr[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|GTT\",i]($bb);\n")
-            }
-            append(");\nout tags geom;")
-        }
-
-        private val FORBIDDEN_BUILDINGS = setOf(
-            "apartments", "residential", "house", "terrace", "detached", "semidetached_house",
-            "school", "university", "college", "kindergarten", "church", "cathedral", "chapel",
-            "hospital", "clinic", "retail", "supermarket", "hotel", "hostel",
-            "office", "stadium", "grandstand",
-        )
-
-        private val SOFT_GARAGE_OR_COMMERCIAL_BUILDINGS = setOf(
-            "commercial", "parking", "garage", "garages",
-        )
-
-        private val FORBIDDEN_LANDUSE = setOf(
-            "residential", "retail", "cemetery", "meadow", "grass", "forest",
-            "farmland", "allotments", "recreation_ground", "construction", "quarry", "military",
-        )
-
-        private val FORBIDDEN_OPERATORS_OR_NAMES = listOf(
-            "trenitalia", "rfi", "rete ferroviaria", "ferrovie dello stato", "italo", "sncf",
-            "dhl", "amazon", "brt", "bartolini", "gls", "sda", "ups", "fedex", "poste italiane",
-            "amiat", "iren", "smat", "stellantis", "fiat", "metro collegno", "metropolitana",
-            "smistamento", "scalo merci",
-        )
-
-        private data class ParsedDepotCandidate(
-            val canonicalName: String,
-            val isOuterLanduse: Boolean,
-            val hasExplicitGtt: Boolean,
-            val areaSqm: Double,
-            val depot: GttDepot,
-        )
-
-        /**
-         * Pure, unit-testable Overpass JSON parser for Turin GTT bus & tram depot polygons.
-         */
-        internal fun parseOverpassDepotsJson(jsonText: String): List<GttDepot> {
-            val root = runCatching { MinimalJsonParser.parseObject(jsonText) }.getOrNull() ?: return emptyList()
-            val elements = root.optArray("elements") ?: return emptyList()
-            val candidates = mutableListOf<ParsedDepotCandidate>()
-
-            for (item in elements) {
-                val el = item as? Map<*, *> ?: continue
-                val type = el.optString("type", "")
-                if (type != "way" && type != "relation") continue
-                val tags = el["tags"] as? Map<*, *> ?: continue
-
-                val ring = when (type) {
-                    "way" -> extractClosedWayRing(el.optArray("geometry"))
-                    "relation" -> extractClosedRelationOuterRing(el.optArray("members"))
-                    else -> null
-                } ?: continue
-
-                val geom = computePolygonMetrics(ring) ?: continue
-                if (geom.areaSqm < MIN_DEPOT_AREA_SQM || geom.areaSqm > MAX_DEPOT_AREA_SQM) continue
-                if (geom.centroidLat !in MIN_LAT..MAX_LAT || geom.centroidLon !in MIN_LON..MAX_LON) continue
-
-                val candidate = classifyAndValidateCandidate(tags, ring, geom) ?: continue
-                candidates.add(candidate)
-            }
-
-            if (candidates.isEmpty()) return emptyList()
-
-            // Sort: prefer outer compound landuse polygons and larger enclosures first so inner sheds
-            // inside an outer yard are cleanly subsumed.
-            val sorted = candidates.sortedWith(
-                compareByDescending<ParsedDepotCandidate> { it.isOuterLanduse }
-                    .thenByDescending { it.areaSqm },
-            )
-
-            val selectedByCanonical = LinkedHashMap<String, ParsedDepotCandidate>()
-            for (cand in sorted) {
-                val key = cand.canonicalName.lowercase(Locale.ROOT)
-                val existing = selectedByCanonical[key]
-                if (existing != null) {
-                    // Already have a stronger/larger outer perimeter for this canonical depot
-                    continue
-                }
-                // Drop smaller inner sheds whose centroid falls inside any already-selected larger compound
-                val nestedInsideExisting = selectedByCanonical.values.any { larger ->
-                    larger.areaSqm >= cand.areaSqm &&
-                        GttFleetAnalyzer.isPointInOrNearPolygon(
-                            lat = cand.depot.lat,
-                            lon = cand.depot.lon,
-                            polygon = larger.depot.polygon,
-                            marginMeters = 25.0,
-                        )
-                }
-                if (nestedInsideExisting) continue
-                selectedByCanonical[key] = cand
-            }
-
-            return selectedByCanonical.values.map { it.depot }
-        }
-
-        private fun classifyAndValidateCandidate(
-            tags: Map<*, *>,
-            ring: List<GeoPoint>,
-            geom: PolygonMetrics,
-        ): ParsedDepotCandidate? {
-            val building = tags.optString("building", "").trim().lowercase(Locale.ROOT)
-            val landuse = tags.optString("landuse", "").trim().lowercase(Locale.ROOT)
-            val depotTag = tags.optString("depot", "").trim().lowercase(Locale.ROOT)
-            val railway = tags.optString("railway", "").trim().lowercase(Locale.ROOT)
-            val station = tags.optString("station", "").trim().lowercase(Locale.ROOT)
-            val subway = tags.optString("subway", "").trim().lowercase(Locale.ROOT)
-            val amenity = tags.optString("amenity", "").trim().lowercase(Locale.ROOT)
-            val publicTransport = tags.optString("public_transport", "").trim().lowercase(Locale.ROOT)
-            val barrier = tags.optString("barrier", "").trim().lowercase(Locale.ROOT)
-            val operator = tags.optString("operator", "").trim()
-            val brand = tags.optString("brand", "").trim()
-            val network = tags.optString("network", "").trim()
-            val rawName = tags.optString("name", "").trim()
-
-            val nameLower = rawName.lowercase(Locale.ROOT)
-            val operatorBlob = "$operator $brand $network".lowercase(Locale.ROOT)
-            val fullTextBlob = "$nameLower $operatorBlob"
-
-            // 1. Hard negative filters: never allow residential, non-transit, metro, or rail freight yards
-            if (building in FORBIDDEN_BUILDINGS) return null
-            if (landuse in FORBIDDEN_LANDUSE) return null
-            if (railway == "station" || railway == "halt" || railway == "subway_entrance") return null
-            if (station == "subway" || subway == "yes") return null
-            if (FORBIDDEN_OPERATORS_OR_NAMES.any { fullTextBlob.contains(it) }) return null
-
-            val isBusOrTramDepotTag = depotTag.contains("bus") ||
-                depotTag.contains("tram") ||
-                depotTag.contains("public_transport") ||
-                depotTag.contains("trolleybus")
-            val isForbiddenDepotType = depotTag.isNotEmpty() && !isBusOrTramDepotTag && (
-                depotTag.contains("train") ||
-                    depotTag.contains("rail") ||
-                    depotTag.contains("subway") ||
-                    depotTag.contains("metro") ||
-                    depotTag.contains("freight") ||
-                    depotTag.contains("cargo") ||
-                    depotTag.contains("fuel") ||
-                    depotTag.contains("oil") ||
-                    depotTag.contains("military")
-                )
-            if (isForbiddenDepotType) return null
-
-            val hasDepotWordInName = nameLower.contains("deposito") ||
-                nameLower.contains("stabilimento") ||
-                nameLower.contains("rimessa") ||
-                nameLower.contains("comprensorio") ||
-                nameLower.contains("officina centrale") ||
-                nameLower.contains("officine centrali") ||
-                nameLower.contains("autoparco") ||
-                nameLower.contains("autostazione")
-
-            if ((nameLower.contains("stazione") || nameLower.contains("fermata") || nameLower.contains("parcheggio")) &&
-                !hasDepotWordInName
-            ) {
-                return null
-            }
-
-            // 2. Positive transit/depot verification
-            val hasExplicitGtt = fullTextBlob.contains("gtt") ||
-                fullTextBlob.contains("g.t.t.") ||
-                fullTextBlob.contains("gruppo torinese trasporti") ||
-                fullTextBlob.contains("atm torino")
-            val isExplicitDepotTag = landuse == "depot" ||
-                building == "depot" ||
-                publicTransport == "depot" ||
-                isBusOrTramDepotTag
-            // Reject commercial landuse or garage/parking buildings unless explicitly tagged as a transit depot / GTT depot
-            if (building in SOFT_GARAGE_OR_COMMERCIAL_BUILDINGS && !(isExplicitDepotTag || (hasExplicitGtt && hasDepotWordInName))) {
-                return null
-            }
-            if (landuse == "commercial" && !(isExplicitDepotTag || (hasExplicitGtt && hasDepotWordInName))) {
-                return null
-            }
-
-            val hasDepotTag = isExplicitDepotTag ||
-                amenity == "bus_station" ||
-                publicTransport == "station" ||
-                hasDepotWordInName ||
-                (
-                    hasExplicitGtt && (
-                        landuse == "industrial" ||
-                            building == "industrial" ||
-                            building == "warehouse" ||
-                            building == "transportation" ||
-                            building == "service" ||
-                            building == "yes" ||
-                            barrier.isNotEmpty() ||
-                            nameLower.contains("officin")
-                        )
-                    )
-            if (!hasDepotTag) return null
-
-            // 3. Match to canonical Turin GTT depot
-            val matchedByName = CANONICAL_SEEDS.firstOrNull { seed ->
-                seed.keywords.any { kw -> nameLower.contains(kw) } &&
-                    GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, seed.lat, seed.lon) <=
-                    CANONICAL_NAME_MAX_DIST_METERS
-            }
-
-            val matchedByProximity = if (matchedByName == null && (hasExplicitGtt || isExplicitDepotTag)) {
-                val maxDist = if (isExplicitDepotTag && !hasExplicitGtt) 600.0 else UNNAMED_DEPOT_MAX_DIST_METERS
-                CANONICAL_SEEDS
-                    .map { seed ->
-                        seed to GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, seed.lat, seed.lon)
-                    }
-                    .filter { (_, dist) -> dist <= maxDist }
-                    .minByOrNull { it.second }
-                    ?.first
-            } else {
-                null
-            }
-
-            // Reject generic non-depot factory names ("Stabilimento ...") unless explicitly GTT or explicit depot tag
-            if (nameLower.contains("stabilimento") && !hasExplicitGtt && !isExplicitDepotTag && !nameLower.contains("deposito")) {
-                return null
-            }
-
-            val resolvedName = when {
-                matchedByName != null -> matchedByName.displayName
-                matchedByProximity != null -> matchedByProximity.displayName
-                hasExplicitGtt && (isExplicitDepotTag || hasDepotWordInName || landuse == "industrial") -> {
-                    normalizeCustomDepotName(rawName) ?: return null
-                }
-                else -> return null
-            }
-
-            val boundingRadius = ring.maxOf { pt ->
-                GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, pt.lat, pt.lon)
-            }.coerceIn(35.0, 480.0)
-
-            return ParsedDepotCandidate(
-                canonicalName = resolvedName,
-                isOuterLanduse = landuse == "depot" ||
-                    (building.isEmpty() && (isBusOrTramDepotTag || landuse == "industrial" || barrier.isNotEmpty())),
-                hasExplicitGtt = hasExplicitGtt,
-                areaSqm = geom.areaSqm,
-                depot = GttDepot(
-                    name = resolvedName,
-                    lat = geom.centroidLat,
-                    lon = geom.centroidLon,
-                    radiusMeters = boundingRadius,
-                    polygon = ring,
-                ),
-            )
-        }
-
-        private fun normalizeCustomDepotName(rawName: String): String? {
-            val cleaned = rawName.trim()
-            if (cleaned.isEmpty()) return null
-            val lower = cleaned.lowercase(Locale.ROOT)
-            if (lower.startsWith("deposito ")) return cleaned
-            if (lower.startsWith("stabilimento ")) {
-                return "Deposito " + cleaned.removePrefix("Stabilimento ").removePrefix("stabilimento ").trim()
-            }
-            return cleaned
-        }
-
-        private fun extractClosedWayRing(geometry: List<Any?>?): List<GeoPoint>? {
-            if (geometry == null || geometry.size < 4) return null
-            val pts = ArrayList<GeoPoint>(geometry.size + 1)
-            for (item in geometry) {
-                val node = item as? Map<*, *> ?: continue
-                val lat = node.optDouble("lat")
-                val lon = node.optDouble("lon")
-                if (lat.isFinite() && lon.isFinite()) {
-                    pts.add(GeoPoint(lat, lon))
-                }
-            }
-            return closeAndCleanRing(pts)
-        }
-
-        private fun extractClosedRelationOuterRing(members: List<Any?>?): List<GeoPoint>? {
-            if (members == null || members.isEmpty()) return null
-            val outerSegments = mutableListOf<List<GeoPoint>>()
-            for (item in members) {
-                val m = item as? Map<*, *> ?: continue
-                if (m.optString("type", "") != "way") continue
-                val role = m.optString("role", "")
-                if (role.isNotEmpty() && role != "outer") continue
-                val geom = m.optArray("geometry") ?: continue
-                if (geom.size < 2) continue
-                val seg = ArrayList<GeoPoint>(geom.size)
-                for (nodeAny in geom) {
-                    val node = nodeAny as? Map<*, *> ?: continue
-                    val lat = node.optDouble("lat")
-                    val lon = node.optDouble("lon")
-                    if (lat.isFinite() && lon.isFinite()) {
-                        seg.add(GeoPoint(lat, lon))
-                    }
-                }
-                if (seg.size >= 2) outerSegments.add(seg)
-            }
-            if (outerSegments.isEmpty()) return null
-
-            if (outerSegments.size == 1) {
-                return closeAndCleanRing(outerSegments.first())
-            }
-
-            // Stitch multi-way outer rings greedily and return the largest valid closed ring
-            val remaining = outerSegments.toMutableList()
-            val closedRings = mutableListOf<List<GeoPoint>>()
-            while (remaining.isNotEmpty()) {
-                val chain = remaining.removeAt(0).toMutableList()
-                var stitched = true
-                while (stitched && remaining.isNotEmpty()) {
-                    stitched = false
-                    val tail = chain.last()
-                    var bestIdx = -1
-                    var bestReverse = false
-                    var bestDist = 35.0
-                    for (idx in remaining.indices) {
-                        val seg = remaining[idx]
-                        val dStart = GttFleetAnalyzer.haversineMeters(tail.lat, tail.lon, seg.first().lat, seg.first().lon)
-                        if (dStart < bestDist) {
-                            bestDist = dStart
-                            bestIdx = idx
-                            bestReverse = false
-                        }
-                        val dEnd = GttFleetAnalyzer.haversineMeters(tail.lat, tail.lon, seg.last().lat, seg.last().lon)
-                        if (dEnd < bestDist) {
-                            bestDist = dEnd
-                            bestIdx = idx
-                            bestReverse = true
-                        }
-                    }
-                    if (bestIdx >= 0) {
-                        val nextSeg = remaining.removeAt(bestIdx)
-                        val ordered = if (bestReverse) nextSeg.asReversed() else nextSeg
-                        chain.addAll(ordered.drop(1))
-                        stitched = true
-                    }
-                }
-                closeAndCleanRing(chain)?.let { closedRings.add(it) }
-            }
-
-            return closedRings.maxByOrNull { ring -> computePolygonMetrics(ring)?.areaSqm ?: 0.0 }
-        }
-
-        private fun closeAndCleanRing(raw: List<GeoPoint>): List<GeoPoint>? {
-            if (raw.size < 4) return null
-            val cleaned = ArrayList<GeoPoint>(raw.size + 1)
-            for (pt in raw) {
-                val prev = cleaned.lastOrNull()
-                if (prev == null ||
-                    abs(prev.lat - pt.lat) > 1e-7 ||
-                    abs(prev.lon - pt.lon) > 1e-7
-                ) {
-                    cleaned.add(pt)
-                }
-            }
-            if (cleaned.size < 3) return null
-            val first = cleaned.first()
-            val last = cleaned.last()
-            val closingGap = GttFleetAnalyzer.haversineMeters(first.lat, first.lon, last.lat, last.lon)
-            if (closingGap > 40.0) return null
-            if (closingGap > 0.2) {
-                cleaned.add(first)
-            } else {
-                cleaned[cleaned.lastIndex] = first
-            }
-            return if (cleaned.size >= 4) cleaned else null
-        }
-
-        private data class PolygonMetrics(
-            val areaSqm: Double,
-            val centroidLat: Double,
-            val centroidLon: Double,
-        )
-
-        private fun computePolygonMetrics(ring: List<GeoPoint>): PolygonMetrics? {
-            if (ring.size < 4) return null
-            val refLat = ring[0].lat
-            val refLon = ring[0].lon
-            val mPerDegLat = 110_540.0
-            val mPerDegLon = 111_320.0 * cos(Math.toRadians(refLat)).coerceAtLeast(0.2)
-
-            var twiceSignedArea = 0.0
-            var cxAcc = 0.0
-            var cyAcc = 0.0
-            val count = ring.size - 1
-            for (i in 0 until count) {
-                val p1 = ring[i]
-                val p2 = ring[i + 1]
-                val x1 = (p1.lon - refLon) * mPerDegLon
-                val y1 = (p1.lat - refLat) * mPerDegLat
-                val x2 = (p2.lon - refLon) * mPerDegLon
-                val y2 = (p2.lat - refLat) * mPerDegLat
-                val cross = x1 * y2 - x2 * y1
-                twiceSignedArea += cross
-                cxAcc += (x1 + x2) * cross
-                cyAcc += (y1 + y2) * cross
-            }
-            val areaSqm = abs(twiceSignedArea) * 0.5
-            if (!areaSqm.isFinite() || areaSqm < 1.0) return null
-
-            val (cLat, cLon) = if (abs(twiceSignedArea) > 1e-3) {
-                val cx = cxAcc / (3.0 * twiceSignedArea)
-                val cy = cyAcc / (3.0 * twiceSignedArea)
-                val candLat = refLat + (cy / mPerDegLat)
-                val candLon = refLon + (cx / mPerDegLon)
-                if (candLat.isFinite() && candLon.isFinite()) {
-                    candLat to candLon
-                } else {
-                    ring.take(count).map { it.lat }.average() to ring.take(count).map { it.lon }.average()
-                }
-            } else {
-                ring.take(count).map { it.lat }.average() to ring.take(count).map { it.lon }.average()
-            }
-
-            return PolygonMetrics(
-                areaSqm = areaSqm,
-                centroidLat = cLat,
-                centroidLon = cLon,
-            )
-        }
-
-        private fun Map<*, *>.optDouble(key: String): Double = this[key].toFiniteDouble()
-
-        private fun Any?.toFiniteDouble(): Double = when (this) {
-            is Number -> this.toDouble().takeIf { it.isFinite() } ?: Double.NaN
-            is String -> this.trim().toDoubleOrNull()?.takeIf { it.isFinite() } ?: Double.NaN
-            else -> Double.NaN
-        }
+        private fun extractHost(url: String): String =
+            url.substringAfter("://").substringBefore('/').ifBlank { url }
 
         private fun escapeJson(value: String): String = buildString(value.length + 4) {
             for (ch in value) {

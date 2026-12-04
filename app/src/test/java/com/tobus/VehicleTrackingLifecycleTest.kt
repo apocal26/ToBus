@@ -1025,5 +1025,174 @@ class VehicleTrackingLifecycleTest {
         assertNotEquals(FavoriteAlertsScheduler.JOB_ID, WidgetRefreshJobScheduler.RETRY_JOB_ID)
         assertNotEquals(FavoriteAlertsScheduler.JOB_ID, WidgetRefreshJobScheduler.JOB_ID)
     }
+
+    @Test
+    fun scenario18_nominatimGeoJsonDepotParserExtractsVerifiedPolygonsAndRejectsNoise() {
+        val sampleNominatimJson = """
+            [
+              {
+                "osm_type": "way",
+                "osm_id": 5001,
+                "category": "landuse",
+                "type": "industrial",
+                "name": "GTT Stabilimento Gerbido",
+                "display_name": "GTT Stabilimento Gerbido, Via Paolo Gorini, 26, Torino, Italia",
+                "extratags": {
+                  "operator": "GTT"
+                },
+                "geojson": {
+                  "type": "Polygon",
+                  "coordinates": [[
+                    [7.5872, 45.0387],
+                    [7.5892, 45.0387],
+                    [7.5892, 45.0399],
+                    [7.5872, 45.0399],
+                    [7.5872, 45.0387]
+                  ]]
+                }
+              },
+              {
+                "osm_type": "node",
+                "osm_id": 5002,
+                "category": "amenity",
+                "type": "bus_station",
+                "name": "Deposito Gerbido",
+                "display_name": "Deposito Gerbido, Torino",
+                "geojson": {
+                  "type": "Point",
+                  "coordinates": [7.5882, 45.0393]
+                }
+              },
+              {
+                "osm_type": "way",
+                "osm_id": 5003,
+                "category": "building",
+                "type": "apartments",
+                "name": "Condominio Gerbido",
+                "display_name": "Condominio Gerbido, Torino",
+                "geojson": {
+                  "type": "Polygon",
+                  "coordinates": [[
+                    [7.5875, 45.0389],
+                    [7.5888, 45.0389],
+                    [7.5888, 45.0397],
+                    [7.5875, 45.0397],
+                    [7.5875, 45.0389]
+                  ]]
+                }
+              },
+              {
+                "osm_type": "relation",
+                "osm_id": 5004,
+                "category": "public_transport",
+                "type": "depot",
+                "name": "Deposito Venaria",
+                "display_name": "Deposito Venaria, Via Gaetano Amati, Venaria Reale, Torino, Italia",
+                "extratags": {
+                  "operator": "GTT"
+                },
+                "geojson": {
+                  "type": "MultiPolygon",
+                  "coordinates": [[[
+                    [7.6245, 45.1314],
+                    [7.6263, 45.1314],
+                    [7.6263, 45.1328],
+                    [7.6245, 45.1328],
+                    [7.6245, 45.1314]
+                  ]]]
+                }
+              }
+            ]
+        """.trimIndent()
+
+        val parsedAll = GttDepotGeometryService.parseNominatimDepotsJson(sampleNominatimJson)
+        assertEquals(
+            setOf("Deposito Gerbido", "Deposito Venaria"),
+            parsedAll.map { it.name }.toSet(),
+        )
+        val gerbido = parsedAll.first { it.name == "Deposito Gerbido" }
+        assertTrue(gerbido.hasVerifiedPolygon)
+        assertTrue(gerbido.lat in 45.0385..45.0402)
+        assertTrue(gerbido.lon in 7.5870..7.5895)
+
+        val ql = GttDepotGeometryService.OVERPASS_DEPOTS_QL
+        assertFalse("Explicit way/relation syntax avoids wr shorthand", ql.contains("wr["))
+        assertTrue(ql.contains("way[\"landuse\"=\"depot\"]"))
+        assertTrue(ql.contains("relation[\"landuse\"=\"depot\"]"))
+    }
+
+    @Test
+    fun scenario19_depotServiceFallsBackFromBrokenOverpassMirrorsToNominatimAndCachesOnDisk() {
+        val tmpDir = java.nio.file.Files.createTempDirectory("tobus_depot_failover").toFile()
+        try {
+            GttFleetAnalyzer.resetDepotsToDefault()
+            val mockClient = okhttp3.OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val req = chain.request()
+                    val url = req.url.toString()
+                    val (code, contentType, body) = when {
+                        url.contains("overpass-api.de") -> Triple(502, "text/html", "<html>502 Bad Gateway</html>")
+                        url.contains("private.coffee") -> Triple(200, "text/html", "<!DOCTYPE html><html>Anubis</html>")
+                        url.contains("nominatim.example") && url.contains("Gerbido") -> Triple(
+                            200,
+                            "application/json",
+                            """
+                            [
+                              {
+                                "osm_type": "way",
+                                "category": "landuse",
+                                "type": "depot",
+                                "name": "Deposito Gerbido",
+                                "display_name": "Deposito Gerbido, Via Paolo Gorini 26, Torino",
+                                "extratags": {"operator": "GTT"},
+                                "geojson": {
+                                  "type": "Polygon",
+                                  "coordinates": [[[7.5872, 45.0387],[7.5892, 45.0387],[7.5892, 45.0399],[7.5872, 45.0399],[7.5872, 45.0387]]]
+                                }
+                              }
+                            ]
+                            """.trimIndent(),
+                        )
+                        url.contains("nominatim.example") -> Triple(200, "application/json", "[]")
+                        else -> Triple(404, "text/plain", "not found")
+                    }
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("Mock")
+                        .header("Content-Type", contentType)
+                        .body(with(okhttp3.ResponseBody.Companion) { body.toResponseBody(null) })
+                        .build()
+                }
+                .build()
+
+            val cacheFile = java.io.File(tmpDir, "depots.json")
+            val service = GttDepotGeometryService(
+                cacheFileProvider = { cacheFile },
+                httpClientProvider = { mockClient },
+                userAgent = "ToBusTest/1.0",
+                overpassEndpoints = listOf(
+                    "https://overpass-api.de/api/interpreter",
+                    "https://overpass.private.coffee/api/interpreter",
+                ),
+                nominatimSearchUrl = "https://nominatim.example/search",
+                nominatimDelayMillis = 0L,
+            )
+
+            val loaded = kotlinx.coroutines.runBlocking { service.fetchOrLoadDepots() }
+            assertEquals(listOf("Deposito Gerbido"), loaded.map { it.name })
+            assertTrue(loaded.first().hasVerifiedPolygon)
+            assertTrue(
+                "Diagnostic summary should mention Nominatim fallback",
+                service.lastDepotLoadSummary.contains("Nominatim", ignoreCase = true),
+            )
+            assertTrue("Verified polygon must be cached on disk", cacheFile.exists() && cacheFile.length() > 0L)
+            assertEquals(1, GttFleetAnalyzer.TURIN_DEPOTS.count { it.hasVerifiedPolygon })
+        } finally {
+            GttFleetAnalyzer.resetDepotsForTest()
+            tmpDir.deleteRecursively()
+        }
+    }
 }
 

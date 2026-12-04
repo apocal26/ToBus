@@ -87,7 +87,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
         )
     }
-    private val depotGeometryService: GttDepotGeometryService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    internal val depotGeometryService: GttDepotGeometryService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttDepotGeometryService(
             cacheFileProvider = { File(appContext.cacheDir, GttDepotGeometryService.CACHE_FILE_NAME) },
             httpClientProvider = { routeHttpClient },
@@ -305,6 +305,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         val recentDroppedBuses: List<DroppedBusDiagnosticTrace> = emptyList(),
         val depotPolygonsLoaded: Int = 0,
         val depotTotalCount: Int = 0,
+        val lastDepotLoadSummary: String = "",
         val verifiedGraceCount: Int = 0,
         val kinematicTrackedCount: Int = 0,
     )
@@ -405,6 +406,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         verifiedDropoutGraceCache.clear()
         var deleted = routeGeometryService.clearCaches()
         deleted += depotGeometryService.clearCache()
+        com.tobus.data.model.GttFleetAnalyzer.resetDepotsToDefault()
         deleted += diskCache.clearAll()
         deleted
     }

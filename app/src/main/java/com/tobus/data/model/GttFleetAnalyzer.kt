@@ -100,9 +100,11 @@ object GttFleetAnalyzer {
         resolvedDepots = merged
     }
 
-    internal fun resetDepotsForTest() {
+    internal fun resetDepotsToDefault() {
         resolvedDepots = DEFAULT_TURIN_DEPOTS
     }
+
+    internal fun resetDepotsForTest() = resetDepotsToDefault()
 
     fun assessSpatial(
         bus: BusVehicle,
@@ -188,14 +190,20 @@ object GttFleetAnalyzer {
         // never triggers stale/blocked warnings just because GTT's protobuf timestamp lags behind.
         val isStale = ageSec != null && ageSec >= staleThreshold && !hasMovedRecently
         val isMovingFast = bus.speedKmh != null && bus.speedKmh >= 12f
-        val isActivelyDepartingTerminus = spatial.distanceToTerminusMeters > TERMINUS_CORE_BAY_METERS &&
-            bus.hasRecentPhysicalMovement(nowMillis, TERMINUS_ACTIVE_MOTION_WINDOW_SECONDS)
+        val inCoreTerminusBay = spatial.distanceToTerminusMeters <= TERMINUS_CORE_BAY_METERS
         val inTerminusBay = spatial.distanceToTerminusMeters <= TERMINUS_BAY_METERS
         val requiredTerminusStationarySec = if (spatial.distanceToTerminusMeters > TERMINUS_NEAR_METERS) {
             TERMINUS_OUTER_LOOP_STATIONARY_SECONDS
         } else {
             TERMINUS_STATIONARY_SECONDS
         }
+        // Check raw displacement timestamp directly because TransitModels.hasRecentPhysicalMovement
+        // returns false as soon as stationarySinceMillis is set (1–6s after departing into the loop).
+        val rawMovedAgoSec = bus.lastMovedAtMillis?.let { ((nowMillis - it) / 1000L).coerceAtLeast(0L) }
+        val isActivelyDepartingTerminus = !inCoreTerminusBay &&
+            rawMovedAgoSec != null &&
+            rawMovedAgoSec < TERMINUS_ACTIVE_MOTION_WINDOW_SECONDS &&
+            (statSec == null || statSec < requiredTerminusStationarySec)
         val isAtTerminus = spatial.depotName == null &&
             !spatial.isOffRoute &&
             !isStale &&
@@ -203,7 +211,8 @@ object GttFleetAnalyzer {
             !isMovingFast &&
             !isActivelyDepartingTerminus &&
             (
-                (inTerminusBay && (bus.speedKmh == null || bus.speedKmh < 8f || statSec != null || bus.bearing == null)) ||
+                inCoreTerminusBay ||
+                    (inTerminusBay && (bus.speedKmh == null || bus.speedKmh < 8f || statSec != null || bus.bearing == null)) ||
                     (statSec != null && statSec >= requiredTerminusStationarySec)
                 )
         // Genuinely stuck ONLY outside depots & termini after >= 4 minutes (240s) without real motion.

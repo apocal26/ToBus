@@ -762,6 +762,51 @@ class GttFleetAnalyzerTest {
             "Parked bus in capolinea bay must remain At Terminus",
             GttFleetAnalyzer.assess(parkedInBay, listOf(pattern), now).isAtTerminus,
         )
+
+        // 4. Real Line 12 #2415 case: slow 9 km/h maneuver/trip rollover right at capolinea (~6m, statSec=null)
+        //    must stay At Terminus instead of emitting spurious TERMINUS_EXIT + TERMINUS_ENTER 4s later
+        val coreBayManeuver = sampleBus("2415", 45.06357, 7.67703, nowSec - 2L).copy(
+            speedKmh = 9f,
+            bearing = 275f,
+            stationarySinceMillis = null,
+            lastMovedAtMillis = null,
+        )
+        assertTrue(
+            "Slow 9 km/h maneuver 6m from capolinea pole must stay At Terminus",
+            GttFleetAnalyzer.assess(coreBayManeuver, listOf(pattern), now).isAtTerminus,
+        )
+
+        // 5. Real Line 12 #2415 case: bus just departed 39m–51m out of bay and pauses 1s–6s (statSec set!)
+        //    must remain Moving instead of snapping back into TERMINUS_ENTER
+        val briefPauseAfterDeparture39m = sampleBus("2415", 45.06360, 7.67660, nowSec - 1L).copy(
+            speedKmh = 0f,
+            bearing = 270f,
+            stationarySinceMillis = now - 6_000L,
+            lastMovedAtMillis = now - 6_000L,
+        )
+        assertFalse(
+            "6s pause 39m out right after departing must NOT flicker back to At Terminus",
+            GttFleetAnalyzer.assess(briefPauseAfterDeparture39m, listOf(pattern), now).isAtTerminus,
+        )
+        val oneSecPause51m = briefPauseAfterDeparture39m.copy(
+            longitude = 7.67645, // ~51m west of terminus
+            stationarySinceMillis = now - 1_000L,
+            lastMovedAtMillis = now - 1_000L,
+        )
+        assertFalse(
+            "1s pause 51m out right after departing must NOT flicker back to At Terminus",
+            GttFleetAnalyzer.assess(oneSecPause51m, listOf(pattern), now).isAtTerminus,
+        )
+
+        // 6. Conversely, genuinely re-parking 51m from terminus for >= 20s cleanly enters At Terminus
+        val parkedSecondBay51m = oneSecPause51m.copy(
+            stationarySinceMillis = now - 25_000L,
+            lastMovedAtMillis = now - 25_000L,
+        )
+        assertTrue(
+            "Sustained >=20s stop within 65m bay must cleanly classify as At Terminus",
+            GttFleetAnalyzer.assess(parkedSecondBay51m, listOf(pattern), now).isAtTerminus,
+        )
     }
 
     @Test
