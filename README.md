@@ -58,7 +58,7 @@ Toccando un bus o una fermata sulla mappa si aprono subito i pannelli in tempo r
 - **Preferiti sempre a portata di mano:** linee e fermate preferite accessibili con un tocco dalla barra in alto sulla mappa.
 
 <details>
-<summary>Guarda la demo animata in movimento (GIF)</summary>
+<summary>Guarda la demo</summary>
 
 <br />
 
