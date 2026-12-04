@@ -136,16 +136,24 @@ object TransitMapBitmapRenderer {
 
             effectiveCameraMode == WidgetCameraMode.FIXED_AREA -> settings.fixedCamera
 
-            else -> WebMercator.computeAutoFitCamera(
-                vehicles = visibleVehicles,
-                patterns = if (settings.showRouteInWidget) visiblePatterns else emptyList(),
-                viewportWidthPx = safeW,
-                viewportHeightPx = safeH,
-                paddingFraction = if (isCompactSquare) 0.18 else 0.14,
-                maxZoom = if (isCompactSquare) 13.6 else 14.2,
-                topPaddingFraction = if (isCompactSquare) 0.27 else 0.24,
-                bottomPaddingFraction = if (isCompactSquare) 0.19 else 0.17,
-            )
+            else -> {
+                val pad = computeWidgetAutoFitPadding(
+                    widthPx = safeW,
+                    heightPx = safeH,
+                    densityScale = scale,
+                    isCompactSquare = isCompactSquare,
+                )
+                WebMercator.computeAutoFitCamera(
+                    vehicles = visibleVehicles,
+                    patterns = if (settings.showRouteInWidget) visiblePatterns else emptyList(),
+                    viewportWidthPx = safeW,
+                    viewportHeightPx = safeH,
+                    paddingFraction = pad.horizontalFraction,
+                    maxZoom = if (isCompactSquare) 14.0 else 14.6,
+                    topPaddingFraction = pad.topFraction,
+                    bottomPaddingFraction = pad.bottomFraction,
+                )
+            }
         }
 
         // Pre-project on-screen vehicles once so dynamic density/zoom scaling & drawing share exact coordinates
@@ -286,6 +294,50 @@ object TransitMapBitmapRenderer {
             MapStyle.SATELLITE -> 0xFF0B1218.toInt()
         }
         canvas.drawColor(bg)
+    }
+
+    internal data class WidgetAutoFitPadding(
+        val horizontalFraction: Double,
+        val topFraction: Double,
+        val bottomFraction: Double,
+    )
+
+    /**
+     * Computes dp-calibrated safe margins for full-route widget framing across every widget size
+     * (2×2, 4×1, 4×2, 4×3, 4×4, tablets). Keeps a guaranteed marker + corner buffer on every edge
+     * so routes are never clipped, while trimming excess empty space around long lines.
+     */
+    internal fun computeWidgetAutoFitPadding(
+        widthPx: Int,
+        heightPx: Int,
+        densityScale: Float,
+        isCompactSquare: Boolean,
+    ): WidgetAutoFitPadding {
+        val safeScale = densityScale.coerceIn(1.5f, 3.5f).toDouble()
+        val widthDp = (widthPx / safeScale).coerceAtLeast(100.0)
+        val heightDp = (heightPx / safeScale).coerceAtLeast(100.0)
+
+        val sideDp = if (isCompactSquare) 17.0 else 22.0
+        val topDp = if (isCompactSquare) 26.0 else 28.0
+        val bottomDp = if (isCompactSquare) 18.0 else 19.0
+
+        val horizontal = (sideDp / widthDp).coerceIn(
+            if (isCompactSquare) 0.095 else 0.085,
+            if (isCompactSquare) 0.135 else 0.12,
+        )
+        val top = (topDp / heightDp).coerceIn(
+            if (isCompactSquare) 0.12 else 0.105,
+            if (isCompactSquare) 0.21 else 0.20,
+        )
+        val bottom = (bottomDp / heightDp).coerceIn(
+            if (isCompactSquare) 0.09 else 0.08,
+            if (isCompactSquare) 0.14 else 0.13,
+        )
+        return WidgetAutoFitPadding(
+            horizontalFraction = horizontal,
+            topFraction = top,
+            bottomFraction = bottom,
+        )
     }
 
     internal data class TileGridSpec(

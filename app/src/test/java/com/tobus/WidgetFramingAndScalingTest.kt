@@ -325,4 +325,92 @@ class WidgetFramingAndScalingTest {
         // Bounded concurrency: 4x2 widget must stay well under OkHttp's per-host pool (<= 20 tiles)
         assertTrue("Tile count ${grid.tileCount} too high for 4x2 widget", grid.tileCount in 6..20)
     }
+
+    @Test
+    fun widgetAutoFitPadding_keepsFullRouteAndMarkersInsideAllWidgetSizesWithTighterFraming() {
+        val northSouthPatterns = sampleNorthSouthLine4Patterns()
+        // East-west corridor (e.g. Metro M1 / Line 13)
+        val eastWestPoints = (0..40).map { i ->
+            GeoPoint(lat = 45.068 + i * 0.0003, lon = 7.590 + i * 0.0032)
+        }
+        val eastWestPatterns = listOf(
+            RoutePattern(
+                id = "EW_0",
+                name = "Est-Ovest",
+                directionId = 0,
+                segments = listOf(eastWestPoints),
+                stops = emptyList(),
+            ),
+        )
+
+        val widgetSizes = listOf(
+            // (widthPx, heightPx, densityScale, isCompactSquare)
+            Triple(440, 440, 2.75f) to true,   // 2×2 square
+            Triple(880, 300, 2.75f) to false,  // 4×1 short wide
+            Triple(880, 455, 2.75f) to false,  // 4×2 standard wide
+            Triple(880, 680, 2.75f) to false,  // 4×3 tall
+            Triple(880, 880, 2.75f) to false,  // 4×4 large
+        )
+
+        for (patterns in listOf(northSouthPatterns, eastWestPatterns)) {
+            val allPts = patterns.flatMap { it.points }
+            for ((dims, isSquare) in widgetSizes) {
+                val (w, h, scale) = dims
+                val pad = TransitMapBitmapRenderer.computeWidgetAutoFitPadding(w, h, scale, isSquare)
+                val cam = com.tobus.map.WebMercator.computeAutoFitCamera(
+                    vehicles = emptyList(),
+                    patterns = patterns,
+                    viewportWidthPx = w,
+                    viewportHeightPx = h,
+                    paddingFraction = pad.horizontalFraction,
+                    maxZoom = if (isSquare) 14.0 else 14.6,
+                    topPaddingFraction = pad.topFraction,
+                    bottomPaddingFraction = pad.bottomFraction,
+                )
+
+                // Every route vertex must keep at least 11dp (~marker ring radius + buffer) from every edge
+                val minSafeEdgePx = 11f * scale
+                for (pt in allPts) {
+                    val (sx, sy) = com.tobus.map.WebMercator.latLonToScreenOffset(
+                        pt.lat,
+                        pt.lon,
+                        cam,
+                        w.toFloat(),
+                        h.toFloat(),
+                    )
+                    assertTrue("Point clipped left ($sx < $minSafeEdgePx) in ${w}x$h", sx >= minSafeEdgePx)
+                    assertTrue("Point clipped right ($sx > ${w - minSafeEdgePx}) in ${w}x$h", sx <= w - minSafeEdgePx)
+                    assertTrue("Point clipped top ($sy < $minSafeEdgePx) in ${w}x$h", sy >= minSafeEdgePx)
+                    assertTrue("Point clipped bottom ($sy > ${h - minSafeEdgePx}) in ${w}x$h", sy <= h - minSafeEdgePx)
+                }
+            }
+        }
+
+        // Verify 4×2 Line 4 zooms noticeably closer than the previous 0.24/0.17/0.14 padding
+        val pad4x2 = TransitMapBitmapRenderer.computeWidgetAutoFitPadding(880, 455, 2.75f, false)
+        val newCam = com.tobus.map.WebMercator.computeAutoFitCamera(
+            vehicles = emptyList(),
+            patterns = northSouthPatterns,
+            viewportWidthPx = 880,
+            viewportHeightPx = 455,
+            paddingFraction = pad4x2.horizontalFraction,
+            maxZoom = 14.6,
+            topPaddingFraction = pad4x2.topFraction,
+            bottomPaddingFraction = pad4x2.bottomFraction,
+        )
+        val oldCam = com.tobus.map.WebMercator.computeAutoFitCamera(
+            vehicles = emptyList(),
+            patterns = northSouthPatterns,
+            viewportWidthPx = 880,
+            viewportHeightPx = 455,
+            paddingFraction = 0.14,
+            maxZoom = 14.2,
+            topPaddingFraction = 0.24,
+            bottomPaddingFraction = 0.17,
+        )
+        assertTrue(
+            "Expected tighter framing zoom (${newCam.zoom}) > old zoom (${oldCam.zoom})",
+            newCam.zoom > oldCam.zoom + 0.15,
+        )
+    }
 }
