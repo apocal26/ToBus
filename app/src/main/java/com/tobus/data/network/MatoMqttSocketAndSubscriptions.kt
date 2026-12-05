@@ -16,6 +16,7 @@ import okio.ByteString.Companion.toByteString
 
 internal fun MatoMqttLiveClient.openSocketImpl() {
     if (!isActiveDesired.get()) return
+    lastConnectAttemptAtMillis.set(System.currentTimeMillis())
     reconnectJob?.cancel()
     keepAliveJob?.cancel()
     silentFallbackJob?.cancel()
@@ -252,6 +253,7 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
                         rootWildcardDisallowed = true
                     }
                     isMqttConnected.set(false)
+                    lastConnectAttemptAtMillis.set(0L)
                     activeWebSocket = null
                     keepAliveJob?.cancel()
                     silentFallbackJob?.cancel()
@@ -277,6 +279,7 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
                         rootWildcardDisallowed = true
                     }
                     isMqttConnected.set(false)
+                    lastConnectAttemptAtMillis.set(0L)
                     activeWebSocket = null
                     keepAliveJob?.cancel()
                     silentFallbackJob?.cancel()

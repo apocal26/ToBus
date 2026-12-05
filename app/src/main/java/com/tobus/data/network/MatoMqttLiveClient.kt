@@ -51,6 +51,7 @@ class MatoMqttLiveClient(
     internal val lastLiveParsedVehicleAtMillis = AtomicLong(0L)
     internal val lastPingRespAtMillis = AtomicLong(0L)
     internal val connectedSinceMillis = AtomicLong(0L)
+    internal val lastConnectAttemptAtMillis = AtomicLong(0L)
     internal val rawPublishCount = AtomicLong(0L)
     internal val livePublishCount = AtomicLong(0L)
     internal val retainedPublishCount = AtomicLong(0L)
@@ -190,6 +191,9 @@ class MatoMqttLiveClient(
             pruneNonFocusedLineCaches(norm)
         }
         val wasActive = isActiveDesired.getAndSet(true)
+        if (!wasActive || activeWebSocket == null) {
+            lastConnectAttemptAtMillis.set(System.currentTimeMillis())
+        }
         scope.launch {
             if (!wasActive || activeWebSocket == null) {
                 reconnectAttempt = 0
@@ -264,6 +268,11 @@ class MatoMqttLiveClient(
             connSince > 0L &&
             (nowMillis - connSince) > 95_000L &&
             (lastActivity == 0L || (nowMillis - lastActivity) > 95_000L)
+        val attemptAt = lastConnectAttemptAtMillis.get()
+        val handshakeInFlight = ws == null &&
+            attemptAt > 0L &&
+            (nowMillis - attemptAt) in 0L until 3_000L
+        if (handshakeInFlight) return
         if (ws == null || stalled) {
             if (stalled) {
                 val idleSec = if (lastActivity > 0L) (nowMillis - lastActivity) / 1000L else (nowMillis - connSince) / 1000L
@@ -275,6 +284,7 @@ class MatoMqttLiveClient(
                     timestampMillis = nowMillis,
                 )
             }
+            lastConnectAttemptAtMillis.set(nowMillis)
             scope.launch {
                 if (!isActiveDesired.get()) return@launch
                 reconnectAttempt = 0
@@ -333,6 +343,7 @@ class MatoMqttLiveClient(
     fun stop() {
         isActiveDesired.set(false)
         isMqttConnected.set(false)
+        lastConnectAttemptAtMillis.set(0L)
         connectionGen.incrementAndGet()
         reconnectJob?.cancel()
         reconnectJob = null

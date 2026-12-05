@@ -330,6 +330,7 @@ fun InteractiveTurinMap(
     val mapView = remember(context) {
         createTurinMapView(context = context, camera = camera)
     }
+    val isMapViewDestroyed = remember(mapView) { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     val latestIsForegroundActive by rememberUpdatedState(isForegroundActive)
     var isLifecycleResumed by remember { mutableStateOf(false) }
@@ -389,6 +390,9 @@ fun InteractiveTurinMap(
                     started = false
                 }
                 Lifecycle.Event.ON_DESTROY -> if (created) {
+                    isMapViewDestroyed.set(true)
+                    activeStyle = null
+                    mapLibreMap = null
                     mapView.onDestroy()
                     created = false
                     started = false
@@ -406,6 +410,7 @@ fun InteractiveTurinMap(
         mapView.addOnDidFailLoadingMapListener(failListener)
 
         onDispose {
+            isMapViewDestroyed.set(true)
             latestOnMapReadyChanged(false)
             mapView.removeOnDidFailLoadingMapListener(failListener)
             lifecycleOwner.lifecycle.removeObserver(observer)
@@ -429,6 +434,7 @@ fun InteractiveTurinMap(
 
     // Pause MapLibre OpenGL RenderThread and hide native view from accessibility while covered
     LaunchedEffect(isForegroundActive, isLifecycleResumed, mapView) {
+        if (isMapViewDestroyed.get() || mapView.isDestroyed) return@LaunchedEffect
         mapView.importantForAccessibility = if (isForegroundActive) {
             View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         } else {
@@ -446,7 +452,9 @@ fun InteractiveTurinMap(
 
     // Bind MapLibreMap once ready
     LaunchedEffect(mapView) {
+        if (isMapViewDestroyed.get() || mapView.isDestroyed) return@LaunchedEffect
         mapView.getMapAsync { map ->
+            if (isMapViewDestroyed.get() || mapView.isDestroyed) return@getMapAsync
             map.setMinZoomPreference(MIN_ML_ZOOM)
             map.setMaxZoomPreference(MAX_ML_ZOOM)
             map.uiSettings.apply {
@@ -602,7 +610,9 @@ fun InteractiveTurinMap(
                 getOrCreateTransitSprites(density = density, palette = paletteAtLoad),
             )
         }
+        if (isMapViewDestroyed.get() || mapView.isDestroyed) return@LaunchedEffect
         map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
+            if (isMapViewDestroyed.get() || mapView.isDestroyed || !style.isFullyLoaded) return@setStyle
             runCatching {
                 installGttDepotsLayer(
                     style = style,
