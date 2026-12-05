@@ -44,19 +44,24 @@ class ReleaseReadinessTest {
         assertTrue(AppUpdateChecker.isRemoteNewer("1.1.0", "v1.2.0"))
         assertTrue(AppUpdateChecker.isRemoteNewer("1.1.0", "v2.0.0"))
 
-        // Installed prerelease (e.g. 1.0.1_beta_1 / 1.0.1-rc.1) auto-detects matching stable release
+        // Installed suffixed builds (e.g. 1.0.1_beta_1 / 1.0.1-rc.1) detect matching stable release
         assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1_beta_1", "v1.0.1"))
         assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1-beta.1", "v1.0.1"))
         assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1_rc1", "v1.0.1"))
         assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1rc1", "v1.0.1"))
 
-        // Remote prereleases are NEVER offered as updates
-        assertFalse(AppUpdateChecker.isRemoteNewer("1.0", "v1.0.1_beta_1"))
-        assertFalse(AppUpdateChecker.isRemoteNewer("1.0", "v1.0.1-beta.1"))
-        assertFalse(AppUpdateChecker.isRemoteNewer("1.0.1", "v1.0.2-rc1"))
-        assertFalse(AppUpdateChecker.isRemoteNewer("1.0.1_beta_1", "v1.0.1_beta_2"))
+        // Non-prerelease GitHub releases with newer core or higher suffix are detected cleanly
+        assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1", "v1.0.2_beta_2"))
+        assertTrue(AppUpdateChecker.isRemoteNewer("1.0.2_beta_1", "v1.0.2_beta_2"))
+        assertTrue(AppUpdateChecker.isRemoteNewer("1.0.2_beta_2", "v1.0.2_beta_10"))
+        assertTrue(AppUpdateChecker.isRemoteNewer("1.0.2_beta_2", "v1.0.2"))
 
-        // GitHub JSON marked as prerelease is always ignored
+        // Never downgrades stable to same-core suffixed build or older beta
+        assertFalse(AppUpdateChecker.isRemoteNewer("1.0.2", "v1.0.2_beta_2"))
+        assertFalse(AppUpdateChecker.isRemoteNewer("1.0.2_beta_2", "v1.0.2_beta_1"))
+        assertFalse(AppUpdateChecker.isRemoteNewer("1.0.2_beta_2", "v1.0.2_beta_2"))
+
+        // GitHub JSON marked as prerelease or draft is ALWAYS ignored
         val prereleaseJson = """
             {
               "tag_name": "v1.0.2",
@@ -68,6 +73,39 @@ class ReleaseReadinessTest {
             }
         """.trimIndent()
         assertNull(AppUpdateChecker.parseLatestReleaseJson(prereleaseJson))
+
+        // List endpoint picks highest non-draft, non-prerelease release even if a newer prerelease is on top
+        val releasesListJson = """
+            [
+              {
+                "tag_name": "v1.0.3_beta_1",
+                "name": "ToBus v1.0.3_beta_1",
+                "html_url": "https://github.com/apocal26/ToBus/releases/tag/v1.0.3_beta_1",
+                "draft": false,
+                "prerelease": true,
+                "assets": []
+              },
+              {
+                "tag_name": "v1.0.2_beta_2",
+                "name": "ToBus v1.0.2_beta_2",
+                "html_url": "https://github.com/apocal26/ToBus/releases/tag/v1.0.2_beta_2",
+                "draft": false,
+                "prerelease": false,
+                "assets": []
+              },
+              {
+                "tag_name": "v1.0.1",
+                "name": "ToBus v1.0.1",
+                "html_url": "https://github.com/apocal26/ToBus/releases/tag/v1.0.1",
+                "draft": false,
+                "prerelease": false,
+                "assets": []
+              }
+            ]
+        """.trimIndent()
+        val bestFromList = AppUpdateChecker.parseBestReleaseFromListJson(releasesListJson)
+        assertEquals("v1.0.2_beta_2", bestFromList?.tagName)
+        assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1", bestFromList!!.tagName))
     }
 
     @Test

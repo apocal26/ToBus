@@ -16,6 +16,11 @@ on:
         required: false
         default: ''
         type: string
+      prerelease:
+        description: 'Segna come Pre-release su GitHub (nascosta all updater in-app)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -201,6 +206,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ToBus ${{ env.RELEASE_TAG }}
           body: ${{ inputs.notes }}
+          prerelease: ${{ inputs.prerelease || false }}
           generate_release_notes: ${{ inputs.notes == '' }}
           files: |
             release-artifacts/*-universal.apk

@@ -87,7 +87,7 @@ object AppUpdateChecker {
             }
         }
 
-        val url = "https://api.github.com/repos/$repoSlug/releases/latest"
+        val url = "https://api.github.com/repos/$repoSlug/releases?per_page=20"
         try {
             val request = Request.Builder()
                 .url(url)
@@ -108,7 +108,8 @@ object AppUpdateChecker {
                 val body = resp.body?.string().orEmpty()
                 preferences.setLastUpdateCheckMillis(nowMillis)
 
-                val info = parseLatestReleaseJson(body)
+                val info = parseBestReleaseFromListJson(body)
+                    ?: parseLatestReleaseJson(body)
                     ?: return@withContext UpdateCheckResult.UpToDate
 
                 if (!isRemoteNewer(currentVersionName, info.tagName)) {
@@ -153,26 +154,69 @@ object AppUpdateChecker {
 
     private data class ParsedVersion(
         val numericParts: List<Int>,
-        val isPreRelease: Boolean,
-    )
+        val suffixTokens: List<String>,
+    ) {
+        val hasSuffix: Boolean get() = suffixTokens.isNotEmpty()
+    }
 
     /**
-     * Compares semantic/dotted numeric versions (e.g. `1.0` vs `v1.1.0`, `1.9` vs `1.10.0`,
-     * and installed prereleases like `1.0.1_beta_1` or `1.0.1-rc.1` vs stable `v1.0.1`).
-     * Never considers a remote prerelease tag as a valid update target.
+     * Compares semantic/dotted numeric versions and optional suffixes (e.g. `1.0.1` vs `v1.0.2`,
+     * `1.0.1` vs `v1.0.2_beta_2`, `1.0.2_beta_1` vs `v1.0.2_beta_2`, `1.0.2_beta_2` vs `v1.0.2`).
+     *
+     * Note: GitHub pre-releases (`prerelease: true` / `draft: true`) are filtered out strictly
+     * during release JSON parsing so this comparator only evaluates published releases.
      */
     internal fun isRemoteNewer(currentVersion: String, remoteTag: String): Boolean {
-        val current = parseVersion(currentVersion)
-        val remote = parseVersion(remoteTag)
-        if (remote.numericParts.isEmpty() || remote.isPreRelease) return false
-        if (current.numericParts.isEmpty()) return true
-        val maxLen = maxOf(current.numericParts.size, remote.numericParts.size)
+        return compareVersions(remoteTag, currentVersion) > 0
+    }
+
+    internal fun compareVersions(aRaw: String, bRaw: String): Int {
+        val a = parseVersion(aRaw)
+        val b = parseVersion(bRaw)
+        if (a.numericParts.isEmpty() && b.numericParts.isEmpty()) return 0
+        if (a.numericParts.isEmpty()) return -1
+        if (b.numericParts.isEmpty()) return 1
+
+        val maxLen = maxOf(a.numericParts.size, b.numericParts.size)
         for (i in 0 until maxLen) {
-            val cur = current.numericParts.getOrElse(i) { 0 }
-            val rem = remote.numericParts.getOrElse(i) { 0 }
-            if (rem != cur) return rem > cur
+            val av = a.numericParts.getOrElse(i) { 0 }
+            val bv = b.numericParts.getOrElse(i) { 0 }
+            if (av != bv) return av.compareTo(bv)
         }
-        return current.isPreRelease
+
+        // Same numeric core: stable (no suffix) is strictly newer than any suffixed build (e.g. 1.0.2 > 1.0.2_beta_2)
+        if (!a.hasSuffix && !b.hasSuffix) return 0
+        if (!a.hasSuffix && b.hasSuffix) return 1
+        if (a.hasSuffix && !b.hasSuffix) return -1
+
+        // Both have suffixes (e.g. beta_2 vs beta_10, alpha_1 vs beta_1, beta_2 vs rc_1)
+        val maxTok = maxOf(a.suffixTokens.size, b.suffixTokens.size)
+        for (i in 0 until maxTok) {
+            val at = a.suffixTokens.getOrNull(i)
+            val bt = b.suffixTokens.getOrNull(i)
+            if (at == null && bt == null) return 0
+            if (at == null) return -1
+            if (bt == null) return 1
+            val aNum = at.toIntOrNull()
+            val bNum = bt.toIntOrNull()
+            val cmp = when {
+                aNum != null && bNum != null -> aNum.compareTo(bNum)
+                aNum != null -> -1
+                bNum != null -> 1
+                else -> suffixLabelRank(at).compareTo(suffixLabelRank(bt)).takeIf { it != 0 }
+                    ?: at.compareTo(bt)
+            }
+            if (cmp != 0) return cmp
+        }
+        return 0
+    }
+
+    private fun suffixLabelRank(token: String): Int = when (token) {
+        "dev" -> 1
+        "alpha", "a" -> 2
+        "beta", "b" -> 3
+        "rc", "pre" -> 4
+        else -> 5
     }
 
     private fun parseVersion(raw: String): ParsedVersion {
@@ -181,28 +225,44 @@ object AppUpdateChecker {
             .removePrefix("V")
             .substringBefore('+')
             .trim()
-        if (withoutBuild.isEmpty()) return ParsedVersion(emptyList(), isPreRelease = false)
+        if (withoutBuild.isEmpty()) return ParsedVersion(emptyList(), emptyList())
 
         val sepIdx = withoutBuild.indexOfFirst { it == '-' || it == '_' }
         val coreRaw = if (sepIdx >= 0) withoutBuild.substring(0, sepIdx) else withoutBuild
-        val hasSeparatorSuffix = sepIdx >= 0 && withoutBuild.substring(sepIdx + 1).isNotBlank()
+        val trailingSuffix = if (sepIdx >= 0) withoutBuild.substring(sepIdx + 1).trim() else ""
 
-        var hasInlineAlphaSuffix = false
+        val inlineSuffixParts = mutableListOf<String>()
         val parts = mutableListOf<Int>()
         for (seg in coreRaw.split('.')) {
             val trimmedSeg = seg.trim()
             if (trimmedSeg.isEmpty()) continue
             val leadingDigits = trimmedSeg.takeWhile { it.isDigit() }
-            if (leadingDigits.length < trimmedSeg.length) {
-                hasInlineAlphaSuffix = true
-            }
             leadingDigits.toIntOrNull()?.let { parts.add(it) }
-            if (leadingDigits.length < trimmedSeg.length) break
+            if (leadingDigits.length < trimmedSeg.length) {
+                inlineSuffixParts.add(trimmedSeg.substring(leadingDigits.length))
+                break
+            }
+        }
+
+        val combinedSuffix = buildString {
+            if (inlineSuffixParts.isNotEmpty()) append(inlineSuffixParts.joinToString("."))
+            if (trailingSuffix.isNotEmpty()) {
+                if (isNotEmpty()) append('.')
+                append(trailingSuffix)
+            }
+        }
+        val tokens = if (combinedSuffix.isEmpty()) {
+            emptyList()
+        } else {
+            Regex("[A-Za-z]+|\\d+")
+                .findAll(combinedSuffix.lowercase(Locale.ROOT))
+                .map { it.value }
+                .toList()
         }
 
         return ParsedVersion(
             numericParts = parts,
-            isPreRelease = hasSeparatorSuffix || hasInlineAlphaSuffix,
+            suffixTokens = tokens,
         )
     }
 
@@ -287,6 +347,25 @@ object AppUpdateChecker {
         return null
     }
 
+    internal fun parseBestReleaseFromListJson(
+        jsonText: String,
+        supportedAbis: List<String> = currentDeviceAbis(),
+    ): AppUpdateInfo? {
+        if (jsonText.isBlank()) return null
+        return runCatching {
+            val list = MinimalJsonParser.parseArray(jsonText) ?: return null
+            var best: AppUpdateInfo? = null
+            for (raw in list) {
+                val obj = raw as? Map<*, *> ?: continue
+                val candidate = parseReleaseObject(obj, supportedAbis) ?: continue
+                if (best == null || compareVersions(candidate.tagName, best.tagName) > 0) {
+                    best = candidate
+                }
+            }
+            best
+        }.getOrNull()
+    }
+
     internal fun parseLatestReleaseJson(
         jsonText: String,
         supportedAbis: List<String> = currentDeviceAbis(),
@@ -294,45 +373,52 @@ object AppUpdateChecker {
         if (jsonText.isBlank()) return null
         return runCatching {
             val obj = MinimalJsonParser.parseObject(jsonText) ?: return null
-            if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) {
-                return null
-            }
-            val tagName = obj.optString("tag_name", "").trim()
-            val htmlUrl = obj.optString("html_url", "").trim()
-            if (tagName.isEmpty() || !isTrustedGithubUrl(htmlUrl)) return null
+            parseReleaseObject(obj, supportedAbis)
+        }.getOrNull()
+    }
 
-            val title = obj.optString("name", "").trim().ifBlank { "ToBus $tagName" }
-            val rawNotes = obj.optString("body", "").trim()
-                .replace(Regex("\r\n"), "\n")
-                .replace(Regex("\n{3,}"), "\n\n")
-            val notes = if (rawNotes.length > 4000) rawNotes.take(3997).trimEnd() + "…" else rawNotes
+    private fun parseReleaseObject(
+        obj: Map<*, *>,
+        supportedAbis: List<String>,
+    ): AppUpdateInfo? {
+        if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) {
+            return null
+        }
+        val tagName = obj.optString("tag_name", "").trim()
+        val htmlUrl = obj.optString("html_url", "").trim()
+        if (tagName.isEmpty() || !isTrustedGithubUrl(htmlUrl)) return null
 
-            val candidates = mutableListOf<ReleaseAssetCandidate>()
-            val assets = obj.optArray("assets")
-            if (assets != null) {
-                for (rawAsset in assets) {
-                    val asset = rawAsset as? Map<*, *> ?: continue
-                    val name = asset.optString("name", "").trim()
-                    val downloadUrl = asset.optString("browser_download_url", "").trim()
-                    val size = asset.optLong("size", -1L).takeIf { it > 0L }
-                    if (name.isNotEmpty() && downloadUrl.isNotEmpty()) {
-                        candidates.add(ReleaseAssetCandidate(name = name, downloadUrl = downloadUrl, sizeBytes = size))
-                    }
+        val title = obj.optString("name", "").trim().ifBlank { "ToBus $tagName" }
+        val rawNotes = obj.optString("body", "").trim()
+            .replace(Regex("\r\n"), "\n")
+            .replace(Regex("\n{3,}"), "\n\n")
+        val notes = if (rawNotes.length > 4000) rawNotes.take(3997).trimEnd() + "…" else rawNotes
+
+        val candidates = mutableListOf<ReleaseAssetCandidate>()
+        val assets = obj.optArray("assets")
+        if (assets != null) {
+            for (rawAsset in assets) {
+                val asset = rawAsset as? Map<*, *> ?: continue
+                val name = asset.optString("name", "").trim()
+                val downloadUrl = asset.optString("browser_download_url", "").trim()
+                val size = asset.optLong("size", -1L).takeIf { it > 0L }
+                if (name.isNotEmpty() && downloadUrl.isNotEmpty()) {
+                    candidates.add(ReleaseAssetCandidate(name = name, downloadUrl = downloadUrl, sizeBytes = size))
                 }
             }
+        }
 
-            val bestApk = selectBestApkAsset(candidates, supportedAbis)
+        val bestApk = selectBestApkAsset(candidates, supportedAbis)
 
-            AppUpdateInfo(
-                tagName = tagName,
-                title = title,
-                releaseNotes = notes,
-                releasePageUrl = htmlUrl,
-                apkDownloadUrl = bestApk?.downloadUrl,
-                selectedApkAbi = bestApk?.abiLabel,
-                selectedApkSizeBytes = bestApk?.sizeBytes,
-            )
-        }.getOrNull()
+        return AppUpdateInfo(
+            tagName = tagName,
+            title = title,
+            releaseNotes = notes,
+            releasePageUrl = htmlUrl,
+            apkDownloadUrl = bestApk?.downloadUrl,
+            selectedApkAbi = bestApk?.abiLabel,
+            selectedApkSizeBytes = bestApk?.sizeBytes,
+        )
     }
 
     internal fun isTrustedGithubUrl(url: String): Boolean {
