@@ -78,6 +78,9 @@ class ReleaseReadinessTest {
 
         assertEquals("ToBus-v1.0.apk", AppUpdateDownloader.sanitizeApkFileName("v1.0"))
         assertEquals("ToBus-v1.0_hotfix.apk", AppUpdateDownloader.sanitizeApkFileName("v1.0/hotfix"))
+        val stagingName = AppUpdateDownloader.stagingApkFileName("ToBus-v1.0.apk")
+        assertEquals("ToBus-v1.0.verify.apk", stagingName)
+        assertTrue(stagingName.endsWith(".apk"))
 
         val validApk = tempFolder.newFile("valid.apk").apply {
             writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00))

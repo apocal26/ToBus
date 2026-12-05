@@ -189,4 +189,21 @@ class StopLineTimetableTest {
         )
         assertNull(suggestedImminent)
     }
+
+    @Test
+    fun typicalHeadwayComputesMedianIntervalAcrossUpcomingWindow() {
+        val baseSec = romeEpochMillis(2026, 12, 5, 10, 0) / 1000L
+        val departures = listOf(5, 26, 47, 68, 88).mapIndexed { idx, mins ->
+            com.tobus.data.model.ScheduledStopDeparture(
+                epochSeconds = baseSec + mins * 60L,
+                hourOfDay = (10 + mins / 60) % 24,
+                minuteOfHour = mins % 60,
+                isPostMidnight = false,
+                headsign = "MIRAFIORI",
+                tripId = "T$idx",
+            )
+        }
+        assertEquals(21, com.tobus.ui.screens.computeTypicalHeadwayMinutes(departures, baseSec))
+        assertNull(com.tobus.ui.screens.computeTypicalHeadwayMinutes(departures.take(2), baseSec))
+    }
 }

@@ -1,10 +1,17 @@
 package com.tobus.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,36 +19,44 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tobus.data.model.ScheduledStopDeparture
+import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
@@ -49,15 +64,18 @@ import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.glassTactileSpring
 import com.tobus.ui.glass.rememberGlassShimmerBrush
-import com.tobus.ui.theme.GlassRowBorder
-import com.tobus.ui.theme.GlassRowFill
+import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.theme.GlassPillBorder
+import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 
 internal data class TimetableHourGroup(
     val key: String,
@@ -67,6 +85,11 @@ internal data class TimetableHourGroup(
     val hasUpcoming: Boolean,
     val isNextActiveHour: Boolean,
 )
+
+private val RomeTimeZone: TimeZone = TimeZone.getTimeZone("Europe/Rome")
+private val FloatingCapsuleShape = RoundedCornerShape(24.dp)
+private val TimeCellShape = RoundedCornerShape(12.dp)
+private val JumpChipShape = RoundedCornerShape(999.dp)
 
 /**
  * Groups chronologically sorted departures into clean hour blocks (`05`, `06`, ..., `23`, `00 notte`),
@@ -136,9 +159,200 @@ internal fun formatTimetableDateLabel(timetable: StopLineDayTimetable): String {
     return "$dow ${timetable.dayOfMonth} $month"
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Formats a compact date suffix (`Sab 5`, `Dom 6`) directly from [nowMillis] + [dayOffset]
+ * in `Europe/Rome` so the segmented day switcher renders immediately with zero flicker.
+ */
+internal fun formatShortDayTag(nowMillis: Long, dayOffset: Int): String {
+    val cal = Calendar.getInstance(RomeTimeZone, Locale.ITALY).apply {
+        timeInMillis = nowMillis
+        add(Calendar.DAY_OF_YEAR, dayOffset)
+    }
+    val shortDow = when (cal.get(Calendar.DAY_OF_WEEK)) {
+        Calendar.MONDAY -> tr("Lun", "Mon")
+        Calendar.TUESDAY -> tr("Mar", "Tue")
+        Calendar.WEDNESDAY -> tr("Mer", "Wed")
+        Calendar.THURSDAY -> tr("Gio", "Thu")
+        Calendar.FRIDAY -> tr("Ven", "Fri")
+        Calendar.SATURDAY -> tr("Sab", "Sat")
+        else -> tr("Dom", "Sun")
+    }
+    return "$shortDow ${cal.get(Calendar.DAY_OF_MONTH)}"
+}
+
+/**
+ * Computes the typical median headway (in minutes) across the upcoming window (~3 hours)
+ * when at least 3 departures exist with realistic urban intervals (3..90 min).
+ */
+internal fun computeTypicalHeadwayMinutes(
+    departures: List<ScheduledStopDeparture>,
+    fromEpochSec: Long,
+): Int? {
+    val windowEnd = fromEpochSec + 3L * 3600L
+    val window = departures.filter { it.epochSeconds in (fromEpochSec - 60L)..windowEnd }
+    if (window.size < 3) return null
+    val gaps = ArrayList<Int>(window.size - 1)
+    for (i in 1 until window.size) {
+        val diffMin = ((window[i].epochSeconds - window[i - 1].epochSeconds) / 60L).toInt()
+        if (diffMin in 3..90) {
+            gaps.add(diffMin)
+        }
+    }
+    if (gaps.size < 2) return null
+    gaps.sort()
+    return gaps[gaps.size / 2]
+}
+
+/**
+ * Horizontal hour jump-bar synchronized with the scrolled timetable list,
+ * with an integrated collapsible `Passate` toggle pill on the leading edge.
+ */
 @Composable
-internal fun TimetableHourBlockCard(
+internal fun TimetableHourJumpRail(
+    hourGroups: List<TimetableHourGroup>,
+    activeHourKey: String?,
+    pastCount: Int,
+    showPastDepartures: Boolean,
+    showPastToggle: Boolean,
+    accent: Color,
+    onAccent: Color,
+    onTogglePast: () -> Unit,
+    onJumpToHour: (index: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val railState = rememberLazyListState()
+
+    val activeGroupIndex = remember(hourGroups, activeHourKey) {
+        hourGroups.indexOfFirst { it.key == activeHourKey }.takeIf { it >= 0 } ?: 0
+    }
+    LaunchedEffect(activeGroupIndex, showPastToggle) {
+        val targetSlot = activeGroupIndex + if (showPastToggle) 1 else 0
+        if (targetSlot >= 0) {
+            if (isReducedMotion) {
+                railState.scrollToItem(maxOf(0, targetSlot - 1))
+            } else {
+                railState.animateScrollToItem(maxOf(0, targetSlot - 1))
+            }
+        }
+    }
+
+    LazyRow(
+        state = railState,
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showPastToggle && pastCount > 0) {
+            item(key = "toggle_past") {
+                val pastInt = remember { MutableInteractionSource() }
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (showPastDepartures) 180f else 0f,
+                    animationSpec = if (isReducedMotion) snap() else glassSpring(),
+                    label = "timetable_past_chevron",
+                )
+                Surface(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .glassInteractive(pastInt, hapticKind = LightHapticKind.TAP_SOFT, onClick = onTogglePast)
+                        .testTag("timetable_toggle_past_button"),
+                    shape = JumpChipShape,
+                    color = if (showPastDepartures) Color(0x22FFFFFF) else GlassPillFill,
+                    border = BorderStroke(
+                        0.85.dp,
+                        if (showPastDepartures) Color(0x40FFFFFF) else GlassPillBorder,
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = tr("Passate ($pastCount)", "Past ($pastCount)"),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = if (showPastDepartures) TextPrimary else TextSubtitle,
+                            maxLines = 1,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = if (showPastDepartures) TextPrimary else TextSubtitle,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .graphicsLayer { rotationZ = chevronRotation },
+                        )
+                    }
+                }
+            }
+        }
+
+        itemsIndexed(
+            items = hourGroups,
+            key = { _, g -> "jump_${g.key}" },
+        ) { index, group ->
+            val isActive = group.key == activeHourKey || (activeHourKey == null && index == 0)
+            val chipInt = remember(group.key) { MutableInteractionSource() }
+            val bgColor by animateColorAsState(
+                targetValue = when {
+                    isActive -> accent.copy(alpha = 0.22f)
+                    !group.hasUpcoming -> Color.Transparent
+                    else -> Color(0x0EFFFFFF)
+                },
+                animationSpec = if (isReducedMotion) snap() else tween(160),
+                label = "jump_chip_bg",
+            )
+            val borderColor by animateColorAsState(
+                targetValue = when {
+                    isActive -> accent.copy(alpha = 0.62f)
+                    else -> Color.Transparent
+                },
+                animationSpec = if (isReducedMotion) snap() else tween(160),
+                label = "jump_chip_border",
+            )
+            val hourLabel = remember(group.hourOfDay) {
+                String.format(Locale.US, "%02d", group.hourOfDay)
+            }
+
+            Box(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(JumpChipShape)
+                    .background(bgColor, JumpChipShape)
+                    .border(1.dp, borderColor, JumpChipShape)
+                    .glassInteractive(chipInt, hapticKind = LightHapticKind.TAP_SOFT) {
+                        onJumpToHour(index)
+                    }
+                    .padding(horizontal = 11.dp)
+                    .alpha(if (!group.hasUpcoming && !isActive) 0.48f else 1f)
+                    .testTag("timetable_jump_${group.key}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (group.isPostMidnight) "${hourLabel}✦" else hourLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = when {
+                        isActive -> accent
+                        group.hasUpcoming -> TextPrimary.copy(alpha = 0.86f)
+                        else -> TextTertiary
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Open, borderless editorial hour row with Swiss-timetable 4-column alignment.
+ * Eliminates heavy card-in-card borders and FlowRow height artifacts.
+ */
+@Composable
+internal fun TimetableEditorialHourRow(
     group: TimetableHourGroup,
     isToday: Boolean,
     nowSec: Long,
@@ -146,239 +360,457 @@ internal fun TimetableHourBlockCard(
     selectedDeparture: ScheduledStopDeparture?,
     primaryHeadsignNorm: String?,
     accent: Color,
+    onAccent: Color,
     supportsQuickAlert: Boolean,
+    showBottomDivider: Boolean,
     onSelectDeparture: (ScheduledStopDeparture) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cardBorder = when {
-        group.isNextActiveHour -> accent.copy(alpha = 0.44f)
-        !group.hasUpcoming -> Color(0x18FFFFFF)
-        else -> GlassRowBorder
-    }
-    val cardBg = if (group.isNextActiveHour) {
-        Brush.horizontalGradient(
-            colors = listOf(
-                accent.copy(alpha = 0.14f),
-                Color(0x9E141925),
-                Color(0xA610141F),
-            ),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                if (group.hasUpcoming) GlassRowFill else Color(0x52121620),
-                if (group.hasUpcoming) Color(0x8A0E121C) else Color(0x420D1018),
-            ),
-        )
-    }
     val hourText = remember(group.hourOfDay) {
         String.format(Locale.US, "%02d", group.hourOfDay)
     }
+    val chunkedRows = remember(group.departures) {
+        group.departures.chunked(4)
+    }
+    val activeRowWash = remember(group.isNextActiveHour, accent) {
+        if (group.isNextActiveHour) {
+            Brush.horizontalGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.09f),
+                    accent.copy(alpha = 0.03f),
+                    Color.Transparent,
+                ),
+            )
+        } else {
+            null
+        }
+    }
 
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .background(cardBg, RoundedCornerShape(16.dp))
-            .border(
-                width = if (group.isNextActiveHour) 1.15.dp else 1.dp,
-                color = cardBorder,
-                shape = RoundedCornerShape(16.dp),
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .testTag("timetable_hour_${group.key}"),
-        verticalAlignment = Alignment.Top,
-    ) {
-        // Left fixed hour column (tabular numerals + subtle post-midnight indicator)
-        Column(
-            modifier = Modifier
-                .width(42.dp)
-                .padding(top = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = hourText,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = when {
-                    group.isNextActiveHour -> accent
-                    group.hasUpcoming -> TextPrimary
-                    else -> TextTertiary
+            .then(
+                if (activeRowWash != null) {
+                    Modifier.background(activeRowWash)
+                } else {
+                    Modifier
                 },
-                maxLines = 1,
             )
-            if (group.isPostMidnight) {
-                Text(
-                    text = tr("notte", "late"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextTertiary,
-                    maxLines = 1,
-                )
-            } else if (group.isNextActiveHour) {
+            .testTag("timetable_hour_${group.key}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 16.dp, top = 11.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            // Editorial left hour column with subtle glowing rail for the active hour
+            Row(
+                modifier = Modifier
+                    .width(46.dp)
+                    .padding(top = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 14.dp, height = 2.5.dp)
-                        .background(accent.copy(alpha = 0.85f), RoundedCornerShape(999.dp)),
+                        .size(width = 2.5.dp, height = 18.dp)
+                        .background(
+                            color = if (group.isNextActiveHour) accent else Color.Transparent,
+                            shape = JumpChipShape,
+                        ),
                 )
+                Spacer(modifier = Modifier.width(6.dp))
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        text = hourText,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 17.sp,
+                            fontWeight = if (group.isNextActiveHour) FontWeight.Bold else FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = when {
+                            group.isNextActiveHour -> accent
+                            group.hasUpcoming -> TextSubtitle
+                            else -> TextTertiary.copy(alpha = 0.65f)
+                        },
+                        maxLines = 1,
+                    )
+                    if (group.isPostMidnight) {
+                        Text(
+                            text = tr("notte", "late"),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                            color = TextTertiary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            // Fixed 4-column mathematical grid — every departure aligns cleanly down the sheet
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                chunkedRows.forEach { rowDepartures ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        rowDepartures.forEach { dep ->
+                            val isPast = isToday && dep.epochSeconds < nowSec - 60L
+                            val isNext = nextUpcomingEpochSec != null && dep.epochSeconds == nextUpcomingEpochSec
+                            val isSelected = selectedDeparture != null &&
+                                selectedDeparture.epochSeconds == dep.epochSeconds &&
+                                selectedDeparture.tripId == dep.tripId
+                            val depShortHead = dep.headsign?.let(::shortTurinPlaceName)?.trim()
+                            val isVariantHeadsign = !primaryHeadsignNorm.isNullOrBlank() &&
+                                !depShortHead.isNullOrBlank() &&
+                                !depShortHead.equals(primaryHeadsignNorm, ignoreCase = true)
+
+                            TimetableTimeCell(
+                                departure = dep,
+                                isPast = isPast,
+                                isNext = isNext,
+                                isSelected = isSelected,
+                                isVariantHeadsign = isVariantHeadsign,
+                                accent = accent,
+                                onAccent = onAccent,
+                                interactive = !isPast && (supportsQuickAlert || isVariantHeadsign),
+                                onClick = { onSelectDeparture(dep) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(4 - rowDepartures.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
 
-        // Subtle vertical separator
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 8.dp, vertical = 2.dp)
-                .width(1.dp)
-                .fillMaxHeight()
-                .background(
-                    if (group.isNextActiveHour) accent.copy(alpha = 0.25f) else Color(0x18FFFFFF),
-                ),
-        )
-
-        // Exact HH:mm departure pills flowing smoothly across the card
-        FlowRow(
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = 1.dp),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            group.departures.forEach { dep ->
-                val isPast = isToday && dep.epochSeconds < nowSec - 60L
-                val isNext = nextUpcomingEpochSec != null && dep.epochSeconds == nextUpcomingEpochSec
-                val isSelected = selectedDeparture != null &&
-                    selectedDeparture.epochSeconds == dep.epochSeconds &&
-                    selectedDeparture.tripId == dep.tripId
-                val depShortHead = dep.headsign?.let(::shortTurinPlaceName)?.trim()
-                val isVariantHeadsign = !primaryHeadsignNorm.isNullOrBlank() &&
-                    !depShortHead.isNullOrBlank() &&
-                    !depShortHead.equals(primaryHeadsignNorm, ignoreCase = true)
-
-                TimetableTimeChip(
-                    departure = dep,
-                    isPast = isPast,
-                    isNext = isNext,
-                    isSelected = isSelected,
-                    isVariantHeadsign = isVariantHeadsign,
-                    accent = accent,
-                    interactive = !isPast && (supportsQuickAlert || isVariantHeadsign),
-                    onClick = { onSelectDeparture(dep) },
-                )
-            }
+        if (showBottomDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .height(0.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0x1EFFFFFF),
+                                Color(0x1EFFFFFF),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
+            )
         }
     }
 }
 
 @Composable
-private fun TimetableTimeChip(
+private fun TimetableTimeCell(
     departure: ScheduledStopDeparture,
     isPast: Boolean,
     isNext: Boolean,
     isSelected: Boolean,
     isVariantHeadsign: Boolean,
     accent: Color,
+    onAccent: Color,
     interactive: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isReducedMotion = LocalToBusReducedMotion.current
     val interactionSource = remember(departure.epochSeconds, departure.tripId) {
         MutableInteractionSource()
     }
+
     val targetBg = when {
-        isSelected -> accent.copy(alpha = 0.26f)
+        isSelected -> accent
         isNext -> accent.copy(alpha = 0.14f)
-        isPast -> Color(0x4D0D111A)
-        else -> Color(0xA6141A27)
+        isPast -> Color.Transparent
+        else -> Color(0x0EFFFFFF)
     }
     val targetBorder = when {
-        isSelected -> accent.copy(alpha = 0.88f)
-        isNext -> accent.copy(alpha = 0.56f)
-        isPast -> Color(0x16FFFFFF)
-        else -> Color(0x28FFFFFF)
+        isSelected -> Color.White.copy(alpha = 0.34f)
+        isNext -> accent.copy(alpha = 0.52f)
+        else -> Color.Transparent
     }
+    val targetTextColor = when {
+        isSelected -> onAccent
+        isNext -> accent
+        isPast -> TextTertiary
+        else -> TextPrimary.copy(alpha = 0.94f)
+    }
+
     val bgColor by animateColorAsState(
         targetValue = targetBg,
-        animationSpec = if (isReducedMotion) snap() else tween(170, easing = FastOutSlowInEasing),
-        label = "timetable_chip_bg",
+        animationSpec = if (isReducedMotion) snap() else tween(175, easing = FastOutSlowInEasing),
+        label = "timetable_cell_bg",
     )
     val borderColor by animateColorAsState(
         targetValue = targetBorder,
-        animationSpec = if (isReducedMotion) snap() else tween(170, easing = FastOutSlowInEasing),
-        label = "timetable_chip_border",
+        animationSpec = if (isReducedMotion) snap() else tween(175, easing = FastOutSlowInEasing),
+        label = "timetable_cell_border",
     )
-    val selectedScale by animateFloatAsState(
-        targetValue = if (isSelected) 1.04f else 1f,
+    val textColor by animateColorAsState(
+        targetValue = targetTextColor,
+        animationSpec = if (isReducedMotion) snap() else tween(160, easing = FastOutSlowInEasing),
+        label = "timetable_cell_text",
+    )
+    val cellScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.035f else 1f,
         animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
-        label = "timetable_chip_scale",
+        label = "timetable_cell_scale",
     )
 
-    val chipModifier = Modifier
-        .heightIn(min = 38.dp)
-        .graphicsLayer {
-            scaleX = selectedScale
-            scaleY = selectedScale
-        }
-        .then(
-            if (interactive) {
-                Modifier.glassInteractive(
-                    interactionSource = interactionSource,
-                    hapticKind = LightHapticKind.TAP_SOFT,
-                    onClick = onClick,
-                )
-            } else {
-                Modifier
-            },
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .graphicsLayer {
+                scaleX = cellScale
+                scaleY = cellScale
+            }
+            .clip(TimeCellShape)
+            .background(bgColor, TimeCellShape)
+            .then(
+                if (borderColor.alpha > 0.01f) {
+                    Modifier.border(
+                        width = if (isSelected) 1.dp else 1.dp,
+                        color = borderColor,
+                        shape = TimeCellShape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .then(
+                if (interactive) {
+                    Modifier.glassInteractive(
+                        interactionSource = interactionSource,
+                        hapticKind = LightHapticKind.TAP_SOFT,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .alpha(if (isPast) 0.42f else 1f)
+            .testTag("timetable_time_${departure.clockTime}"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = departure.clockTime,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 14.5.sp,
+                fontWeight = when {
+                    isSelected -> FontWeight.Bold
+                    isNext -> FontWeight.Bold
+                    isPast -> FontWeight.Normal
+                    else -> FontWeight.Medium
+                },
+                fontFeatureSettings = "tnum",
+            ),
+            color = textColor,
+            maxLines = 1,
         )
-        .alpha(if (isPast) 0.46f else 1f)
-        .testTag("timetable_time_${departure.clockTime}")
 
-    Surface(
-        modifier = chipModifier,
-        shape = RoundedCornerShape(11.dp),
-        color = bgColor,
-        border = BorderStroke(
-            width = if (isSelected) 1.35.dp else 1.dp,
-            color = borderColor,
-        ),
+        // Crisp subtle underline distinguishes the next scheduled departure without looking like selection
+        if (isNext && !isSelected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 5.dp)
+                    .size(width = 16.dp, height = 2.dp)
+                    .background(accent.copy(alpha = 0.85f), JumpChipShape),
+            )
+        }
+
+        // Tiny variant-destination corner pip
+        if (isVariantHeadsign && !isPast) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .size(4.dp)
+                    .background(
+                        color = if (isSelected) onAccent.copy(alpha = 0.72f) else TextSubtitle.copy(alpha = 0.75f),
+                        shape = CircleShape,
+                    ),
+            )
+        }
+    }
+}
+
+/**
+ * Floating Dynamic-Island-inspired Liquid Glass action capsule detached from the sheet edges,
+ * with smooth in-place text morphing when tapping across different departure times.
+ */
+@Composable
+internal fun TimetableFloatingAlertCapsule(
+    departure: ScheduledStopDeparture,
+    isToday: Boolean,
+    primaryHeadsignNorm: String?,
+    existingOneShotRule: StopArrivalAlertRule?,
+    supportsQuickAlert: Boolean,
+    accent: Color,
+    onAccent: Color,
+    onOpenQuickAlert: (ScheduledStopDeparture) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val capsuleSurface = remember(accent) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xF51E2536),
+                Color(0xF8131824),
+            ),
+        )
+    }
+    val capsuleBorder = remember(accent) {
+        Brush.verticalGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.56f),
+                Color(0x2AFFFFFF),
+                accent.copy(alpha = 0.24f),
+            ),
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(FloatingCapsuleShape)
+            .background(capsuleSurface, FloatingCapsuleShape)
+            .border(1.1.dp, capsuleBorder, FloatingCapsuleShape)
+            .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)
+            .testTag("timetable_selected_departure_bar"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (isNext || isSelected) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .background(accent, CircleShape),
-                )
-            }
-            Text(
-                text = departure.clockTime,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = when {
-                        isSelected || isNext -> FontWeight.Bold
-                        isPast -> FontWeight.Normal
-                        else -> FontWeight.SemiBold
-                    },
-                    fontFeatureSettings = "tnum",
-                ),
-                color = when {
-                    isSelected -> TextPrimary
-                    isNext -> TextPrimary
-                    isPast -> TextSubtitle
-                    else -> TextPrimary.copy(alpha = 0.94f)
+            AnimatedContent(
+                targetState = departure,
+                transitionSpec = {
+                    if (isReducedMotion) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (fadeIn(tween(150)) + slideInVertically(tween(170, easing = FastOutSlowInEasing)) { it / 3 })
+                            .togetherWith(
+                                fadeOut(tween(95)) + slideOutVertically(tween(120)) { -it / 4 },
+                            )
+                            .using(SizeTransform(clip = false))
+                    }
                 },
-                maxLines = 1,
-            )
-            if (isVariantHeadsign && !isPast) {
-                Box(
+                label = "timetable_capsule_departure_morph",
+                modifier = Modifier.weight(1f),
+            ) { dep ->
+                val depDayLabel = if (isToday && !dep.isPostMidnight) {
+                    tr("Oggi", "Today")
+                } else if (isToday && dep.isPostMidnight) {
+                    tr("Stanotte", "Tonight")
+                } else {
+                    tr("Domani", "Tomorrow")
+                }
+                val depShortHead = dep.headsign
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let(::shortTurinPlaceName)
+                val showVariantDir = !depShortHead.isNullOrBlank() &&
+                    !primaryHeadsignNorm.isNullOrBlank() &&
+                    !depShortHead.equals(primaryHeadsignNorm, ignoreCase = true)
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = dep.clockTime,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = TextPrimary,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "· $depDayLabel",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            maxLines = 1,
+                        )
+                    }
+                    val detailText = buildString {
+                        if (showVariantDir) {
+                            append("→ $depShortHead")
+                            if (supportsQuickAlert) append(" · ")
+                        }
+                        if (supportsQuickAlert) {
+                            append(
+                                if (existingOneShotRule != null) {
+                                    tr("Avviso rapido già attivo", "Quick alert already active")
+                                } else {
+                                    tr("Avviso GPS live prima dell'arrivo", "Live GPS alert before arrival")
+                                },
+                            )
+                        }
+                    }
+                    if (detailText.isNotEmpty()) {
+                        Text(
+                            text = detailText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSubtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            if (supportsQuickAlert) {
+                val ctaInt = remember { MutableInteractionSource() }
+                Surface(
                     modifier = Modifier
-                        .size(4.dp)
-                        .background(TextSubtitle.copy(alpha = 0.78f), CircleShape),
-                )
+                        .heightIn(min = 48.dp)
+                        .glassInteractive(ctaInt, hapticKind = LightHapticKind.TOGGLE_ON) {
+                            onOpenQuickAlert(departure)
+                        }
+                        .testTag("timetable_create_quick_alert_button"),
+                    shape = JumpChipShape,
+                    color = accent,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = ToBusIcons.NotificationsActive,
+                            contentDescription = null,
+                            tint = onAccent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (existingOneShotRule != null) {
+                                tr("Gestisci", "Manage")
+                            } else {
+                                tr("Avviso live", "Live alert")
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = onAccent,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }
@@ -390,49 +822,46 @@ internal fun TimetableLoadingSkeleton(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        repeat(4) { rowIdx ->
+        repeat(5) { rowIdx ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(16.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 GlassShimmerBox(
                     modifier = Modifier
                         .width(34.dp)
-                        .height(22.dp),
-                    shape = RoundedCornerShape(8.dp),
+                        .height(20.dp),
+                    shape = RoundedCornerShape(7.dp),
                     brush = shimmerBrush,
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     val count = if (rowIdx % 2 == 0) 4 else 3
                     repeat(count) {
                         GlassShimmerBox(
                             modifier = Modifier
-                                .width(54.dp)
-                                .height(34.dp),
-                            shape = RoundedCornerShape(11.dp),
+                                .weight(1f)
+                                .height(40.dp),
+                            shape = TimeCellShape,
                             brush = shimmerBrush,
                         )
+                    }
+                    repeat(4 - count) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = tr("Lettura orari ufficiali GTT…", "Loading official GTT timetable…"),
             style = MaterialTheme.typography.labelSmall,
-            color = TextSubtitle,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            color = TextTertiary,
         )
     }
 }

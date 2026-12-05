@@ -136,6 +136,16 @@ object AppUpdateDownloader {
         return "ToBus-$safeTag.apk"
     }
 
+    /**
+     * Staging filename used after download finishes and before promoting to the final APK path.
+     * MUST end with lowercase `.apk`: Android's `PackageManager.getPackageArchiveInfo`
+     * (`ApkLiteParseUtils.isApkPath`) rejects non-`.apk` paths (such as `.apk.part`) and returns `null`.
+     */
+    internal fun stagingApkFileName(finalApkName: String): String {
+        val base = finalApkName.removeSuffix(".apk")
+        return "$base.verify.apk"
+    }
+
     internal fun hasValidApkHeader(file: File): Boolean {
         if (!file.isFile || file.length() < 4L) return false
         return runCatching {
@@ -151,6 +161,7 @@ object AppUpdateDownloader {
     }
 
     internal fun matchesExpectedPackageName(context: Context, apkFile: File): Boolean {
+        if (!apkFile.isFile || !apkFile.name.endsWith(".apk")) return false
         val pm = context.applicationContext.packageManager
         val archiveInfo = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -159,7 +170,11 @@ object AppUpdateDownloader {
                 @Suppress("DEPRECATION")
                 pm.getPackageArchiveInfo(apkFile.absolutePath, 0)
             }
-        }.getOrNull() ?: return false
+        }.getOrNull()
+        if (archiveInfo == null) {
+            Log.w(TAG, "getPackageArchiveInfo returned null for ${apkFile.name}")
+            return false
+        }
         return archiveInfo.packageName == context.packageName
     }
 
@@ -179,6 +194,7 @@ object AppUpdateDownloader {
 
         val finalFile = File(dir, sanitizeApkFileName(update.tagName))
         val partFile = File(dir, "${finalFile.name}.part")
+        val stagingApkFile = File(dir, stagingApkFileName(finalFile.name))
 
         val request = Request.Builder()
             .url(apkUrl)
@@ -238,15 +254,23 @@ object AppUpdateDownloader {
                     partFile.delete()
                     return@withContext Result.failure(IOException("File APK non valido o danneggiato"))
                 }
-                if (!matchesExpectedPackageName(context, partFile)) {
+
+                // Android's PackageManager.getPackageArchiveInfo requires a `.apk` suffix
+                // (ApkLiteParseUtils.isApkPath) — move `.part` to `.verify.apk` before verifying.
+                if (stagingApkFile.exists()) stagingApkFile.delete()
+                if (!partFile.renameTo(stagingApkFile)) {
+                    partFile.copyTo(stagingApkFile, overwrite = true)
                     partFile.delete()
+                }
+                if (!matchesExpectedPackageName(context, stagingApkFile)) {
+                    stagingApkFile.delete()
                     return@withContext Result.failure(IOException("L'APK scaricato non corrisponde a questa app"))
                 }
 
                 if (finalFile.exists()) finalFile.delete()
-                if (!partFile.renameTo(finalFile)) {
-                    partFile.copyTo(finalFile, overwrite = true)
-                    partFile.delete()
+                if (!stagingApkFile.renameTo(finalFile)) {
+                    stagingApkFile.copyTo(finalFile, overwrite = true)
+                    stagingApkFile.delete()
                 }
                 onProgress(finalFile.length(), finalFile.length())
                 Result.success(finalFile)
@@ -254,10 +278,12 @@ object AppUpdateDownloader {
         } catch (e: kotlinx.coroutines.CancellationException) {
             call.cancel()
             runCatching { partFile.delete() }
+            runCatching { stagingApkFile.delete() }
             throw e
         } catch (e: Exception) {
             Log.d(TAG, "APK download failed: ${e.message}")
             runCatching { partFile.delete() }
+            runCatching { stagingApkFile.delete() }
             Result.failure(IOException(e.message ?: "Errore durante il download"))
         }
     }

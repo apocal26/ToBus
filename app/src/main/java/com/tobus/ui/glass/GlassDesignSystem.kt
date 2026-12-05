@@ -435,6 +435,8 @@ fun <T> SlidingGlassSegmentedControl(
     onSelect: (Int, T) -> Unit,
     modifier: Modifier = Modifier,
     tagPrefix: String = "segment",
+    accentColor: Color = ToBusThemeTokens.primaryAccent,
+    height: Dp = 48.dp,
 ) {
     if (items.isEmpty()) return
     val clampedIndex = selectedIndex.coerceIn(0, items.lastIndex)
@@ -442,7 +444,7 @@ fun <T> SlidingGlassSegmentedControl(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(height)
             .clip(PillShape)
             .background(GlassPillFill, PillShape)
             .border(1.dp, GlassPillBorder, PillShape)
@@ -459,7 +461,6 @@ fun <T> SlidingGlassSegmentedControl(
             label = "segment_indicator_x",
         )
 
-        val primaryAccent = ToBusThemeTokens.primaryAccent
         // Sliding translucent glass indicator with vertical specular reflection + theme accent tint
         Box(
             modifier = Modifier
@@ -472,7 +473,7 @@ fun <T> SlidingGlassSegmentedControl(
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            primaryAccent.copy(alpha = 0.24f),
+                            accentColor.copy(alpha = 0.24f),
                             GlassSliderMid,
                             GlassSliderBottom,
                         ),
@@ -483,9 +484,9 @@ fun <T> SlidingGlassSegmentedControl(
                     width = 1.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            primaryAccent.copy(alpha = 0.62f),
+                            accentColor.copy(alpha = 0.62f),
                             Color.White.copy(alpha = 0.18f),
-                            primaryAccent.copy(alpha = 0.34f),
+                            accentColor.copy(alpha = 0.34f),
                         ),
                     ),
                     shape = PillShape,
