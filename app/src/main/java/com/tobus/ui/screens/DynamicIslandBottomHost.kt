@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TerminusDepartureInfo
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleHealthAssessment
@@ -41,6 +42,8 @@ data class QuickOneShotAlertRequest(
     val lineCode: String,
     val headsign: String?,
     val lineArrivals: List<StopArrival>,
+    val preselectedArrivalEpochSeconds: Long? = null,
+    val preselectedArrivalClockLabel: String? = null,
 )
 
 internal sealed interface MapInspectorTarget {
@@ -82,6 +85,7 @@ fun CompactDynamicIslandDockAndInspector(
     onRefreshStopArrivals: () -> Unit,
     onFocusArrivalBus: (StopArrival, Int) -> Unit,
     onQuickAlertLineClick: (QuickOneShotAlertRequest) -> Unit,
+    onOpenLineTimetable: (StopLineTimetableRequest) -> Unit = {},
     onCloseStop: () -> Unit,
     dockContent: @Composable (isInteractive: Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -307,6 +311,16 @@ fun CompactDynamicIslandDockAndInspector(
                             onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
                                 onQuickAlertLineClick(
                                     QuickOneShotAlertRequest(
+                                        stop = stop,
+                                        lineCode = lineCode,
+                                        headsign = headsign,
+                                        lineArrivals = lineArrivals,
+                                    ),
+                                )
+                            },
+                            onOpenLineTimetableClick = { lineCode, headsign, lineArrivals ->
+                                onOpenLineTimetable(
+                                    StopLineTimetableRequest(
                                         stop = stop,
                                         lineCode = lineCode,
                                         headsign = headsign,

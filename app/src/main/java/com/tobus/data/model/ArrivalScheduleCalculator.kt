@@ -57,6 +57,25 @@ object ArrivalScheduleCalculator {
     }
 
     /**
+     * Computes an exact future start epoch for a one-shot live alert targeting a scheduled
+     * timetable arrival ([targetArrivalEpochSeconds]) with [leadMinutes] advance notice.
+     *
+     * Starts searching 3 minutes before the lead window opens (`target - (leadMinutes + 3) min`)
+     * so earlier buses are naturally skipped by the catchable floor while slight early arrivals
+     * and up to ~30 min delays are still caught within the 45-minute search window.
+     * Returns `null` if the suggested start is already imminent (`<= 60s` ahead), signaling `startNow`.
+     */
+    fun computeSuggestedOneShotStartEpochMillis(
+        targetArrivalEpochSeconds: Long,
+        leadMinutes: Int,
+        nowMillis: Long,
+    ): Long? {
+        val clampedLead = leadMinutes.coerceIn(3, 30)
+        val rawStartMs = (targetArrivalEpochSeconds * 1000L) - ((clampedLead + 3L) * 60_000L)
+        return rawStartMs.takeIf { it > nowMillis + 60_000L }
+    }
+
+    /**
      * Computes the minimum initial ETA (in seconds) required before a one-shot ("una tantum")
      * alert locks onto an approaching bus.
      *

@@ -464,6 +464,22 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshSelectedStopArrivals(silent: Boolean = false) =
         stopFocusCoordinator.refreshSelectedStopArrivals(silent)
 
+    fun getStopLineDayTimetableFast(
+        stop: TransitStop,
+        lineCode: String,
+        dayOffset: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): com.tobus.data.model.StopLineDayTimetable? =
+        repository.getStopLineDayTimetableFastIfInRam(stop, lineCode, dayOffset, nowMillis)
+
+    suspend fun loadStopLineDayTimetable(
+        stop: TransitStop,
+        lineCode: String,
+        dayOffset: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): com.tobus.data.model.StopLineDayTimetable =
+        repository.loadStopLineDayTimetable(stop, lineCode, dayOffset, nowMillis)
+
     internal fun requestWidgetUpdatesAsync(
         includeMap: Boolean = true,
         includeStops: Boolean = false,
@@ -605,6 +621,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         startNow: Boolean,
         startMinuteOfDay: Int?,
         leadMinutes: Int,
+        explicitStartEpochMillis: Long? = null,
     ) = alertCoordinator.createQuickOneShotAlert(
         stop = stop,
         lineCode = lineCode,
@@ -612,6 +629,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         startNow = startNow,
         startMinuteOfDay = startMinuteOfDay,
         leadMinutes = leadMinutes,
+        explicitStartEpochMillis = explicitStartEpochMillis,
     )
 
     fun cancelQuickOneShotAlert(ruleId: String) =

@@ -422,6 +422,7 @@ internal class AlertNotificationsCoordinator(
         startNow: Boolean,
         startMinuteOfDay: Int?,
         leadMinutes: Int,
+        explicitStartEpochMillis: Long? = null,
     ) {
         val rawLine = lineCode.trim().uppercase()
         val cleanLine = GtfsRtProtobufParser.normalizeGttLineCode(rawLine)
@@ -463,6 +464,8 @@ internal class AlertNotificationsCoordinator(
 
             val startEpochMillis = if (startNow) {
                 nowMillis
+            } else if (explicitStartEpochMillis != null && explicitStartEpochMillis > nowMillis + 15_000L) {
+                explicitStartEpochMillis
             } else {
                 val fallbackMinute = Calendar.getInstance().let { cal ->
                     cal.timeInMillis = nowMillis + 15L * 60L * 1000L
@@ -517,14 +520,24 @@ internal class AlertNotificationsCoordinator(
                     "Quick alert active · Line $cleanLine (≤ $clampedLead min)",
                 )
             } else {
+                val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
                 val startCal = Calendar.getInstance().apply { timeInMillis = startEpochMillis }
                 val timeLabel = TimeWindow.formatMinuteOfDay(
                     startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE),
                 )
-                tr(
-                    "Avviso rapido programmato · Linea $cleanLine dalle $timeLabel",
-                    "Quick alert scheduled · Line $cleanLine from $timeLabel",
-                )
+                val isTomorrow = nowCal.get(Calendar.YEAR) != startCal.get(Calendar.YEAR) ||
+                    nowCal.get(Calendar.DAY_OF_YEAR) != startCal.get(Calendar.DAY_OF_YEAR)
+                if (isTomorrow) {
+                    tr(
+                        "Avviso rapido programmato · Linea $cleanLine domani dalle $timeLabel",
+                        "Quick alert scheduled · Line $cleanLine tomorrow from $timeLabel",
+                    )
+                } else {
+                    tr(
+                        "Avviso rapido programmato · Linea $cleanLine dalle $timeLabel",
+                        "Quick alert scheduled · Line $cleanLine from $timeLabel",
+                    )
+                }
             }
             uiState.update {
                 it.copy(

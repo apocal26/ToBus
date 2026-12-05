@@ -1,0 +1,192 @@
+package com.tobus
+
+import com.tobus.data.model.ArrivalScheduleCalculator
+import com.tobus.data.model.TransitStop
+import com.tobus.data.network.GtfsStaticStopTimetableExtractor
+import com.tobus.ui.screens.buildTimetableHourGroups
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.charset.StandardCharsets
+import java.util.Calendar
+import java.util.TimeZone
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StopLineTimetableTest {
+
+    private val romeTz: TimeZone = TimeZone.getTimeZone("Europe/Rome")
+
+    private fun romeEpochMillis(year: Int, monthOneBased: Int, day: Int, hour: Int, minute: Int): Long =
+        Calendar.getInstance(romeTz).apply {
+            set(year, monthOneBased - 1, day, hour, minute, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    private fun createSyntheticGtfsZip(files: Map<String, String>): File {
+        val tempZip = File.createTempFile("tobus_timetable_test_", ".zip")
+        tempZip.deleteOnExit()
+        ZipOutputStream(FileOutputStream(tempZip)).use { zos ->
+            files.forEach { (name, content) ->
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(content.toByteArray(StandardCharsets.UTF_8))
+                zos.closeEntry()
+            }
+        }
+        return tempZip
+    }
+
+    @Test
+    fun extractsTodayAndTomorrowTimetableRespectingCalendarPickupTypeAndStopCode() {
+        val zip = createSyntheticGtfsZip(
+            mapOf(
+                "stops.txt" to """
+                    stop_id,stop_code,stop_name,stop_lat,stop_lon
+                    S_317,317,SANTA RITA,45.0410,7.6380
+                    S_999,999,ALTRA FERMATA,45.0500,7.6500
+                """.trimIndent(),
+                "routes.txt" to """
+                    route_id,route_short_name,route_long_name
+                    R12,12,ALLAMANO - REPETTI
+                    R5,5,ORBASSANO - PIAZZA ARBARELLO
+                """.trimIndent(),
+                "calendar.txt" to """
+                    service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+                    FER,1,1,1,1,1,0,0,20261201,20261231
+                    SAB,0,0,0,0,0,1,0,20261201,20261231
+                """.trimIndent(),
+                "trips.txt" to """
+                    route_id,service_id,trip_id,trip_headsign
+                    R12,FER,T_FRI_1,ALLAMANO
+                    R12,FER,T_FRI_2,ALLAMANO
+                    R12,FER,T_FRI_DROPOFF,ALLAMANO
+                    R12,FER,T_FRI_LATE,ALLAMANO
+                    R12,SAB,T_SAT_1,REPETTI
+                    R5,FER,T_L5,ORBASSANO
+                """.trimIndent(),
+                "stop_times.txt" to """
+                    trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type
+                    T_FRI_1,08:15:00,08:15:00,S_317,4,0
+                    T_FRI_2,14:31:00,14:31:00,S_317,4,0
+                    T_FRI_DROPOFF,14:45:00,14:45:00,S_317,22,1
+                    T_FRI_LATE,24:15:00,24:15:00,S_317,4,0
+                    T_SAT_1,09:05:00,09:05:00,S_317,4,0
+                    T_L5,14:20:00,14:20:00,S_317,3,0
+                    T_FRI_1,08:25:00,08:25:00,S_999,5,0
+                """.trimIndent(),
+            ),
+        )
+
+        // Friday 2026-12-04 12:00 Europe/Rome; stop identified via palina stopCode "317"
+        val fridayNoon = romeEpochMillis(2026, 12, 4, 12, 0)
+        val stop = TransitStop(
+            stopId = "gtt:317",
+            stopCode = "317",
+            name = "SANTA RITA",
+            lat = 45.0410,
+            lon = 7.6380,
+            directionId = 0,
+        )
+
+        val today = GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+            zipFile = zip,
+            stop = stop,
+            lineCode = "12",
+            dayOffset = 0,
+            nowMillis = fridayNoon,
+        )
+        assertTrue(today.sourceAvailable)
+        assertFalse(today.isCalendarExpired)
+        assertEquals(20261204, today.dateYyyymmdd)
+        assertEquals(listOf("08:15", "14:31", "00:15"), today.departures.map { it.clockTime })
+        assertFalse(today.departures[0].isPostMidnight)
+        assertTrue(today.departures[2].isPostMidnight)
+        assertEquals("ALLAMANO", today.primaryHeadsign)
+
+        // Hour grouping hides 08:15 when includePast = false at 12:00, and reveals it when includePast = true
+        val upcomingGroups = buildTimetableHourGroups(
+            departures = today.departures,
+            isToday = true,
+            nowSec = fridayNoon / 1000L,
+            includePast = false,
+            nextUpcomingEpochSec = today.departures[1].epochSeconds,
+        )
+        assertEquals(listOf(14, 0), upcomingGroups.map { it.hourOfDay })
+        assertTrue(upcomingGroups[0].isNextActiveHour)
+        assertTrue(upcomingGroups[1].isPostMidnight)
+
+        val allGroups = buildTimetableHourGroups(
+            departures = today.departures,
+            isToday = true,
+            nowSec = fridayNoon / 1000L,
+            includePast = true,
+            nextUpcomingEpochSec = today.departures[1].epochSeconds,
+        )
+        assertEquals(listOf(8, 14, 0), allGroups.map { it.hourOfDay })
+
+        // Tomorrow (Saturday 2026-12-05) picks SAB service cleanly
+        val tomorrow = GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+            zipFile = zip,
+            stop = stop,
+            lineCode = "12",
+            dayOffset = 1,
+            nowMillis = fridayNoon,
+        )
+        assertEquals(20261205, tomorrow.dateYyyymmdd)
+        assertEquals(listOf("09:05"), tomorrow.departures.map { it.clockTime })
+        assertEquals("REPETTI", tomorrow.primaryHeadsign)
+    }
+
+    @Test
+    fun expiredGtfsCalendarReportsExpiredAndNeverLeaksPhantomTrips() {
+        val zip = createSyntheticGtfsZip(
+            mapOf(
+                "routes.txt" to "route_id,route_short_name\nR12,12\n",
+                "calendar.txt" to "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nFER,1,1,1,1,1,1,1,20250101,20250131\n",
+                "trips.txt" to "route_id,service_id,trip_id,trip_headsign\nR12,FER,T1,ALLAMANO\n",
+                "stop_times.txt" to "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nT1,14:00:00,14:00:00,317,1\n",
+            ),
+        )
+        val now = romeEpochMillis(2026, 12, 4, 12, 0)
+        val stop = TransitStop("317", "317", "SANTA RITA", 45.041, 7.638, directionId = 0)
+
+        val result = GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+            zipFile = zip,
+            stop = stop,
+            lineCode = "12",
+            dayOffset = 0,
+            nowMillis = now,
+        )
+        assertTrue(result.isCalendarExpired)
+        assertTrue(result.departures.isEmpty())
+    }
+
+    @Test
+    fun suggestedOneShotAlertStartPreservesTomorrowEvenBeyond24HoursAndSwitchesNowWhenImminent() {
+        val fridayMorning = romeEpochMillis(2026, 12, 4, 10, 0)
+        val saturdayAfternoonSec = romeEpochMillis(2026, 12, 5, 15, 30) / 1000L
+
+        val suggestedTomorrowMs = ArrivalScheduleCalculator.computeSuggestedOneShotStartEpochMillis(
+            targetArrivalEpochSeconds = saturdayAfternoonSec,
+            leadMinutes = 10,
+            nowMillis = fridayMorning,
+        )
+        assertNotNull(suggestedTomorrowMs)
+        val expectedTomorrowStartMs = romeEpochMillis(2026, 12, 5, 15, 17)
+        assertEquals(expectedTomorrowStartMs, suggestedTomorrowMs)
+
+        // Imminent bus 11 minutes away with 10-minute lead (+ 3 min buffer) -> null signals startNow = true
+        val imminentSec = (fridayMorning + 11L * 60_000L) / 1000L
+        val suggestedImminent = ArrivalScheduleCalculator.computeSuggestedOneShotStartEpochMillis(
+            targetArrivalEpochSeconds = imminentSec,
+            leadMinutes = 10,
+            nowMillis = fridayMorning,
+        )
+        assertNull(suggestedImminent)
+    }
+}

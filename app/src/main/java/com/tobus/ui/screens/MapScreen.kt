@@ -52,6 +52,7 @@ import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.GttDataOutageReport
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.ui.components.CreditsAndLicensesDialog
@@ -99,6 +100,7 @@ fun MapScreen(
     onRefreshAlerts: () -> Unit = {},
     onBusFollowStateChange: (Boolean) -> Unit = {},
     onOpenQuickAlert: (QuickOneShotAlertRequest) -> Unit = {},
+    onOpenLineTimetable: (StopLineTimetableRequest) -> Unit = {},
     topToastSlot: (@Composable () -> Unit)? = null,
     bottomToastSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -559,6 +561,7 @@ fun MapScreen(
                     onRefreshStopArrivals = onRefreshStopArrivals,
                     onFocusArrivalBus = handleFocusArrivalBus,
                     onOpenQuickAlert = onOpenQuickAlert,
+                    onOpenLineTimetable = onOpenLineTimetable,
                 )
             }
 

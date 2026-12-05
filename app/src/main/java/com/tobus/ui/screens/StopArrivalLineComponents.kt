@@ -35,6 +35,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,8 +53,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tobus.R
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
@@ -95,6 +102,7 @@ internal fun StopArrivalLineCard(
     oneShotRules: List<StopArrivalAlertRule>,
     activeLiveRuleIds: Set<String>,
     onQuickAlertLineClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit,
+    onOpenTimetableClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit = { _, _, _ -> },
     onArrivalTap: (StopArrival, Int) -> Unit,
 ) {
     val isTrackedLine = lineCode.equals(selectedLine, ignoreCase = true)
@@ -357,7 +365,69 @@ internal fun StopArrivalLineCard(
                     onClick = { onArrivalTap(arrival, indexInLine) },
                 )
             }
+            StopLineTimetableEntryChip(
+                lineCode = lineCode,
+                accent = badgeAccent,
+                isTrackedLine = isTrackedLine,
+                onClick = { onOpenTimetableClick(lineCode, headsign, lineArrivals) },
+            )
         }
+    }
+}
+
+@Composable
+private fun StopLineTimetableEntryChip(
+    lineCode: String,
+    accent: Color,
+    isTrackedLine: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember(lineCode) { MutableInteractionSource() }
+    val chipBg = if (isTrackedLine) accent.copy(alpha = 0.14f) else Color(0x9C151B28)
+    val chipBorder = if (isTrackedLine) accent.copy(alpha = 0.44f) else Color(0x32FFFFFF)
+    val tintColor = if (isTrackedLine) accent else TextPrimary.copy(alpha = 0.90f)
+    val cdText = stringResource(R.string.cd_open_line_timetable)
+
+    Column(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .glassInteractive(interactionSource, hapticKind = LightHapticKind.TAP_SOFT, onClick = onClick)
+            .background(chipBg, RoundedCornerShape(12.dp))
+            .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .semantics { contentDescription = "$cdText $lineCode" }
+            .testTag("line_timetable_chip_$lineCode"),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = ToBusIcons.Schedule,
+                contentDescription = null,
+                tint = tintColor,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = tr("Orari", "Schedule"),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = TextPrimary,
+                maxLines = 1,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = tintColor.copy(alpha = 0.85f),
+                modifier = Modifier.size(14.dp),
+            )
+        }
+        Text(
+            text = tr("Tabellone", "Timetable"),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSubtitle,
+            maxLines = 1,
+        )
     }
 }
 

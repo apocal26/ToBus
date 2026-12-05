@@ -77,6 +77,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.LightHapticKind
@@ -227,6 +228,7 @@ private fun ToBusApp(
     var showArrivalAlertsScreen by rememberSaveable { mutableStateOf(false) }
     var isFollowingSelectedBus by remember { mutableStateOf(false) }
     var quickAlertRequest by remember { mutableStateOf<QuickOneShotAlertRequest?>(null) }
+    var timetableRequest by remember { mutableStateOf<StopLineTimetableRequest?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openAlertsRequestSeq by rememberSaveable { mutableLongStateOf(0L) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -237,6 +239,11 @@ private fun ToBusApp(
             !quickAlertRequest?.stop?.stopId.equals(uiState.selectedStop?.stopId, ignoreCase = true)
         ) {
             quickAlertRequest = null
+        }
+        if (timetableRequest != null &&
+            !timetableRequest?.stop?.stopId.equals(uiState.selectedStop?.stopId, ignoreCase = true)
+        ) {
+            timetableRequest = null
         }
     }
 
@@ -663,6 +670,7 @@ private fun ToBusApp(
                     onRefreshAlerts = viewModel::refreshServiceAlerts,
                     onBusFollowStateChange = { isFollowingSelectedBus = it },
                     onOpenQuickAlert = { quickAlertRequest = it },
+                    onOpenLineTimetable = { timetableRequest = it },
                     topToastSlot = if (toastAtTop) {
                         {
                             SnackbarHost(hostState = snackbarHostState) { data ->
@@ -842,6 +850,7 @@ private fun ToBusApp(
                         onRefreshStopArrivals = refreshStopArrivals,
                         onFocusArrivalBus = viewModel::focusBusForArrival,
                         onQuickAlertLineClick = { quickAlertRequest = it },
+                        onOpenLineTimetable = { timetableRequest = it },
                         onCloseStop = { viewModel.selectStop(null) },
                         dockContent = { isDockInteractive ->
                             FloatingGlassBottomBarContent(
@@ -888,6 +897,9 @@ private fun ToBusApp(
             onDismissArrivalAlertsScreen = { showArrivalAlertsScreen = false },
             quickAlertRequest = quickAlertRequest,
             onDismissQuickAlert = { quickAlertRequest = null },
+            timetableRequest = timetableRequest,
+            onDismissTimetable = { timetableRequest = null },
+            onOpenQuickAlertFromTimetable = { quickAlertRequest = it },
             ensureNotificationPermissionThen = ensureNotificationPermissionThen,
             onSelectSearchedStop = selectSearchedStop,
             onCloseLinePicker = closeLinePicker,

@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Place
@@ -119,6 +120,7 @@ internal fun SelectedStopArrivalsCard(
     oneShotRules: List<StopArrivalAlertRule> = emptyList(),
     activeLiveRuleIds: Set<String> = emptySet(),
     onQuickAlertLineClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit = { _, _, _ -> },
+    onOpenLineTimetableClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit = { _, _, _ -> },
     onToggleFavorite: () -> Unit,
     onRefresh: () -> Unit,
     onArrivalTap: (StopArrival, Int) -> Unit,
@@ -283,12 +285,13 @@ internal fun SelectedStopArrivalsCard(
                     }
 
                     "empty" -> {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(GlassRowFill, RoundedCornerShape(14.dp))
                                 .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
                                 text = tr(
@@ -298,6 +301,50 @@ internal fun SelectedStopArrivalsCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSubtitle,
                             )
+                            val fallbackLine = selectedLine.trim().uppercase()
+                            if (fallbackLine.isNotEmpty()) {
+                                val emptyTimetableInt = remember(stop.stopId, fallbackLine) {
+                                    MutableInteractionSource()
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 44.dp)
+                                        .glassInteractive(emptyTimetableInt, hapticKind = LightHapticKind.TAP_SOFT) {
+                                            onOpenLineTimetableClick(fallbackLine, shortTerminus, emptyList())
+                                        }
+                                        .background(badgeAccent.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                                        .border(1.dp, badgeAccent.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                                        .testTag("empty_stop_open_timetable_button"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = ToBusIcons.Schedule,
+                                        contentDescription = null,
+                                        tint = badgeAccent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = tr(
+                                            "Orari programmati · Linea $fallbackLine",
+                                            "Scheduled timetable · Line $fallbackLine",
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = badgeAccent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -404,6 +451,7 @@ internal fun SelectedStopArrivalsCard(
                                             oneShotRules = oneShotRules,
                                             activeLiveRuleIds = activeLiveRuleIds,
                                             onQuickAlertLineClick = onQuickAlertLineClick,
+                                            onOpenTimetableClick = onOpenLineTimetableClick,
                                             onArrivalTap = onArrivalTap,
                                         )
                                     }

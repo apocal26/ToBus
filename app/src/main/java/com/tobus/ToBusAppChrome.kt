@@ -104,10 +104,12 @@ import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.screens.QuickOneShotAlertDialog
 import com.tobus.ui.screens.QuickOneShotAlertRequest
 import com.tobus.ui.screens.StopArrivalAlertsScreen
+import com.tobus.ui.screens.StopLineTimetableDialog
 import com.tobus.ui.viewmodel.WidgetPreviewSize
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
 import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +142,9 @@ internal fun ToBusAppOverlays(
     onDismissArrivalAlertsScreen: () -> Unit,
     quickAlertRequest: QuickOneShotAlertRequest?,
     onDismissQuickAlert: () -> Unit,
+    timetableRequest: StopLineTimetableRequest? = null,
+    onDismissTimetable: () -> Unit = {},
+    onOpenQuickAlertFromTimetable: (QuickOneShotAlertRequest) -> Unit = {},
     ensureNotificationPermissionThen: (() -> Unit) -> Unit,
     onSelectSearchedStop: (StopSearchEntry) -> Unit,
     onCloseLinePicker: () -> Unit,
@@ -330,6 +335,57 @@ internal fun ToBusAppOverlays(
         )
     }
 
+    timetableRequest?.let { req ->
+        val existingRule = uiState.stopArrivalAlertRules.firstOrNull { rule ->
+            rule.enabled &&
+                rule.isOneShot &&
+                !ArrivalScheduleCalculator.isOneShotRuleExpired(rule, uiState.nowMillis) &&
+                rule.lineCode.equals(req.lineCode, ignoreCase = true) &&
+                (rule.stopId.equals(req.stop.stopId, ignoreCase = true) ||
+                    rule.stopCode.equals(req.stop.displayCode, ignoreCase = true))
+        }
+        val liveArrivalsForLine = remember(uiState.stopArrivals, req.lineCode, req.lineArrivals) {
+            uiState.stopArrivals
+                .filter { it.lineCode.equals(req.lineCode, ignoreCase = true) }
+                .ifEmpty { req.lineArrivals }
+        }
+        StopLineTimetableDialog(
+            request = req,
+            nowMillis = uiState.nowMillis,
+            existingOneShotRule = existingRule,
+            isExistingOneShotLive = existingRule != null && existingRule.id in uiState.activeLiveAlertRuleIds,
+            getFastCachedTimetable = { dayOffset ->
+                viewModel.getStopLineDayTimetableFast(
+                    stop = req.stop,
+                    lineCode = req.lineCode,
+                    dayOffset = dayOffset,
+                    nowMillis = uiState.nowMillis,
+                )
+            },
+            loadDayTimetable = { dayOffset ->
+                viewModel.loadStopLineDayTimetable(
+                    stop = req.stop,
+                    lineCode = req.lineCode,
+                    dayOffset = dayOffset,
+                    nowMillis = uiState.nowMillis,
+                )
+            },
+            onOpenQuickAlertForDeparture = { tappedDep ->
+                onOpenQuickAlertFromTimetable(
+                    QuickOneShotAlertRequest(
+                        stop = req.stop,
+                        lineCode = req.lineCode,
+                        headsign = tappedDep?.headsign?.takeIf { it.isNotBlank() } ?: req.headsign,
+                        lineArrivals = liveArrivalsForLine,
+                        preselectedArrivalEpochSeconds = tappedDep?.epochSeconds,
+                        preselectedArrivalClockLabel = tappedDep?.clockTime,
+                    ),
+                )
+            },
+            onDismiss = onDismissTimetable,
+        )
+    }
+
     quickAlertRequest?.let { req ->
         val existingRule = uiState.stopArrivalAlertRules.firstOrNull { rule ->
             rule.enabled &&
@@ -352,7 +408,9 @@ internal fun ToBusAppOverlays(
             existingOneShotRule = existingRule,
             isLiveActive = existingRule != null && existingRule.id in uiState.activeLiveAlertRuleIds,
             nowMillis = uiState.nowMillis,
-            onStartOneShot = { startNow, startMinuteOfDay, leadMinutes ->
+            preselectedArrivalEpochSeconds = req.preselectedArrivalEpochSeconds,
+            preselectedArrivalClockLabel = req.preselectedArrivalClockLabel,
+            onStartOneShot = { startNow, startMinuteOfDay, leadMinutes, explicitStartEpochMillis ->
                 ensureNotificationPermissionThen {
                     viewModel.createQuickOneShotAlert(
                         stop = req.stop,
@@ -361,6 +419,7 @@ internal fun ToBusAppOverlays(
                         startNow = startNow,
                         startMinuteOfDay = startMinuteOfDay,
                         leadMinutes = leadMinutes,
+                        explicitStartEpochMillis = explicitStartEpochMillis,
                     )
                 }
             },

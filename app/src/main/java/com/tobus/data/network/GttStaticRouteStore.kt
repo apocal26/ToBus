@@ -5,6 +5,7 @@ import android.util.Log
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TerminusDepartureInfo
 import com.tobus.data.model.TransitStop
@@ -73,6 +74,15 @@ class GttStaticRouteStore(context: Context) {
     }
     private val inFlightTerminusSchedules =
         ConcurrentHashMap<String, CompletableDeferred<GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex?>>()
+
+    private val stopLineTimetableCacheLock = Any()
+    private val stopLineTimetableCache = object : LinkedHashMap<String, StopLineDayTimetable>(28, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StopLineDayTimetable>?): Boolean {
+            return size > 24
+        }
+    }
+    private val inFlightStopTimetables =
+        ConcurrentHashMap<String, CompletableDeferred<StopLineDayTimetable>>()
 
     private val downloadClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         OkHttpClient.Builder()
@@ -174,6 +184,124 @@ class GttStaticRouteStore(context: Context) {
         } catch (e: Exception) {
             Log.d(TAG, "Orari statici non disponibili per fermata ${stop.stopId}: ${e.message}")
             emptyList()
+        }
+    }
+
+    private fun buildStopTimetableCacheKey(
+        stop: TransitStop,
+        normLine: String,
+        dayOffset: Int,
+        nowMillis: Long,
+    ): String {
+        val zipStamp = "${gtfsZipFile.lastModified()}_${gtfsZipFile.length()}"
+        val yyyymmdd = GtfsStaticStopTimetableExtractor.resolveTargetDateYyyymmdd(dayOffset, nowMillis)
+        val stopKey = stop.stopId.trim().ifBlank { stop.stopCode.trim() }
+        return "$zipStamp|$yyyymmdd|$stopKey|$normLine"
+    }
+
+    fun getStopLineDayTimetableFastIfInRam(
+        stop: TransitStop,
+        lineCode: String,
+        dayOffset: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): StopLineDayTimetable? {
+        val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
+        if (normLine.isEmpty() || !hasCachedGtfsZip()) return null
+        val key = buildStopTimetableCacheKey(stop, normLine, dayOffset, nowMillis)
+        return synchronized(stopLineTimetableCacheLock) { stopLineTimetableCache[key] }
+    }
+
+    suspend fun getStopLineDayTimetable(
+        stop: TransitStop,
+        lineCode: String,
+        dayOffset: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): StopLineDayTimetable = withContext(Dispatchers.IO) {
+        val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
+        val clampedOffset = dayOffset.coerceIn(0, 7)
+        val zipFile = if (hasCachedGtfsZip()) {
+            gtfsZipFile
+        } else {
+            ensureGtfsZipReady()
+        }
+        if (zipFile == null || normLine.isEmpty()) {
+            val romeTz = java.util.TimeZone.getTimeZone("Europe/Rome")
+            val cal = java.util.Calendar.getInstance(romeTz).apply {
+                timeInMillis = nowMillis
+                add(java.util.Calendar.DAY_OF_YEAR, clampedOffset)
+            }
+            val yyyymmdd = cal.get(java.util.Calendar.YEAR) * 10_000 +
+                (cal.get(java.util.Calendar.MONTH) + 1) * 100 +
+                cal.get(java.util.Calendar.DAY_OF_MONTH)
+            return@withContext StopLineDayTimetable(
+                stopId = stop.stopId,
+                lineCode = lineCode.trim().uppercase(),
+                dayOffset = clampedOffset,
+                dateYyyymmdd = yyyymmdd,
+                dayOfWeekCalendar = cal.get(java.util.Calendar.DAY_OF_WEEK),
+                dayOfMonth = cal.get(java.util.Calendar.DAY_OF_MONTH),
+                monthZeroBased = cal.get(java.util.Calendar.MONTH),
+                departures = emptyList(),
+                sourceAvailable = zipFile != null,
+                isCalendarExpired = false,
+            )
+        }
+
+        val key = buildStopTimetableCacheKey(stop, normLine, clampedOffset, nowMillis)
+        synchronized(stopLineTimetableCacheLock) {
+            stopLineTimetableCache[key]?.let { return@withContext it }
+        }
+
+        val ownDeferred = CompletableDeferred<StopLineDayTimetable>()
+        val existing = inFlightStopTimetables.putIfAbsent(key, ownDeferred)
+        if (existing != null) {
+            return@withContext existing.await()
+        }
+
+        try {
+            val result = try {
+                GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+                    zipFile = zipFile,
+                    stop = stop,
+                    lineCode = lineCode,
+                    dayOffset = clampedOffset,
+                    nowMillis = nowMillis,
+                )
+            } catch (e: Exception) {
+                Log.d(TAG, "Programmazione giornaliera non disponibile per ${stop.stopId} L.$lineCode: ${e.message}")
+                val romeTz = java.util.TimeZone.getTimeZone("Europe/Rome")
+                val cal = java.util.Calendar.getInstance(romeTz).apply {
+                    timeInMillis = nowMillis
+                    add(java.util.Calendar.DAY_OF_YEAR, clampedOffset)
+                }
+                val yyyymmdd = cal.get(java.util.Calendar.YEAR) * 10_000 +
+                    (cal.get(java.util.Calendar.MONTH) + 1) * 100 +
+                    cal.get(java.util.Calendar.DAY_OF_MONTH)
+                StopLineDayTimetable(
+                    stopId = stop.stopId,
+                    lineCode = lineCode.trim().uppercase(),
+                    dayOffset = clampedOffset,
+                    dateYyyymmdd = yyyymmdd,
+                    dayOfWeekCalendar = cal.get(java.util.Calendar.DAY_OF_WEEK),
+                    dayOfMonth = cal.get(java.util.Calendar.DAY_OF_MONTH),
+                    monthZeroBased = cal.get(java.util.Calendar.MONTH),
+                    departures = emptyList(),
+                    sourceAvailable = false,
+                    isCalendarExpired = false,
+                )
+            }
+            if (result.sourceAvailable && !result.isCalendarExpired) {
+                synchronized(stopLineTimetableCacheLock) {
+                    stopLineTimetableCache[key] = result
+                }
+            }
+            ownDeferred.complete(result)
+            result
+        } catch (t: Throwable) {
+            ownDeferred.completeExceptionally(t)
+            throw t
+        } finally {
+            inFlightStopTimetables.remove(key, ownDeferred)
         }
     }
 

@@ -253,6 +253,22 @@ class GttRealtimeRepository private constructor(context: Context) {
         )?.copy(vehicleId = bus.vehicleId)
     }
 
+    fun getStopLineDayTimetableFastIfInRam(
+        stop: TransitStop,
+        lineCode: String,
+        dayOffset: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): com.tobus.data.model.StopLineDayTimetable? =
+        staticRouteStore.getStopLineDayTimetableFastIfInRam(stop, lineCode, dayOffset, nowMillis)
+
+    suspend fun loadStopLineDayTimetable(
+        stop: TransitStop,
+        lineCode: String,
+        dayOffset: Int,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): com.tobus.data.model.StopLineDayTimetable =
+        staticRouteStore.getStopLineDayTimetable(stop, lineCode, dayOffset, nowMillis)
+
     @Volatile
     internal var cachedAlerts: List<ServiceAlertInfo> = emptyList()
 

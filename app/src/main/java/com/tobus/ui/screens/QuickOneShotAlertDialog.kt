@@ -89,7 +89,9 @@ internal fun QuickOneShotAlertDialog(
     existingOneShotRule: StopArrivalAlertRule?,
     isLiveActive: Boolean,
     nowMillis: Long,
-    onStartOneShot: (startNow: Boolean, startMinuteOfDay: Int?, leadMinutes: Int) -> Unit,
+    preselectedArrivalEpochSeconds: Long? = null,
+    preselectedArrivalClockLabel: String? = null,
+    onStartOneShot: (startNow: Boolean, startMinuteOfDay: Int?, leadMinutes: Int, explicitStartEpochMillis: Long?) -> Unit,
     onCancelExisting: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -309,28 +311,78 @@ internal fun QuickOneShotAlertDialog(
         return
     }
 
-    // Creation mode: default start time is next 15-minute slot at least 10 minutes ahead
-    val defaultScheduledMinute = remember(stop.stopId, lineCode) {
-        val cal = Calendar.getInstance().apply {
-            timeInMillis = nowMillis + 10L * 60L * 1000L
+    // Creation mode: default start time is next 15-minute slot at least 10 minutes ahead,
+    // or auto-derived from a tapped timetable departure when launched from the schedule modal.
+    val initialLeadMinutes = 10
+    val initialSuggestedEpoch = remember(stop.stopId, lineCode, preselectedArrivalEpochSeconds) {
+        preselectedArrivalEpochSeconds?.let { targetSec ->
+            ArrivalScheduleCalculator.computeSuggestedOneShotStartEpochMillis(
+                targetArrivalEpochSeconds = targetSec,
+                leadMinutes = initialLeadMinutes,
+                nowMillis = nowMillis,
+            )
         }
-        val totalMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        val roundedUp = ((totalMin + 14) / 15) * 15
-        roundedUp % 1440
+    }
+    val defaultScheduledMinute = remember(stop.stopId, lineCode, preselectedArrivalEpochSeconds) {
+        if (initialSuggestedEpoch != null) {
+            val cal = Calendar.getInstance().apply { timeInMillis = initialSuggestedEpoch }
+            cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        } else {
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = nowMillis + 10L * 60L * 1000L
+            }
+            val totalMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            val roundedUp = ((totalMin + 14) / 15) * 15
+            roundedUp % 1440
+        }
     }
 
-    var startNow by rememberSaveable(stop.stopId, lineCode) { mutableStateOf(true) }
-    var scheduledMinuteOfDay by rememberSaveable(stop.stopId, lineCode) {
+    var startNow by rememberSaveable(stop.stopId, lineCode, preselectedArrivalEpochSeconds) {
+        mutableStateOf(initialSuggestedEpoch == null)
+    }
+    var scheduledMinuteOfDay by rememberSaveable(stop.stopId, lineCode, preselectedArrivalEpochSeconds) {
         mutableIntStateOf(defaultScheduledMinute)
     }
-    var selectedLeadMinutes by rememberSaveable(stop.stopId, lineCode) { mutableIntStateOf(10) }
+    var selectedLeadMinutes by rememberSaveable(stop.stopId, lineCode, preselectedArrivalEpochSeconds) {
+        mutableIntStateOf(initialLeadMinutes)
+    }
+    var hasManualTimeOverride by rememberSaveable(stop.stopId, lineCode, preselectedArrivalEpochSeconds) {
+        mutableStateOf(false)
+    }
     var showTimePicker by rememberSaveable(stop.stopId, lineCode) { mutableStateOf(false) }
 
-    val scheduledStartEpoch = remember(scheduledMinuteOfDay, nowMillis) {
-        ArrivalScheduleCalculator.computeOneShotStartEpochMillis(scheduledMinuteOfDay, nowMillis)
+    val dynamicPreselectedStartEpoch = remember(
+        preselectedArrivalEpochSeconds,
+        selectedLeadMinutes,
+        hasManualTimeOverride,
+        nowMillis,
+    ) {
+        if (preselectedArrivalEpochSeconds != null && !hasManualTimeOverride) {
+            ArrivalScheduleCalculator.computeSuggestedOneShotStartEpochMillis(
+                targetArrivalEpochSeconds = preselectedArrivalEpochSeconds,
+                leadMinutes = selectedLeadMinutes,
+                nowMillis = nowMillis,
+            )
+        } else {
+            null
+        }
     }
-    val scheduledTimeStr = remember(scheduledMinuteOfDay) {
-        TimeWindow.formatMinuteOfDay(scheduledMinuteOfDay)
+
+    val effectiveScheduledMinute = remember(dynamicPreselectedStartEpoch, scheduledMinuteOfDay) {
+        if (dynamicPreselectedStartEpoch != null) {
+            val cal = Calendar.getInstance().apply { timeInMillis = dynamicPreselectedStartEpoch }
+            cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        } else {
+            scheduledMinuteOfDay
+        }
+    }
+
+    val scheduledStartEpoch = remember(dynamicPreselectedStartEpoch, effectiveScheduledMinute, nowMillis) {
+        dynamicPreselectedStartEpoch
+            ?: ArrivalScheduleCalculator.computeOneShotStartEpochMillis(effectiveScheduledMinute, nowMillis)
+    }
+    val scheduledTimeStr = remember(effectiveScheduledMinute) {
+        TimeWindow.formatMinuteOfDay(effectiveScheduledMinute)
     }
     val isScheduledTomorrow = remember(scheduledStartEpoch, nowMillis) {
         val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -342,14 +394,33 @@ internal fun QuickOneShotAlertDialog(
 
     val isTramLine = isTurinTramLine(lineCode)
     // Smart catchable-vehicle preview matching StopArrivalAlertEngine's exact floor logic
-    val previewInfo = remember(startNow, selectedLeadMinutes, lineArrivals, nowMillis, scheduledTimeStr, scheduledDayLabel, isTramLine) {
+    val previewInfo = remember(
+        startNow,
+        selectedLeadMinutes,
+        lineArrivals,
+        nowMillis,
+        scheduledTimeStr,
+        scheduledDayLabel,
+        isTramLine,
+        preselectedArrivalClockLabel,
+        hasManualTimeOverride,
+    ) {
         if (!startNow) {
+            val targetHint = preselectedArrivalClockLabel
+                ?.takeIf { it.isNotBlank() && !hasManualTimeOverride }
             Triple(
                 secondaryAccent,
-                tr(
-                    "Controllo dalle $scheduledTimeStr ($scheduledDayLabel) · si spegne dopo l'arrivo o dopo 45 min (15 min se linea ferma).",
-                    "Checks from $scheduledTimeStr ($scheduledDayLabel) · auto-stops after arrival or 45 min (15 min if line inactive).",
-                ),
+                if (targetHint != null) {
+                    tr(
+                        "Per la corsa teorica delle $targetHint · ricerca GPS live dalle $scheduledTimeStr ($scheduledDayLabel), stop automatico dopo l'arrivo o 45 min.",
+                        "For the $targetHint scheduled run · live GPS watch from $scheduledTimeStr ($scheduledDayLabel), auto-stops after arrival or 45 min.",
+                    )
+                } else {
+                    tr(
+                        "Controllo dalle $scheduledTimeStr ($scheduledDayLabel) · si spegne dopo l'arrivo o dopo 45 min (15 min se linea ferma).",
+                        "Checks from $scheduledTimeStr ($scheduledDayLabel) · auto-stops after arrival or 45 min (15 min if line inactive).",
+                    )
+                },
                 true,
             )
         } else {
@@ -657,7 +728,19 @@ internal fun QuickOneShotAlertDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .glassInteractive(chipInt) { selectedLeadMinutes = mins }
+                        .glassInteractive(chipInt) {
+                            selectedLeadMinutes = mins
+                            if (preselectedArrivalEpochSeconds != null && !hasManualTimeOverride) {
+                                val nextSuggested = ArrivalScheduleCalculator.computeSuggestedOneShotStartEpochMillis(
+                                    targetArrivalEpochSeconds = preselectedArrivalEpochSeconds,
+                                    leadMinutes = mins,
+                                    nowMillis = nowMillis,
+                                )
+                                if (nextSuggested == null) {
+                                    startNow = true
+                                }
+                            }
+                        }
                         .testTag("quick_alert_lead_$mins"),
                     shape = RoundedCornerShape(14.dp),
                     color = if (isSelected) primaryAccent.copy(alpha = 0.24f) else GlassRowFill,
@@ -720,8 +803,9 @@ internal fun QuickOneShotAlertDialog(
                         hasSubmittedCreate = true
                         onStartOneShot(
                             startNow,
-                            if (startNow) null else scheduledMinuteOfDay,
+                            if (startNow) null else effectiveScheduledMinute,
                             selectedLeadMinutes,
+                            if (startNow) null else scheduledStartEpoch,
                         )
                         dismissModal()
                     }
@@ -748,9 +832,10 @@ internal fun QuickOneShotAlertDialog(
     if (showTimePicker) {
         GlassTimePickerDialog(
             title = tr("Inizio ricerca", "Start watching at"),
-            initialMinuteOfDay = scheduledMinuteOfDay,
+            initialMinuteOfDay = effectiveScheduledMinute,
             onConfirm = { pickedMinute ->
                 scheduledMinuteOfDay = pickedMinute
+                hasManualTimeOverride = true
                 showTimePicker = false
             },
             onDismiss = { showTimePicker = false },

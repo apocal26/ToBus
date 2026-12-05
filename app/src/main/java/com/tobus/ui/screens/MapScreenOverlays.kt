@@ -67,6 +67,7 @@ import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.GttOutageKind
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.tr
@@ -272,6 +273,7 @@ internal fun WideInspectorCardSlot(
     onRefreshStopArrivals: () -> Unit,
     onFocusArrivalBus: (StopArrival, Int) -> Unit,
     onOpenQuickAlert: (QuickOneShotAlertRequest) -> Unit,
+    onOpenLineTimetable: (StopLineTimetableRequest) -> Unit = {},
 ) {
     val view = LocalView.current
 var wideRenderedTarget by remember { mutableStateOf<MapInspectorTarget>(MapInspectorTarget.None) }
@@ -401,6 +403,16 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
                                 onOpenQuickAlert(
                                     QuickOneShotAlertRequest(
+                                        stop = stop,
+                                        lineCode = lineCode,
+                                        headsign = headsign,
+                                        lineArrivals = lineArrivals,
+                                    ),
+                                )
+                            },
+                            onOpenLineTimetableClick = { lineCode, headsign, lineArrivals ->
+                                onOpenLineTimetable(
+                                    StopLineTimetableRequest(
                                         stop = stop,
                                         lineCode = lineCode,
                                         headsign = headsign,
