@@ -15,36 +15,46 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 
 internal fun MatoMqttLiveClient.openSocketImpl() {
-    if (!isActiveDesired.get()) return
-    lastConnectAttemptAtMillis.set(System.currentTimeMillis())
-    reconnectJob?.cancel()
-    keepAliveJob?.cancel()
-    silentFallbackJob?.cancel()
-    val myGen = connectionGen.incrementAndGet()
-    activeWebSocket?.cancel()
-    activeWebSocket = null
-    subscribedTopicsForConn.clear()
-    subscribedTopicsByLine.clear()
-    broadFallbackTopicsForConn.clear()
-    rawPublishCount.set(0L)
-    livePublishCount.set(0L)
-    retainedPublishCount.set(0L)
-    parsedVehicleCount.set(0L)
-    lastPingRespAtMillis.set(0L)
-    subAckAcceptedCount.set(0)
-    subAckRejectedCount.set(0)
-    lastSampleTopic = null
-    lastPayloadPreview = null
-    rootWildcardSentAtMillis = 0L
-    hasPushedFocusedVehicle = false
+    val myGen: Long
+    val previousSocket: WebSocket?
+    val profileIdx: Int
+    val profile: MatoMqttCodec.HandshakeProfile
+    synchronized(socketStateLock) {
+        if (!isActiveDesired.get()) return
+        lastConnectAttemptAtMillis.set(System.currentTimeMillis())
+        reconnectJob?.cancel()
+        reconnectJob = null
+        keepAliveJob?.cancel()
+        keepAliveJob = null
+        silentFallbackJob?.cancel()
+        silentFallbackJob = null
+        myGen = connectionGen.incrementAndGet()
+        previousSocket = activeWebSocket
+        activeWebSocket = null
+        subscribedTopicsForConn.clear()
+        subscribedTopicsByLine.clear()
+        broadFallbackTopicsForConn.clear()
+        rawPublishCount.set(0L)
+        livePublishCount.set(0L)
+        retainedPublishCount.set(0L)
+        parsedVehicleCount.set(0L)
+        lastPingRespAtMillis.set(0L)
+        subAckAcceptedCount.set(0)
+        subAckRejectedCount.set(0)
+        lastSampleTopic = null
+        lastPayloadPreview = null
+        rootWildcardSentAtMillis = 0L
+        hasPushedFocusedVehicle = false
 
-    val profiles = MatoMqttCodec.HANDSHAKE_PROFILES
-    val profileIdx = if (workingProfileIdx in profiles.indices && reconnectAttempt == 0) {
-        workingProfileIdx
-    } else {
-        reconnectAttempt % profiles.size
+        val profiles = MatoMqttCodec.HANDSHAKE_PROFILES
+        profileIdx = if (workingProfileIdx in profiles.indices && reconnectAttempt == 0) {
+            workingProfileIdx
+        } else {
+            reconnectAttempt % profiles.size
+        }
+        profile = profiles[profileIdx]
     }
-    val profile = profiles[profileIdx]
+    previousSocket?.cancel()
 
     val reqBuilder = Request.Builder()
         .url(profile.url)
@@ -61,12 +71,19 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
         request,
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                if (connectionGen.get() != myGen) {
+                val stillCurrent = synchronized(socketStateLock) {
+                    if (!isActiveDesired.get() || connectionGen.get() != myGen) {
+                        false
+                    } else {
+                        activeWebSocket = webSocket
+                        lastErrorDetail = "Handshake MQTT…"
+                        true
+                    }
+                }
+                if (!stillCurrent) {
                     webSocket.close(1000, "Superseded")
                     return
                 }
-                activeWebSocket = webSocket
-                lastErrorDetail = "Handshake MQTT…"
                 val clientId = "mato_${UUID.randomUUID().toString().replace("-", "").take(12)}"
                 val connectBytes = MatoMqttLiveClient.encodeConnectPacket(
                     clientId = clientId,
@@ -247,19 +264,30 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (connectionGen.get() == myGen) {
-                    val now = System.currentTimeMillis()
-                    if (rootWildcardSentAtMillis > 0L && (now - rootWildcardSentAtMillis) < 3_000L) {
-                        rootWildcardDisallowed = true
+                val handled = synchronized(socketStateLock) {
+                    if (connectionGen.get() != myGen) {
+                        false
+                    } else {
+                        val now = System.currentTimeMillis()
+                        if (rootWildcardSentAtMillis > 0L && (now - rootWildcardSentAtMillis) < 3_000L) {
+                            rootWildcardDisallowed = true
+                        }
+                        isMqttConnected.set(false)
+                        lastConnectAttemptAtMillis.set(0L)
+                        if (activeWebSocket === webSocket) {
+                            activeWebSocket = null
+                        }
+                        keepAliveJob?.cancel()
+                        keepAliveJob = null
+                        silentFallbackJob?.cancel()
+                        silentFallbackJob = null
+                        if (lastErrorDetail == null) {
+                            lastErrorDetail = "Chiuso ($code)"
+                        }
+                        true
                     }
-                    isMqttConnected.set(false)
-                    lastConnectAttemptAtMillis.set(0L)
-                    activeWebSocket = null
-                    keepAliveJob?.cancel()
-                    silentFallbackJob?.cancel()
-                    if (lastErrorDetail == null) {
-                        lastErrorDetail = "Chiuso ($code)"
-                    }
+                }
+                if (handled) {
                     val svcSuffix = if (isDedicatedServiceClient) " [svc]" else ""
                     ToBusDiagnosticsLog.record(
                         category = DiagCategory.MQTT,
@@ -268,23 +296,34 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
                         severity = DiagSeverity.WARN,
                     )
                     onFocusedLineUpdate?.invoke()
-                    scheduleReconnect()
+                    scheduleReconnect(myGen)
                 }
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (connectionGen.get() == myGen) {
-                    val now = System.currentTimeMillis()
-                    if (rootWildcardSentAtMillis > 0L && (now - rootWildcardSentAtMillis) < 3_000L) {
-                        rootWildcardDisallowed = true
+                val handled = synchronized(socketStateLock) {
+                    if (connectionGen.get() != myGen) {
+                        false
+                    } else {
+                        val now = System.currentTimeMillis()
+                        if (rootWildcardSentAtMillis > 0L && (now - rootWildcardSentAtMillis) < 3_000L) {
+                            rootWildcardDisallowed = true
+                        }
+                        isMqttConnected.set(false)
+                        lastConnectAttemptAtMillis.set(0L)
+                        if (activeWebSocket === webSocket) {
+                            activeWebSocket = null
+                        }
+                        keepAliveJob?.cancel()
+                        keepAliveJob = null
+                        silentFallbackJob?.cancel()
+                        silentFallbackJob = null
+                        val codePart = response?.code?.let { "HTTP $it · " }.orEmpty()
+                        lastErrorDetail = (codePart + (t.message ?: "Errore WS")).take(44)
+                        true
                     }
-                    isMqttConnected.set(false)
-                    lastConnectAttemptAtMillis.set(0L)
-                    activeWebSocket = null
-                    keepAliveJob?.cancel()
-                    silentFallbackJob?.cancel()
-                    val codePart = response?.code?.let { "HTTP $it · " }.orEmpty()
-                    lastErrorDetail = (codePart + (t.message ?: "Errore WS")).take(44)
+                }
+                if (handled) {
                     Log.d(MatoMqttLiveClient.TAG, "MaTO MQTT fail [${profile.label}]: $lastErrorDetail")
                     val svcSuffix = if (isDedicatedServiceClient) " [svc]" else ""
                     ToBusDiagnosticsLog.record(
@@ -294,14 +333,20 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
                         severity = DiagSeverity.ERROR,
                     )
                     onFocusedLineUpdate?.invoke()
-                    scheduleReconnect()
+                    scheduleReconnect(myGen)
                 }
             }
         },
     )
-    if (connectionGen.get() == myGen) {
-        activeWebSocket = socket
-    } else {
+    val shouldCancelNewSocket = synchronized(socketStateLock) {
+        if (isActiveDesired.get() && connectionGen.get() == myGen) {
+            activeWebSocket = socket
+            false
+        } else {
+            true
+        }
+    }
+    if (shouldCancelNewSocket) {
         socket.cancel()
     }
 }
@@ -489,20 +534,22 @@ private fun MatoMqttLiveClient.startKeepAliveLoop(webSocket: WebSocket, myGen: L
     }
 }
 
-private fun MatoMqttLiveClient.scheduleReconnect() {
-    if (!isActiveDesired.get()) return
-    reconnectJob?.cancel()
-    val profilesCount = MatoMqttCodec.HANDSHAKE_PROFILES.size
-    val backoffMs = when {
-        reconnectAttempt < profilesCount -> 1_500L
-        reconnectAttempt < profilesCount + 2 -> 6_000L
-        else -> 18_000L
-    }
-    reconnectAttempt++
-    reconnectJob = scope.launch {
-        delay(backoffMs)
-        if (isActiveDesired.get()) {
-            openSocketImpl()
+private fun MatoMqttLiveClient.scheduleReconnect(expectedGen: Long) {
+    synchronized(socketStateLock) {
+        if (!isActiveDesired.get() || connectionGen.get() != expectedGen) return
+        reconnectJob?.cancel()
+        val profilesCount = MatoMqttCodec.HANDSHAKE_PROFILES.size
+        val backoffMs = when {
+            reconnectAttempt < profilesCount -> 1_500L
+            reconnectAttempt < profilesCount + 2 -> 6_000L
+            else -> 18_000L
+        }
+        reconnectAttempt++
+        reconnectJob = scope.launch {
+            delay(backoffMs)
+            if (isActiveDesired.get() && connectionGen.get() == expectedGen) {
+                openSocketImpl()
+            }
         }
     }
 }

@@ -92,9 +92,15 @@ class MatoMqttLiveClient(
     @Volatile
     internal var hasPushedFocusedVehicle: Boolean = false
 
+    internal val socketStateLock = Any()
+
+    @Volatile
     internal var reconnectAttempt = 0
+    @Volatile
     internal var reconnectJob: Job? = null
+    @Volatile
     internal var keepAliveJob: Job? = null
+    @Volatile
     internal var silentFallbackJob: Job? = null
 
     fun isConnected(): Boolean = isMqttConnected.get()
@@ -341,25 +347,28 @@ class MatoMqttLiveClient(
     }
 
     fun stop() {
-        isActiveDesired.set(false)
-        isMqttConnected.set(false)
-        lastConnectAttemptAtMillis.set(0L)
-        connectionGen.incrementAndGet()
-        reconnectJob?.cancel()
-        reconnectJob = null
-        keepAliveJob?.cancel()
-        keepAliveJob = null
-        silentFallbackJob?.cancel()
-        silentFallbackJob = null
-        subscribedTopicsForConn.clear()
-        subscribedTopicsByLine.clear()
-        broadFallbackTopicsForConn.clear()
-        val ws = activeWebSocket
-        activeWebSocket = null
-        if (ws != null) {
+        val wsToClose: WebSocket?
+        synchronized(socketStateLock) {
+            isActiveDesired.set(false)
+            isMqttConnected.set(false)
+            lastConnectAttemptAtMillis.set(0L)
+            connectionGen.incrementAndGet()
+            reconnectJob?.cancel()
+            reconnectJob = null
+            keepAliveJob?.cancel()
+            keepAliveJob = null
+            silentFallbackJob?.cancel()
+            silentFallbackJob = null
+            subscribedTopicsForConn.clear()
+            subscribedTopicsByLine.clear()
+            broadFallbackTopicsForConn.clear()
+            wsToClose = activeWebSocket
+            activeWebSocket = null
+        }
+        if (wsToClose != null) {
             scope.launch {
-                runCatching { ws.send(encodeDisconnectPacket().toByteString()) }
-                runCatching { ws.close(1000, "App in background") }
+                runCatching { wsToClose.send(encodeDisconnectPacket().toByteString()) }
+                runCatching { wsToClose.close(1000, "App in background") }
             }
         }
     }

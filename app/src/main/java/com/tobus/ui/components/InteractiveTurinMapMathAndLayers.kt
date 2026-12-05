@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.GttDepot
@@ -166,6 +167,155 @@ internal fun isCameraFlyTargetingVehicle(
     busLon: Double,
 ): Boolean = GttFleetAnalyzer.haversineMeters(targetLat, targetLon, busLat, busLon) <= FOLLOW_FLY_MATCH_RADIUS_METERS
 
+internal interface MapViewLifecycleDelegate {
+    fun onCreate()
+    fun onStart()
+    fun onResume()
+    fun onPause()
+    fun onStop()
+    fun onDestroy()
+    fun onBeforeDestroy() {}
+}
+
+/**
+ * Strictly-ordered, idempotent lifecycle state machine for [MapView].
+ *
+ * Prevents out-of-order native OpenGL/TextureView calls during rapid open/close sequences:
+ * - Never invokes `onResume()` while stopped or destroyed.
+ * - Always unwinds `onPause()` before `onStop()`, and `onPause()` -> `onStop()` before `onDestroy()`.
+ * - Makes `destroy()` terminal and idempotent across `ON_DESTROY`, `DisposableEffect.onDispose`,
+ *   and `AndroidView.onRelease`.
+ */
+internal class MapViewLifecycleController(
+    private val delegate: MapViewLifecycleDelegate,
+    private val onResumedStateChanged: (Boolean) -> Unit = {},
+) {
+    private var created = false
+    private var started = false
+    private var resumed = false
+    private var lifecycleResumed = false
+    private var foregroundActive = false
+
+    @Volatile
+    var isDestroyed: Boolean = false
+        private set
+
+    fun syncTo(state: Lifecycle.State, foreground: Boolean) {
+        if (isDestroyed) return
+        foregroundActive = foreground
+        if (state == Lifecycle.State.DESTROYED) {
+            destroy()
+            return
+        }
+        if (state.isAtLeast(Lifecycle.State.CREATED) && !created) {
+            delegate.onCreate()
+            created = true
+        }
+        if (state.isAtLeast(Lifecycle.State.STARTED) && !started) {
+            delegate.onStart()
+            started = true
+        }
+        lifecycleResumed = state.isAtLeast(Lifecycle.State.RESUMED)
+        reconcileResumed()
+    }
+
+    fun onLifecycleEvent(event: Lifecycle.Event) {
+        if (isDestroyed) return
+        when (event) {
+            Lifecycle.Event.ON_CREATE -> {
+                if (!created) {
+                    delegate.onCreate()
+                    created = true
+                }
+            }
+            Lifecycle.Event.ON_START -> {
+                if (!created) {
+                    delegate.onCreate()
+                    created = true
+                }
+                if (!started) {
+                    delegate.onStart()
+                    started = true
+                }
+            }
+            Lifecycle.Event.ON_RESUME -> {
+                if (!created) {
+                    delegate.onCreate()
+                    created = true
+                }
+                if (!started) {
+                    delegate.onStart()
+                    started = true
+                }
+                lifecycleResumed = true
+                reconcileResumed()
+            }
+            Lifecycle.Event.ON_PAUSE -> {
+                lifecycleResumed = false
+                reconcileResumed()
+            }
+            Lifecycle.Event.ON_STOP -> {
+                lifecycleResumed = false
+                reconcileResumed()
+                if (started) {
+                    delegate.onStop()
+                    started = false
+                }
+            }
+            Lifecycle.Event.ON_DESTROY -> {
+                destroy()
+            }
+            else -> Unit
+        }
+    }
+
+    fun setForegroundActive(active: Boolean, currentLifecycleState: Lifecycle.State? = null) {
+        if (isDestroyed) return
+        if (currentLifecycleState == Lifecycle.State.DESTROYED) {
+            destroy()
+            return
+        }
+        foregroundActive = active
+        if (currentLifecycleState != null) {
+            lifecycleResumed = currentLifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        reconcileResumed()
+    }
+
+    fun destroy() {
+        if (isDestroyed) return
+        isDestroyed = true
+        lifecycleResumed = false
+        foregroundActive = false
+        runCatching { delegate.onBeforeDestroy() }
+        if (resumed) {
+            resumed = false
+            onResumedStateChanged(false)
+            runCatching { delegate.onPause() }
+        }
+        if (started) {
+            started = false
+            runCatching { delegate.onStop() }
+        }
+        created = false
+        runCatching { delegate.onDestroy() }
+    }
+
+    private fun reconcileResumed() {
+        if (isDestroyed) return
+        val shouldBeResumed = created && started && lifecycleResumed && foregroundActive
+        if (shouldBeResumed && !resumed) {
+            delegate.onResume()
+            resumed = true
+            onResumedStateChanged(true)
+        } else if (!shouldBeResumed && resumed) {
+            resumed = false
+            onResumedStateChanged(false)
+            delegate.onPause()
+        }
+    }
+}
+
 internal fun createTurinMapView(
     context: Context,
     camera: CameraState,
@@ -201,6 +351,7 @@ internal fun MapFollowSelectedBusEffect(
     isInitialFlyInProgress: Boolean,
     shiftCameraForBottomSheet: Boolean,
     cameraFollowRefs: CameraFollowRefs,
+    isMapAlive: () -> Boolean = { true },
     onFollowAnimationChanged: (Boolean) -> Unit,
 ) {
     // Automatically follow the selected bus smoothly as its live coordinates update,
@@ -219,10 +370,11 @@ internal fun MapFollowSelectedBusEffect(
     ) {
         val map = mapLibreMap ?: return@LaunchedEffect
         val bus = selectedVehicle ?: return@LaunchedEffect
+        if (!isMapAlive()) return@LaunchedEffect
         if (!isFollowingSelectedBus || isUserGestureActive || isInitialFlyInProgress) return@LaunchedEffect
         if (!hasViewportLayout || !isMapResumed) return@LaunchedEffect
 
-        val currentCam = map.cameraPosition
+        val currentCam = runCatching { map.cameraPosition }.getOrNull() ?: return@LaunchedEffect
         val currentTarget = currentCam.target ?: return@LaunchedEffect
         val targetLat = computeBottomSheetAdjustedLat(
             lat = bus.latitude,
@@ -260,23 +412,30 @@ internal fun MapFollowSelectedBusEffect(
             deltaM <= 650.0 -> 950
             else -> 600
         }
-        map.animateCamera(
-            CameraUpdateFactory.newLatLng(LatLng(targetLat, targetLon)),
-            durationMs,
-            object : MapLibreMap.CancelableCallback {
-                override fun onCancel() {
-                    if (cameraFollowRefs.activeFollowAnimToken == followToken) {
-                        onFollowAnimationChanged(false)
+        if (!isMapAlive()) return@LaunchedEffect
+        runCatching {
+            map.animateCamera(
+                CameraUpdateFactory.newLatLng(LatLng(targetLat, targetLon)),
+                durationMs,
+                object : MapLibreMap.CancelableCallback {
+                    override fun onCancel() {
+                        if (cameraFollowRefs.activeFollowAnimToken == followToken) {
+                            onFollowAnimationChanged(false)
+                        }
                     }
-                }
 
-                override fun onFinish() {
-                    if (cameraFollowRefs.activeFollowAnimToken == followToken) {
-                        onFollowAnimationChanged(false)
+                    override fun onFinish() {
+                        if (cameraFollowRefs.activeFollowAnimToken == followToken) {
+                            onFollowAnimationChanged(false)
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+        }.onFailure {
+            if (cameraFollowRefs.activeFollowAnimToken == followToken) {
+                onFollowAnimationChanged(false)
+            }
+        }
     }
 }
 
@@ -316,6 +475,7 @@ internal fun MapLayerAndBusMotionEffects(
     fromPoseById: MutableMap<String, AnimatedBusPose>,
     toPoseById: MutableMap<String, AnimatedBusPose>,
     busMotionProgress: Animatable<Float, AnimationVector1D>,
+    isMapAlive: () -> Boolean = { true },
     currentPoseForBus: (BusVehicle) -> Triple<Double, Double, Float?>,
     pushLineBuses: (Style, Float) -> Unit,
     pushExternalBus: (Style, Float) -> Unit,
@@ -323,29 +483,33 @@ internal fun MapLayerAndBusMotionEffects(
     // Update verified OSM GTT depot polygons, labels, and visibility reactively
     LaunchedEffect(activeStyle, styleReadyTick, depotZones, showDepotsOnMap) {
         val style = activeStyle ?: return@LaunchedEffect
-        if (!style.isFullyLoaded) return@LaunchedEffect
-        style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DEPOTS_SOURCE)
-            ?.setGeoJson(buildGttDepotsPolygonCollection(depotZones))
-        style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DEPOTS_LABELS_SOURCE)
-            ?.setGeoJson(buildGttDepotsLabelCollection(depotZones))
-        setGttDepotsVisibility(style, visible = showDepotsOnMap)
+        if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        runCatching {
+            style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DEPOTS_SOURCE)
+                ?.setGeoJson(buildGttDepotsPolygonCollection(depotZones))
+            style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DEPOTS_LABELS_SOURCE)
+                ?.setGeoJson(buildGttDepotsLabelCollection(depotZones))
+            setGttDepotsVisibility(style, visible = showDepotsOnMap)
+        }
     }
 
     // Live route & bus color palette update (zero-flicker, no style reload needed)
     LaunchedEffect(activeStyle, styleReadyTick, routeColorPalette, isDarkBasemap) {
         val style = activeStyle ?: return@LaunchedEffect
-        if (!style.isFullyLoaded) return@LaunchedEffect
+        if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
         val sprites = withContext(Dispatchers.Default) {
             getOrCreateTransitSprites(density = density, palette = routeColorPalette)
         }
-        if (style.isFullyLoaded) {
-            applyTransitPaletteToStyle(
-                style = style,
-                density = density,
-                palette = routeColorPalette,
-                isDarkBasemap = isDarkBasemap,
-                preRenderedSprites = sprites,
-            )
+        if (isMapAlive() && style.isFullyLoaded) {
+            runCatching {
+                applyTransitPaletteToStyle(
+                    style = style,
+                    density = density,
+                    palette = routeColorPalette,
+                    isDarkBasemap = isDarkBasemap,
+                    preRenderedSprites = sprites,
+                )
+            }
         }
     }
 
@@ -360,22 +524,24 @@ internal fun MapLayerAndBusMotionEffects(
         hasExternalRouteFocus,
     ) {
         val style = activeStyle ?: return@LaunchedEffect
-        if (!style.isFullyLoaded) return@LaunchedEffect
-        val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.ROUTE_SOURCE)
-        source?.setGeoJson(
-            buildRoutesFeatureCollection(
-                routePatterns = routePatterns,
-                colorByDirection = colorByDirection,
-                highlightedDirectionId = highlightedMainDirectionId,
-                dimAll = hasExternalRouteFocus,
-            ),
-        )
+        if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        runCatching {
+            val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.ROUTE_SOURCE)
+            source?.setGeoJson(
+                buildRoutesFeatureCollection(
+                    routePatterns = routePatterns,
+                    colorByDirection = colorByDirection,
+                    highlightedDirectionId = highlightedMainDirectionId,
+                    dimAll = hasExternalRouteFocus,
+                ),
+            )
 
-        val vis = if (showRouteLine) Property.VISIBLE else Property.NONE
-        style.getLayer(MapLibreTransitIds.ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-        style.getLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-        style.getLayer(MapLibreTransitIds.ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-        style.getLayer(MapLibreTransitIds.ROUTE_ARROWS_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            val vis = if (showRouteLine) Property.VISIBLE else Property.NONE
+            style.getLayer(MapLibreTransitIds.ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            style.getLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            style.getLayer(MapLibreTransitIds.ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            style.getLayer(MapLibreTransitIds.ROUTE_ARROWS_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+        }
     }
 
     // Update Focused External Bus Route Overlay (e.g. showing Line 55's exact path when focusing a Line 55 bus)
@@ -386,19 +552,21 @@ internal fun MapLayerAndBusMotionEffects(
         focusedExternalRoutePatterns,
     ) {
         val style = activeStyle ?: return@LaunchedEffect
-        if (!style.isFullyLoaded) return@LaunchedEffect
-        val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE)
-        val fc = buildExternalRouteFeatureCollection(activeExternalBus, focusedExternalRoutePatterns)
-        source?.setGeoJson(fc)
+        if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        runCatching {
+            val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE)
+            val fc = buildExternalRouteFeatureCollection(activeExternalBus, focusedExternalRoutePatterns)
+            source?.setGeoJson(fc)
 
-        val vis = if (activeExternalBus != null && focusedExternalRoutePatterns.isNotEmpty()) {
-            Property.VISIBLE
-        } else {
-            Property.NONE
+            val vis = if (activeExternalBus != null && focusedExternalRoutePatterns.isNotEmpty()) {
+                Property.VISIBLE
+            } else {
+                Property.NONE
+            }
+            style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(vis))
         }
-        style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-        style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-        style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(vis))
     }
 
     // Update Stops & visibility
@@ -416,57 +584,65 @@ internal fun MapLayerAndBusMotionEffects(
         hasExternalRouteFocus,
     ) {
         val style = activeStyle ?: return@LaunchedEffect
-        if (!style.isFullyLoaded) return@LaunchedEffect
-        val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.STOPS_SOURCE)
-        source?.setGeoJson(
-            buildStopsFeatureCollection(
-                stops = visibleStops,
-                routePatterns = routePatterns,
-                favoriteStopIds = favoriteStopIds,
-                selectedStopId = selectedStopId,
-                colorByDirection = colorByDirection,
-                highlightedDirectionId = highlightedMainDirectionId,
-                dimAll = hasExternalRouteFocus,
-            ),
-        )
-        val vis = if (showStopsOnMap || selectedStopId != null) {
-            Property.VISIBLE
-        } else {
-            Property.NONE
+        if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        runCatching {
+            val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.STOPS_SOURCE)
+            source?.setGeoJson(
+                buildStopsFeatureCollection(
+                    stops = visibleStops,
+                    routePatterns = routePatterns,
+                    favoriteStopIds = favoriteStopIds,
+                    selectedStopId = selectedStopId,
+                    colorByDirection = colorByDirection,
+                    highlightedDirectionId = highlightedMainDirectionId,
+                    dimAll = hasExternalRouteFocus,
+                ),
+            )
+            val vis = if (showStopsOnMap || selectedStopId != null) {
+                Property.VISIBLE
+            } else {
+                Property.NONE
+            }
+            style.getLayer(MapLibreTransitIds.STOPS_HALO_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            style.getLayer(MapLibreTransitIds.STOPS_DOT_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            style.getLayer(MapLibreTransitIds.STOPS_FAV_STAR_LAYER)?.setProperties(PropertyFactory.visibility(vis))
+            style.getLayer(MapLibreTransitIds.STOPS_SELECTED_LABEL_LAYER)?.setProperties(PropertyFactory.visibility(vis))
         }
-        style.getLayer(MapLibreTransitIds.STOPS_HALO_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-        style.getLayer(MapLibreTransitIds.STOPS_DOT_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-        style.getLayer(MapLibreTransitIds.STOPS_FAV_STAR_LAYER)?.setProperties(PropertyFactory.visibility(vis))
-        style.getLayer(MapLibreTransitIds.STOPS_SELECTED_LABEL_LAYER)?.setProperties(PropertyFactory.visibility(vis))
     }
 
     // Update User GPS Location dot
     LaunchedEffect(activeStyle, styleReadyTick, userLocation) {
         val style = activeStyle ?: return@LaunchedEffect
-        if (!style.isFullyLoaded) return@LaunchedEffect
-        val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.USER_SOURCE) ?: return@LaunchedEffect
-        if (userLocation != null) {
-            source.setGeoJson(
-                FeatureCollection.fromFeature(
-                    Feature.fromGeometry(Point.fromLngLat(userLocation.lon, userLocation.lat)),
-                ),
-            )
-        } else {
-            source.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+        if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        runCatching {
+            val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.USER_SOURCE) ?: return@runCatching
+            if (userLocation != null) {
+                source.setGeoJson(
+                    FeatureCollection.fromFeature(
+                        Feature.fromGeometry(Point.fromLngLat(userLocation.lon, userLocation.lat)),
+                    ),
+                )
+            } else {
+                source.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+            }
         }
     }
 
     // Subtle pulsing GPS halo ONLY while GPS is enabled, app is in foreground, and not in reduced motion
     LaunchedEffect(activeStyle, styleReadyTick, userLocation != null, isForegroundActive, isReducedMotion) {
         val style = activeStyle ?: return@LaunchedEffect
-        if (userLocation == null || !isForegroundActive) return@LaunchedEffect
-        val pulseLayer = style.getLayerAs<CircleLayer>(MapLibreTransitIds.USER_PULSE_LAYER) ?: return@LaunchedEffect
+        if (userLocation == null || !isForegroundActive || !isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        val pulseLayer = runCatching {
+            style.getLayerAs<CircleLayer>(MapLibreTransitIds.USER_PULSE_LAYER)
+        }.getOrNull() ?: return@LaunchedEffect
         if (isReducedMotion) {
-            if (style.isFullyLoaded) {
-                pulseLayer.setProperties(
-                    PropertyFactory.circleRadius(14f),
-                    PropertyFactory.circleOpacity(0.22f),
-                )
+            if (isMapAlive() && style.isFullyLoaded) {
+                runCatching {
+                    pulseLayer.setProperties(
+                        PropertyFactory.circleRadius(14f),
+                        PropertyFactory.circleOpacity(0.22f),
+                    )
+                }
             }
             return@LaunchedEffect
         }
@@ -480,14 +656,16 @@ internal fun MapLayerAndBusMotionEffects(
             ),
         ) {
             val nowNs = System.nanoTime()
-            if (style.isFullyLoaded && nowNs - lastPulsePushNs >= 42_000_000L) {
+            if (isMapAlive() && style.isFullyLoaded && nowNs - lastPulsePushNs >= 42_000_000L) {
                 lastPulsePushNs = nowNs
                 val radius = 10f + value * 16f
                 val alpha = ((1f - value) * 0.34f).coerceIn(0f, 0.34f)
-                pulseLayer.setProperties(
-                    PropertyFactory.circleRadius(radius),
-                    PropertyFactory.circleOpacity(alpha),
-                )
+                runCatching {
+                    pulseLayer.setProperties(
+                        PropertyFactory.circleRadius(radius),
+                        PropertyFactory.circleOpacity(alpha),
+                    )
+                }
             }
         }
     }
@@ -506,6 +684,7 @@ internal fun MapLayerAndBusMotionEffects(
         routeColorPalette = routeColorPalette,
         isForegroundActive = isForegroundActive,
         isReducedMotion = isReducedMotion,
+        isMapAlive = isMapAlive,
         currentPoseForBus = currentPoseForBus,
     )
 
@@ -517,6 +696,7 @@ internal fun MapLayerAndBusMotionEffects(
         showStartupOverlay = showStartupOverlay,
         isForegroundActive = isForegroundActive,
         isReducedMotion = isReducedMotion,
+        isMapAlive = isMapAlive,
     )
 
     // Smooth 1-second GPU bus glide whenever vehicle positions or headings update
@@ -567,7 +747,7 @@ internal fun MapLayerAndBusMotionEffects(
         fromPoseById.keys.retainAll(activeIds)
         toPoseById.keys.retainAll(activeIds)
 
-        if (anyMoved && isForegroundActive) {
+        if (anyMoved && isForegroundActive && isMapAlive()) {
             busMotionProgress.snapTo(0f)
             var lastBusPushNs = 0L
             val busPushThrottleNs = if (isReducedMotion) 55_000_000L else 32_000_000L
@@ -575,6 +755,7 @@ internal fun MapLayerAndBusMotionEffects(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
             ) {
+                if (!isMapAlive()) return@animateTo
                 val nowNs = System.nanoTime()
                 if (nowNs - lastBusPushNs >= busPushThrottleNs || value >= 0.999f) {
                     lastBusPushNs = nowNs
@@ -586,17 +767,21 @@ internal fun MapLayerAndBusMotionEffects(
                     }
                 }
             }
-            activeStyle?.let { style ->
-                pushLineBuses(style, 1f)
-                if (latestExternalBus != null) {
-                    pushExternalBus(style, 1f)
+            if (isMapAlive()) {
+                activeStyle?.let { style ->
+                    pushLineBuses(style, 1f)
+                    if (latestExternalBus != null) {
+                        pushExternalBus(style, 1f)
+                    }
                 }
             }
         } else {
             busMotionProgress.snapTo(1f)
-            activeStyle?.let { style ->
-                pushLineBuses(style, 1f)
-                pushExternalBus(style, 1f)
+            if (isMapAlive()) {
+                activeStyle?.let { style ->
+                    pushLineBuses(style, 1f)
+                    pushExternalBus(style, 1f)
+                }
             }
         }
     }
@@ -613,6 +798,7 @@ internal fun MapLayerAndBusMotionEffects(
         showVehicleLabels,
         focusedDirectionFilter,
     ) {
+        if (!isMapAlive()) return@LaunchedEffect
         activeStyle?.let { style -> pushLineBuses(style, busMotionProgress.value) }
     }
 
@@ -622,6 +808,7 @@ internal fun MapLayerAndBusMotionEffects(
         styleReadyTick,
         activeExternalBus,
     ) {
+        if (!isMapAlive()) return@LaunchedEffect
         activeStyle?.let { style -> pushExternalBus(style, busMotionProgress.value) }
     }
 }

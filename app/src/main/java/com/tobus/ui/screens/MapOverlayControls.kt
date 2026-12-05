@@ -101,8 +101,8 @@ internal fun StartupGlassLoadingOverlay(
     val backdropBrush = remember {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0x9C070A12),
-                Color(0xB405070D),
+                Color(0xBC070A12),
+                Color(0xD405070D),
             ),
         )
     }

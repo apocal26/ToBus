@@ -90,6 +90,7 @@ internal fun MapTapRippleEffect(
     routeColorPalette: RouteColorPalette,
     isForegroundActive: Boolean,
     isReducedMotion: Boolean,
+    isMapAlive: () -> Boolean = { true },
     currentPoseForBus: (BusVehicle) -> Triple<Double, Double, Float?>,
 ) {
     val selectionKey = remember(selectedVehicleId, selectedStopId) {
@@ -138,26 +139,30 @@ internal fun MapTapRippleEffect(
 
     LaunchedEffect(activeStyle, styleReadyTick, selectionKey, hasResolvedTarget, isForegroundActive, isReducedMotion) {
         val style = activeStyle ?: return@LaunchedEffect
-        if (!style.isFullyLoaded) return@LaunchedEffect
+        if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
         val rippleLayer = style.getLayerAs<CircleLayer>(MapLibreTransitIds.TAP_RIPPLE_LAYER) ?: return@LaunchedEffect
         val rippleSource = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.TAP_RIPPLE_SOURCE) ?: return@LaunchedEffect
 
         if (selectionKey == null) {
             lastRippledKey = null
-            rippleLayer.setProperties(
-                PropertyFactory.circleOpacity(0f),
-                PropertyFactory.circleStrokeOpacity(0f),
-            )
+            if (isMapAlive() && style.isFullyLoaded) {
+                rippleLayer.setProperties(
+                    PropertyFactory.circleOpacity(0f),
+                    PropertyFactory.circleStrokeOpacity(0f),
+                )
+            }
             return@LaunchedEffect
         }
 
         if (selectionKey == lastRippledKey) return@LaunchedEffect
 
         if (isReducedMotion || !isForegroundActive) {
-            rippleLayer.setProperties(
-                PropertyFactory.circleOpacity(0f),
-                PropertyFactory.circleStrokeOpacity(0f),
-            )
+            if (isMapAlive() && style.isFullyLoaded) {
+                rippleLayer.setProperties(
+                    PropertyFactory.circleOpacity(0f),
+                    PropertyFactory.circleStrokeOpacity(0f),
+                )
+            }
             return@LaunchedEffect
         }
 
@@ -165,6 +170,7 @@ internal fun MapTapRippleEffect(
         val (lat, lon, rippleHex) = resolvedTarget
         lastRippledKey = selectionKey
 
+        if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
         rippleSource.setGeoJson(
             FeatureCollection.fromFeature(
                 Feature.fromGeometry(Point.fromLngLat(lon, lat)),
@@ -186,7 +192,7 @@ internal fun MapTapRippleEffect(
                 animationSpec = tween(durationMillis = 420, easing = LinearOutSlowInEasing),
             ) {
                 val nowNs = System.nanoTime()
-                if (style.isFullyLoaded && (nowNs - lastPushNs >= ONE_SHOT_JNI_THROTTLE_NS || value >= 0.999f)) {
+                if (isMapAlive() && style.isFullyLoaded && (nowNs - lastPushNs >= ONE_SHOT_JNI_THROTTLE_NS || value >= 0.999f)) {
                     lastPushNs = nowNs
                     val radius = 8f + value * 18f
                     val fillAlpha = ((1f - value) * 0.45f).coerceIn(0f, 0.45f)
@@ -199,11 +205,13 @@ internal fun MapTapRippleEffect(
                 }
             }
         } finally {
-            if (style.isFullyLoaded) {
-                rippleLayer.setProperties(
-                    PropertyFactory.circleOpacity(0f),
-                    PropertyFactory.circleStrokeOpacity(0f),
-                )
+            if (isMapAlive() && style.isFullyLoaded) {
+                runCatching {
+                    rippleLayer.setProperties(
+                        PropertyFactory.circleOpacity(0f),
+                        PropertyFactory.circleStrokeOpacity(0f),
+                    )
+                }
             }
         }
     }
@@ -222,6 +230,7 @@ internal fun MapRouteRevealEffect(
     showStartupOverlay: Boolean,
     isForegroundActive: Boolean,
     isReducedMotion: Boolean,
+    isMapAlive: () -> Boolean = { true },
 ) {
     val routeSignature = remember(routePatterns) {
         routePatterns.joinToString(separator = "|") { it.id }.takeIf { it.isNotEmpty() }
@@ -239,19 +248,21 @@ internal fun MapRouteRevealEffect(
         isReducedMotion,
     ) {
         val style = activeStyle ?: return@LaunchedEffect
-        if (!style.isFullyLoaded || routeSignature == null || !showRouteLine) return@LaunchedEffect
+        if (!isMapAlive() || !style.isFullyLoaded || routeSignature == null || !showRouteLine) return@LaunchedEffect
 
         val coreLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CORE_LAYER)
         val casingLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_CASING_LAYER)
         val glowLayer = style.getLayerAs<LineLayer>(MapLibreTransitIds.ROUTE_GLOW_LAYER)
 
         fun applyOpacityFactor(factor: Float) {
-            if (!style.isFullyLoaded) return
-            val mainExpr = buildMainRouteOpacityExpr(factor)
-            val glowExpr = buildMainRouteGlowOpacityExpr(factor)
-            casingLayer?.setProperties(PropertyFactory.lineOpacity(mainExpr))
-            coreLayer?.setProperties(PropertyFactory.lineOpacity(mainExpr))
-            glowLayer?.setProperties(PropertyFactory.lineOpacity(glowExpr))
+            if (!isMapAlive() || !style.isFullyLoaded) return
+            runCatching {
+                val mainExpr = buildMainRouteOpacityExpr(factor)
+                val glowExpr = buildMainRouteGlowOpacityExpr(factor)
+                casingLayer?.setProperties(PropertyFactory.lineOpacity(mainExpr))
+                coreLayer?.setProperties(PropertyFactory.lineOpacity(mainExpr))
+                glowLayer?.setProperties(PropertyFactory.lineOpacity(glowExpr))
+            }
         }
 
         // Cold start: mark initial route without fading it out first.

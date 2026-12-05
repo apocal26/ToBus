@@ -337,10 +337,10 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     stopFocusCoordinator.clearReturnOriginStop()
     repository.notifyFocusLineSwitched(cleaned)
     if (GttRealtimeRepository.shouldRunMatoStream(updated.dataSourceMode)) {
-        repository.startMatoLiveStream(cleaned) { onMatoLivePush() }
+        repository.startMatoLiveStream(cleaned, owner = mqttStreamOwner) { onMatoLivePush() }
         repository.updateMatoLiveLine(cleaned)
     } else {
-        repository.stopMatoLiveStream()
+        repository.stopMatoLiveStream(owner = mqttStreamOwner)
     }
     val nextEpoch = ++lineSwitchEpoch
     hasAutoCenteredCurrentLine = false

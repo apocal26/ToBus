@@ -100,6 +100,7 @@ import com.tobus.ui.screens.QuickOneShotAlertRequest
 import com.tobus.ui.viewmodel.WidgetPreviewSize
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
+import org.maplibre.android.MapLibre
 
 private data class PendingArrivalAlertDeepLink(
     val lineCode: String,
@@ -123,6 +124,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Warm up the process-wide MapLibre JNI singleton before Compose creates a MapView,
+        // avoiding cold-boot races during rapid app close/reopen cycles.
+        runCatching { MapLibre.getInstance(applicationContext) }
         consumeLaunchIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),

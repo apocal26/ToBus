@@ -353,9 +353,9 @@ internal fun ToBusViewModel.setDataSourceModeImpl(mode: DataSourceMode) {
     if (previous == mode) return
     val updated = preferences.updateSettings { it.copy(dataSourceMode = mode) }
     if (updated.hasSelectedLine && GttRealtimeRepository.shouldRunMatoStream(mode)) {
-        repository.startMatoLiveStream(updated.selectedLine) { onMatoLivePush() }
+        repository.startMatoLiveStream(updated.selectedLine, owner = mqttStreamOwner) { onMatoLivePush() }
     } else {
-        repository.stopMatoLiveStream()
+        repository.stopMatoLiveStream(owner = mqttStreamOwner)
     }
     consecutivePollFailures = 0
     _uiState.update {
@@ -567,10 +567,10 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
             if (lineChanged) {
                 repository.notifyFocusLineSwitched(updated.selectedLine)
             }
-            repository.startMatoLiveStream(updated.selectedLine) { onMatoLivePush() }
+            repository.startMatoLiveStream(updated.selectedLine, owner = mqttStreamOwner) { onMatoLivePush() }
             repository.updateMatoLiveLine(updated.selectedLine)
         } else {
-            repository.stopMatoLiveStream()
+            repository.stopMatoLiveStream(owner = mqttStreamOwner)
         }
 
         val nextEpoch = if (lineChanged) ++lineSwitchEpoch else previousState.lineSelectionEpoch

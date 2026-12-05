@@ -105,6 +105,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     internal var lastMatoLiveAlertSyncMillis: Long = 0L
     internal var cameraFlySeq: Long = 0L
     internal var dismissedOutageStableKey: String? = null
+    internal val mqttStreamOwner = Any()
 
     private val locationController = MapLocationController(
         appContext = appContext,
@@ -249,14 +250,14 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 BusMapWidgetProvider.schedulePeriodicUpdates(appContext, interval)
             }
             if (currentSettings.hasSelectedLine && GttRealtimeRepository.shouldRunMatoStream(currentSettings.dataSourceMode)) {
-                repository.startMatoLiveStream(currentSettings.selectedLine) { onMatoLivePush() }
+                repository.startMatoLiveStream(currentSettings.selectedLine, owner = mqttStreamOwner) { onMatoLivePush() }
             } else {
-                repository.stopMatoLiveStream()
+                repository.stopMatoLiveStream(owner = mqttStreamOwner)
             }
             startForegroundJobs()
             locationController.resumeIfEnabled()
         } else {
-            repository.stopMatoLiveStream()
+            repository.stopMatoLiveStream(owner = mqttStreamOwner)
             foregroundPollingJob?.cancel()
             foregroundPollingJob = null
             clockTickerJob?.cancel()
@@ -342,7 +343,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        repository.stopMatoLiveStream()
+        repository.stopMatoLiveStream(owner = mqttStreamOwner)
         locationController.stopLocationUpdates()
         super.onCleared()
     }

@@ -2,13 +2,11 @@ package com.tobus.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,7 +35,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -58,7 +55,6 @@ import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.ui.components.CreditsAndLicensesDialog
 import com.tobus.ui.components.InteractiveTurinMap
 import com.tobus.ui.glass.LightHapticKind
-import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.LightMapScrimBottom
 import com.tobus.ui.theme.LightMapScrimTop
@@ -327,13 +323,6 @@ fun MapScreen(
             )
     }
 
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val startupBlurDp by animateDpAsState(
-        targetValue = if (showStartupOverlay && !isReducedMotion) 14.dp else 0.dp,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-        label = "startup_map_blur",
-    )
-
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Full-bleed interactive Torino slippy map (clean street tiles, smooth bus motion & optional GPS dot)
         InteractiveTurinMap(
@@ -373,11 +362,6 @@ fun MapScreen(
             },
             onVehicleTap = handleSelectVehicle,
             onStopTap = handleSelectStop,
-            modifier = if (!isReducedMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && startupBlurDp > 0.5.dp) {
-                Modifier.blur(startupBlurDp)
-            } else {
-                Modifier
-            },
         )
 
         val isLightBasemap = !uiState.settings.mapStyle.isDark

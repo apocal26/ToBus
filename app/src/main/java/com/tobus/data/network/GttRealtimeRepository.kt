@@ -378,11 +378,23 @@ class GttRealtimeRepository private constructor(context: Context) {
     suspend fun diagnoseRouteFetch(lineCode: String): String =
         diagnoseRouteFetchImpl(lineCode)
 
-    fun startMatoLiveStream(lineCode: String, onFocusedUpdate: () -> Unit) {
+    private val matoStreamOwnerLock = Any()
+
+    @Volatile
+    private var activeMatoStreamOwner: Any? = null
+
+    fun startMatoLiveStream(
+        lineCode: String,
+        owner: Any? = null,
+        onFocusedUpdate: () -> Unit,
+    ) {
         val cleaned = lineCode.trim().uppercase()
         if (cleaned.isEmpty()) return
-        lastFocusLine = cleaned
-        matoMqttClient.start(cleaned, onFocusedUpdate)
+        synchronized(matoStreamOwnerLock) {
+            activeMatoStreamOwner = owner
+            lastFocusLine = cleaned
+            matoMqttClient.start(cleaned, onFocusedUpdate)
+        }
     }
 
     fun updateMatoLiveLine(lineCode: String) {
@@ -392,8 +404,15 @@ class GttRealtimeRepository private constructor(context: Context) {
         matoMqttClient.setFocusedLine(cleaned)
     }
 
-    fun stopMatoLiveStream() {
-        matoMqttClient.stop()
+    fun stopMatoLiveStream(owner: Any? = null) {
+        synchronized(matoStreamOwnerLock) {
+            val currentOwner = activeMatoStreamOwner
+            if (owner != null && currentOwner != null && currentOwner !== owner) {
+                return
+            }
+            activeMatoStreamOwner = null
+            matoMqttClient.stop()
+        }
     }
 
     fun createDedicatedMatoMqttClient(): MatoMqttLiveClient =

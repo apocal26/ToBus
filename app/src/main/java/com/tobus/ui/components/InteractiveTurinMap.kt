@@ -293,313 +293,294 @@ fun InteractiveTurinMap(
         }
     }
 
-    fun pushLineBusesToStyle(style: Style, t: Float = busMotionProgress.value) {
-        if (!style.isFullyLoaded) return
-        val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.BUSES_SOURCE) ?: return
-        val dirFilter = latestFocusedDirectionFilter
-        val filteredVehicles = if (dirFilter == null) {
-            latestVehicles
-        } else {
-            latestVehicles.filter { bus ->
-                bus.vehicleId == latestSelectedVehicleId ||
-                    (latestResolvedDirectionById[bus.vehicleId] ?: bus.directionId) == dirFilter
-            }
-        }
-        val fc = buildBusesFeatureCollection(
-            vehicles = filteredVehicles,
-            poseForBus = { bus -> currentPoseForBus(bus, t) },
-            selectedVehicleId = latestSelectedVehicleId,
-            busHealthById = latestBusHealthById,
-            resolvedDirectionById = latestResolvedDirectionById,
-            colorByDirection = latestColorByDirection,
-            showVehicleLabels = latestShowVehicleLabels,
-        )
-        source.setGeoJson(fc)
-    }
-
-    fun pushExternalBusToStyle(style: Style, t: Float = busMotionProgress.value) {
-        if (!style.isFullyLoaded) return
-        val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.EXTERNAL_BUS_SOURCE) ?: return
-        val ext = latestExternalBus
-        val pose = ext?.let { currentPoseForBus(it, t) }
-        source.setGeoJson(buildExternalBusFeatureCollection(ext, pose))
-    }
-
-
     // Create MapView with TextureView mode so smoked-glass Compose layers blend flawlessly above it
     val mapView = remember(context) {
         createTurinMapView(context = context, camera = camera)
     }
-    val isMapViewDestroyed = remember(mapView) { java.util.concurrent.atomic.AtomicBoolean(false) }
 
     val latestIsForegroundActive by rememberUpdatedState(isForegroundActive)
-    var isLifecycleResumed by remember { mutableStateOf(false) }
-    var isMapResumed by remember { mutableStateOf(false) }
+    var isMapResumed by remember(mapView) { mutableStateOf(false) }
 
-    // Robust lifecycle sync (handles Activity launch, tab switching, AND pausing MapLibre GL behind overlays)
-    DisposableEffect(lifecycleOwner, mapView) {
-        var created = false
-        var started = false
-
-        fun syncUpTo(state: Lifecycle.State) {
-            if (!created && state.isAtLeast(Lifecycle.State.CREATED)) {
-                mapView.onCreate(null)
-                created = true
-            }
-            if (!started && state.isAtLeast(Lifecycle.State.STARTED)) {
-                mapView.onStart()
-                started = true
-            }
-            if (state.isAtLeast(Lifecycle.State.RESUMED)) {
-                isLifecycleResumed = true
-                if (!isMapResumed && latestIsForegroundActive) {
-                    mapView.onResume()
-                    isMapResumed = true
-                }
-            }
-        }
-
-        syncUpTo(lifecycleOwner.lifecycle.currentState)
-
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_CREATE -> if (!created) {
-                    mapView.onCreate(null)
-                    created = true
-                }
-                Lifecycle.Event.ON_START -> if (!started) {
-                    mapView.onStart()
-                    started = true
-                }
-                Lifecycle.Event.ON_RESUME -> {
-                    isLifecycleResumed = true
-                    if (!isMapResumed && latestIsForegroundActive) {
-                        mapView.onResume()
-                        isMapResumed = true
-                    }
-                }
-                Lifecycle.Event.ON_PAUSE -> {
-                    isLifecycleResumed = false
-                    if (isMapResumed) {
-                        mapView.onPause()
-                        isMapResumed = false
-                    }
-                }
-                Lifecycle.Event.ON_STOP -> if (started) {
-                    mapView.onStop()
-                    started = false
-                }
-                Lifecycle.Event.ON_DESTROY -> if (created) {
-                    isMapViewDestroyed.set(true)
-                    activeStyle = null
-                    mapLibreMap = null
-                    mapView.onDestroy()
-                    created = false
-                    started = false
-                    isLifecycleResumed = false
-                    isMapResumed = false
-                }
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-
-        val failListener = MapView.OnDidFailLoadingMapListener { err ->
+    val failListener = remember(mapView) {
+        MapView.OnDidFailLoadingMapListener { err ->
             Log.w(MAP_LOG_TAG, "MapLibre load warning: $err")
-        }
-        mapView.addOnDidFailLoadingMapListener(failListener)
-
-        onDispose {
-            isMapViewDestroyed.set(true)
-            latestOnMapReadyChanged(false)
-            mapView.removeOnDidFailLoadingMapListener(failListener)
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            activeStyle = null
-            mapLibreMap = null
-            if (isMapResumed) {
-                mapView.onPause()
-                isMapResumed = false
-            }
-            isLifecycleResumed = false
-            if (started) {
-                mapView.onStop()
-                started = false
-            }
-            if (created) {
-                mapView.onDestroy()
-                created = false
-            }
         }
     }
 
-    // Pause MapLibre OpenGL RenderThread and hide native view from accessibility while covered
-    LaunchedEffect(isForegroundActive, isLifecycleResumed, mapView) {
-        if (isMapViewDestroyed.get() || mapView.isDestroyed) return@LaunchedEffect
-        mapView.importantForAccessibility = if (isForegroundActive) {
-            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-        } else {
-            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    val lifecycleController = remember(mapView) {
+        MapViewLifecycleController(
+            delegate = object : MapViewLifecycleDelegate {
+                override fun onCreate() {
+                    if (!mapView.isDestroyed) mapView.onCreate(null)
+                }
+
+                override fun onStart() {
+                    if (!mapView.isDestroyed) mapView.onStart()
+                }
+
+                override fun onResume() {
+                    if (!mapView.isDestroyed) mapView.onResume()
+                }
+
+                override fun onPause() {
+                    if (!mapView.isDestroyed) mapView.onPause()
+                }
+
+                override fun onStop() {
+                    if (!mapView.isDestroyed) mapView.onStop()
+                }
+
+                override fun onBeforeDestroy() {
+                    activeStyle = null
+                    mapLibreMap = null
+                    latestOnMapReadyChanged(false)
+                    runCatching { mapView.removeOnDidFailLoadingMapListener(failListener) }
+                }
+
+                override fun onDestroy() {
+                    if (!mapView.isDestroyed) mapView.onDestroy()
+                }
+            },
+            onResumedStateChanged = { resumed -> isMapResumed = resumed },
+        )
+    }
+
+    val isMapAlive: () -> Boolean = remember(mapView, lifecycleController) {
+        { !lifecycleController.isDestroyed && !mapView.isDestroyed }
+    }
+
+    fun pushLineBusesToStyle(style: Style, t: Float = busMotionProgress.value) {
+        if (!isMapAlive() || !style.isFullyLoaded) return
+        runCatching {
+            val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.BUSES_SOURCE) ?: return
+            val dirFilter = latestFocusedDirectionFilter
+            val filteredVehicles = if (dirFilter == null) {
+                latestVehicles
+            } else {
+                latestVehicles.filter { bus ->
+                    bus.vehicleId == latestSelectedVehicleId ||
+                        (latestResolvedDirectionById[bus.vehicleId] ?: bus.directionId) == dirFilter
+                }
+            }
+            val fc = buildBusesFeatureCollection(
+                vehicles = filteredVehicles,
+                poseForBus = { bus -> currentPoseForBus(bus, t) },
+                selectedVehicleId = latestSelectedVehicleId,
+                busHealthById = latestBusHealthById,
+                resolvedDirectionById = latestResolvedDirectionById,
+                colorByDirection = latestColorByDirection,
+                showVehicleLabels = latestShowVehicleLabels,
+            )
+            source.setGeoJson(fc)
         }
-        val shouldBeResumed = isForegroundActive && isLifecycleResumed
-        if (shouldBeResumed && !isMapResumed) {
-            mapView.onResume()
-            isMapResumed = true
-        } else if (!shouldBeResumed && isMapResumed) {
-            mapView.onPause()
-            isMapResumed = false
+    }
+
+    fun pushExternalBusToStyle(style: Style, t: Float = busMotionProgress.value) {
+        if (!isMapAlive() || !style.isFullyLoaded) return
+        runCatching {
+            val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.EXTERNAL_BUS_SOURCE) ?: return
+            val ext = latestExternalBus
+            val pose = ext?.let { currentPoseForBus(it, t) }
+            source.setGeoJson(buildExternalBusFeatureCollection(ext, pose))
         }
+    }
+
+    // Strict lifecycle sync (handles rapid open/close, Activity launch, tab switching, and pausing GL behind overlays)
+    DisposableEffect(lifecycleOwner, mapView, lifecycleController) {
+        mapView.addOnDidFailLoadingMapListener(failListener)
+        lifecycleController.syncTo(
+            state = lifecycleOwner.lifecycle.currentState,
+            foreground = latestIsForegroundActive,
+        )
+
+        val observer = LifecycleEventObserver { _, event ->
+            lifecycleController.onLifecycleEvent(event)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            lifecycleController.destroy()
+        }
+    }
+
+    // Synchronously pause/resume MapLibre OpenGL RenderThread and update accessibility when covered
+    DisposableEffect(lifecycleOwner, mapView, lifecycleController, isForegroundActive) {
+        if (isMapAlive()) {
+            mapView.importantForAccessibility = if (isForegroundActive) {
+                View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            } else {
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            lifecycleController.setForegroundActive(
+                active = isForegroundActive,
+                currentLifecycleState = lifecycleOwner.lifecycle.currentState,
+            )
+        }
+        onDispose { }
     }
 
     // Bind MapLibreMap once ready
     LaunchedEffect(mapView) {
-        if (isMapViewDestroyed.get() || mapView.isDestroyed) return@LaunchedEffect
+        if (!isMapAlive()) return@LaunchedEffect
         mapView.getMapAsync { map ->
-            if (isMapViewDestroyed.get() || mapView.isDestroyed) return@getMapAsync
-            map.setMinZoomPreference(MIN_ML_ZOOM)
-            map.setMaxZoomPreference(MAX_ML_ZOOM)
-            map.uiSettings.apply {
-                isCompassEnabled = false
-                isRotateGesturesEnabled = false
-                isTiltGesturesEnabled = false
-                isLogoEnabled = false
-                isAttributionEnabled = false
-                isZoomGesturesEnabled = true
-                isScrollGesturesEnabled = true
-                isDoubleTapGesturesEnabled = true
-                isQuickZoomGesturesEnabled = true
-            }
-
-            map.addOnCameraMoveStartedListener { reason ->
-                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
-                    val startPos = map.cameraPosition
-                    val startTarget = startPos.target
-                    cameraFollowRefs.gestureStartLat = startTarget?.latitude ?: Double.NaN
-                    cameraFollowRefs.gestureStartLon = startTarget?.longitude ?: Double.NaN
-                    cameraFollowRefs.gestureStartMlZoom = startPos.zoom
-                    isUserGestureActive = true
-                    isInitialFlyInProgress = false
-                    isFollowAnimationInProgress = false
+            if (!isMapAlive()) return@getMapAsync
+            runCatching {
+                map.setMinZoomPreference(MIN_ML_ZOOM)
+                map.setMaxZoomPreference(MAX_ML_ZOOM)
+                map.uiSettings.apply {
+                    isCompassEnabled = false
+                    isRotateGesturesEnabled = false
+                    isTiltGesturesEnabled = false
+                    isLogoEnabled = false
+                    isAttributionEnabled = false
+                    isZoomGesturesEnabled = true
+                    isScrollGesturesEnabled = true
+                    isDoubleTapGesturesEnabled = true
+                    isQuickZoomGesturesEnabled = true
                 }
-            }
 
-            map.addOnCameraIdleListener {
-                val pos = map.cameraPosition
-                val target = pos.target ?: return@addOnCameraIdleListener
-                if (isUserGestureActive) {
-                    isUserGestureActive = false
-                    val followedBus = latestSelectedVehicle
-                    if (isFollowingSelectedBus && followedBus != null) {
-                        val shouldDetach = shouldDetachBusFollowAfterGesture(
-                            gestureStartLat = cameraFollowRefs.gestureStartLat,
-                            gestureStartLon = cameraFollowRefs.gestureStartLon,
-                            gestureStartMlZoom = cameraFollowRefs.gestureStartMlZoom,
-                            endLat = target.latitude,
-                            endLon = target.longitude,
-                            endMlZoom = pos.zoom,
-                            busLat = followedBus.latitude,
-                            busLon = followedBus.longitude,
-                            shiftForBottomSheet = latestShiftCameraForBottomSheet,
-                        )
-                        if (shouldDetach) {
-                            isFollowingSelectedBus = false
-                        }
-                    }
-                    cameraFollowRefs.gestureStartLat = Double.NaN
-                    cameraFollowRefs.gestureStartLon = Double.NaN
-                    cameraFollowRefs.gestureStartMlZoom = Double.NaN
-                }
-                latestOnCameraChange(
-                    CameraState(
-                        centerLat = target.latitude,
-                        centerLon = target.longitude,
-                        zoom = (pos.zoom + ML_ZOOM_OFFSET).coerceIn(10.5, 19.5),
-                    ),
-                )
-            }
-
-            map.addOnMapClickListener { tapLatLng ->
-                val tapScreen = map.projection.toScreenLocation(tapLatLng)
-                val busHitPx = 44f * density
-
-                // 1. Prioritize focused external bus tap first, then tracked line buses (44dp touch target)
-                var closestBus: BusVehicle? = null
-                var closestBusDist = Float.MAX_VALUE
-                latestExternalBus?.let { ext ->
-                    val (lat, lon, _) = currentPoseForBus(ext)
-                    val pt = map.projection.toScreenLocation(LatLng(lat, lon))
-                    val d = hypot(pt.x - tapScreen.x, pt.y - tapScreen.y)
-                    if (d <= busHitPx) {
-                        closestBus = ext
-                        closestBusDist = d
+                map.addOnCameraMoveStartedListener { reason ->
+                    if (!isMapAlive()) return@addOnCameraMoveStartedListener
+                    if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                        val startPos = runCatching { map.cameraPosition }.getOrNull() ?: return@addOnCameraMoveStartedListener
+                        val startTarget = startPos.target
+                        cameraFollowRefs.gestureStartLat = startTarget?.latitude ?: Double.NaN
+                        cameraFollowRefs.gestureStartLon = startTarget?.longitude ?: Double.NaN
+                        cameraFollowRefs.gestureStartMlZoom = startPos.zoom
+                        isUserGestureActive = true
+                        isInitialFlyInProgress = false
+                        isFollowAnimationInProgress = false
                     }
                 }
-                for (bus in latestVehicles) {
-                    val (lat, lon, _) = currentPoseForBus(bus)
-                    val pt = map.projection.toScreenLocation(LatLng(lat, lon))
-                    val d = hypot(pt.x - tapScreen.x, pt.y - tapScreen.y)
-                    if (d <= busHitPx && d < closestBusDist) {
-                        closestBusDist = d
-                        closestBus = bus
-                    }
-                }
-                if (closestBus != null) {
-                    latestOnVehicleTap(closestBus)
-                    return@addOnMapClickListener true
-                }
 
-                // 2. Adaptive stop hit-test: favorites, selected stop, and termini are always tappable;
-                //    intermediate stops become tappable from mlZoom >= 10.4 with a tighter radius when zoomed out.
-                if (latestVisibleStops.isNotEmpty()) {
-                    val currentZoom = map.cameraPosition.zoom
-                    val intermediateEligible = currentZoom >= 10.4
-                    val normalStopHitPx = (if (currentZoom < 12.0) 24f else 36f) * density
-                    val priorityStopHitPx = 36f * density
-                    val favPriorityBonusPx = 10f * density
-
-                    var closestStop: TransitStop? = null
-                    var bestEffectiveScore = Float.MAX_VALUE
-                    var bestRawDist = Float.MAX_VALUE
-                    for (stop in latestVisibleStops) {
-                        val isFav = latestFavoriteStopIds.contains(stop.stopId)
-                        val isSelected = stop.stopId == latestSelectedStopId
-                        val isTerminus = latestTerminusStopIds.contains(stop.stopId)
-                        val isPriorityStop = isFav || isSelected || isTerminus
-                        if (!isPriorityStop && !intermediateEligible) continue
-
-                        val hitRadiusPx = if (isPriorityStop) priorityStopHitPx else normalStopHitPx
-                        val pt = map.projection.toScreenLocation(LatLng(stop.lat, stop.lon))
-                        val d = hypot(pt.x - tapScreen.x, pt.y - tapScreen.y)
-                        if (d <= hitRadiusPx) {
-                            val effectiveScore = if (isFav) d - favPriorityBonusPx else d
-                            if (
-                                effectiveScore < bestEffectiveScore ||
-                                (effectiveScore == bestEffectiveScore && d < bestRawDist)
-                            ) {
-                                bestEffectiveScore = effectiveScore
-                                bestRawDist = d
-                                closestStop = stop
+                map.addOnCameraIdleListener {
+                    if (!isMapAlive()) return@addOnCameraIdleListener
+                    val pos = runCatching { map.cameraPosition }.getOrNull() ?: return@addOnCameraIdleListener
+                    val target = pos.target ?: return@addOnCameraIdleListener
+                    if (isUserGestureActive) {
+                        isUserGestureActive = false
+                        val followedBus = latestSelectedVehicle
+                        if (isFollowingSelectedBus && followedBus != null) {
+                            val shouldDetach = shouldDetachBusFollowAfterGesture(
+                                gestureStartLat = cameraFollowRefs.gestureStartLat,
+                                gestureStartLon = cameraFollowRefs.gestureStartLon,
+                                gestureStartMlZoom = cameraFollowRefs.gestureStartMlZoom,
+                                endLat = target.latitude,
+                                endLon = target.longitude,
+                                endMlZoom = pos.zoom,
+                                busLat = followedBus.latitude,
+                                busLon = followedBus.longitude,
+                                shiftForBottomSheet = latestShiftCameraForBottomSheet,
+                            )
+                            if (shouldDetach) {
+                                isFollowingSelectedBus = false
                             }
                         }
+                        cameraFollowRefs.gestureStartLat = Double.NaN
+                        cameraFollowRefs.gestureStartLon = Double.NaN
+                        cameraFollowRefs.gestureStartMlZoom = Double.NaN
                     }
-                    if (closestStop != null) {
-                        latestOnStopTap(closestStop)
-                        return@addOnMapClickListener true
-                    }
+                    latestOnCameraChange(
+                        CameraState(
+                            centerLat = target.latitude,
+                            centerLon = target.longitude,
+                            zoom = (pos.zoom + ML_ZOOM_OFFSET).coerceIn(10.5, 19.5),
+                        ),
+                    )
                 }
 
-                // 3. Empty map tap closes any open inspector/stop sheet
-                latestOnVehicleTap(null)
-                latestOnStopTap(null)
-                true
-            }
+                map.addOnMapClickListener { tapLatLng ->
+                    if (!isMapAlive()) return@addOnMapClickListener false
+                    val tapScreen = runCatching { map.projection.toScreenLocation(tapLatLng) }.getOrNull()
+                        ?: return@addOnMapClickListener false
+                    val busHitPx = 44f * density
 
-            mapLibreMap = map
+                    // 1. Prioritize focused external bus tap first, then tracked line buses (44dp touch target)
+                    var closestBus: BusVehicle? = null
+                    var closestBusDist = Float.MAX_VALUE
+                    latestExternalBus?.let { ext ->
+                        val (lat, lon, _) = currentPoseForBus(ext)
+                        val pt = map.projection.toScreenLocation(LatLng(lat, lon))
+                        val d = hypot(pt.x - tapScreen.x, pt.y - tapScreen.y)
+                        if (d <= busHitPx) {
+                            closestBus = ext
+                            closestBusDist = d
+                        }
+                    }
+                    for (bus in latestVehicles) {
+                        val (lat, lon, _) = currentPoseForBus(bus)
+                        val pt = map.projection.toScreenLocation(LatLng(lat, lon))
+                        val d = hypot(pt.x - tapScreen.x, pt.y - tapScreen.y)
+                        if (d <= busHitPx && d < closestBusDist) {
+                            closestBusDist = d
+                            closestBus = bus
+                        }
+                    }
+                    if (closestBus != null) {
+                        latestOnVehicleTap(closestBus)
+                        return@addOnMapClickListener true
+                    }
+
+                    // 2. Adaptive stop hit-test: favorites, selected stop, and termini are always tappable;
+                    //    intermediate stops become tappable from mlZoom >= 10.4 with a tighter radius when zoomed out.
+                    if (latestVisibleStops.isNotEmpty()) {
+                        val currentZoom = map.cameraPosition.zoom
+                        val intermediateEligible = currentZoom >= 10.4
+                        val normalStopHitPx = (if (currentZoom < 12.0) 24f else 36f) * density
+                        val priorityStopHitPx = 36f * density
+                        val favPriorityBonusPx = 10f * density
+
+                        var closestStop: TransitStop? = null
+                        var bestEffectiveScore = Float.MAX_VALUE
+                        var bestRawDist = Float.MAX_VALUE
+                        for (stop in latestVisibleStops) {
+                            val isFav = latestFavoriteStopIds.contains(stop.stopId)
+                            val isSelected = stop.stopId == latestSelectedStopId
+                            val isTerminus = latestTerminusStopIds.contains(stop.stopId)
+                            val isPriorityStop = isFav || isSelected || isTerminus
+                            if (!isPriorityStop && !intermediateEligible) continue
+
+                            val hitRadiusPx = if (isPriorityStop) priorityStopHitPx else normalStopHitPx
+                            val pt = map.projection.toScreenLocation(LatLng(stop.lat, stop.lon))
+                            val d = hypot(pt.x - tapScreen.x, pt.y - tapScreen.y)
+                            if (d <= hitRadiusPx) {
+                                val effectiveScore = if (isFav) d - favPriorityBonusPx else d
+                                if (
+                                    effectiveScore < bestEffectiveScore ||
+                                    (effectiveScore == bestEffectiveScore && d < bestRawDist)
+                                ) {
+                                    bestEffectiveScore = effectiveScore
+                                    bestRawDist = d
+                                    closestStop = stop
+                                }
+                            }
+                        }
+                        if (closestStop != null) {
+                            latestOnStopTap(closestStop)
+                            return@addOnMapClickListener true
+                        }
+                    }
+
+                    // 3. Empty map tap closes any open inspector/stop sheet
+                    latestOnVehicleTap(null)
+                    latestOnStopTap(null)
+                    true
+                }
+
+                if (isMapAlive()) {
+                    mapLibreMap = map
+                }
+            }.onFailure { err ->
+                Log.w(MAP_LOG_TAG, "MapLibre init skipped during teardown", err)
+            }
         }
     }
 
     // Load our deterministic, rich Turin vector style with sprites pre-rendered off the main thread
     LaunchedEffect(mapLibreMap, mapStyle) {
         val map = mapLibreMap ?: return@LaunchedEffect
+        if (!isMapAlive()) return@LaunchedEffect
         activeStyle = null
         latestOnMapReadyChanged(false)
         val paletteAtLoad = latestRouteColorPalette
@@ -610,92 +591,97 @@ fun InteractiveTurinMap(
                 getOrCreateTransitSprites(density = density, palette = paletteAtLoad),
             )
         }
-        if (isMapViewDestroyed.get() || mapView.isDestroyed) return@LaunchedEffect
-        map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
-            if (isMapViewDestroyed.get() || mapView.isDestroyed || !style.isFullyLoaded) return@setStyle
-            runCatching {
-                installGttDepotsLayer(
-                    style = style,
-                    isDarkBasemap = mapStyle.isDark,
-                    density = density,
-                    depots = latestDepotZones,
-                )
-                setGttDepotsVisibility(style, visible = latestShowDepotsOnMap)
-                installMajorLandmarksLayer(style, mapStyle, density, preRenderedLandmarks = preRenderedLandmarks)
-                registerTransitSprites(
-                    style = style,
-                    density = density,
-                    palette = paletteAtLoad,
-                    preRendered = preRenderedTransit,
-                )
-                installTransitLayers(style, isDarkBasemap = mapStyle.isDark, palette = paletteAtLoad)
+        if (!isMapAlive()) return@LaunchedEffect
+        runCatching {
+            map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
+                if (!isMapAlive() || !style.isFullyLoaded) return@setStyle
+                runCatching {
+                    installGttDepotsLayer(
+                        style = style,
+                        isDarkBasemap = mapStyle.isDark,
+                        density = density,
+                        depots = latestDepotZones,
+                    )
+                    setGttDepotsVisibility(style, visible = latestShowDepotsOnMap)
+                    installMajorLandmarksLayer(style, mapStyle, density, preRenderedLandmarks = preRenderedLandmarks)
+                    registerTransitSprites(
+                        style = style,
+                        density = density,
+                        palette = paletteAtLoad,
+                        preRendered = preRenderedTransit,
+                    )
+                    installTransitLayers(style, isDarkBasemap = mapStyle.isDark, palette = paletteAtLoad)
 
-                // Synchronously hydrate all sources & visibilities BEFORE exposing the ready map
-                val routeVis = if (latestShowRouteLine) Property.VISIBLE else Property.NONE
-                style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.ROUTE_SOURCE)?.setGeoJson(
-                    buildRoutesFeatureCollection(
-                        routePatterns = latestRoutePatterns,
-                        colorByDirection = latestColorByDirection,
-                        highlightedDirectionId = latestHighlightedMainDirectionId,
-                        dimAll = latestHasExternalRouteFocus,
-                    ),
-                )
-                style.getLayer(MapLibreTransitIds.ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
-                style.getLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
-                style.getLayer(MapLibreTransitIds.ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
-                style.getLayer(MapLibreTransitIds.ROUTE_ARROWS_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
+                    // Synchronously hydrate all sources & visibilities BEFORE exposing the ready map
+                    val routeVis = if (latestShowRouteLine) Property.VISIBLE else Property.NONE
+                    style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.ROUTE_SOURCE)?.setGeoJson(
+                        buildRoutesFeatureCollection(
+                            routePatterns = latestRoutePatterns,
+                            colorByDirection = latestColorByDirection,
+                            highlightedDirectionId = latestHighlightedMainDirectionId,
+                            dimAll = latestHasExternalRouteFocus,
+                        ),
+                    )
+                    style.getLayer(MapLibreTransitIds.ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
+                    style.getLayer(MapLibreTransitIds.ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
+                    style.getLayer(MapLibreTransitIds.ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
+                    style.getLayer(MapLibreTransitIds.ROUTE_ARROWS_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
 
-                val extBus = latestExternalBus
-                val extPatterns = latestFocusedExternalRoutePatterns
-                style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE)?.setGeoJson(
-                    buildExternalRouteFeatureCollection(extBus, extPatterns),
-                )
-                val extVis = if (extBus != null && extPatterns.isNotEmpty()) Property.VISIBLE else Property.NONE
-                style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(extVis))
-                style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.visibility(extVis))
-                style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(extVis))
+                    val extBus = latestExternalBus
+                    val extPatterns = latestFocusedExternalRoutePatterns
+                    style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE)?.setGeoJson(
+                        buildExternalRouteFeatureCollection(extBus, extPatterns),
+                    )
+                    val extVis = if (extBus != null && extPatterns.isNotEmpty()) Property.VISIBLE else Property.NONE
+                    style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(extVis))
+                    style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.visibility(extVis))
+                    style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(extVis))
 
-                val selStopId = latestSelectedStopId
-                style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.STOPS_SOURCE)?.setGeoJson(
-                    buildStopsFeatureCollection(
-                        stops = latestVisibleStops,
-                        routePatterns = latestRoutePatterns,
-                        favoriteStopIds = latestFavoriteStopIds,
-                        selectedStopId = selStopId,
-                        colorByDirection = latestColorByDirection,
-                        highlightedDirectionId = latestHighlightedMainDirectionId,
-                        dimAll = latestHasExternalRouteFocus,
-                    ),
-                )
-                val stopsVis = if (latestShowStopsOnMap || selStopId != null) {
-                    Property.VISIBLE
-                } else {
-                    Property.NONE
-                }
-                style.getLayer(MapLibreTransitIds.STOPS_HALO_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
-                style.getLayer(MapLibreTransitIds.STOPS_DOT_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
-                style.getLayer(MapLibreTransitIds.STOPS_FAV_STAR_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
-                style.getLayer(MapLibreTransitIds.STOPS_SELECTED_LABEL_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
-
-                val userLoc = latestUserLocation
-                style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.USER_SOURCE)?.setGeoJson(
-                    if (userLoc != null) {
-                        FeatureCollection.fromFeature(
-                            Feature.fromGeometry(Point.fromLngLat(userLoc.lon, userLoc.lat)),
-                        )
+                    val selStopId = latestSelectedStopId
+                    style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.STOPS_SOURCE)?.setGeoJson(
+                        buildStopsFeatureCollection(
+                            stops = latestVisibleStops,
+                            routePatterns = latestRoutePatterns,
+                            favoriteStopIds = latestFavoriteStopIds,
+                            selectedStopId = selStopId,
+                            colorByDirection = latestColorByDirection,
+                            highlightedDirectionId = latestHighlightedMainDirectionId,
+                            dimAll = latestHasExternalRouteFocus,
+                        ),
+                    )
+                    val stopsVis = if (latestShowStopsOnMap || selStopId != null) {
+                        Property.VISIBLE
                     } else {
-                        FeatureCollection.fromFeatures(emptyArray())
-                    },
-                )
+                        Property.NONE
+                    }
+                    style.getLayer(MapLibreTransitIds.STOPS_HALO_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
+                    style.getLayer(MapLibreTransitIds.STOPS_DOT_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
+                    style.getLayer(MapLibreTransitIds.STOPS_FAV_STAR_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
+                    style.getLayer(MapLibreTransitIds.STOPS_SELECTED_LABEL_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
 
-                pushLineBusesToStyle(style, busMotionProgress.value)
-                pushExternalBusToStyle(style, busMotionProgress.value)
-            }.onFailure { err ->
-                Log.e(MAP_LOG_TAG, "Failed setting up transit layers", err)
+                    val userLoc = latestUserLocation
+                    style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.USER_SOURCE)?.setGeoJson(
+                        if (userLoc != null) {
+                            FeatureCollection.fromFeature(
+                                Feature.fromGeometry(Point.fromLngLat(userLoc.lon, userLoc.lat)),
+                            )
+                        } else {
+                            FeatureCollection.fromFeatures(emptyArray())
+                        },
+                    )
+
+                    pushLineBusesToStyle(style, busMotionProgress.value)
+                    pushExternalBusToStyle(style, busMotionProgress.value)
+                }.onFailure { err ->
+                    Log.e(MAP_LOG_TAG, "Failed setting up transit layers", err)
+                }
+                if (!isMapAlive() || !style.isFullyLoaded) return@setStyle
+                activeStyle = style
+                styleReadyTick++
+                latestOnMapReadyChanged(true)
             }
-            activeStyle = style
-            styleReadyTick++
-            latestOnMapReadyChanged(true)
+        }.onFailure { err ->
+            Log.w(MAP_LOG_TAG, "MapLibre setStyle skipped during teardown", err)
         }
     }
 
@@ -708,7 +694,9 @@ fun InteractiveTurinMap(
             cameraFollowRefs.lastFollowedLat = Double.NaN
             cameraFollowRefs.lastFollowedLon = Double.NaN
             if (selectedVehicleId == null && isFollowAnimationInProgress) {
-                mapLibreMap?.cancelTransitions()
+                if (isMapAlive()) {
+                    runCatching { mapLibreMap?.cancelTransitions() }
+                }
                 isFollowAnimationInProgress = false
             }
         }
@@ -731,6 +719,7 @@ fun InteractiveTurinMap(
     LaunchedEffect(mapLibreMap, hasViewportLayout, isMapResumed, cameraFlyRequest?.id) {
         val map = mapLibreMap ?: return@LaunchedEffect
         val req = cameraFlyRequest ?: return@LaunchedEffect
+        if (!isMapAlive()) return@LaunchedEffect
         if (!hasViewportLayout) return@LaunchedEffect
         if (!req.instant && !isMapResumed) return@LaunchedEffect
 
@@ -764,7 +753,7 @@ fun InteractiveTurinMap(
             .tilt(0.0)
             .bearing(0.0)
             .build()
-        val current = map.cameraPosition
+        val current = runCatching { map.cameraPosition }.getOrNull() ?: return@LaunchedEffect
         val currentTarget = current.target
         if (currentTarget != null &&
             abs(currentTarget.latitude - adjustedLat) < 1e-6 &&
@@ -776,32 +765,38 @@ fun InteractiveTurinMap(
             latestOnCameraFlyConsumed(req.id)
             return@LaunchedEffect
         }
-        map.cancelTransitions()
-        isFollowAnimationInProgress = false
-        if (req.instant) {
-            isInitialFlyInProgress = false
-            map.moveCamera(CameraUpdateFactory.newCameraPosition(targetPos))
-        } else {
-            val flyToken = ++cameraFollowRefs.activeInitialFlyToken
-            isInitialFlyInProgress = true
-            val durationMs = if (selectedVehicleId != null || selectedStopId != null) 540 else 820
-            map.animateCamera(
-                CameraUpdateFactory.newCameraPosition(targetPos),
-                durationMs,
-                object : MapLibreMap.CancelableCallback {
-                    override fun onCancel() {
-                        if (cameraFollowRefs.activeInitialFlyToken == flyToken) {
-                            isInitialFlyInProgress = false
+        if (!isMapAlive()) return@LaunchedEffect
+        runCatching {
+            map.cancelTransitions()
+            isFollowAnimationInProgress = false
+            if (req.instant) {
+                isInitialFlyInProgress = false
+                map.moveCamera(CameraUpdateFactory.newCameraPosition(targetPos))
+            } else {
+                val flyToken = ++cameraFollowRefs.activeInitialFlyToken
+                isInitialFlyInProgress = true
+                val durationMs = if (selectedVehicleId != null || selectedStopId != null) 540 else 820
+                map.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(targetPos),
+                    durationMs,
+                    object : MapLibreMap.CancelableCallback {
+                        override fun onCancel() {
+                            if (cameraFollowRefs.activeInitialFlyToken == flyToken) {
+                                isInitialFlyInProgress = false
+                            }
                         }
-                    }
 
-                    override fun onFinish() {
-                        if (cameraFollowRefs.activeInitialFlyToken == flyToken) {
-                            isInitialFlyInProgress = false
+                        override fun onFinish() {
+                            if (cameraFollowRefs.activeInitialFlyToken == flyToken) {
+                                isInitialFlyInProgress = false
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
+        }.onFailure {
+            isInitialFlyInProgress = false
+            isFollowAnimationInProgress = false
         }
         latestOnCameraFlyConsumed(req.id)
     }
@@ -816,6 +811,7 @@ fun InteractiveTurinMap(
         isInitialFlyInProgress = isInitialFlyInProgress,
         shiftCameraForBottomSheet = shiftCameraForBottomSheet,
         cameraFollowRefs = cameraFollowRefs,
+        isMapAlive = isMapAlive,
         onFollowAnimationChanged = { isFollowAnimationInProgress = it },
     )
 
@@ -854,6 +850,7 @@ fun InteractiveTurinMap(
         fromPoseById = fromPoseById,
         toPoseById = toPoseById,
         busMotionProgress = busMotionProgress,
+        isMapAlive = isMapAlive,
         currentPoseForBus = { bus -> currentPoseForBus(bus) },
         pushLineBuses = { style, t -> pushLineBusesToStyle(style, t) },
         pushExternalBus = { style, t -> pushExternalBusToStyle(style, t) },
@@ -883,6 +880,7 @@ fun InteractiveTurinMap(
     ) {
         AndroidView(
             factory = { mapView },
+            onRelease = { lifecycleController.destroy() },
             modifier = Modifier.fillMaxSize(),
         )
     }
