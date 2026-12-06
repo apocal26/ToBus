@@ -6,6 +6,7 @@ import android.util.Log
 import com.tobus.data.preferences.ToBusPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -54,8 +55,7 @@ class FavoriteAlertsJobService : JobService() {
         }
 
         activeJobs.remove(jobId)?.cancel()
-        lateinit var launched: Job
-        launched = serviceScope.launch {
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             var succeeded = true
             try {
                 succeeded = FavoriteAlertsBackgroundRunner.runBackgroundCheck(
@@ -70,12 +70,13 @@ class FavoriteAlertsJobService : JobService() {
                 Log.d(TAG, "Controllo avvisi background saltato: ${e.message}")
                 succeeded = false
             } finally {
-                activeJobs.remove(jobId, launched)
+                coroutineContext[Job]?.let { activeJobs.remove(jobId, it) }
                 // Retry with system backoff on one-shot recovery jobs if network failed transiently
                 jobFinished(jobParams, isNetworkRetry && !succeeded)
             }
         }
-        activeJobs[jobId] = launched
+        activeJobs[jobId] = job
+        job.start()
         return true
     }
 

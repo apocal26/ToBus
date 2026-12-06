@@ -2,6 +2,7 @@ package com.tobus
 
 import android.Manifest
 import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -93,8 +94,10 @@ import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusViewModel
+import com.tobus.map.MapTileManager
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.StopArrivalLiveNotifier
+import com.tobus.ui.components.clearMapLibreSpriteCaches
 import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
 import com.tobus.ui.screens.QuickOneShotAlertRequest
 import com.tobus.ui.viewmodel.WidgetPreviewSize
@@ -154,6 +157,24 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         consumeLaunchIntent(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+        ) {
+            clearMapLibreSpriteCaches()
+        }
+        MapTileManager.onTrimMemoryIfInitialized(level)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        clearMapLibreSpriteCaches()
+        MapTileManager.clearMemoryCacheIfInitialized()
     }
 
     private fun sanitizeDeepLinkText(raw: String?, maxLen: Int): String? {

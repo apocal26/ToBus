@@ -289,8 +289,8 @@ internal class StopFocusCoordinator(
     }
 
     fun searchStops(query: String) {
-        stopSearchJob?.cancel()
         val seq = ++stopSearchSeq
+        stopSearchJob?.cancel()
         stopSearchJob = scope.launch {
             try {
                 if (query.isNotBlank()) {
@@ -366,8 +366,8 @@ internal class StopFocusCoordinator(
         val line = uiState.value.settings.selectedLine
         val liveVehicles = uiState.value.lineVehicles
         val routePatterns = uiState.value.routePatterns
-        stopArrivalsJob?.cancel()
         val seq = ++stopArrivalsSeq
+        stopArrivalsJob?.cancel()
         stopArrivalsJob = scope.launch {
             try {
                 if (!silent) {

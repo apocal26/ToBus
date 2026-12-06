@@ -171,8 +171,8 @@ internal class WidgetPreviewCoordinator(
             uiState.update { it.copy(stopWidgetPreviewByStopId = emptyMap(), isLoadingStopWidgetPreview = false) }
             return
         }
-        stopPreviewJob?.cancel()
         val seq = ++stopPreviewSeq
+        stopPreviewJob?.cancel()
         stopPreviewJob = scope.launch {
             uiState.update { it.copy(isLoadingStopWidgetPreview = true) }
             try {
@@ -221,8 +221,8 @@ internal class WidgetPreviewCoordinator(
         if (uiState.value.previewSize == WidgetPreviewSize.ALERTS_LIVE) {
             return
         }
-        previewRenderJob?.cancel()
         val seq = ++previewRenderSeq
+        previewRenderJob?.cancel()
         previewRenderJob = scope.launch(Dispatchers.IO) {
             val state = uiState.value
             uiState.update { it.copy(isRenderingPreview = true) }

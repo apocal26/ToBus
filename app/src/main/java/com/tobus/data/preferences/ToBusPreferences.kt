@@ -50,7 +50,7 @@ class ToBusPreferences private constructor(context: Context) {
                 for (k in keysToRemoveFromBackup) {
                     backupEditor.remove(k)
                 }
-                backupEditor.apply()
+                backupEditor.commit()
             }
         }
     }

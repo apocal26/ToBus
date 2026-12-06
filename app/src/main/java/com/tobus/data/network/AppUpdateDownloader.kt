@@ -133,7 +133,7 @@ object AppUpdateDownloader {
     private fun isTrustedRedirectChain(response: Response): Boolean {
         var hop: Response? = response
         var hops = 0
-        while (hop != null && hops < 20) {
+        while (hop != null && hops < 22) {
             val url = hop.request.url
             if (!url.isHttps || !isAllowedDownloadHost(url.host)) {
                 return false
@@ -141,7 +141,7 @@ object AppUpdateDownloader {
             hop = hop.priorResponse
             hops++
         }
-        return hops > 0
+        return hop == null && hops > 0
     }
 
     internal fun sanitizeApkFileName(tagName: String): String {
@@ -246,9 +246,7 @@ object AppUpdateDownloader {
 
     private fun extractSigningCertSha256(info: android.content.pm.PackageInfo): Set<String> {
         val rawCerts: Array<android.content.pm.Signature>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.signingInfo?.let { si ->
-                if (si.hasMultipleSigners()) si.apkContentsSigners else si.apkContentsSigners
-            }
+            info.signingInfo?.apkContentsSigners
         } else {
             @Suppress("DEPRECATION")
             info.signatures

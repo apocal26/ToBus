@@ -12,6 +12,7 @@ import com.tobus.data.model.RefreshInterval
 import com.tobus.data.preferences.ToBusPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -69,8 +70,7 @@ class WidgetRefreshJobService : JobService() {
         }
 
         activeJobs.remove(jobId)?.cancel()
-        lateinit var launched: Job
-        launched = serviceScope.launch {
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             try {
                 withTimeoutOrNull(14_000L) {
                     BusMapWidgetProvider.refreshAllWidgetsSynchronously(
@@ -85,11 +85,12 @@ class WidgetRefreshJobService : JobService() {
             } catch (e: Exception) {
                 Log.d(TAG, "Job refresh widget saltato: ${e.message}")
             } finally {
-                activeJobs.remove(jobId, launched)
+                coroutineContext[Job]?.let { activeJobs.remove(jobId, it) }
                 jobFinished(jobParams, false)
             }
         }
-        activeJobs[jobId] = launched
+        activeJobs[jobId] = job
+        job.start()
         return true
     }
 

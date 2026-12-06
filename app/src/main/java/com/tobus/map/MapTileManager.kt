@@ -341,6 +341,14 @@ class MapTileManager private constructor(context: Context) {
             }
         }
 
+        fun onTrimMemoryIfInitialized(level: Int) {
+            instance?.onTrimMemory(level)
+        }
+
+        fun clearMemoryCacheIfInitialized() {
+            instance?.clearMemoryCache()
+        }
+
         private fun computeAdaptiveCacheSizeKb(context: Context): Int {
             val maxHeapKb = (Runtime.getRuntime().maxMemory() / 1024L)
                 .coerceAtLeast(32L * 1024L)

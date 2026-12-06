@@ -51,7 +51,8 @@ jobs:
             exit 1
           fi
           IS_PRE="false"
-          if printf '%s' "$TAG" | grep -Eiq '(^|[-_.0-9])(alpha|beta|rc)([-_.0-9]|$)'; then
+          TAG_NO_META="${TAG%%+*}"
+          if printf '%s' "$TAG_NO_META" | grep -Eiq '(^|[-_.0-9])(alpha|beta|rc|pre)([-_.0-9]|$)'; then
             IS_PRE="true"
           elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_PRERELEASE" = "true" ]; then
             IS_PRE="true"
@@ -97,7 +98,8 @@ jobs:
           # Buckets per (major, minor, patch): alpha [1..199] < beta [200..599] < rc [600..899] < stable [900..999]
           VERSION_CODE="$(python3 - "$VERSION_CLEAN" "$RUN_NUMBER" <<'PY'
           import re, sys
-          ver, run_num = sys.argv[1].strip(), int(sys.argv[2])
+          ver_raw, run_num = sys.argv[1].strip(), int(sys.argv[2])
+          ver = ver_raw.split('+', 1)[0].strip()
           m = re.match(r'^(\d+)\.(\d+)(?:\.(\d+))?(.*)$', ver)
           if m:
               major = int(m.group(1))

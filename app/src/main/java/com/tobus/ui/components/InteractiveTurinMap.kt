@@ -411,7 +411,7 @@ fun InteractiveTurinMap(
                     runCatching { mapView.onLowMemory() }
                 }
                 clearMapLibreSpriteCaches()
-                MapTileManager.getInstance(appCtx).clearMemoryCache()
+                MapTileManager.clearMemoryCacheIfInitialized()
             }
 
             @Suppress("DEPRECATION")
@@ -424,7 +424,7 @@ fun InteractiveTurinMap(
                 ) {
                     clearMapLibreSpriteCaches()
                 }
-                MapTileManager.getInstance(appCtx).onTrimMemory(level)
+                MapTileManager.onTrimMemoryIfInitialized(level)
             }
         }
         appCtx.registerComponentCallbacks(memoryCallbacks)
