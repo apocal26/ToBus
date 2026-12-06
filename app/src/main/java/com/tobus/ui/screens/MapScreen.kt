@@ -49,6 +49,7 @@ import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.GttDataOutageReport
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.shortTurinPlaceName
@@ -97,6 +98,24 @@ fun MapScreen(
     onBusFollowStateChange: (Boolean) -> Unit = {},
     onOpenQuickAlert: (QuickOneShotAlertRequest) -> Unit = {},
     onOpenLineTimetable: (StopLineTimetableRequest) -> Unit = {},
+    activeTimetableRequest: StopLineTimetableRequest? = null,
+    onDismissTimetable: () -> Unit = {},
+    getFastCachedTimetable: (StopLineTimetableRequest, Int) -> StopLineDayTimetable? = { _, _ -> null },
+    loadDayTimetable: suspend (StopLineTimetableRequest, Int) -> StopLineDayTimetable = { req, dayOffset ->
+        StopLineDayTimetable(
+            stopId = req.stop.stopId,
+            lineCode = req.lineCode,
+            dayOffset = dayOffset,
+            dateYyyymmdd = 0,
+            dayOfWeekCalendar = 1,
+            dayOfMonth = 1,
+            monthZeroBased = 0,
+            departures = emptyList(),
+            primaryHeadsign = req.headsign,
+            sourceAvailable = false,
+            isCalendarExpired = false,
+        )
+    },
     topToastSlot: (@Composable () -> Unit)? = null,
     bottomToastSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -161,9 +180,17 @@ fun MapScreen(
         }
     }
 
-    BackHandler(enabled = isForegroundActive && (uiState.selectedVehicle != null || uiState.selectedStop != null)) {
+    BackHandler(
+        enabled = isForegroundActive && (
+            uiState.selectedVehicle != null ||
+                uiState.selectedStop != null ||
+                (isWideScreen && activeTimetableRequest != null)
+            ),
+    ) {
         performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-        if (onNavigateBackFromInspector != null) {
+        if (isWideScreen && activeTimetableRequest != null) {
+            onDismissTimetable()
+        } else if (onNavigateBackFromInspector != null) {
             onNavigateBackFromInspector()
         } else {
             if (uiState.selectedVehicle != null) onSelectVehicle(null)
@@ -472,6 +499,15 @@ fun MapScreen(
                     )
                 }
 
+                selStop != null &&
+                    activeTimetableRequest != null &&
+                    activeTimetableRequest.stop.stopId.equals(selStop.stopId, ignoreCase = true) -> {
+                    MapInspectorTarget.StopTimetable(
+                        stop = selStop,
+                        request = activeTimetableRequest,
+                    )
+                }
+
                 selStop != null -> {
                     val isStopOnTrackedLine = remember(selStop.stopId, selStop.stopCode, uiState.routePatterns) {
                         uiState.routePatterns.any { pat ->
@@ -505,14 +541,14 @@ fun MapScreen(
 
         if (isWideScreen) {
             // Tablet / Foldable Layout:
-            // - Inspector & stop arrivals bloom with Dynamic Island bouncy spring in the bottom-end panel
+            // - Inspector, stop arrivals & inline timetable bloom seamlessly inside the single bottom-end panel
             // - Active bus pills float neatly above the system gesture bar along the bottom edge
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
                     .padding(end = 16.dp, bottom = 74.dp)
-                    .widthIn(max = 408.dp),
+                    .widthIn(max = 444.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.End,
             ) {
@@ -522,7 +558,7 @@ fun MapScreen(
                     isLightBasemap = isLightBasemap,
                     onDismissGttOutage = onDismissGttOutage,
                     onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.widthIn(max = 408.dp).fillMaxWidth(),
                 )
                 MapErrorBanner(
                     errorMessage = uiState.errorMessage,
@@ -530,7 +566,7 @@ fun MapScreen(
                     isWideScreen = isWideScreen,
                     isLightBasemap = isLightBasemap,
                     onRefresh = onRefresh,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.widthIn(max = 408.dp).fillMaxWidth(),
                 )
                 WideInspectorCardSlot(
                     wideInspectorTarget = wideInspectorTarget,
@@ -546,6 +582,9 @@ fun MapScreen(
                     onFocusArrivalBus = handleFocusArrivalBus,
                     onOpenQuickAlert = onOpenQuickAlert,
                     onOpenLineTimetable = onOpenLineTimetable,
+                    onDismissTimetable = onDismissTimetable,
+                    getFastCachedTimetable = getFastCachedTimetable,
+                    loadDayTimetable = loadDayTimetable,
                 )
             }
 

@@ -105,6 +105,8 @@ import com.tobus.ui.screens.QuickOneShotAlertDialog
 import com.tobus.ui.screens.QuickOneShotAlertRequest
 import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.screens.StopLineTimetableDialog
+import com.tobus.ui.screens.buildQuickAlertRequestFromTimetable
+import com.tobus.ui.screens.findActiveOneShotRuleForStopLine
 import com.tobus.ui.viewmodel.WidgetPreviewSize
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
@@ -143,6 +145,7 @@ internal fun ToBusAppOverlays(
     quickAlertRequest: QuickOneShotAlertRequest?,
     onDismissQuickAlert: () -> Unit,
     timetableRequest: StopLineTimetableRequest? = null,
+    isWideScreen: Boolean = false,
     onDismissTimetable: () -> Unit = {},
     onOpenQuickAlertFromTimetable: (QuickOneShotAlertRequest) -> Unit = {},
     ensureNotificationPermissionThen: (() -> Unit) -> Unit,
@@ -335,55 +338,48 @@ internal fun ToBusAppOverlays(
         )
     }
 
-    timetableRequest?.let { req ->
-        val existingRule = uiState.stopArrivalAlertRules.firstOrNull { rule ->
-            rule.enabled &&
-                rule.isOneShot &&
-                !ArrivalScheduleCalculator.isOneShotRuleExpired(rule, uiState.nowMillis) &&
-                rule.lineCode.equals(req.lineCode, ignoreCase = true) &&
-                (rule.stopId.equals(req.stop.stopId, ignoreCase = true) ||
-                    rule.stopCode.equals(req.stop.displayCode, ignoreCase = true))
-        }
-        val liveArrivalsForLine = remember(uiState.stopArrivals, req.lineCode, req.lineArrivals) {
-            uiState.stopArrivals
-                .filter { it.lineCode.equals(req.lineCode, ignoreCase = true) }
-                .ifEmpty { req.lineArrivals }
-        }
-        StopLineTimetableDialog(
-            request = req,
-            nowMillis = uiState.nowMillis,
-            existingOneShotRule = existingRule,
-            isExistingOneShotLive = existingRule != null && existingRule.id in uiState.activeLiveAlertRuleIds,
-            getFastCachedTimetable = { dayOffset ->
-                viewModel.getStopLineDayTimetableFast(
-                    stop = req.stop,
-                    lineCode = req.lineCode,
-                    dayOffset = dayOffset,
-                    nowMillis = uiState.nowMillis,
-                )
-            },
-            loadDayTimetable = { dayOffset ->
-                viewModel.loadStopLineDayTimetable(
-                    stop = req.stop,
-                    lineCode = req.lineCode,
-                    dayOffset = dayOffset,
-                    nowMillis = uiState.nowMillis,
-                )
-            },
-            onOpenQuickAlertForDeparture = { tappedDep ->
-                onOpenQuickAlertFromTimetable(
-                    QuickOneShotAlertRequest(
+    if (!isWideScreen) {
+        timetableRequest?.let { req ->
+            val existingRule = findActiveOneShotRuleForStopLine(
+                rules = uiState.stopArrivalAlertRules,
+                stopId = req.stop.stopId,
+                stopCode = req.stop.displayCode,
+                lineCode = req.lineCode,
+                nowMillis = uiState.nowMillis,
+            )
+            StopLineTimetableDialog(
+                request = req,
+                nowMillis = uiState.nowMillis,
+                existingOneShotRule = existingRule,
+                isExistingOneShotLive = existingRule != null && existingRule.id in uiState.activeLiveAlertRuleIds,
+                getFastCachedTimetable = { dayOffset ->
+                    viewModel.getStopLineDayTimetableFast(
                         stop = req.stop,
                         lineCode = req.lineCode,
-                        headsign = tappedDep?.headsign?.takeIf { it.isNotBlank() } ?: req.headsign,
-                        lineArrivals = liveArrivalsForLine,
-                        preselectedArrivalEpochSeconds = tappedDep?.epochSeconds,
-                        preselectedArrivalClockLabel = tappedDep?.clockTime,
-                    ),
-                )
-            },
-            onDismiss = onDismissTimetable,
-        )
+                        dayOffset = dayOffset,
+                        nowMillis = uiState.nowMillis,
+                    )
+                },
+                loadDayTimetable = { dayOffset ->
+                    viewModel.loadStopLineDayTimetable(
+                        stop = req.stop,
+                        lineCode = req.lineCode,
+                        dayOffset = dayOffset,
+                        nowMillis = uiState.nowMillis,
+                    )
+                },
+                onOpenQuickAlertForDeparture = { tappedDep ->
+                    onOpenQuickAlertFromTimetable(
+                        buildQuickAlertRequestFromTimetable(
+                            request = req,
+                            stopArrivals = uiState.stopArrivals,
+                            tappedDeparture = tappedDep,
+                        ),
+                    )
+                },
+                onDismiss = onDismissTimetable,
+            )
+        }
     }
 
     quickAlertRequest?.let { req ->

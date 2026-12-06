@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -67,6 +68,7 @@ import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.GttOutageKind
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.StopArrival
+import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isTurinTramLine
@@ -89,6 +91,7 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.data.model.VehicleHealthAssessment
+import kotlin.math.roundToInt
 
 @Composable
 internal fun MapOutageBanner(
@@ -274,6 +277,23 @@ internal fun WideInspectorCardSlot(
     onFocusArrivalBus: (StopArrival, Int) -> Unit,
     onOpenQuickAlert: (QuickOneShotAlertRequest) -> Unit,
     onOpenLineTimetable: (StopLineTimetableRequest) -> Unit = {},
+    onDismissTimetable: () -> Unit = {},
+    getFastCachedTimetable: (StopLineTimetableRequest, Int) -> StopLineDayTimetable? = { _, _ -> null },
+    loadDayTimetable: suspend (StopLineTimetableRequest, Int) -> StopLineDayTimetable = { req, dayOffset ->
+        StopLineDayTimetable(
+            stopId = req.stop.stopId,
+            lineCode = req.lineCode,
+            dayOffset = dayOffset,
+            dateYyyymmdd = 0,
+            dayOfWeekCalendar = 1,
+            dayOfMonth = 1,
+            monthZeroBased = 0,
+            departures = emptyList(),
+            primaryHeadsign = req.headsign,
+            sourceAvailable = false,
+            isCalendarExpired = false,
+        )
+    },
 ) {
     val view = LocalView.current
 var wideRenderedTarget by remember { mutableStateOf<MapInspectorTarget>(MapInspectorTarget.None) }
@@ -299,8 +319,17 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                 Color(palette.primaryArgb)
             }
         }
+        is MapInspectorTarget.StopTimetable -> {
+            if (colorByDir && t.stop.directionId == 1) {
+                Color(palette.secondaryArgb)
+            } else {
+                Color(palette.primaryArgb)
+            }
+        }
     }
     val wideScrollMax = (maxViewportHeight - 210.dp).coerceIn(110.dp, 356.dp)
+    val wideTimetableHeight = (maxViewportHeight - 176.dp).coerceIn(320.dp, 560.dp)
+    val wideExpandedMaxWidth = if (wideRenderedTarget is MapInspectorTarget.StopTimetable) 440.dp else 408.dp
 
     DynamicIslandMorphContainer(
         isExpanded = isWideExpanded,
@@ -318,7 +347,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
         dockCornerRadius = 26.dp,
         expandedCornerRadius = 24.dp,
         expandedHorizontalPadding = 0.dp,
-        expandedMaxWidth = 408.dp,
+        expandedMaxWidth = wideExpandedMaxWidth,
         horizontalAnchor = Alignment.End,
         hideShellWhenCollapsed = true,
         animateInitialExpand = true,
@@ -332,18 +361,47 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                         MapInspectorTarget.None -> "none"
                         is MapInspectorTarget.Bus -> "bus_${target.vehicle.vehicleId}"
                         is MapInspectorTarget.Stop -> "stop_${target.stop.stopId}"
+                        is MapInspectorTarget.StopTimetable ->
+                            "timetable_${target.request.stop.stopId}_${target.request.lineCode}"
                     }
                 },
                 transitionSpec = {
-                    if (initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        val enterAnim = fadeIn(tween(170, delayMillis = 25, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.965f, animationSpec = tween(190, easing = FastOutSlowInEasing))
-                        val exitAnim = fadeOut(tween(95))
-                        enterAnim.togetherWith(exitAnim).using(
-                            SizeTransform(clip = false) { _, _ -> snap() },
-                        )
+                    val isDrillForward = initialState is MapInspectorTarget.Stop &&
+                        targetState is MapInspectorTarget.StopTimetable
+                    val isDrillBack = initialState is MapInspectorTarget.StopTimetable &&
+                        targetState is MapInspectorTarget.Stop
+                    when {
+                        initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None ->
+                            EnterTransition.None togetherWith ExitTransition.None
+
+                        isDrillForward -> {
+                            val enterAnim = fadeIn(tween(200, delayMillis = 35, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(235, easing = FastOutSlowInEasing)) { (it * 0.16f).roundToInt() }
+                            val exitAnim = fadeOut(tween(110, easing = FastOutSlowInEasing)) +
+                                slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) { -(it * 0.10f).roundToInt() }
+                            enterAnim.togetherWith(exitAnim).using(
+                                SizeTransform(clip = false) { _, _ -> snap() },
+                            )
+                        }
+
+                        isDrillBack -> {
+                            val enterAnim = fadeIn(tween(200, delayMillis = 35, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(235, easing = FastOutSlowInEasing)) { -(it * 0.16f).roundToInt() }
+                            val exitAnim = fadeOut(tween(110, easing = FastOutSlowInEasing)) +
+                                slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) { (it * 0.10f).roundToInt() }
+                            enterAnim.togetherWith(exitAnim).using(
+                                SizeTransform(clip = false) { _, _ -> snap() },
+                            )
+                        }
+
+                        else -> {
+                            val enterAnim = fadeIn(tween(170, delayMillis = 25, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.965f, animationSpec = tween(190, easing = FastOutSlowInEasing))
+                            val exitAnim = fadeOut(tween(95))
+                            enterAnim.togetherWith(exitAnim).using(
+                                SizeTransform(clip = false) { _, _ -> snap() },
+                            )
+                        }
                     }
                 },
                 label = "wide_inspector_card_transition",
@@ -440,6 +498,52 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             drawContainerSurface = false,
                             animateBodySize = false,
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    is MapInspectorTarget.StopTimetable -> {
+                        val req = target.request
+                        val existingRule = remember(
+                            uiState.stopArrivalAlertRules,
+                            req.stop.stopId,
+                            req.stop.displayCode,
+                            req.lineCode,
+                            uiState.nowMillis,
+                        ) {
+                            findActiveOneShotRuleForStopLine(
+                                rules = uiState.stopArrivalAlertRules,
+                                stopId = req.stop.stopId,
+                                stopCode = req.stop.displayCode,
+                                lineCode = req.lineCode,
+                                nowMillis = uiState.nowMillis,
+                            )
+                        }
+                        StopLineTimetableContent(
+                            request = req,
+                            nowMillis = uiState.nowMillis,
+                            existingOneShotRule = existingRule,
+                            isExistingOneShotLive = existingRule != null &&
+                                existingRule.id in uiState.activeLiveAlertRuleIds,
+                            getFastCachedTimetable = { dayOffset -> getFastCachedTimetable(req, dayOffset) },
+                            loadDayTimetable = { dayOffset -> loadDayTimetable(req, dayOffset) },
+                            onOpenQuickAlertForDeparture = { tappedDep ->
+                                onOpenQuickAlert(
+                                    buildQuickAlertRequestFromTimetable(
+                                        request = req,
+                                        stopArrivals = uiState.stopArrivals,
+                                        tappedDeparture = tappedDep,
+                                    ),
+                                )
+                            },
+                            onBackToStop = onDismissTimetable,
+                            onClosePanel = {
+                                onDismissTimetable()
+                                onSelectStop(null)
+                            },
+                            isInlineWidePanel = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(wideTimetableHeight),
                         )
                     }
                 }

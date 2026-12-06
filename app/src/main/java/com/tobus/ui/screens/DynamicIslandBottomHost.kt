@@ -65,6 +65,11 @@ internal sealed interface MapInspectorTarget {
         val isLoading: Boolean,
         val isFavorite: Boolean,
     ) : MapInspectorTarget
+
+    data class StopTimetable(
+        val stop: TransitStop,
+        val request: StopLineTimetableRequest,
+    ) : MapInspectorTarget
 }
 
 /**
@@ -202,6 +207,13 @@ fun CompactDynamicIslandDockAndInspector(
                 Color(palette.primaryArgb)
             }
         }
+        is MapInspectorTarget.StopTimetable -> {
+            if (colorByDir && t.stop.directionId == 1) {
+                Color(palette.secondaryArgb)
+            } else {
+                Color(palette.primaryArgb)
+            }
+        }
     }
 
     val maxCardScrollHeight = (maxAvailableHeight * 0.43f).coerceIn(190.dp, 332.dp)
@@ -223,7 +235,7 @@ fun CompactDynamicIslandDockAndInspector(
         onSwipeDismiss = {
             when (renderedTarget) {
                 is MapInspectorTarget.Bus -> onCloseBus()
-                is MapInspectorTarget.Stop -> onCloseStop()
+                is MapInspectorTarget.Stop, is MapInspectorTarget.StopTimetable -> onCloseStop()
                 MapInspectorTarget.None -> Unit
             }
         },
@@ -237,6 +249,8 @@ fun CompactDynamicIslandDockAndInspector(
                         MapInspectorTarget.None -> "none"
                         is MapInspectorTarget.Bus -> "bus_${target.vehicle.vehicleId}"
                         is MapInspectorTarget.Stop -> "stop_${target.stop.stopId}"
+                        is MapInspectorTarget.StopTimetable ->
+                            "timetable_${target.request.stop.stopId}_${target.request.lineCode}"
                     }
                 },
                 transitionSpec = {
@@ -292,15 +306,25 @@ fun CompactDynamicIslandDockAndInspector(
                         )
                     }
 
-                    is MapInspectorTarget.Stop -> {
-                        val stop = target.stop
+                    is MapInspectorTarget.Stop,
+                    is MapInspectorTarget.StopTimetable,
+                    -> {
+                        val stop = when (target) {
+                            is MapInspectorTarget.Stop -> target.stop
+                            is MapInspectorTarget.StopTimetable -> target.stop
+                        }
+                        val stopTerminus = (target as? MapInspectorTarget.Stop)?.terminusName
+                        val stopArrivals = (target as? MapInspectorTarget.Stop)?.arrivals ?: uiState.stopArrivals
+                        val stopLoading = (target as? MapInspectorTarget.Stop)?.isLoading ?: uiState.isLoadingStopArrivals
+                        val stopFav = (target as? MapInspectorTarget.Stop)?.isFavorite
+                            ?: uiState.isFavoriteStop(stop.stopId)
                         SelectedStopArrivalsCard(
                             stop = stop,
-                            terminusName = target.terminusName,
+                            terminusName = stopTerminus,
                             selectedLine = uiState.settings.selectedLine,
-                            arrivals = target.arrivals,
-                            isLoading = target.isLoading,
-                            isFavorite = target.isFavorite,
+                            arrivals = stopArrivals,
+                            isLoading = stopLoading,
+                            isFavorite = stopFav,
                             isLightBasemap = isLightBasemap,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,
@@ -329,7 +353,7 @@ fun CompactDynamicIslandDockAndInspector(
                                 )
                             },
                             onToggleFavorite = {
-                                val willBeFav = !target.isFavorite
+                                val willBeFav = !stopFav
                                 performLightHaptic(
                                     view,
                                     if (willBeFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,

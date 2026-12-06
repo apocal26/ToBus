@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
@@ -81,7 +82,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.R
+import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.ScheduledStopDeparture
+import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopLineTimetableRequest
@@ -128,8 +131,7 @@ private val TimelineBackingBrush = Brush.verticalGradient(
 
 /**
  * Liquid Glass Bottom Sheet displaying the official GTT theoretical ("tabellone") timetable
- * for a specific `(stop, lineCode)` across Today & Tomorrow in a clean editorial 4-column
- * timeline with accurately scroll-synced hour jump rail and unified Dynamic-Island alert dock.
+ * on compact smartphones, delegating layout & interaction to [StopLineTimetableContent].
  */
 @Composable
 internal fun StopLineTimetableDialog(
@@ -141,6 +143,60 @@ internal fun StopLineTimetableDialog(
     loadDayTimetable: suspend (dayOffset: Int) -> StopLineDayTimetable,
     onOpenQuickAlertForDeparture: (ScheduledStopDeparture?) -> Unit,
     onDismiss: () -> Unit,
+) {
+    val view = LocalView.current
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val lineAccent = if (request.stop.directionId == 1) secondaryAccent else primaryAccent
+
+    GlassBottomSheetDialog(
+        onDismissRequest = {
+            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+            onDismiss()
+        },
+        accentTint = lineAccent,
+        maxWidth = 540.dp,
+        heightFraction = 0.87f,
+        modifier = Modifier.testTag("stop_line_timetable_dialog"),
+    ) { dragDismissModifier ->
+        val animatedDismiss = LocalGlassModalDismiss.current ?: {
+            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+            onDismiss()
+        }
+        StopLineTimetableContent(
+            request = request,
+            nowMillis = nowMillis,
+            existingOneShotRule = existingOneShotRule,
+            isExistingOneShotLive = isExistingOneShotLive,
+            getFastCachedTimetable = getFastCachedTimetable,
+            loadDayTimetable = loadDayTimetable,
+            onOpenQuickAlertForDeparture = onOpenQuickAlertForDeparture,
+            onClosePanel = { animatedDismiss() },
+            isInlineWidePanel = false,
+            dragDismissModifier = dragDismissModifier,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/**
+ * Shared timetable body rendered inside [StopLineTimetableDialog] on smartphones or inline
+ * inside the wide-screen Dynamic Island inspector panel on tablets.
+ */
+@Composable
+internal fun StopLineTimetableContent(
+    request: StopLineTimetableRequest,
+    nowMillis: Long,
+    existingOneShotRule: StopArrivalAlertRule?,
+    isExistingOneShotLive: Boolean,
+    getFastCachedTimetable: (dayOffset: Int) -> StopLineDayTimetable?,
+    loadDayTimetable: suspend (dayOffset: Int) -> StopLineDayTimetable,
+    onOpenQuickAlertForDeparture: (ScheduledStopDeparture?) -> Unit,
+    onClosePanel: () -> Unit,
+    isInlineWidePanel: Boolean = false,
+    onBackToStop: (() -> Unit)? = null,
+    dragDismissModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
@@ -258,33 +314,46 @@ internal fun StopLineTimetableDialog(
         }
     }
 
-    GlassBottomSheetDialog(
-        onDismissRequest = {
-            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-            onDismiss()
-        },
-        accentTint = lineAccent,
-        maxWidth = 540.dp,
-        heightFraction = 0.87f,
-        modifier = Modifier.testTag("stop_line_timetable_dialog"),
-    ) { dragDismissModifier ->
-        val animatedDismiss = LocalGlassModalDismiss.current ?: {
-            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-            onDismiss()
-        }
+    val rootModifier = if (isInlineWidePanel) {
+        modifier.testTag("stop_line_timetable_dialog")
+    } else {
+        modifier
+    }
 
-        // 1. Refined Architectural Header (drag-to-dismiss enabled)
+    Column(modifier = rootModifier) {
+        // 1. Refined Architectural Header (with inline Back navigation on wide tablet panel)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(dragDismissModifier)
-                .padding(start = 18.dp, end = 8.dp, top = 4.dp, bottom = 11.dp),
+                .padding(
+                    start = if (isInlineWidePanel) 8.dp else 18.dp,
+                    end = 8.dp,
+                    top = if (isInlineWidePanel) 10.dp else 4.dp,
+                    bottom = 11.dp,
+                ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (isInlineWidePanel && onBackToStop != null) {
+                    StopHeaderGhostActionButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = tr("Torna agli arrivi della fermata", "Back to stop arrivals"),
+                        tint = TextPrimary.copy(alpha = 0.92f),
+                        iconSize = 18.dp,
+                        buttonSize = 48.dp,
+                        showSubtleBackdrop = true,
+                        onClick = {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            onBackToStop()
+                        },
+                        modifier = Modifier.testTag("timetable_back_button"),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -357,7 +426,10 @@ internal fun StopLineTimetableDialog(
                     iconSize = 17.dp,
                     buttonSize = 48.dp,
                     showSubtleBackdrop = true,
-                    onClick = { animatedDismiss() },
+                    onClick = {
+                        performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                        onClosePanel()
+                    },
                     modifier = Modifier.testTag("close_timetable_dialog_button"),
                 )
             }
@@ -365,7 +437,7 @@ internal fun StopLineTimetableDialog(
             // Crisp, legible inline theoretical timetable notice
             Row(
                 modifier = Modifier
-                    .padding(end = 10.dp)
+                    .padding(start = if (isInlineWidePanel) 10.dp else 0.dp, end = 10.dp)
                     .background(Color(0x0EFFFFFF), RoundedCornerShape(999.dp))
                     .border(0.65.dp, Color(0x18FFFFFF), RoundedCornerShape(999.dp))
                     .padding(horizontal = 9.dp, vertical = 4.dp)
@@ -380,10 +452,17 @@ internal fun StopLineTimetableDialog(
                     modifier = Modifier.size(12.dp),
                 )
                 Text(
-                    text = tr(
-                        "Tabellone teorico GTT · non in tempo reale, possibili ritardi",
-                        "Theoretical GTT timetable · not live-tracked, delays possible",
-                    ),
+                    text = if (isInlineWidePanel) {
+                        tr(
+                            "Tabellone teorico GTT · non in tempo reale",
+                            "Theoretical GTT timetable · not live-tracked",
+                        )
+                    } else {
+                        tr(
+                            "Tabellone teorico GTT · non in tempo reale, possibili ritardi",
+                            "Theoretical GTT timetable · not live-tracked, delays possible",
+                        )
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                     color = TextPrimary.copy(alpha = 0.68f),
                     maxLines = 1,
@@ -687,6 +766,7 @@ internal fun StopLineTimetableDialog(
                             actionLabel = tr("Riprova", "Retry"),
                             actionIcon = Icons.Rounded.Refresh,
                             accent = lineAccent,
+                            applyNavBarPadding = !isInlineWidePanel,
                             onAction = {
                                 loadedByOffset.remove(selectedDay.offset)
                                 reloadNonce++
@@ -708,6 +788,7 @@ internal fun StopLineTimetableDialog(
                             },
                             actionIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             accent = lineAccent,
+                            applyNavBarPadding = !isInlineWidePanel,
                             onAction = { selectedDay = TimetableDayTab.TOMORROW },
                         )
                     }
@@ -719,14 +800,22 @@ internal fun StopLineTimetableDialog(
                         val canScrollDown by remember(readyListState) {
                             derivedStateOf { readyListState.canScrollForward }
                         }
-                        val navBarBottom = WindowInsets.navigationBars
-                            .asPaddingValues()
-                            .calculateBottomPadding()
-                        val gestureBottom = WindowInsets.mandatorySystemGestures
-                            .asPaddingValues()
-                            .calculateBottomPadding()
-                        val safeBottomInset = maxOf(navBarBottom, gestureBottom, 30.dp)
-                        val bottomListPadding = safeBottomInset + if (selectedDeparture != null) 128.dp else 86.dp
+                        val safeBottomInset = if (isInlineWidePanel) {
+                            12.dp
+                        } else {
+                            val navBarBottom = WindowInsets.navigationBars
+                                .asPaddingValues()
+                                .calculateBottomPadding()
+                            val gestureBottom = WindowInsets.mandatorySystemGestures
+                                .asPaddingValues()
+                                .calculateBottomPadding()
+                            maxOf(navBarBottom, gestureBottom, 30.dp)
+                        }
+                        val bottomListPadding = safeBottomInset + if (selectedDeparture != null) {
+                            if (isInlineWidePanel) 108.dp else 128.dp
+                        } else {
+                            if (isInlineWidePanel) 70.dp else 86.dp
+                        }
                         val dayAnimKey = selectedDay.offset * 10 + if (showPastDepartures) 1 else 0
 
                         LazyColumn(
@@ -737,7 +826,11 @@ internal fun StopLineTimetableDialog(
                                 .drawWithContent {
                                     drawContent()
                                     val topFadePx = 16.dp.toPx().coerceAtMost(size.height * 0.14f)
-                                    val bottomFadeDp = if (selectedDeparture != null) 114.dp else 92.dp
+                                    val bottomFadeDp = if (selectedDeparture != null) {
+                                        if (isInlineWidePanel) 98.dp else 114.dp
+                                    } else {
+                                        if (isInlineWidePanel) 74.dp else 92.dp
+                                    }
                                     val bottomFadePx = bottomFadeDp.toPx().coerceAtMost(size.height * 0.34f)
                                     if (canScrollUp && topFadePx > 0f) {
                                         drawRect(
@@ -861,15 +954,19 @@ internal fun StopLineTimetableDialog(
                 }
             }
 
-            // Compute safe bottom clearance reliably even inside edge-to-edge Dialog windows where
-            // WindowInsets.navigationBars may under-report the gesture bar height.
-            val dockNavBottom = WindowInsets.navigationBars
-                .asPaddingValues()
-                .calculateBottomPadding()
-            val dockGestureBottom = WindowInsets.mandatorySystemGestures
-                .asPaddingValues()
-                .calculateBottomPadding()
-            val dockSafeBottomPadding = maxOf(dockNavBottom, dockGestureBottom, 30.dp) + 10.dp
+            // Compute safe bottom clearance: compact panel-relative padding when inline on tablet,
+            // gesture-bar-safe clearance when inside an edge-to-edge full-screen Dialog on smartphone.
+            val dockSafeBottomPadding = if (isInlineWidePanel) {
+                12.dp
+            } else {
+                val dockNavBottom = WindowInsets.navigationBars
+                    .asPaddingValues()
+                    .calculateBottomPadding()
+                val dockGestureBottom = WindowInsets.mandatorySystemGestures
+                    .asPaddingValues()
+                    .calculateBottomPadding()
+                maxOf(dockNavBottom, dockGestureBottom, 30.dp) + 10.dp
+            }
 
             // Deep, smooth bottom veil so scrolled hours dissolve completely before reaching the floating dock
             if (bodyKey.startsWith("ready_")) {
@@ -877,7 +974,7 @@ internal fun StopLineTimetableDialog(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(94.dp + dockSafeBottomPadding)
+                        .height((if (isInlineWidePanel) 74.dp else 94.dp) + dockSafeBottomPadding)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
@@ -994,6 +1091,39 @@ internal fun StopLineTimetableDialog(
     }
 }
 
+internal fun findActiveOneShotRuleForStopLine(
+    rules: List<StopArrivalAlertRule>,
+    stopId: String,
+    stopCode: String,
+    lineCode: String,
+    nowMillis: Long,
+): StopArrivalAlertRule? = rules.firstOrNull { rule ->
+    rule.enabled &&
+        rule.isOneShot &&
+        !ArrivalScheduleCalculator.isOneShotRuleExpired(rule, nowMillis) &&
+        rule.lineCode.equals(lineCode, ignoreCase = true) &&
+        (rule.stopId.equals(stopId, ignoreCase = true) ||
+            rule.stopCode.equals(stopCode, ignoreCase = true))
+}
+
+internal fun buildQuickAlertRequestFromTimetable(
+    request: StopLineTimetableRequest,
+    stopArrivals: List<StopArrival>,
+    tappedDeparture: ScheduledStopDeparture?,
+): QuickOneShotAlertRequest {
+    val liveArrivalsForLine = stopArrivals
+        .filter { it.lineCode.equals(request.lineCode, ignoreCase = true) }
+        .ifEmpty { request.lineArrivals }
+    return QuickOneShotAlertRequest(
+        stop = request.stop,
+        lineCode = request.lineCode,
+        headsign = tappedDeparture?.headsign?.takeIf { it.isNotBlank() } ?: request.headsign,
+        lineArrivals = liveArrivalsForLine,
+        preselectedArrivalEpochSeconds = tappedDeparture?.epochSeconds,
+        preselectedArrivalClockLabel = tappedDeparture?.clockTime,
+    )
+}
+
 @Composable
 private fun TimetableEmptyStateCard(
     title: String,
@@ -1001,12 +1131,13 @@ private fun TimetableEmptyStateCard(
     actionLabel: String?,
     actionIcon: androidx.compose.ui.graphics.vector.ImageVector,
     accent: Color,
+    applyNavBarPadding: Boolean = true,
     onAction: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .navigationBarsPadding()
+            .then(if (applyNavBarPadding) Modifier.navigationBarsPadding() else Modifier)
             .padding(horizontal = 22.dp, vertical = 18.dp),
         contentAlignment = Alignment.Center,
     ) {

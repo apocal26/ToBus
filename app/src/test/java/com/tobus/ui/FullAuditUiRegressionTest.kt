@@ -19,16 +19,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.AlertTimeRange
 import com.tobus.data.model.LineSummary
+import com.tobus.data.model.ScheduledStopDeparture
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
+import com.tobus.data.model.StopLineDayTimetable
+import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.ui.components.WidgetLinePickerSheet
@@ -36,12 +41,16 @@ import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.screens.GlassTimePickerDialog
 import com.tobus.ui.screens.GttAlertsDialog
+import com.tobus.ui.screens.MapInspectorTarget
 import com.tobus.ui.screens.SelectedStopArrivalsCard
 import com.tobus.ui.screens.StopArrivalAlertsScreen
+import com.tobus.ui.screens.WideInspectorCardSlot
 import com.tobus.ui.theme.ToBusTheme
+import com.tobus.ui.viewmodel.ToBusUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -359,5 +368,131 @@ class FullAuditUiRegressionTest {
         assertEquals("Dynamic Island must settle cleanly back to dock (never stuck open)", 1, collapseSettledCalls)
         assertFalse("Expanded content must unmount after collapse settles", keepMounted)
         composeRule.onNodeWithTag("test_dock_content").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1280dp-h800dp-xhdpi")
+    fun wideInspectorCardSlot_drillsIntoInlineTimetableWithoutModalScrimAndStepsBackSmoothly() {
+        val nowMillis = 1_765_020_000_000L
+        val nowSec = nowMillis / 1000L
+        val stop = TransitStop(
+            stopId = "317",
+            stopCode = "317",
+            name = "Santa Rita",
+            lat = 45.0410,
+            lon = 7.6380,
+            directionId = 0,
+        )
+        val arrivals = listOf(
+            StopArrival(
+                lineCode = "12",
+                headsign = "Porta Nuova, C. Vittorio Emanuele II",
+                arrivalEpochSeconds = nowSec + 420L,
+                isRealtime = true,
+            ),
+        )
+        val sampleDayTimetable = StopLineDayTimetable(
+            stopId = stop.stopId,
+            lineCode = "12",
+            dayOffset = 0,
+            dateYyyymmdd = 20261206,
+            dayOfWeekCalendar = 1,
+            dayOfMonth = 6,
+            monthZeroBased = 11,
+            departures = listOf(
+                ScheduledStopDeparture(
+                    epochSeconds = nowSec + 420L,
+                    hourOfDay = 11,
+                    minuteOfHour = 34,
+                    isPostMidnight = false,
+                    headsign = "Porta Nuova",
+                    tripId = "T1",
+                ),
+            ),
+            primaryHeadsign = "Porta Nuova",
+            sourceAvailable = true,
+            isCalendarExpired = false,
+        )
+
+        var selectedStop by mutableStateOf<TransitStop?>(stop)
+        var timetableRequest by mutableStateOf<StopLineTimetableRequest?>(null)
+
+        composeRule.setContent {
+            ToBusTheme {
+                val target = when {
+                    selectedStop != null && timetableRequest != null ->
+                        MapInspectorTarget.StopTimetable(stop = selectedStop!!, request = timetableRequest!!)
+                    selectedStop != null ->
+                        MapInspectorTarget.Stop(
+                            stop = selectedStop!!,
+                            terminusName = "Porta Nuova",
+                            arrivals = arrivals,
+                            isLoading = false,
+                            isFavorite = false,
+                        )
+                    else -> MapInspectorTarget.None
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WideInspectorCardSlot(
+                        wideInspectorTarget = target,
+                        uiState = ToBusUiState(
+                            selectedStop = selectedStop,
+                            stopArrivals = arrivals,
+                            nowMillis = nowMillis,
+                        ),
+                        isLightBasemap = false,
+                        maxViewportHeight = 800.dp,
+                        isFollowingSelectedBus = false,
+                        onSelectLine = {},
+                        onSelectVehicle = {},
+                        onSelectStop = { selectedStop = it },
+                        onToggleFavoriteStop = {},
+                        onRefreshStopArrivals = {},
+                        onFocusArrivalBus = { _, _ -> },
+                        onOpenQuickAlert = {},
+                        onOpenLineTimetable = { timetableRequest = it },
+                        onDismissTimetable = { timetableRequest = null },
+                        getFastCachedTimetable = { _, _ -> sampleDayTimetable },
+                        loadDayTimetable = { _, _ -> sampleDayTimetable },
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.waitForIdle()
+
+        // 1. Open timetable from Stop card
+        composeRule.onNodeWithTag("line_timetable_chip_12").assertIsDisplayed().performClick()
+        composeRule.mainClock.advanceTimeBy(550L)
+        composeRule.waitForIdle()
+
+        // Must render inline without any separate GlassModalDialog scrim overlay
+        assertNotNull(timetableRequest)
+        composeRule.onNodeWithTag("stop_line_timetable_dialog", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onAllNodesWithTag("glass_modal_scrim").let { nodes ->
+            assertEquals("Inline tablet timetable must not spawn a modal scrim", 0, nodes.fetchSemanticsNodes().size)
+        }
+        composeRule.onNodeWithText("11:34").assertIsDisplayed()
+
+        // 2. Tap Back arrow -> smoothly returns to the Stop Arrivals view inside the same panel
+        composeRule.onNodeWithTag("timetable_back_button").assertIsDisplayed().performClick()
+        composeRule.mainClock.advanceTimeBy(550L)
+        composeRule.waitForIdle()
+
+        assertNull("Tapping Back must clear timetableRequest back to Stop Arrivals", timetableRequest)
+        assertNotNull("Stop inspector must remain open after stepping back", selectedStop)
+        composeRule.onNodeWithTag("close_stop_card_button").assertIsDisplayed()
+
+        // 3. Re-open timetable and tap Close (✕) -> closes the whole inspector cleanly
+        composeRule.onNodeWithTag("line_timetable_chip_12").performClick()
+        composeRule.mainClock.advanceTimeBy(550L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("close_timetable_dialog_button").assertIsDisplayed().performClick()
+        composeRule.mainClock.advanceTimeBy(550L)
+        composeRule.waitForIdle()
+
+        assertNull(timetableRequest)
+        assertNull("Tapping Close from inline timetable should close the inspector", selectedStop)
     }
 }

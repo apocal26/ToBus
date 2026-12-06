@@ -238,14 +238,15 @@ private fun ToBusApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val rootView = LocalView.current
 
-    LaunchedEffect(uiState.selectedStop?.stopId) {
+    LaunchedEffect(uiState.selectedStop?.stopId, uiState.selectedVehicle?.vehicleId) {
         if (quickAlertRequest != null &&
             !quickAlertRequest?.stop?.stopId.equals(uiState.selectedStop?.stopId, ignoreCase = true)
         ) {
             quickAlertRequest = null
         }
         if (timetableRequest != null &&
-            !timetableRequest?.stop?.stopId.equals(uiState.selectedStop?.stopId, ignoreCase = true)
+            (uiState.selectedVehicle != null ||
+                !timetableRequest?.stop?.stopId.equals(uiState.selectedStop?.stopId, ignoreCase = true))
         ) {
             timetableRequest = null
         }
@@ -675,6 +676,24 @@ private fun ToBusApp(
                     onBusFollowStateChange = { isFollowingSelectedBus = it },
                     onOpenQuickAlert = { quickAlertRequest = it },
                     onOpenLineTimetable = { timetableRequest = it },
+                    activeTimetableRequest = if (useNavigationRail) timetableRequest else null,
+                    onDismissTimetable = { timetableRequest = null },
+                    getFastCachedTimetable = { req, dayOffset ->
+                        viewModel.getStopLineDayTimetableFast(
+                            stop = req.stop,
+                            lineCode = req.lineCode,
+                            dayOffset = dayOffset,
+                            nowMillis = uiState.nowMillis,
+                        )
+                    },
+                    loadDayTimetable = { req, dayOffset ->
+                        viewModel.loadStopLineDayTimetable(
+                            stop = req.stop,
+                            lineCode = req.lineCode,
+                            dayOffset = dayOffset,
+                            nowMillis = uiState.nowMillis,
+                        )
+                    },
                     topToastSlot = if (toastAtTop) {
                         {
                             SnackbarHost(hostState = snackbarHostState) { data ->
@@ -887,27 +906,28 @@ private fun ToBusApp(
                     }
                 }
             }
-        }
 
-        ToBusAppOverlays(
-            uiState = uiState,
-            viewModel = viewModel,
-            showLinePicker = showLinePicker,
-            pendingPinMapPreviewSize = pendingPinMapPreviewSize,
-            onDismissPinMapWidget = { pendingPinMapPreviewSize = null },
-            showPinStopWidgetConfigurator = showPinStopWidgetConfigurator,
-            onDismissPinStopWidget = { showPinStopWidgetConfigurator = false },
-            showArrivalAlertsScreen = showArrivalAlertsScreen,
-            onDismissArrivalAlertsScreen = { showArrivalAlertsScreen = false },
-            quickAlertRequest = quickAlertRequest,
-            onDismissQuickAlert = { quickAlertRequest = null },
-            timetableRequest = timetableRequest,
-            onDismissTimetable = { timetableRequest = null },
-            onOpenQuickAlertFromTimetable = { quickAlertRequest = it },
-            ensureNotificationPermissionThen = ensureNotificationPermissionThen,
-            onSelectSearchedStop = selectSearchedStop,
-            onCloseLinePicker = closeLinePicker,
-        )
+            ToBusAppOverlays(
+                uiState = uiState,
+                viewModel = viewModel,
+                showLinePicker = showLinePicker,
+                pendingPinMapPreviewSize = pendingPinMapPreviewSize,
+                onDismissPinMapWidget = { pendingPinMapPreviewSize = null },
+                showPinStopWidgetConfigurator = showPinStopWidgetConfigurator,
+                onDismissPinStopWidget = { showPinStopWidgetConfigurator = false },
+                showArrivalAlertsScreen = showArrivalAlertsScreen,
+                onDismissArrivalAlertsScreen = { showArrivalAlertsScreen = false },
+                quickAlertRequest = quickAlertRequest,
+                onDismissQuickAlert = { quickAlertRequest = null },
+                timetableRequest = timetableRequest,
+                isWideScreen = useNavigationRail,
+                onDismissTimetable = { timetableRequest = null },
+                onOpenQuickAlertFromTimetable = { quickAlertRequest = it },
+                ensureNotificationPermissionThen = ensureNotificationPermissionThen,
+                onSelectSearchedStop = selectSearchedStop,
+                onCloseLinePicker = closeLinePicker,
+            )
+        }
     }
     }
     }
