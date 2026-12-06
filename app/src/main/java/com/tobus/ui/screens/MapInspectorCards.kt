@@ -590,11 +590,11 @@ internal fun formatTerminusDepartureHint(
     }
     return when {
         info.isExactVehicleTrip && info.isRealtime ->
-            tr("Partenza stimata · $clock ($rel)", "Est. departure · $clock ($rel)")
+            tr("Partenza live · $clock ($rel)", "Live departure · $clock ($rel)")
         info.isExactVehicleTrip ->
-            tr("Partenza corsa · $clock ($rel)", "Trip departure · $clock ($rel)")
+            tr("Corsa assegnata · $clock ($rel)", "Assigned trip · $clock ($rel)")
         else ->
-            tr("Partenza prevista · $clock ($rel)", "Scheduled departure · $clock ($rel)")
+            tr("Prossima da orario · $clock ($rel)", "Next on timetable · $clock ($rel)")
     }
 }
 

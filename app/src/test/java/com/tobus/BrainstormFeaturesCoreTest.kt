@@ -387,13 +387,19 @@ class BrainstormFeaturesCoreTest {
         val hint = formatTerminusDepartureHint(resolved, nowMillis)
         assertNotNull(hint)
         assertTrue(hint!!.contains("6 min"))
+        assertTrue(hint.startsWith("Partenza live") || hint.startsWith("Live departure"))
+
+        val assignedStatic = resolved.copy(isRealtime = false, isExactVehicleTrip = true)
+        val assignedHint = formatTerminusDepartureHint(assignedStatic, nowMillis)
+        assertNotNull(assignedHint)
+        assertTrue(assignedHint!!.startsWith("Corsa assegnata") || assignedHint.startsWith("Assigned trip"))
 
         val scheduledOnly = resolved.copy(isRealtime = false, isExactVehicleTrip = false)
         val scheduledHint = formatTerminusDepartureHint(scheduledOnly, nowMillis)
         assertNotNull(scheduledHint)
         assertTrue(
-            scheduledHint!!.startsWith("Partenza prevista") ||
-                scheduledHint.startsWith("Scheduled departure"),
+            scheduledHint!!.startsWith("Prossima da orario") ||
+                scheduledHint.startsWith("Next on timetable"),
         )
 
         // Out-of-window departure (>60m) produces null hint
