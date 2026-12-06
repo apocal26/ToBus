@@ -40,6 +40,7 @@ import com.tobus.map.MapTileManager
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.viewmodel.CameraFlyRequest
 import com.tobus.ui.viewmodel.UserLocationState
+import com.tobus.util.CrashDiagnosticsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
@@ -307,6 +308,7 @@ fun InteractiveTurinMap(
     val failListener = remember(mapView) {
         MapView.OnDidFailLoadingMapListener { err ->
             Log.w(MAP_LOG_TAG, "MapLibre load warning: $err")
+            CrashDiagnosticsStore.recordBreadcrumb("MAP_FAIL", err.take(120))
         }
     }
 
@@ -314,7 +316,10 @@ fun InteractiveTurinMap(
         MapViewLifecycleController(
             delegate = object : MapViewLifecycleDelegate {
                 override fun onCreate() {
-                    if (!mapView.isDestroyed) mapView.onCreate(null)
+                    if (!mapView.isDestroyed) {
+                        CrashDiagnosticsStore.recordBreadcrumb("MAP_CREATE", "style=${mapStyle.id}")
+                        mapView.onCreate(null)
+                    }
                 }
 
                 override fun onStart() {
@@ -322,11 +327,17 @@ fun InteractiveTurinMap(
                 }
 
                 override fun onResume() {
-                    if (!mapView.isDestroyed) mapView.onResume()
+                    if (!mapView.isDestroyed) {
+                        CrashDiagnosticsStore.recordBreadcrumb("MAP_RESUME")
+                        mapView.onResume()
+                    }
                 }
 
                 override fun onPause() {
-                    if (!mapView.isDestroyed) mapView.onPause()
+                    if (!mapView.isDestroyed) {
+                        CrashDiagnosticsStore.recordBreadcrumb("MAP_PAUSE", flushSoon = true)
+                        mapView.onPause()
+                    }
                 }
 
                 override fun onStop() {
@@ -337,6 +348,8 @@ fun InteractiveTurinMap(
                     activeStyle = null
                     mapLibreMap = null
                     latestOnMapReadyChanged(false)
+                    CrashDiagnosticsStore.updateRuntimeState(mapReady = false)
+                    CrashDiagnosticsStore.recordBreadcrumb("MAP_DESTROY", flushSoon = true)
                     runCatching { mapView.removeOnDidFailLoadingMapListener(failListener) }
                 }
 
@@ -713,10 +726,13 @@ fun InteractiveTurinMap(
                     pushExternalBusToStyle(style, busMotionProgress.value)
                 }.onFailure { err ->
                     Log.e(MAP_LOG_TAG, "Failed setting up transit layers", err)
+                    CrashDiagnosticsStore.recordBreadcrumb("MAP_STYLE_ERR", "${err.javaClass.simpleName}: ${err.message}", flushSoon = true)
                 }
                 if (!isMapAlive() || !style.isFullyLoaded) return@setStyle
                 activeStyle = style
                 styleReadyTick++
+                CrashDiagnosticsStore.updateRuntimeState(mapReady = true)
+                CrashDiagnosticsStore.recordBreadcrumb("MAP_STYLE_OK", "style=${mapStyle.id} pat=${latestRoutePatterns.size} bus=${latestVehicles.size}")
                 latestOnMapReadyChanged(true)
             }
         }.onFailure { err ->

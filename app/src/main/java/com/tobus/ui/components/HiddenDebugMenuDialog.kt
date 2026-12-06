@@ -62,6 +62,9 @@ import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tobus.ui.theme.AccentRed
+import com.tobus.util.CrashDiagnosticsStore
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,7 +74,8 @@ import java.util.Date
 import java.util.Locale
 
 private enum class DebugMenuTab(val labelIt: String, val tag: String) {
-    STATUS("Stato & Fonti", "debug_tab_status"),
+    STATUS("Stato", "debug_tab_status"),
+    CRASH("Crash", "debug_tab_crash"),
     TESTS("Test", "debug_tab_tests"),
     LOGS("Log", "debug_tab_logs"),
 }
@@ -97,8 +101,10 @@ fun HiddenDebugMenuDialog(
     var logEntries by remember { mutableStateOf<List<DiagnosticLogEntry>>(emptyList()) }
     var isRunningAction by remember { mutableStateOf(false) }
     var showGithubRepoDialog by remember { mutableStateOf(false) }
+    val crashRecords by CrashDiagnosticsStore.recordsFlow.collectAsStateWithLifecycle()
+    val realCrashCount = remember(crashRecords) { crashRecords.count { it.kind.isRealCrash } }
     var lastActionOutput by remember {
-        mutableStateOf("Pronto. Apri Stato & Fonti, esegui Test o copia il Report dalla scheda Log.")
+        mutableStateOf("Pronto. Apri Stato, Crash, esegui Test o copia il Report dalla scheda Log.")
     }
 
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.ITALY) }
@@ -213,6 +219,8 @@ fun HiddenDebugMenuDialog(
             ) {
                 DebugMenuTab.entries.forEach { tab ->
                     val selected = tab == selectedTab
+                    val isCrashTabWithCrashes = tab == DebugMenuTab.CRASH && realCrashCount > 0
+                    val tabAccent = if (isCrashTabWithCrashes) AccentRed else AccentGold
                     val interaction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
@@ -223,22 +231,39 @@ fun HiddenDebugMenuDialog(
                                 refreshTick++
                             }
                             .background(
-                                if (selected) AccentGold.copy(alpha = 0.22f) else GlassPillFill,
+                                when {
+                                    selected -> tabAccent.copy(alpha = 0.22f)
+                                    isCrashTabWithCrashes -> AccentRed.copy(alpha = 0.12f)
+                                    else -> GlassPillFill
+                                },
                                 RoundedCornerShape(12.dp),
                             )
                             .border(
                                 1.dp,
-                                if (selected) AccentGold.copy(alpha = 0.65f) else GlassPillBorder,
+                                when {
+                                    selected -> tabAccent.copy(alpha = 0.65f)
+                                    isCrashTabWithCrashes -> AccentRed.copy(alpha = 0.45f)
+                                    else -> GlassPillBorder
+                                },
                                 RoundedCornerShape(12.dp),
                             )
                             .padding(horizontal = 6.dp, vertical = 8.dp)
                             .testTag(tab.tag),
                         contentAlignment = Alignment.Center,
                     ) {
+                        val tabLabel = when (tab) {
+                            DebugMenuTab.LOGS -> "${tab.labelIt} (${logEntries.size})"
+                            DebugMenuTab.CRASH -> if (crashRecords.isNotEmpty()) "${tab.labelIt} (${crashRecords.size})" else tab.labelIt
+                            else -> tab.labelIt
+                        }
                         Text(
-                            text = if (tab == DebugMenuTab.LOGS) "${tab.labelIt} (${logEntries.size})" else tab.labelIt,
+                            text = tabLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) AccentGold else TextPrimary,
+                            color = when {
+                                selected -> tabAccent
+                                isCrashTabWithCrashes -> AccentRed
+                                else -> TextPrimary
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -262,6 +287,10 @@ fun HiddenDebugMenuDialog(
                         snapshot = snapshot,
                         activeLinesCount = activeLinesCount,
                         inactiveLinesCount = inactiveLinesCount,
+                    )
+
+                    DebugMenuTab.CRASH -> CrashDiagnosticsContent(
+                        onStatusMessage = ::recordConsoleOutput,
                     )
 
                     DebugMenuTab.TESTS -> DebugTestsTab(
@@ -467,6 +496,16 @@ fun HiddenDebugMenuDialog(
                             )
                             recordConsoleOutput(msg)
                             refreshTick++
+                        },
+                        onGenerateTestCrash = {
+                            scope.launch {
+                                val rec = withContext(Dispatchers.IO) {
+                                    CrashDiagnosticsStore.recordSyntheticTestCrash(context)
+                                }
+                                recordConsoleOutput("Generato report crash di test (${rec.id}). Apro la scheda Crash.")
+                                selectedTab = DebugMenuTab.CRASH
+                                refreshTick++
+                            }
                         },
                     )
 

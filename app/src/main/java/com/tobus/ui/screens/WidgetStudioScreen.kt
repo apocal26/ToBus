@@ -105,6 +105,9 @@ import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.ui.viewmodel.WidgetPreviewSize
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tobus.ui.components.CrashDiagnosticsDialog
+import com.tobus.util.CrashDiagnosticsStore
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
@@ -157,6 +160,9 @@ fun WidgetStudioScreen(
     val context = LocalContext.current
     var showHiddenDebugDialog by remember { mutableStateOf(false) }
     var showBugReportDialog by remember { mutableStateOf(false) }
+    var showCrashDiagnosticsDialog by remember { mutableStateOf(false) }
+    val crashRecords by CrashDiagnosticsStore.recordsFlow.collectAsStateWithLifecycle()
+    val realCrashCount = remember(crashRecords) { crashRecords.count { it.kind.isRealCrash } }
     var pendingImportBackup by remember { mutableStateOf<ToBusConfigBackup?>(null) }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -220,6 +226,12 @@ fun WidgetStudioScreen(
         BugReportDialog(
             uiState = uiState,
             onDismiss = { showBugReportDialog = false },
+        )
+    }
+
+    if (showCrashDiagnosticsDialog) {
+        CrashDiagnosticsDialog(
+            onDismiss = { showCrashDiagnosticsDialog = false },
         )
     }
 
@@ -337,6 +349,8 @@ fun WidgetStudioScreen(
                             onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                             onOpenArrivalAlerts = onOpenArrivalAlerts,
                             onReportBug = { showBugReportDialog = true },
+                            onOpenCrashDiagnostics = { showCrashDiagnosticsDialog = true },
+                            crashCount = realCrashCount,
                             widgetShowcaseContent = null,
                         )
                         Spacer(modifier = Modifier.height(bottomNavClearance + 16.dp))
@@ -412,6 +426,8 @@ fun WidgetStudioScreen(
                         onOpenHiddenDebugMenu = { showHiddenDebugDialog = true },
                         onOpenArrivalAlerts = onOpenArrivalAlerts,
                         onReportBug = { showBugReportDialog = true },
+                        onOpenCrashDiagnostics = { showCrashDiagnosticsDialog = true },
+                        crashCount = realCrashCount,
                         widgetShowcaseContent = {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),

@@ -20,6 +20,7 @@ enum class DiagCategory(
     OUTAGE("OUTAGE", "Disservizi"),
     NET("NET", "Rete"),
     CACHE("CACHE", "Cache"),
+    CRASH("CRASH", "Crash"),
     DEBUG("DEBUG", "Debug"),
 }
 

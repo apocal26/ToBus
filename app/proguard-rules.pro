@@ -1,6 +1,8 @@
-# Keep readable stack traces for release diagnostics
--keepattributes SourceFile,LineNumberTable
--renamesourcefileattribute SourceFile
+# Keep readable stack traces (exact .kt filenames & line numbers) for release crash diagnostics
+-keepattributes SourceFile,LineNumberTable,Exceptions,InnerClasses
+
+# Application entrypoint & crash diagnostics
+-keep public class com.tobus.ToBusApplication { *; }
 
 # Android AppWidget providers & RemoteViewsService
 -keep public class com.tobus.widget.** { *; }

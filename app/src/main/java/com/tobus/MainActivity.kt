@@ -2,6 +2,8 @@ package com.tobus
 
 import android.Manifest
 import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -10,6 +12,8 @@ import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -97,12 +101,18 @@ import com.tobus.ui.viewmodel.ToBusViewModel
 import com.tobus.map.MapTileManager
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.StopArrivalLiveNotifier
+import com.tobus.ui.components.CrashDiagnosticsDialog
+import com.tobus.ui.components.PostCrashAlertBanner
 import com.tobus.ui.components.clearMapLibreSpriteCaches
 import com.tobus.ui.screens.CompactDynamicIslandDockAndInspector
 import com.tobus.ui.screens.QuickOneShotAlertRequest
 import com.tobus.ui.viewmodel.WidgetPreviewSize
+import com.tobus.util.CrashDiagnosticsStore
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 
 private data class PendingArrivalAlertDeepLink(
@@ -293,8 +303,43 @@ private fun ToBusApp(
     var timetableRequest by remember { mutableStateOf<StopLineTimetableRequest?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openAlertsRequestSeq by rememberSaveable { mutableLongStateOf(0L) }
+    var showCrashDiagnosticsDialog by remember { mutableStateOf(false) }
+    val unreadCrash by CrashDiagnosticsStore.unreadCrashFlow.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val appScope = rememberCoroutineScope()
     val rootView = LocalView.current
+
+    LaunchedEffect(
+        currentTab,
+        showLinePicker,
+        uiState.settings.selectedLine,
+        uiState.selectedStop?.stopId,
+        uiState.selectedVehicle?.vehicleId,
+        isForegroundActive,
+    ) {
+        val screenLabel = if (showLinePicker) "LINE_PICKER" else currentTab.name
+        CrashDiagnosticsStore.updateRuntimeState(
+            screen = screenLabel,
+            line = uiState.settings.selectedLine.ifBlank { "-" },
+            stop = uiState.selectedStop?.stopId ?: "-",
+            vehicle = uiState.selectedVehicle?.vehicleId ?: "-",
+            isForeground = isForegroundActive,
+        )
+    }
+
+    LaunchedEffect(currentTab, showLinePicker) {
+        CrashDiagnosticsStore.recordBreadcrumb(
+            "UI_SCREEN",
+            if (showLinePicker) "LINE_PICKER" else currentTab.name,
+        )
+    }
+
+    LaunchedEffect(uiState.settings.selectedLine) {
+        val line = uiState.settings.selectedLine.trim()
+        if (line.isNotEmpty()) {
+            CrashDiagnosticsStore.recordBreadcrumb("UI_LINE", line)
+        }
+    }
 
     LaunchedEffect(uiState.selectedStop?.stopId, uiState.selectedVehicle?.vehicleId) {
         if (quickAlertRequest != null &&
@@ -985,6 +1030,52 @@ private fun ToBusApp(
                 onSelectSearchedStop = selectSearchedStop,
                 onCloseLinePicker = closeLinePicker,
             )
+
+            // Non-blocking top banner on reopen right after a real uncaught JVM, native, ANR, or OOM crash
+            val activeUnreadCrash = unreadCrash
+            AnimatedVisibility(
+                visible = activeUnreadCrash != null && !showCrashDiagnosticsDialog,
+                enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { -it },
+                exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                if (activeUnreadCrash != null) {
+                    PostCrashAlertBanner(
+                        record = activeUnreadCrash,
+                        onCopy = {
+                            val reportText = CrashDiagnosticsStore.formatSingleCrashReport(activeUnreadCrash)
+                            val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("ToBus Crash Report", reportText))
+                            appScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    CrashDiagnosticsStore.markAllRead(appContext)
+                                }
+                                snackbarHostState.showSnackbar("Report crash copiato negli appunti")
+                            }
+                        },
+                        onOpenDetails = {
+                            showCrashDiagnosticsDialog = true
+                            appScope.launch(Dispatchers.IO) {
+                                CrashDiagnosticsStore.markAllRead(appContext)
+                            }
+                        },
+                        onDismiss = {
+                            appScope.launch(Dispatchers.IO) {
+                                CrashDiagnosticsStore.markAllRead(appContext)
+                            }
+                        },
+                    )
+                }
+            }
+
+            if (showCrashDiagnosticsDialog) {
+                CrashDiagnosticsDialog(
+                    onDismiss = { showCrashDiagnosticsDialog = false },
+                )
+            }
         }
     }
     }

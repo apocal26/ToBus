@@ -66,6 +66,7 @@ import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.util.CrashDiagnosticsStore
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -94,6 +95,7 @@ internal enum class DebugLogFilter(
     MQTT("MQTT", setOf(DiagCategory.MQTT)),
     ROUTES_STOPS("Percorsi/Fermate", setOf(DiagCategory.ROUTE, DiagCategory.STOP, DiagCategory.CACHE)),
     ALERTS("Avvisi", setOf(DiagCategory.ALERTS)),
+    CRASH("Crash", setOf(DiagCategory.CRASH)),
     OUTAGE_NET("Disservizi/Rete", setOf(DiagCategory.OUTAGE, DiagCategory.NET, DiagCategory.DEBUG)),
 }
 
@@ -345,6 +347,7 @@ internal fun DebugTestsTab(
     onEditGithubRepo: () -> Unit = {},
     includeBetaUpdates: Boolean = false,
     onToggleIncludeBetaUpdates: (Boolean) -> Unit = {},
+    onGenerateTestCrash: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DebugGroupHeader("LINGUA INTERFACCIA (TEST LOCALIZZAZIONE)")
@@ -514,6 +517,17 @@ internal fun DebugTestsTab(
             enabled = !isRunningAction,
             testTag = "debug_edit_github_repo",
             onClick = onEditGithubRepo,
+        )
+
+        DebugGroupHeader("STABILITÀ & DIAGNOSTICA CRASH")
+        DebugActionButton(
+            title = "Genera crash di test (sicuro, senza chiudere)",
+            subtitle = "Salva un finto report [TEST] su disco per verificare copia, visualizzazione e file .txt",
+            icon = ToBusIcons.WarningAmber,
+            accent = AccentRed,
+            enabled = !isRunningAction,
+            testTag = "debug_generate_test_crash",
+            onClick = onGenerateTestCrash,
         )
     }
 }
@@ -713,6 +727,13 @@ internal fun buildFullDiagnosticReportText(
                     add(drop.formatLine(dropTimeFmt))
                 }
             }
+        }
+        val crashSection = CrashDiagnosticsStore.buildCompactDiagnosticReportSection(
+            context = context,
+            maxCrashes = 3,
+        )
+        if (crashSection.isNotEmpty()) {
+            addAll(crashSection)
         }
     }
     return ToBusDiagnosticsLog.formatReport(

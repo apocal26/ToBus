@@ -100,6 +100,8 @@ internal fun WidgetControlsColumn(
     onOpenHiddenDebugMenu: () -> Unit = {},
     onOpenArrivalAlerts: () -> Unit = {},
     onReportBug: () -> Unit = {},
+    onOpenCrashDiagnostics: () -> Unit = {},
+    crashCount: Int = 0,
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     val settings = uiState.settings
@@ -573,6 +575,8 @@ internal fun WidgetControlsColumn(
             onExportConfigBackup = onExportConfigBackup,
             onImportConfigBackup = onImportConfigBackup,
             onReportBug = onReportBug,
+            onOpenCrashDiagnostics = onOpenCrashDiagnostics,
+            crashCount = crashCount,
             onOpenCredits = { showCreditsDialog = true },
             widgetShowcaseContent = widgetShowcaseContent,
         )
