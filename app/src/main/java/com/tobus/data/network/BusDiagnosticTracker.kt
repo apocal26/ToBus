@@ -568,6 +568,7 @@ internal class BusDiagnosticTracker {
             append(" age=${ToBusDiagnosticsLog.formatDurationCompact(trace.gpsAgeSeconds)}")
             append(" stat=${ToBusDiagnosticsLog.formatDurationCompact(trace.stationarySeconds)}")
             append(" movAgo=${ToBusDiagnosticsLog.formatDurationCompact(trace.lastMovedAgoSeconds)}")
+            trace.bearing?.let { append(" brg=${it.roundToInt()}°") }
             trace.distRouteMeters?.let { append(" dRoute=${it}m") }
             trace.distTerminusMeters?.let { append(" dTerm=${it}m") }
             trace.depotName?.let { append(" depot=${it.removePrefix("Deposito ").trim()}(${if (trace.depotVerifiedPolygon) "OSM" else "seed"})") }

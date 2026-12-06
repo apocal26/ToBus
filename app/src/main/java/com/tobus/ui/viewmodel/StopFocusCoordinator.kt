@@ -35,10 +35,12 @@ internal class StopFocusCoordinator(
     private val onSelectLine: (String) -> Unit,
 ) {
     private var stopArrivalsJob: Job? = null
+    private var reconcileStopJob: Job? = null
     private var focusArrivalJob: Job? = null
     private var stopSearchJob: Job? = null
     private var stopSearchSeq: Long = 0L
     private var stopArrivalsSeq: Long = 0L
+    private var lastLiveReconcileAtMillis: Long = 0L
     private var returnStopAfterBus: TransitStop? = null
     private var returnStopArrivalsSnapshot: List<StopArrival> = emptyList()
     private var returnStopZoom: Double = 15.6
@@ -55,11 +57,13 @@ internal class StopFocusCoordinator(
 
     fun cancelSelectionJobs() {
         stopArrivalsJob?.cancel()
+        reconcileStopJob?.cancel()
         focusArrivalJob?.cancel()
     }
 
     fun selectStop(stop: TransitStop?) {
         stopArrivalsJob?.cancel()
+        reconcileStopJob?.cancel()
         focusArrivalJob?.cancel()
         clearReturnOriginStop()
         if (stop == null) {
@@ -407,6 +411,47 @@ internal class StopFocusCoordinator(
             } finally {
                 if (stopArrivalsSeq == seq && uiState.value.isLoadingStopArrivals) {
                     uiState.update { it.copy(isLoadingStopArrivals = false) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Re-reconciles the currently open stop popup in-memory against updated [ToBusUiState.lineVehicles]
+     * (e.g. when an MQTT push promotes a vehicle or updates its bearing/direction) with zero network I/O.
+     */
+    fun reconcileSelectedStopArrivalsFromLiveVehicles(nowMillis: Long = System.currentTimeMillis()) {
+        val state = uiState.value
+        val stop = state.selectedStop ?: return
+        if (state.isLoadingStopArrivals) return
+        if ((nowMillis - lastLiveReconcileAtMillis) < 2_000L) return
+        lastLiveReconcileAtMillis = nowMillis
+
+        val line = state.settings.selectedLine
+        val liveVehicles = state.lineVehicles
+        val routePatterns = state.routePatterns
+        val seqAtStart = stopArrivalsSeq
+        reconcileStopJob?.cancel()
+        reconcileStopJob = scope.launch {
+            val reconciled = withContext(Dispatchers.Default) {
+                repository.reconcileCachedStopArrivals(
+                    stop = stop,
+                    preferredLine = line,
+                    liveVehicles = liveVehicles,
+                    routePatterns = routePatterns,
+                    nowMillis = nowMillis,
+                )
+            } ?: return@launch
+            if (stopArrivalsSeq == seqAtStart && uiState.value.selectedStop?.stopId == stop.stopId) {
+                uiState.update { current ->
+                    if (current.selectedStop?.stopId != stop.stopId || current.stopArrivals == reconciled) {
+                        current
+                    } else {
+                        current.copy(
+                            stopArrivals = reconciled,
+                            nowMillis = System.currentTimeMillis(),
+                        )
+                    }
                 }
             }
         }

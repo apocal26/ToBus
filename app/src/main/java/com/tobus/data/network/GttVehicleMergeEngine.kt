@@ -781,7 +781,10 @@ internal object GttVehicleMergeEngine {
                         tripId = winner.tripId ?: if (allowTripBorrow) loser.tripId else null,
                     )
                 } else {
-                    val allowBearingBorrow = !(coordsDiverge && ageDeltaSec >= 60L && distMeters >= 150.0)
+                    val allowBearingBorrow = !(
+                        (coordsDiverge && ageDeltaSec >= 60L) ||
+                            ageDeltaSec >= 180L
+                        )
                     winner.copy(
                         vehicleId = preferredPhysicalId,
                         label = preferredLabel,

@@ -661,6 +661,20 @@ class GttRealtimeRepository private constructor(context: Context) {
         onDeferredPatternsReady = onDeferredPatternsReady,
     )
 
+    fun reconcileCachedStopArrivals(
+        stop: TransitStop,
+        preferredLine: String,
+        liveVehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern> = emptyList(),
+        nowMillis: Long = System.currentTimeMillis(),
+    ): List<StopArrival>? = stopArrivalsCoordinator.reconcileCachedStopArrivals(
+        stop = stop,
+        preferredLine = preferredLine,
+        liveVehicles = liveVehicles,
+        routePatterns = routePatterns,
+        nowMillis = nowMillis,
+    )
+
     internal fun deduplicateArrivals(
         list: List<StopArrival>,
     ): MutableList<StopArrival> = GttStopArrivalsParser.deduplicateArrivals(list)

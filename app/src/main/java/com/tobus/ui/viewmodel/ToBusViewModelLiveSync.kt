@@ -337,6 +337,9 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
     if (_uiState.value.selectedVehicleId != null) {
         syncSelectedBusTerminusDepartureImpl()
     }
+    if (_uiState.value.selectedStop != null) {
+        stopFocusCoordinator.reconcileSelectedStopArrivalsFromLiveVehicles(evalNowMillis)
+    }
 }
 
 internal fun ToBusViewModel.selectLineImpl(lineCode: String) {

@@ -1037,6 +1037,72 @@ class MatoLiveAndMergeTest {
         assertEquals("""{"lat":45.07,"lon":7.68}""", publish?.payload?.toString(StandardCharsets.UTF_8))
     }
 
+    @Test
+    fun merge_neverBorrowsBearingFromStaleOrDivergedLaggingFeed() {
+        val nowSec = nowMillis / 1000L
+
+        // Case 1: Fresh GTT stationary packet (age=29s, bearing=null) merged with 4m55s-old BusOne
+        // even at the same intersection (<40m): must NOT borrow 4m55s-old inverted bearing.
+        val gttFreshStationary = sampleBus(
+            vehicleId = "9317",
+            lineCode = "5",
+            lat = 45.03624,
+            lon = 7.62637,
+            tsSec = nowSec - 29L,
+            source = "GTT Ufficiale",
+        ).copy(bearing = null, speedKmh = 0f)
+        val busOneStale = sampleBus(
+            vehicleId = "9317",
+            lineCode = "5",
+            lat = 45.03620,
+            lon = 7.62630,
+            tsSec = nowSec - 295L,
+            source = "BusOne Proxy",
+        ).copy(bearing = 210f, speedKmh = 18f)
+
+        val mergedStale = GttRealtimeRepository.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(gttFreshStationary),
+            busOneVehicles = listOf(busOneStale),
+            nowMillis = nowMillis,
+        ).single()
+        assertNull("Must not borrow bearing from a 4m55s lagging feed", mergedStale.bearing)
+
+        // Case 2: Diverged coordinates (~85m) and 75s older loser (e.g. roundabout/detour loop) -> must NOT borrow
+        val busOneDiverged = sampleBus(
+            vehicleId = "9317",
+            lineCode = "5",
+            lat = 45.03555,
+            lon = 7.62580,
+            tsSec = nowSec - 104L,
+            source = "BusOne Proxy",
+        ).copy(bearing = 210f, speedKmh = 20f)
+        val mergedDiverged = GttRealtimeRepository.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(gttFreshStationary),
+            busOneVehicles = listOf(busOneDiverged),
+            nowMillis = nowMillis,
+        ).single()
+        assertNull("Must not borrow bearing when coords diverged >=40m and ageDelta >=60s", mergedDiverged.bearing)
+
+        // Case 3: Fresh secondary feed (20s older, <40m) -> STILL borrows bearing normally
+        val busOneFresh = sampleBus(
+            vehicleId = "9317",
+            lineCode = "5",
+            lat = 45.03622,
+            lon = 7.62635,
+            tsSec = nowSec - 49L,
+            source = "BusOne Proxy",
+        ).copy(bearing = 58f, speedKmh = 16f)
+        val mergedFresh = GttRealtimeRepository.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(gttFreshStationary),
+            busOneVehicles = listOf(busOneFresh),
+            nowMillis = nowMillis,
+        ).single()
+        assertEquals(58f, mergedFresh.bearing ?: -1f, 0.01f)
+    }
+
     private fun sampleBus(
         vehicleId: String,
         lineCode: String,
