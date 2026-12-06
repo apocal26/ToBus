@@ -60,6 +60,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +83,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tobus.data.model.AppLocale
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.ui.glass.AmbientGlowBackground
@@ -282,9 +284,10 @@ private fun ToBusApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val appContext = LocalContext.current
-    // Observe device configuration so system language changes trigger immediate recomposition
+    // Observe device configuration and debug locale override so language changes recompose cleanly
     @Suppress("UNUSED_VARIABLE")
     val currentConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val debugLocaleMode by AppLocale.overrideModeFlow.collectAsStateWithLifecycle()
     var isForegroundActive by remember { mutableStateOf(true) }
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.MAP) }
     var showLinePicker by rememberSaveable {
@@ -659,6 +662,7 @@ private fun ToBusApp(
     val isReducedMotion = isLowRamDevice || isSystemAnimatorDisabled
 
     CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
+    key(debugLocaleMode) {
     ToBusTheme(palette = uiState.settings.routeColorPalette) {
     Box(
         modifier = Modifier
@@ -1077,6 +1081,7 @@ private fun ToBusApp(
                 )
             }
         }
+    }
     }
     }
     }

@@ -1,8 +1,8 @@
 package com.tobus.data.model
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 enum class DebugLocaleMode(val id: String, val shortLabel: String) {
@@ -16,17 +16,24 @@ enum class DebugLocaleMode(val id: String, val shortLabel: String) {
  * - Uses Italian when the device system language is Italian (`it`, `it-IT`, `it-CH`, etc.).
  * - Automatically falls back to English for every other system language.
  * - Supports an instant reactive debug override (`Auto` / `Italiano` / `English`) from the Debug Menu.
+ *
+ * IMPORTANT: Intentionally does NOT hold Compose `MutableState` (`mutableStateOf`).
+ * `AppLocale` is a lazily-initialized singleton accessed from both background threads (repositories,
+ * widgets, notifications) and Compose `SubcomposeLayout` (`BoxWithConstraints`) during `onMeasure`.
+ * Creating a Compose `StateObject` inside `<clinit>` while a nested/unapplied Compose snapshot is
+ * active causes `IllegalStateException: Reading a state that was created after the snapshot was
+ * taken or in a snapshot that has not yet been applied`.
+ * Compose UI observes [overrideModeFlow] via `collectAsStateWithLifecycle()` instead.
  */
 object AppLocale {
     @Volatile
     private var overrideIsItalian: Boolean? = null
 
-    private var composeOverrideState by mutableStateOf<Boolean?>(null)
+    private val _overrideModeFlow = MutableStateFlow(DebugLocaleMode.AUTO)
+    val overrideModeFlow: StateFlow<DebugLocaleMode> = _overrideModeFlow.asStateFlow()
 
     fun isItalian(): Boolean {
-        // Read Compose state so any Composable calling tr() or isItalian() recomposes immediately on toggle
-        val stateOverride = composeOverrideState
-        val activeOverride = stateOverride ?: overrideIsItalian
+        val activeOverride = overrideIsItalian
         if (activeOverride != null) return activeOverride
         return isSystemItalian()
     }
@@ -36,18 +43,18 @@ object AppLocale {
 
     fun currentLocale(): Locale = if (isItalian()) Locale.ITALIAN else Locale.ENGLISH
 
-    fun getTestLocaleOverride(): Boolean? = composeOverrideState ?: overrideIsItalian
+    fun getTestLocaleOverride(): Boolean? = overrideIsItalian
 
     fun setTestLocaleOverride(isItalian: Boolean?) {
         overrideIsItalian = isItalian
-        composeOverrideState = isItalian
+        _overrideModeFlow.value = when (isItalian) {
+            true -> DebugLocaleMode.ITALIAN
+            false -> DebugLocaleMode.ENGLISH
+            null -> DebugLocaleMode.AUTO
+        }
     }
 
-    fun currentOverrideMode(): DebugLocaleMode = when (getTestLocaleOverride()) {
-        true -> DebugLocaleMode.ITALIAN
-        false -> DebugLocaleMode.ENGLISH
-        null -> DebugLocaleMode.AUTO
-    }
+    fun currentOverrideMode(): DebugLocaleMode = _overrideModeFlow.value
 
     fun setOverrideMode(mode: DebugLocaleMode) {
         when (mode) {

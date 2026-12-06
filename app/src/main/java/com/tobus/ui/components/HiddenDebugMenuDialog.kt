@@ -293,11 +293,13 @@ fun HiddenDebugMenuDialog(
                         onStatusMessage = ::recordConsoleOutput,
                     )
 
-                    DebugMenuTab.TESTS -> DebugTestsTab(
+                    DebugMenuTab.TESTS -> {
+                        val localeOverrideMode by AppLocale.overrideModeFlow.collectAsStateWithLifecycle()
+                        DebugTestsTab(
                         targetTestLine = targetTestLine,
                         isRunningAction = isRunningAction,
                         isSimulatedOutageEnabled = snapshot.simulatedOutageEnabled,
-                        localeOverrideMode = AppLocale.currentOverrideMode(),
+                        localeOverrideMode = localeOverrideMode,
                         onSelectLocaleOverride = { mode ->
                             AppLocale.setOverrideMode(mode)
                             onDebugStateChanged(false)
@@ -508,6 +510,7 @@ fun HiddenDebugMenuDialog(
                             }
                         },
                     )
+                    }
 
                     DebugMenuTab.LOGS -> DebugLogViewerTab(
                         entries = logEntries,
