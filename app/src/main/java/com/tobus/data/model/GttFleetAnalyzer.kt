@@ -274,6 +274,72 @@ object GttFleetAnalyzer {
         return preferredStop ?: nearestStop
     }
 
+    /**
+     * Returns true when another active bus of the same line has already pulled out from
+     * [departingStop] and is currently travelling outbound along the departing branch
+     * (roughly 150m..1800m down-route, i.e. ~0.5-5 min after departure).
+     *
+     * Used to guard generic terminus schedule overdue grace so a second bus waiting behind
+     * an already-departed run does not falsely claim the departed run's past slot.
+     */
+    fun hasOtherBusRecentlyDepartedFromTerminus(
+        bus: BusVehicle,
+        departingStop: TransitStop,
+        fleetVehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern>,
+        nowMillis: Long,
+    ): Boolean {
+        if (fleetVehicles.isEmpty() || routePatterns.isEmpty()) return false
+        val targetStopId = departingStop.stopId.trim()
+        val targetStopCode = departingStop.stopCode.trim()
+        val outboundPatterns = routePatterns.filter { pat ->
+            if (pat.points.size < 2) return@filter false
+            val firstStop = pat.stops.firstOrNull() ?: return@filter false
+            (targetStopId.isNotEmpty() && firstStop.stopId.trim().equals(targetStopId, ignoreCase = true)) ||
+                (targetStopCode.isNotEmpty() && firstStop.stopCode.trim().equals(targetStopCode, ignoreCase = true)) ||
+                haversineMeters(departingStop.lat, departingStop.lon, firstStop.lat, firstStop.lon) <= 45.0
+        }
+        if (outboundPatterns.isEmpty()) return false
+
+        val targetLine = bus.lineCode.trim()
+        val targetVehId = bus.vehicleId.trim()
+        for (other in fleetVehicles) {
+            if (other.vehicleId.trim().equals(targetVehId, ignoreCase = true)) continue
+            if (!other.lineCode.trim().equals(targetLine, ignoreCase = true)) continue
+
+            val spatial = assessSpatial(other, routePatterns, nowMillis)
+            val health = assessWithSpatial(other, spatial, nowMillis)
+            if (health.isInDepot ||
+                health.isStaleGps ||
+                health.isOffRoute ||
+                health.isAtTerminus ||
+                health.isStuck ||
+                isConfirmedMatoPhantomWithSpatial(other, spatial, true, nowMillis)
+            ) {
+                continue
+            }
+
+            val otherDir = resolveDirectionId(other, routePatterns)
+            for (pattern in outboundPatterns) {
+                if (otherDir != null && otherDir != pattern.directionId) continue
+                val proj = projectAlongPolyline(other.latitude, other.longitude, pattern.points) ?: continue
+                if (proj.perpMeters > 120.0) continue
+                if (proj.alongMeters !in 150.0..1800.0) continue
+
+                val bearing = other.bearing
+                if (bearing != null) {
+                    val maxAngle = if (otherDir == pattern.directionId) 105.0 else 65.0
+                    if (angleDiffDeg(bearing.toDouble(), proj.tangentBearingDeg) > maxAngle) continue
+                } else if (otherDir != pattern.directionId) {
+                    // Without confirmed direction OR outbound bearing, don't mistake an inbound bus on a 2-way road
+                    continue
+                }
+                return true
+            }
+        }
+        return false
+    }
+
     fun isMatoOnlySource(bus: BusVehicle): Boolean =
         GttFleetPhantomFilter.isMatoOnlySource(bus)
 

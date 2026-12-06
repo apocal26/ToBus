@@ -572,15 +572,21 @@ internal fun formatTerminusDepartureHint(
     info: TerminusDepartureInfo,
     nowMillis: Long,
 ): String? {
-    val minutes = info.minutesUntil(nowMillis)
-    if (minutes !in -1..60) return null
+    val diffSec = info.departureEpochSeconds - (nowMillis / 1000L)
+    val maxOverdueSec = if (info.isExactVehicleTrip) {
+        com.tobus.data.network.GtfsStaticScheduleAndSearch.TERMINUS_EXACT_OVERDUE_GRACE_SECONDS
+    } else {
+        com.tobus.data.network.GtfsStaticScheduleAndSearch.TERMINUS_GENERIC_OVERDUE_GRACE_SECONDS
+    }
+    if (diffSec < -maxOverdueSec || diffSec > 60L * 60L) return null
+    val minutes = (diffSec / 60L).toInt()
     val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).apply {
         timeZone = java.util.TimeZone.getTimeZone("Europe/Rome")
     }.format(java.util.Date(info.departureEpochSeconds * 1000L))
-    val rel = if (minutes <= 0) {
-        tr("a breve", "soon")
-    } else {
-        tr("tra $minutes min", "in $minutes min")
+    val rel = when {
+        diffSec >= 60L -> tr("tra $minutes min", "in $minutes min")
+        diffSec > -60L -> tr("a breve", "soon")
+        else -> tr("in ritardo", "delayed")
     }
     return when {
         info.isExactVehicleTrip && info.isRealtime ->

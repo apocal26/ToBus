@@ -263,18 +263,24 @@ internal object GtfsStaticScheduleAndSearch {
         val departureEpochSeconds: Long,
     )
 
+    internal const val TERMINUS_EXACT_OVERDUE_GRACE_SECONDS = 360L
+    internal const val TERMINUS_GENERIC_OVERDUE_GRACE_SECONDS = 240L
+    internal const val TERMINUS_STRICT_OVERDUE_GRACE_SECONDS = 30L
+
     internal data class LineTerminusScheduleIndex(
         val departuresByStopId: Map<String, List<ScheduledTerminusDeparture>>,
     ) {
         /**
          * Resolves an honest departure time for [departingStopId] in O(K) (< 0.05 ms) from RAM:
-         * 1. Exact active-calendar [tripId] within [-45s, +60m] -> `isExactVehicleTrip = true`.
-         * 2. Earliest active-calendar scheduled departure within [-30s, +45m] -> `isExactVehicleTrip = false`.
+         * 1. Exact active-calendar [tripId] within [-6m, +60m] -> `isExactVehicleTrip = true`.
+         * 2. Earliest active-calendar scheduled departure within [-4m (or -30s when another bus
+         *    recently departed), +45m] -> `isExactVehicleTrip = false`.
          */
         fun resolve(
             departingStopId: String,
             tripId: String?,
             nowMillis: Long,
+            allowGenericOverdueGrace: Boolean = true,
         ): TerminusDepartureInfo? {
             val targetStop = departingStopId.trim()
             if (targetStop.isEmpty()) return null
@@ -283,9 +289,14 @@ internal object GtfsStaticScheduleAndSearch {
 
             val cleanTripId = tripId?.trim()?.takeIf { it.isNotEmpty() }
             val nowSec = nowMillis / 1000L
-            val exactMinEpoch = nowSec - 45L
+            val exactMinEpoch = nowSec - TERMINUS_EXACT_OVERDUE_GRACE_SECONDS
             val exactMaxEpoch = nowSec + 60L * 60L
-            val schedMinEpoch = nowSec - 30L
+            val genericGrace = if (allowGenericOverdueGrace) {
+                TERMINUS_GENERIC_OVERDUE_GRACE_SECONDS
+            } else {
+                TERMINUS_STRICT_OVERDUE_GRACE_SECONDS
+            }
+            val schedMinEpoch = nowSec - genericGrace
             val schedMaxEpoch = nowSec + 45L * 60L
 
             var bestExactEpoch = Long.MAX_VALUE
@@ -573,6 +584,7 @@ internal object GtfsStaticScheduleAndSearch {
         lineCode: String,
         tripId: String?,
         nowMillis: Long,
+        allowGenericOverdueGrace: Boolean = true,
     ): TerminusDepartureInfo? {
         val targetStop = departingStopId.trim()
         if (targetStop.isEmpty()) return null
@@ -584,6 +596,7 @@ internal object GtfsStaticScheduleAndSearch {
             departingStopId = targetStop,
             tripId = tripId,
             nowMillis = nowMillis,
+            allowGenericOverdueGrace = allowGenericOverdueGrace,
         )
     }
 

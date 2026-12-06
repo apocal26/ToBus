@@ -196,6 +196,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         bus: BusVehicle,
         departingStopId: String,
         nowMillis: Long = System.currentTimeMillis(),
+        allowGenericOverdueGrace: Boolean = true,
     ): TerminusDepartureInfo? {
         val stopId = departingStopId.trim()
         if (stopId.isEmpty()) return null
@@ -213,6 +214,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             lineCode = bus.lineCode,
             tripId = bus.tripId,
             nowMillis = nowMillis,
+            allowGenericOverdueGrace = allowGenericOverdueGrace,
         )?.copy(vehicleId = bus.vehicleId)
     }
 
@@ -233,6 +235,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         bus: BusVehicle,
         departingStopId: String,
         nowMillis: Long = System.currentTimeMillis(),
+        allowGenericOverdueGrace: Boolean = true,
     ): TerminusDepartureInfo? {
         val stopId = departingStopId.trim()
         if (stopId.isEmpty()) return null
@@ -250,6 +253,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             lineCode = bus.lineCode,
             tripId = bus.tripId,
             nowMillis = nowMillis,
+            allowGenericOverdueGrace = allowGenericOverdueGrace,
         )?.copy(vehicleId = bus.vehicleId)
     }
 
@@ -839,7 +843,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             val targetStop = departingStopId.trim()
             if (targetStop.isEmpty()) return null
             val nowSec = nowMillis / 1000L
-            val minEpoch = nowSec - 45L
+            val minEpoch = nowSec - GtfsStaticScheduleAndSearch.TERMINUS_EXACT_OVERDUE_GRACE_SECONDS
             val maxEpoch = nowSec + 3600L
             val busTrip = bus.tripId?.trim()?.takeIf { it.isNotEmpty() }
             val busLineKey = GtfsStaticCsvAndCalendar.normalizeLineKey(bus.lineCode)

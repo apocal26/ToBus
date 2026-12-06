@@ -401,6 +401,214 @@ class BrainstormFeaturesCoreTest {
         assertNull(formatTerminusDepartureHint(farAway, nowMillis))
     }
 
+    @Test
+    fun terminusDepartureOverdueGrace_holdsBrieflyDelayedSlotUnlessAnotherBusDeparted() {
+        val nowMillis = 1_764_000_000_000L
+        val nowSec = nowMillis / 1000L
+        val dep1913 = nowSec - 120L // 2 minutes past scheduled departure
+        val dep1932 = nowSec + 1020L // next scheduled departure (+17 min)
+
+        val index = GtfsStaticScheduleAndSearch.LineTerminusScheduleIndex(
+            departuresByStopId = mapOf(
+                "3428" to listOf(
+                    GtfsStaticScheduleAndSearch.ScheduledTerminusDeparture("T_1913", dep1913),
+                    GtfsStaticScheduleAndSearch.ScheduledTerminusDeparture("T_1932", dep1932),
+                ),
+            ),
+        )
+
+        // 1. Generic schedule with NO other bus departed -> holds 19:13 (2 min overdue) instead of jumping to 19:32
+        val heldGeneric = index.resolve("3428", tripId = null, nowMillis = nowMillis, allowGenericOverdueGrace = true)
+        assertNotNull(heldGeneric)
+        assertEquals(dep1913, heldGeneric!!.departureEpochSeconds)
+        assertFalse(heldGeneric.isExactVehicleTrip)
+        val delayedGenericHint = formatTerminusDepartureHint(heldGeneric, nowMillis)
+        assertNotNull(delayedGenericHint)
+        assertTrue(delayedGenericHint!!.contains("in ritardo") || delayedGenericHint.contains("delayed"))
+
+        // 2. Generic schedule when another bus ALREADY departed -> skips 19:13 and advances cleanly to 19:32
+        val advancedGeneric = index.resolve("3428", tripId = null, nowMillis = nowMillis, allowGenericOverdueGrace = false)
+        assertNotNull(advancedGeneric)
+        assertEquals(dep1932, advancedGeneric!!.departureEpochSeconds)
+
+        // 3. Exact tripId stays valid up to 6 minutes overdue (e.g. 5 min late)
+        val fiveMinLaterMillis = (dep1913 + 300L) * 1000L
+        val heldExact = index.resolve("3428", tripId = "T_1913", nowMillis = fiveMinLaterMillis, allowGenericOverdueGrace = false)
+        assertNotNull(heldExact)
+        assertTrue(heldExact!!.isExactVehicleTrip)
+        assertEquals(dep1913, heldExact.departureEpochSeconds)
+        val delayedExactHint = formatTerminusDepartureHint(heldExact, fiveMinLaterMillis)
+        assertNotNull(delayedExactHint)
+        assertTrue(delayedExactHint!!.contains("in ritardo") || delayedExactHint.contains("delayed"))
+
+        // Generic schedule is NOT held at 5 min overdue (> 4 min grace) -> advances to 19:32
+        val expiredGeneric = index.resolve("3428", tripId = null, nowMillis = fiveMinLaterMillis, allowGenericOverdueGrace = true)
+        assertNotNull(expiredGeneric)
+        assertEquals(dep1932, expiredGeneric!!.departureEpochSeconds)
+        assertNull(formatTerminusDepartureHint(heldGeneric, fiveMinLaterMillis))
+
+        // 4. Exact trip beyond 6 min overdue (7 min late) -> advances to 19:32 and old hint returns null
+        val sevenMinLaterMillis = (dep1913 + 420L) * 1000L
+        val expiredExact = index.resolve("3428", tripId = "T_1913", nowMillis = sevenMinLaterMillis, allowGenericOverdueGrace = true)
+        assertNotNull(expiredExact)
+        assertEquals(dep1932, expiredExact!!.departureEpochSeconds)
+        assertNull(formatTerminusDepartureHint(heldExact, sevenMinLaterMillis))
+
+        // 5. Realtime TripUpdate slightly overdue (-2 min) is still retained while bus sits at capolinea
+        val parkedBus = BusVehicle(
+            entityId = "e1",
+            vehicleId = "3426",
+            label = "3426",
+            lineCode = "12",
+            rawRouteId = "12U",
+            directionId = 1,
+            latitude = 45.0385,
+            longitude = 7.6158,
+            bearing = 90f,
+            speedKmh = 0f,
+            timestampSeconds = nowSec,
+            tripId = "T_1913",
+            stopId = "3428",
+            status = VehicleStopStatus.STOPPED_AT,
+        )
+        val rtOverdue = GttRealtimeRepository.resolveRealtimeTerminusDeparture(
+            bus = parkedBus,
+            departingStopId = "3428",
+            tripUpdates = listOf(
+                TripDelayInfo(
+                    tripId = "T_1913",
+                    vehicleId = "3426",
+                    routeId = "12U",
+                    delaySeconds = 0,
+                    nextStopId = "3428",
+                    timestampSeconds = nowSec,
+                    stopPredictions = listOf(
+                        StopTimePrediction(
+                            stopId = "3428",
+                            arrivalEpochSeconds = dep1913,
+                            departureEpochSeconds = dep1913,
+                            delaySeconds = 0,
+                        ),
+                    ),
+                ),
+            ),
+            nowMillis = nowMillis,
+        )
+        assertNotNull(rtOverdue)
+        assertEquals(dep1913, rtOverdue!!.departureEpochSeconds)
+        val rtHint = formatTerminusDepartureHint(rtOverdue, nowMillis)
+        assertNotNull(rtHint)
+        assertTrue(rtHint!!.contains("in ritardo") || rtHint.contains("delayed"))
+    }
+
+    @Test
+    fun hasOtherBusRecentlyDepartedFromTerminus_detectsOutboundDepartureAndIgnoresInboundAndParkedBuses() {
+        val nowMillis = 1_764_000_000_000L
+        val nowSec = nowMillis / 1000L
+        val terminusStop = TransitStop("3428", "3428", "Allason Cap", 45.0385, 7.6158, directionId = 1)
+        val outboundPattern = RoutePattern(
+            id = "12_1",
+            name = "12 -> Porta Nuova",
+            directionId = 1,
+            segments = listOf(
+                listOf(
+                    GeoPoint(45.0385, 7.6158),
+                    GeoPoint(45.0385, 7.6285), // ~1 km East
+                    GeoPoint(45.0385, 7.6412), // ~2 km East
+                ),
+            ),
+            stops = listOf(
+                terminusStop,
+                TransitStop("3429", "3429", "Mid", 45.0385, 7.6285, directionId = 1),
+                TransitStop("3430", "3430", "Porta Nuova", 45.0385, 7.6412, directionId = 1),
+            ),
+        )
+        val inboundPattern = RoutePattern(
+            id = "12_0",
+            name = "12 -> Allason Cap",
+            directionId = 0,
+            segments = listOf(
+                listOf(
+                    GeoPoint(45.0385, 7.6412),
+                    GeoPoint(45.0385, 7.6285),
+                    GeoPoint(45.0385, 7.6158),
+                ),
+            ),
+            stops = listOf(
+                TransitStop("3430", "3430", "Porta Nuova", 45.0385, 7.6412, directionId = 0),
+                TransitStop("999", "999", "Cimabue", 45.0385, 7.6220, directionId = 0),
+                TransitStop("3428", "3428", "Allason Cap", 45.0385, 7.6158, directionId = 0),
+            ),
+        )
+        val patterns = listOf(inboundPattern, outboundPattern)
+
+        val waitingBus = BusVehicle(
+            entityId = "b1",
+            vehicleId = "3426",
+            label = "3426",
+            lineCode = "12",
+            rawRouteId = "12U",
+            directionId = 1,
+            latitude = 45.0385,
+            longitude = 7.6158,
+            bearing = 90f,
+            speedKmh = 0f,
+            timestampSeconds = nowSec,
+            tripId = null,
+            stopId = "3428",
+            status = VehicleStopStatus.STOPPED_AT,
+            stationarySinceMillis = nowMillis - 60_000L,
+        )
+        val incomingOppositeDirBus = waitingBus.copy(
+            entityId = "b_in",
+            vehicleId = "3431",
+            label = "3431",
+            directionId = 0,
+            longitude = 7.6220, // ~500m away, heading WEST (inbound)
+            bearing = 270f,
+            speedKmh = 25f,
+            stationarySinceMillis = null,
+        )
+        val secondParkedBus = waitingBus.copy(
+            entityId = "b_parked",
+            vehicleId = "9067",
+            label = "9067",
+            longitude = 7.6162, // ~30m away, still parked at terminus
+        )
+        val recentlyDepartedOutboundBus = waitingBus.copy(
+            entityId = "b_out",
+            vehicleId = "9018",
+            label = "9018",
+            directionId = 1,
+            longitude = 7.6230, // ~560m East along outbound branch
+            bearing = 90f,
+            speedKmh = 24f,
+            stationarySinceMillis = null,
+        )
+
+        // Inbound bus + second parked bus must NOT count as a departed outbound run
+        assertFalse(
+            GttFleetAnalyzer.hasOtherBusRecentlyDepartedFromTerminus(
+                bus = waitingBus,
+                departingStop = terminusStop,
+                fleetVehicles = listOf(waitingBus, incomingOppositeDirBus, secondParkedBus),
+                routePatterns = patterns,
+                nowMillis = nowMillis,
+            ),
+        )
+
+        // Active outbound bus 560m down-route MUST count as a recently departed run
+        assertTrue(
+            GttFleetAnalyzer.hasOtherBusRecentlyDepartedFromTerminus(
+                bus = waitingBus,
+                departingStop = terminusStop,
+                fleetVehicles = listOf(waitingBus, incomingOppositeDirBus, recentlyDepartedOutboundBus),
+                routePatterns = patterns,
+                nowMillis = nowMillis,
+            ),
+        )
+    }
+
     // -------------------------------------------------------------------------
     // Idea 4.1: Stops Widget Configuration & Line Filter
     // -------------------------------------------------------------------------

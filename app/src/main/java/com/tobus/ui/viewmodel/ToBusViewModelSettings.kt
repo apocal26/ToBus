@@ -119,10 +119,19 @@ internal fun ToBusViewModel.selectVehicleImpl(vehicle: BusVehicle?) {
                 val resolvedDir = GttFleetAnalyzer.resolveDirectionId(vehicle, activePatterns) ?: vehicle.directionId
                 val departingStop = GttFleetAnalyzer.findDepartingTerminusStop(vehicle, activePatterns, resolvedDir)
                 departingStop?.let { stop ->
+                    val fleetPool = if (isExternal) emptyList() else currentSnapshot.lineVehicles
+                    val allowGenericOverdueGrace = !GttFleetAnalyzer.hasOtherBusRecentlyDepartedFromTerminus(
+                        bus = vehicle,
+                        departingStop = stop,
+                        fleetVehicles = fleetPool,
+                        routePatterns = activePatterns,
+                        nowMillis = evalNow,
+                    )
                     repository.resolveTerminusDepartureFast(
                         bus = vehicle,
                         departingStopId = stop.stopId,
                         nowMillis = evalNow,
+                        allowGenericOverdueGrace = allowGenericOverdueGrace,
                     )
                 }
             } else {
@@ -196,8 +205,16 @@ internal fun ToBusViewModel.syncSelectedBusTerminusDepartureImpl() {
         }
         return
     }
+    val fleetPool = if (isExternal) emptyList() else state.lineVehicles
+    val allowGenericOverdueGrace = !GttFleetAnalyzer.hasOtherBusRecentlyDepartedFromTerminus(
+        bus = bus,
+        departingStop = departingStop,
+        fleetVehicles = fleetPool,
+        routePatterns = activePatterns,
+        nowMillis = evalNow,
+    )
     val minuteBucket = evalNow / 60_000L
-    val queryKey = "${bus.vehicleId}|${bus.lineCode}|${bus.tripId.orEmpty()}|${departingStop.stopId}|$minuteBucket"
+    val queryKey = "${bus.vehicleId}|${bus.lineCode}|${bus.tripId.orEmpty()}|${departingStop.stopId}|$allowGenericOverdueGrace|$minuteBucket"
     if (queryKey == lastTerminusDepartureQueryKey &&
         (terminusDepartureJob?.isActive == true || state.selectedBusTerminusDeparture?.vehicleId == bus.vehicleId)
     ) {
@@ -208,6 +225,7 @@ internal fun ToBusViewModel.syncSelectedBusTerminusDepartureImpl() {
         bus = bus,
         departingStopId = departingStop.stopId,
         nowMillis = evalNow,
+        allowGenericOverdueGrace = allowGenericOverdueGrace,
     )
     if (fastResolved != null) {
         lastTerminusDepartureQueryKey = queryKey
@@ -228,6 +246,7 @@ internal fun ToBusViewModel.syncSelectedBusTerminusDepartureImpl() {
                 bus = bus,
                 departingStopId = departingStop.stopId,
                 nowMillis = evalNow,
+                allowGenericOverdueGrace = allowGenericOverdueGrace,
             )
         }.getOrNull()
         _uiState.update { current ->

@@ -385,6 +385,7 @@ class GttStaticRouteStore(context: Context) {
         lineCode: String,
         tripId: String?,
         nowMillis: Long = System.currentTimeMillis(),
+        allowGenericOverdueGrace: Boolean = true,
     ): TerminusDepartureInfo? {
         val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
         if (normLine.isEmpty() || !hasCachedGtfsZip()) return null
@@ -394,6 +395,7 @@ class GttStaticRouteStore(context: Context) {
             departingStopId = departingStopId,
             tripId = tripId,
             nowMillis = nowMillis,
+            allowGenericOverdueGrace = allowGenericOverdueGrace,
         )
     }
 
@@ -457,6 +459,7 @@ class GttStaticRouteStore(context: Context) {
         lineCode: String,
         tripId: String?,
         nowMillis: Long = System.currentTimeMillis(),
+        allowGenericOverdueGrace: Boolean = true,
     ): TerminusDepartureInfo? = withContext(Dispatchers.IO) {
         val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
         if (normLine.isEmpty() || !hasCachedGtfsZip()) return@withContext null
@@ -464,6 +467,7 @@ class GttStaticRouteStore(context: Context) {
             departingStopId = departingStopId,
             tripId = tripId,
             nowMillis = nowMillis,
+            allowGenericOverdueGrace = allowGenericOverdueGrace,
         )
     }
 
