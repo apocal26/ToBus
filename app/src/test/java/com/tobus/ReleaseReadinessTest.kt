@@ -23,7 +23,7 @@ class ReleaseReadinessTest {
         assertEquals("com.tobus", BuildConfig.APPLICATION_ID)
         assertTrue(
             "Expected non-blank semantic VERSION_NAME, got '${BuildConfig.VERSION_NAME}'",
-            Regex("""^\d+\.\d+(\.\d+)?([-+][0-9A-Za-z.-]+)?$""").matches(BuildConfig.VERSION_NAME),
+            Regex("""^\d+\.\d+(\.\d+)?([-+_][0-9A-Za-z._-]+)?$""").matches(BuildConfig.VERSION_NAME),
         )
         assertEquals("apocal26/ToBus", BuildConfig.GITHUB_REPO)
         assertTrue(
@@ -61,7 +61,7 @@ class ReleaseReadinessTest {
         assertFalse(AppUpdateChecker.isRemoteNewer("1.0.2_beta_2", "v1.0.2_beta_1"))
         assertFalse(AppUpdateChecker.isRemoteNewer("1.0.2_beta_2", "v1.0.2_beta_2"))
 
-        // GitHub JSON marked as prerelease or draft is ALWAYS ignored
+        // GitHub JSON marked as prerelease is ignored by default, but accepted when beta opt-in is enabled
         val prereleaseJson = """
             {
               "tag_name": "v1.0.2",
@@ -73,10 +73,33 @@ class ReleaseReadinessTest {
             }
         """.trimIndent()
         assertNull(AppUpdateChecker.parseLatestReleaseJson(prereleaseJson))
+        assertEquals("v1.0.2", AppUpdateChecker.parseLatestReleaseJson(prereleaseJson, includePrereleases = true)?.tagName)
 
-        // List endpoint picks highest non-draft, non-prerelease release even if a newer prerelease is on top
+        // Draft releases are ALWAYS ignored even when includePrereleases = true
+        val draftJson = """
+            {
+              "tag_name": "v9.9.9",
+              "name": "ToBus v9.9.9",
+              "html_url": "https://github.com/apocal26/ToBus/releases/tag/v9.9.9",
+              "draft": true,
+              "prerelease": true,
+              "assets": []
+            }
+        """.trimIndent()
+        assertNull(AppUpdateChecker.parseLatestReleaseJson(draftJson, includePrereleases = false))
+        assertNull(AppUpdateChecker.parseLatestReleaseJson(draftJson, includePrereleases = true))
+
+        // List endpoint picks highest non-draft, non-prerelease release by default, or prerelease when enabled
         val releasesListJson = """
             [
+              {
+                "tag_name": "v1.0.4_draft",
+                "name": "ToBus v1.0.4_draft",
+                "html_url": "https://github.com/apocal26/ToBus/releases/tag/v1.0.4_draft",
+                "draft": true,
+                "prerelease": false,
+                "assets": []
+              },
               {
                 "tag_name": "v1.0.3_beta_1",
                 "name": "ToBus v1.0.3_beta_1",
@@ -106,12 +129,18 @@ class ReleaseReadinessTest {
         val bestFromList = AppUpdateChecker.parseBestReleaseFromListJson(releasesListJson)
         assertEquals("v1.0.2_beta_2", bestFromList?.tagName)
         assertTrue(AppUpdateChecker.isRemoteNewer("1.0.1", bestFromList!!.tagName))
+
+        val bestWithBeta = AppUpdateChecker.parseBestReleaseFromListJson(releasesListJson, includePrereleases = true)
+        assertEquals("v1.0.3_beta_1", bestWithBeta?.tagName)
     }
 
     @Test
     fun updaterValidatesHostsFilenamesAndApkHeader() {
         assertTrue(AppUpdateDownloader.isAllowedDownloadHost("github.com"))
+        assertTrue(AppUpdateDownloader.isAllowedDownloadHost("objects.githubusercontent.com"))
         assertTrue(AppUpdateDownloader.isAllowedDownloadHost("release-assets.githubusercontent.com"))
+        assertFalse(AppUpdateDownloader.isAllowedDownloadHost("raw.githubusercontent.com"))
+        assertFalse(AppUpdateDownloader.isAllowedDownloadHost("gist.github.com"))
         assertFalse(AppUpdateDownloader.isAllowedDownloadHost("evil-example.com"))
 
         assertEquals("ToBus-v1.0.apk", AppUpdateDownloader.sanitizeApkFileName("v1.0"))

@@ -19,6 +19,61 @@ class ToBusPreferences private constructor(context: Context) {
     internal val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    internal val deviceLocalPrefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(DEVICE_LOCAL_PREFS_NAME, Context.MODE_PRIVATE)
+
+    init {
+        migrateDeviceLocalKeysIfNeeded()
+    }
+
+    private fun migrateDeviceLocalKeysIfNeeded() {
+        if (deviceLocalPrefs.getBoolean(KEY_DEVICE_LOCAL_MIGRATED, false)) return
+        synchronized(deviceLocalMigrationLock) {
+            if (deviceLocalPrefs.getBoolean(KEY_DEVICE_LOCAL_MIGRATED, false)) return
+            val allLegacy = prefs.all
+            val localEditor = deviceLocalPrefs.edit()
+            val keysToRemoveFromBackup = ArrayList<String>()
+            for ((key, value) in allLegacy) {
+                if (!isDeviceLocalOnlyKey(key)) continue
+                when (value) {
+                    is String -> localEditor.putString(key, value)
+                    is Long -> localEditor.putLong(key, value)
+                    is Int -> localEditor.putInt(key, value)
+                    is Boolean -> localEditor.putBoolean(key, value)
+                    is Float -> localEditor.putFloat(key, value)
+                }
+                keysToRemoveFromBackup.add(key)
+            }
+            localEditor.putBoolean(KEY_DEVICE_LOCAL_MIGRATED, true)
+            if (localEditor.commit() && keysToRemoveFromBackup.isNotEmpty()) {
+                val backupEditor = prefs.edit()
+                for (k in keysToRemoveFromBackup) {
+                    backupEditor.remove(k)
+                }
+                backupEditor.apply()
+            }
+        }
+    }
+
+    private fun isDeviceLocalOnlyKey(key: String): Boolean =
+        key == KEY_LAST_USER_LAT ||
+            key == KEY_LAST_USER_LON ||
+            key == KEY_LAST_USER_LOC_TS ||
+            key == KEY_STOP_WIDGET_IDX ||
+            key.startsWith("${KEY_STOP_WIDGET_IDX}_") ||
+            key.startsWith(KEY_STOP_WIDGET_CONFIG_PREFIX) ||
+            key.startsWith(KEY_MAP_WIDGET_LINE_PREFIX) ||
+            key.startsWith(KEY_MAP_WIDGET_RENDERED_LINE_PREFIX) ||
+            key.startsWith(KEY_MAP_WIDGET_CONFIG_PREFIX) ||
+            key == KEY_LAST_WIDGET_REFRESH_MS ||
+            key == KEY_LAST_WIDGET_RENDERED_LINE ||
+            key == KEY_LAST_WIDGET_SUCCESS_MS ||
+            key == KEY_PENDING_PIN_WIDGET_LINE ||
+            key == KEY_PENDING_PIN_WIDGET_CONFIG ||
+            key == KEY_PENDING_PIN_WIDGET_TS ||
+            key == KEY_PENDING_PIN_STOP_WIDGET_CONFIG ||
+            key == KEY_PENDING_PIN_STOP_WIDGET_TS
+
     private val _settings = MutableStateFlow(readSettings())
     val settings: StateFlow<UserWidgetSettings> = _settings.asStateFlow()
 
@@ -353,12 +408,12 @@ class ToBusPreferences private constructor(context: Context) {
         return updated
     }
 
-    fun getActiveStopWidgetIndex(): Int = prefs.getInt(KEY_STOP_WIDGET_IDX, 0).coerceAtLeast(0)
+    fun getActiveStopWidgetIndex(): Int = deviceLocalPrefs.getInt(KEY_STOP_WIDGET_IDX, 0).coerceAtLeast(0)
 
     fun getStopWidgetIndex(appWidgetId: Int): Int {
         val perWidgetKey = "${KEY_STOP_WIDGET_IDX}_$appWidgetId"
-        return if (prefs.contains(perWidgetKey)) {
-            prefs.getInt(perWidgetKey, 0).coerceAtLeast(0)
+        return if (deviceLocalPrefs.contains(perWidgetKey)) {
+            deviceLocalPrefs.getInt(perWidgetKey, 0).coerceAtLeast(0)
         } else {
             getActiveStopWidgetIndex()
         }
@@ -367,12 +422,12 @@ class ToBusPreferences private constructor(context: Context) {
     fun cycleStopWidgetIndex(delta: Int): Int {
         val count = readFavoriteStops().size
         if (count <= 1) {
-            prefs.edit().putInt(KEY_STOP_WIDGET_IDX, 0).apply()
+            deviceLocalPrefs.edit().putInt(KEY_STOP_WIDGET_IDX, 0).apply()
             return 0
         }
         val cur = getActiveStopWidgetIndex() % count
         val next = ((cur + delta) % count + count) % count
-        prefs.edit().putInt(KEY_STOP_WIDGET_IDX, next).apply()
+        deviceLocalPrefs.edit().putInt(KEY_STOP_WIDGET_IDX, next).apply()
         return next
     }
 
@@ -380,22 +435,22 @@ class ToBusPreferences private constructor(context: Context) {
         val count = readFavoriteStops().size
         val perWidgetKey = "${KEY_STOP_WIDGET_IDX}_$appWidgetId"
         if (count <= 1) {
-            prefs.edit().putInt(perWidgetKey, 0).apply()
+            deviceLocalPrefs.edit().putInt(perWidgetKey, 0).apply()
             return 0
         }
         val cur = getStopWidgetIndex(appWidgetId) % count
         val next = ((cur + delta) % count + count) % count
-        prefs.edit().putInt(perWidgetKey, next).apply()
+        deviceLocalPrefs.edit().putInt(perWidgetKey, next).apply()
         return next
     }
 
     fun clearStopWidgetIndex(appWidgetId: Int) {
-        prefs.edit().remove("${KEY_STOP_WIDGET_IDX}_$appWidgetId").apply()
+        deviceLocalPrefs.edit().remove("${KEY_STOP_WIDGET_IDX}_$appWidgetId").apply()
     }
 
     fun getStopWidgetConfig(appWidgetId: Int): WidgetStopConfig? {
         if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return null
-        val raw = prefs.getString("${KEY_STOP_WIDGET_CONFIG_PREFIX}$appWidgetId", null) ?: return null
+        val raw = deviceLocalPrefs.getString("${KEY_STOP_WIDGET_CONFIG_PREFIX}$appWidgetId", null) ?: return null
         return parseWidgetStopConfigJson(raw)
     }
 
@@ -407,13 +462,13 @@ class ToBusPreferences private constructor(context: Context) {
                 .mapNotNull { normalizeLineCode(it) }
                 .toSet(),
         )
-        prefs.edit()
+        deviceLocalPrefs.edit()
             .putString("${KEY_STOP_WIDGET_CONFIG_PREFIX}$appWidgetId", serializeWidgetStopConfigJson(normalized))
             .commit()
     }
 
     fun clearStopWidgetPrefs(appWidgetId: Int) {
-        prefs.edit()
+        deviceLocalPrefs.edit()
             .remove("${KEY_STOP_WIDGET_IDX}_$appWidgetId")
             .remove("${KEY_STOP_WIDGET_CONFIG_PREFIX}$appWidgetId")
             .apply()
@@ -430,7 +485,7 @@ class ToBusPreferences private constructor(context: Context) {
                 .toSet(),
         )
         synchronized(pendingPinLock) {
-            prefs.edit()
+            deviceLocalPrefs.edit()
                 .putString(KEY_PENDING_PIN_STOP_WIDGET_CONFIG, serializeWidgetStopConfigJson(normalized))
                 .putLong(KEY_PENDING_PIN_STOP_WIDGET_TS, nowMillis)
                 .commit()
@@ -441,9 +496,9 @@ class ToBusPreferences private constructor(context: Context) {
         nowMillis: Long = System.currentTimeMillis(),
     ): WidgetStopConfig? {
         synchronized(pendingPinLock) {
-            val raw = prefs.getString(KEY_PENDING_PIN_STOP_WIDGET_CONFIG, null) ?: return null
-            val ts = prefs.getLong(KEY_PENDING_PIN_STOP_WIDGET_TS, 0L)
-            prefs.edit()
+            val raw = deviceLocalPrefs.getString(KEY_PENDING_PIN_STOP_WIDGET_CONFIG, null) ?: return null
+            val ts = deviceLocalPrefs.getLong(KEY_PENDING_PIN_STOP_WIDGET_TS, 0L)
+            deviceLocalPrefs.edit()
                 .remove(KEY_PENDING_PIN_STOP_WIDGET_CONFIG)
                 .remove(KEY_PENDING_PIN_STOP_WIDGET_TS)
                 .commit()
@@ -454,7 +509,7 @@ class ToBusPreferences private constructor(context: Context) {
 
     fun clearPendingPinStopWidgetConfig() {
         synchronized(pendingPinLock) {
-            prefs.edit()
+            deviceLocalPrefs.edit()
                 .remove(KEY_PENDING_PIN_STOP_WIDGET_CONFIG)
                 .remove(KEY_PENDING_PIN_STOP_WIDGET_TS)
                 .commit()
@@ -483,6 +538,12 @@ class ToBusPreferences private constructor(context: Context) {
 
     fun setDismissedUpdateTag(tag: String?) {
         prefs.edit().putString(KEY_DISMISSED_UPDATE_TAG, tag?.trim()).apply()
+    }
+
+    fun isIncludeBetaUpdatesEnabled(): Boolean = prefs.getBoolean(KEY_INCLUDE_BETA_UPDATES, false)
+
+    fun setIncludeBetaUpdatesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INCLUDE_BETA_UPDATES, enabled).apply()
     }
 
     fun isAlertBaselineSeeded(): Boolean = prefs.getBoolean(KEY_ALERT_BASELINE_SEEDED, false)
@@ -554,25 +615,47 @@ class ToBusPreferences private constructor(context: Context) {
         prefs.edit().putLong(KEY_LAST_FAV_ALERT_CHECK_MS, millis).apply()
     }
 
+    fun getNextFavoriteAlertAlarmAtMillis(): Long =
+        deviceLocalPrefs.getLong(KEY_NEXT_FAV_ALERT_ALARM_AT_MS, 0L)
+
+    fun setNextFavoriteAlertAlarmAtMillis(epochMillis: Long) {
+        deviceLocalPrefs.edit().putLong(KEY_NEXT_FAV_ALERT_ALARM_AT_MS, epochMillis).apply()
+    }
+
+    fun clearNextFavoriteAlertAlarmAtMillis() {
+        deviceLocalPrefs.edit().remove(KEY_NEXT_FAV_ALERT_ALARM_AT_MS).apply()
+    }
+
+    fun getNextWidgetPeriodicAlarmAtMillis(): Long =
+        deviceLocalPrefs.getLong(KEY_NEXT_WIDGET_PERIODIC_ALARM_AT_MS, 0L)
+
+    fun setNextWidgetPeriodicAlarmAtMillis(epochMillis: Long) {
+        deviceLocalPrefs.edit().putLong(KEY_NEXT_WIDGET_PERIODIC_ALARM_AT_MS, epochMillis).apply()
+    }
+
+    fun clearNextWidgetPeriodicAlarmAtMillis() {
+        deviceLocalPrefs.edit().remove(KEY_NEXT_WIDGET_PERIODIC_ALARM_AT_MS).apply()
+    }
+
     fun getLastWidgetRefreshAttemptMillis(): Long =
-        prefs.getLong(KEY_LAST_WIDGET_REFRESH_MS, 0L)
+        deviceLocalPrefs.getLong(KEY_LAST_WIDGET_REFRESH_MS, 0L)
 
     fun setLastWidgetRefreshAttemptMillis(millis: Long) {
-        prefs.edit().putLong(KEY_LAST_WIDGET_REFRESH_MS, millis).apply()
+        deviceLocalPrefs.edit().putLong(KEY_LAST_WIDGET_REFRESH_MS, millis).apply()
     }
 
     fun getLastWidgetRenderedLine(): String =
-        prefs.getString(KEY_LAST_WIDGET_RENDERED_LINE, "")?.trim()?.uppercase().orEmpty()
+        deviceLocalPrefs.getString(KEY_LAST_WIDGET_RENDERED_LINE, "")?.trim()?.uppercase().orEmpty()
 
     fun setLastWidgetRenderedLine(lineCode: String) {
-        prefs.edit().putString(KEY_LAST_WIDGET_RENDERED_LINE, lineCode.trim().uppercase()).apply()
+        deviceLocalPrefs.edit().putString(KEY_LAST_WIDGET_RENDERED_LINE, lineCode.trim().uppercase()).apply()
     }
 
     fun getLastWidgetSuccessMillis(): Long =
-        prefs.getLong(KEY_LAST_WIDGET_SUCCESS_MS, 0L)
+        deviceLocalPrefs.getLong(KEY_LAST_WIDGET_SUCCESS_MS, 0L)
 
     fun setLastWidgetSuccessMillis(millis: Long) {
-        prefs.edit().putLong(KEY_LAST_WIDGET_SUCCESS_MS, millis).apply()
+        deviceLocalPrefs.edit().putLong(KEY_LAST_WIDGET_SUCCESS_MS, millis).apply()
     }
 
     /**
@@ -581,7 +664,7 @@ class ToBusPreferences private constructor(context: Context) {
      */
     fun getMapWidgetLine(appWidgetId: Int): String? {
         if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return null
-        val raw = prefs.getString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", null)?.trim()?.uppercase()
+        val raw = deviceLocalPrefs.getString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", null)?.trim()?.uppercase()
             ?: return null
         if (raw.isEmpty()) return null
         return com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
@@ -598,15 +681,15 @@ class ToBusPreferences private constructor(context: Context) {
         if (raw.isEmpty()) return
         val clean = com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
-        prefs.edit()
+        deviceLocalPrefs.edit()
             .putString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", clean)
             .commit()
     }
 
     fun getMapWidgetRenderedLine(appWidgetId: Int): String {
         val perWidgetKey = "${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId"
-        return if (prefs.contains(perWidgetKey)) {
-            prefs.getString(perWidgetKey, "")?.trim()?.uppercase().orEmpty()
+        return if (deviceLocalPrefs.contains(perWidgetKey)) {
+            deviceLocalPrefs.getString(perWidgetKey, "")?.trim()?.uppercase().orEmpty()
         } else {
             getLastWidgetRenderedLine()
         }
@@ -614,14 +697,14 @@ class ToBusPreferences private constructor(context: Context) {
 
     fun setMapWidgetRenderedLine(appWidgetId: Int, lineCode: String) {
         val clean = lineCode.trim().uppercase()
-        prefs.edit()
+        deviceLocalPrefs.edit()
             .putString("${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId", clean)
             .putString(KEY_LAST_WIDGET_RENDERED_LINE, clean)
             .apply()
     }
 
     fun clearMapWidgetPrefs(appWidgetId: Int) {
-        prefs.edit()
+        deviceLocalPrefs.edit()
             .remove("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId")
             .remove("${KEY_MAP_WIDGET_RENDERED_LINE_PREFIX}$appWidgetId")
             .remove("${KEY_MAP_WIDGET_CONFIG_PREFIX}$appWidgetId")
@@ -634,7 +717,7 @@ class ToBusPreferences private constructor(context: Context) {
      */
     fun getMapWidgetConfig(appWidgetId: Int): WidgetMapConfig? {
         if (appWidgetId == android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) return null
-        val rawJson = prefs.getString("${KEY_MAP_WIDGET_CONFIG_PREFIX}$appWidgetId", null)
+        val rawJson = deviceLocalPrefs.getString("${KEY_MAP_WIDGET_CONFIG_PREFIX}$appWidgetId", null)
         if (!rawJson.isNullOrBlank()) {
             val parsed = parseWidgetMapConfigJson(rawJson)
             if (parsed != null && parsed.lineCode.isNotEmpty()) {
@@ -656,7 +739,7 @@ class ToBusPreferences private constructor(context: Context) {
             lineCode = normalizedLine,
             anchorStopId = config.anchorStopId?.trim()?.takeIf { it.isNotEmpty() },
         )
-        prefs.edit()
+        deviceLocalPrefs.edit()
             .putString("${KEY_MAP_WIDGET_LINE_PREFIX}$appWidgetId", normalizedLine)
             .putString("${KEY_MAP_WIDGET_CONFIG_PREFIX}$appWidgetId", serializeWidgetMapConfigJson(normalized))
             .commit()
@@ -669,7 +752,7 @@ class ToBusPreferences private constructor(context: Context) {
      */
     fun setPendingPinWidgetLine(lineCode: String, nowMillis: Long = System.currentTimeMillis()) {
         val clean = normalizeLineCode(lineCode) ?: return
-        prefs.edit()
+        deviceLocalPrefs.edit()
             .putString(KEY_PENDING_PIN_WIDGET_LINE, clean)
             .putLong(KEY_PENDING_PIN_WIDGET_TS, nowMillis)
             .commit()
@@ -681,7 +764,7 @@ class ToBusPreferences private constructor(context: Context) {
             lineCode = clean,
             anchorStopId = config.anchorStopId?.trim()?.takeIf { it.isNotEmpty() },
         )
-        prefs.edit()
+        deviceLocalPrefs.edit()
             .putString(KEY_PENDING_PIN_WIDGET_LINE, clean)
             .putString(KEY_PENDING_PIN_WIDGET_CONFIG, serializeWidgetMapConfigJson(normalized))
             .putLong(KEY_PENDING_PIN_WIDGET_TS, nowMillis)
@@ -694,12 +777,12 @@ class ToBusPreferences private constructor(context: Context) {
 
     fun consumePendingPinWidgetConfigIfFresh(nowMillis: Long = System.currentTimeMillis()): WidgetMapConfig? {
         synchronized(pendingPinLock) {
-            val rawConfig = prefs.getString(KEY_PENDING_PIN_WIDGET_CONFIG, null)
-            val line = prefs.getString(KEY_PENDING_PIN_WIDGET_LINE, null)?.trim()?.uppercase()
+            val rawConfig = deviceLocalPrefs.getString(KEY_PENDING_PIN_WIDGET_CONFIG, null)
+            val line = deviceLocalPrefs.getString(KEY_PENDING_PIN_WIDGET_LINE, null)?.trim()?.uppercase()
                 ?.takeIf { it.isNotEmpty() }
             if (rawConfig.isNullOrBlank() && line == null) return null
-            val ts = prefs.getLong(KEY_PENDING_PIN_WIDGET_TS, 0L)
-            prefs.edit()
+            val ts = deviceLocalPrefs.getLong(KEY_PENDING_PIN_WIDGET_TS, 0L)
+            deviceLocalPrefs.edit()
                 .remove(KEY_PENDING_PIN_WIDGET_LINE)
                 .remove(KEY_PENDING_PIN_WIDGET_CONFIG)
                 .remove(KEY_PENDING_PIN_WIDGET_TS)
@@ -713,7 +796,7 @@ class ToBusPreferences private constructor(context: Context) {
 
     fun clearPendingPinWidgetLine() {
         synchronized(pendingPinLock) {
-            prefs.edit()
+            deviceLocalPrefs.edit()
                 .remove(KEY_PENDING_PIN_WIDGET_LINE)
                 .remove(KEY_PENDING_PIN_WIDGET_CONFIG)
                 .remove(KEY_PENDING_PIN_WIDGET_TS)
@@ -722,13 +805,14 @@ class ToBusPreferences private constructor(context: Context) {
     }
 
     /**
-     * Caches the user's most recent foreground GPS fix so "Around me" widget framing
-     * works seamlessly without requesting background location permissions.
+     * Caches the user's most recent foreground GPS fix in strictly device-local storage
+     * (excluded from Android Auto Backup) so "Around me" widget framing works without
+     * requesting background location permissions.
      */
     fun setLastKnownUserLocation(lat: Double, lon: Double, timestampMillis: Long = System.currentTimeMillis()) {
         if (!lat.isFinite() || !lon.isFinite()) return
         if (lat !in 44.85..45.30 || lon !in 7.35..8.05) return
-        prefs.edit()
+        deviceLocalPrefs.edit()
             .putLong(KEY_LAST_USER_LAT, java.lang.Double.doubleToRawLongBits(lat))
             .putLong(KEY_LAST_USER_LON, java.lang.Double.doubleToRawLongBits(lon))
             .putLong(KEY_LAST_USER_LOC_TS, timestampMillis)
@@ -736,11 +820,11 @@ class ToBusPreferences private constructor(context: Context) {
     }
 
     fun getLastKnownUserLocation(): Triple<Double, Double, Long>? {
-        if (!prefs.contains(KEY_LAST_USER_LOC_TS)) return null
-        val ts = prefs.getLong(KEY_LAST_USER_LOC_TS, 0L)
+        if (!deviceLocalPrefs.contains(KEY_LAST_USER_LOC_TS)) return null
+        val ts = deviceLocalPrefs.getLong(KEY_LAST_USER_LOC_TS, 0L)
         if (ts <= 0L) return null
-        val lat = java.lang.Double.longBitsToDouble(prefs.getLong(KEY_LAST_USER_LAT, 0L))
-        val lon = java.lang.Double.longBitsToDouble(prefs.getLong(KEY_LAST_USER_LON, 0L))
+        val lat = java.lang.Double.longBitsToDouble(deviceLocalPrefs.getLong(KEY_LAST_USER_LAT, 0L))
+        val lon = java.lang.Double.longBitsToDouble(deviceLocalPrefs.getLong(KEY_LAST_USER_LON, 0L))
         if (!lat.isFinite() || !lon.isFinite()) return null
         if (lat !in 44.85..45.30 || lon !in 7.35..8.05) return null
         return Triple(lat, lon, ts)
@@ -799,6 +883,10 @@ class ToBusPreferences private constructor(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "tobus_torino_prefs"
+        private const val DEVICE_LOCAL_PREFS_NAME = "tobus_device_local_prefs"
+        private const val KEY_DEVICE_LOCAL_MIGRATED = "device_local_migrated_v1"
+        private const val KEY_NEXT_FAV_ALERT_ALARM_AT_MS = "next_fav_alert_alarm_at_ms"
+        private const val KEY_NEXT_WIDGET_PERIODIC_ALARM_AT_MS = "next_widget_periodic_alarm_at_ms"
         internal const val KEY_LINE = "selected_line"
         internal const val KEY_MAP_STYLE = "map_style"
         internal const val KEY_CAMERA_MODE = "camera_mode"
@@ -850,6 +938,7 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_LAST_USER_LOC_TS = "last_user_loc_ts"
         private const val PENDING_PIN_LINE_TTL_MS = 30_000L
         private const val KEY_DISMISSED_UPDATE_TAG = "github_dismissed_update_tag"
+        private const val KEY_INCLUDE_BETA_UPDATES = "debug_include_beta_updates_v1"
         internal const val KEY_STOP_ARRIVAL_RULES = "stop_arrival_alert_rules_v1"
         internal const val KEY_ACTIVE_LIVE_TRACKS = "active_live_arrival_tracks_v1"
         internal const val KEY_COMPLETED_ARRIVAL_WINDOWS = "completed_arrival_windows_v1"
@@ -864,6 +953,7 @@ class ToBusPreferences private constructor(context: Context) {
         private val seenAlertsLock = Any()
         private val pendingPinLock = Any()
         private val arrivalAlertsLock = Any()
+        private val deviceLocalMigrationLock = Any()
 
         @Volatile
         private var instance: ToBusPreferences? = null

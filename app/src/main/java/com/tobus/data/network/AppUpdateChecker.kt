@@ -87,6 +87,7 @@ object AppUpdateChecker {
             }
         }
 
+        val includePrereleases = preferences.isIncludeBetaUpdatesEnabled()
         val url = "https://api.github.com/repos/$repoSlug/releases?per_page=20"
         try {
             val request = Request.Builder()
@@ -96,7 +97,7 @@ object AppUpdateChecker {
                 .header("User-Agent", "ToBusTorino/${currentVersionName}")
                 .build()
 
-            client.newCall(request).execute().use { resp ->
+            val info = client.newCall(request).execute().use { resp ->
                 if (resp.code == 404) {
                     // Repo has no published releases yet; record check so we don't retry until tomorrow
                     preferences.setLastUpdateCheckMillis(nowMillis)
@@ -108,22 +109,40 @@ object AppUpdateChecker {
                 val body = resp.body?.string().orEmpty()
                 preferences.setLastUpdateCheckMillis(nowMillis)
 
-                val info = parseBestReleaseFromListJson(body)
-                    ?: parseLatestReleaseJson(body)
-                    ?: return@withContext UpdateCheckResult.UpToDate
-
-                if (!isRemoteNewer(currentVersionName, info.tagName)) {
-                    return@withContext UpdateCheckResult.UpToDate
-                }
-                if (!force) {
-                    val dismissed = preferences.getDismissedUpdateTag()
-                    if (!dismissed.isNullOrBlank() && dismissed.equals(info.tagName, ignoreCase = true)) {
-                        return@withContext UpdateCheckResult.UpToDate
+                parseBestReleaseFromListJson(body, includePrereleases = includePrereleases)
+                    ?: parseLatestReleaseJson(body, includePrereleases = includePrereleases)
+            } ?: if (!includePrereleases) {
+                // Fallback when the 20 most recent entries are all pre-releases: query /releases/latest
+                val latestReq = Request.Builder()
+                    .url("https://api.github.com/repos/$repoSlug/releases/latest")
+                    .header("Accept", "application/vnd.github+json")
+                    .header("X-GitHub-Api-Version", "2022-11-28")
+                    .header("User-Agent", "ToBusTorino/${currentVersionName}")
+                    .build()
+                client.newCall(latestReq).execute().use { latestResp ->
+                    if (latestResp.isSuccessful) {
+                        val latestBody = latestResp.body?.string().orEmpty()
+                        parseLatestReleaseJson(latestBody, includePrereleases = false)
+                    } else {
+                        null
                     }
                 }
-                UpdateCheckResult.Available(info)
+            } else {
+                null
+            } ?: return@withContext UpdateCheckResult.UpToDate
+
+            if (!isRemoteNewer(currentVersionName, info.tagName)) {
+                return@withContext UpdateCheckResult.UpToDate
             }
+            if (!force) {
+                val dismissed = preferences.getDismissedUpdateTag()
+                if (!dismissed.isNullOrBlank() && dismissed.equals(info.tagName, ignoreCase = true)) {
+                    return@withContext UpdateCheckResult.UpToDate
+                }
+            }
+            UpdateCheckResult.Available(info)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.d(TAG, "Update check skipped: ${e.message}")
             UpdateCheckResult.Error(e.message ?: "Connessione non disponibile")
         }
@@ -350,6 +369,7 @@ object AppUpdateChecker {
     internal fun parseBestReleaseFromListJson(
         jsonText: String,
         supportedAbis: List<String> = currentDeviceAbis(),
+        includePrereleases: Boolean = false,
     ): AppUpdateInfo? {
         if (jsonText.isBlank()) return null
         return runCatching {
@@ -357,7 +377,7 @@ object AppUpdateChecker {
             var best: AppUpdateInfo? = null
             for (raw in list) {
                 val obj = raw as? Map<*, *> ?: continue
-                val candidate = parseReleaseObject(obj, supportedAbis) ?: continue
+                val candidate = parseReleaseObject(obj, supportedAbis, includePrereleases) ?: continue
                 if (best == null || compareVersions(candidate.tagName, best.tagName) > 0) {
                     best = candidate
                 }
@@ -369,19 +389,24 @@ object AppUpdateChecker {
     internal fun parseLatestReleaseJson(
         jsonText: String,
         supportedAbis: List<String> = currentDeviceAbis(),
+        includePrereleases: Boolean = false,
     ): AppUpdateInfo? {
         if (jsonText.isBlank()) return null
         return runCatching {
             val obj = MinimalJsonParser.parseObject(jsonText) ?: return null
-            parseReleaseObject(obj, supportedAbis)
+            parseReleaseObject(obj, supportedAbis, includePrereleases)
         }.getOrNull()
     }
 
     private fun parseReleaseObject(
         obj: Map<*, *>,
         supportedAbis: List<String>,
+        includePrereleases: Boolean = false,
     ): AppUpdateInfo? {
-        if (obj.optBoolean("draft", false) || obj.optBoolean("prerelease", false)) {
+        if (obj.optBoolean("draft", false)) {
+            return null
+        }
+        if (!includePrereleases && obj.optBoolean("prerelease", false)) {
             return null
         }
         val tagName = obj.optString("tag_name", "").trim()

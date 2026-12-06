@@ -382,7 +382,9 @@ fun GlassModalDialog(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                val cappedMaxHeight = (this.maxHeight * maxHeightFraction).coerceAtLeast(240.dp)
+                val cappedMaxHeight = (this.maxHeight * maxHeightFraction)
+                    .coerceAtLeast(minOf(240.dp, this.maxHeight))
+                    .coerceAtMost(this.maxHeight)
 
                 CompositionLocalProvider(LocalGlassModalDismiss provides triggerAnimatedDismiss) {
                     Box(

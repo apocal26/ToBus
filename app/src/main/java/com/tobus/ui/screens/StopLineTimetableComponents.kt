@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,7 +44,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +60,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -236,11 +240,13 @@ internal fun computeTypicalHeadwayMinutes(
  * Static `1f` when reduced motion is enabled.
  */
 @Composable
-internal fun rememberTimetableAmbientPulse(): Float {
+internal fun rememberTimetableAmbientPulse(): State<Float> {
     val isReducedMotion = LocalToBusReducedMotion.current
-    if (isReducedMotion) return 1f
+    if (isReducedMotion) {
+        return remember { mutableFloatStateOf(1f) }
+    }
     val transition = rememberInfiniteTransition(label = "timetable_ambient_pulse")
-    val alpha by transition.animateFloat(
+    return transition.animateFloat(
         initialValue = 0.52f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
@@ -249,7 +255,6 @@ internal fun rememberTimetableAmbientPulse(): Float {
         ),
         label = "timetable_ambient_pulse_alpha",
     )
-    return alpha
 }
 
 /**
@@ -313,7 +318,7 @@ internal fun TimetableEditorialHourRow(
     group: TimetableHourGroup,
     rowIndex: Int,
     dayAnimationKey: Int,
-    ambientPulse: Float,
+    ambientPulseProvider: () -> Float,
     isToday: Boolean,
     nowSec: Long,
     nextUpcomingEpochSec: Long?,
@@ -327,11 +332,13 @@ internal fun TimetableEditorialHourRow(
     modifier: Modifier = Modifier,
 ) {
     val isReducedMotion = LocalToBusReducedMotion.current
+    val fontScale = LocalDensity.current.fontScale
+    val columns = if (fontScale >= 1.25f) 3 else 4
     val hourText = remember(group.hourOfDay) {
         String.format(Locale.US, "%02d", group.hourOfDay)
     }
-    val chunkedRows = remember(group.departures) {
-        group.departures.chunked(4)
+    val chunkedRows = remember(group.departures, columns) {
+        group.departures.chunked(columns)
     }
 
     // Fast, silk-smooth staggered entrance when opening or flipping Oggi ↔ Domani (capped to first 6 rows)
@@ -409,7 +416,7 @@ internal fun TimetableEditorialHourRow(
             // Architectural left hour column with glowing breathing accent rail on the active hour
             Row(
                 modifier = Modifier
-                    .width(46.dp)
+                    .widthIn(min = 46.dp)
                     .padding(top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -418,17 +425,18 @@ internal fun TimetableEditorialHourRow(
                         modifier = Modifier
                             .size(width = 3.dp, height = 22.dp)
                             .drawBehind {
+                                val pulse = ambientPulseProvider()
                                 drawRoundRect(
-                                    color = accent.copy(alpha = 0.34f * ambientPulse),
+                                    color = accent.copy(alpha = 0.34f * pulse),
                                     topLeft = Offset(-2.dp.toPx(), -2.dp.toPx()),
                                     size = Size(size.width + 4.dp.toPx(), size.height + 4.dp.toPx()),
                                     cornerRadius = CornerRadius(6.dp.toPx()),
                                 )
-                            }
-                            .background(
-                                color = accent.copy(alpha = 0.78f + 0.22f * ambientPulse),
-                                shape = JumpChipShape,
-                            ),
+                                drawRoundRect(
+                                    color = accent.copy(alpha = 0.78f + 0.22f * pulse),
+                                    cornerRadius = CornerRadius(size.width / 2f),
+                                )
+                            },
                     )
                 } else {
                     Box(
@@ -502,7 +510,7 @@ internal fun TimetableEditorialHourRow(
                                 isNext = isNext,
                                 isSelected = isSelected,
                                 isVariantHeadsign = isVariantHeadsign,
-                                ambientPulse = ambientPulse,
+                                ambientPulseProvider = ambientPulseProvider,
                                 accent = accent,
                                 onAccent = onAccent,
                                 interactive = !isPast && (supportsQuickAlert || isVariantHeadsign),
@@ -510,7 +518,7 @@ internal fun TimetableEditorialHourRow(
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        repeat(4 - rowDepartures.size) {
+                        repeat(columns - rowDepartures.size) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
@@ -546,7 +554,7 @@ private fun TimetableTimeCell(
     isNext: Boolean,
     isSelected: Boolean,
     isVariantHeadsign: Boolean,
-    ambientPulse: Float,
+    ambientPulseProvider: () -> Float,
     accent: Color,
     onAccent: Color,
     interactive: Boolean,
@@ -603,7 +611,7 @@ private fun TimetableTimeCell(
 
     Box(
         modifier = modifier
-            .height(44.dp)
+            .heightIn(min = 48.dp)
             .graphicsLayer {
                 scaleX = cellScale
                 scaleY = cellScale
@@ -678,10 +686,13 @@ private fun TimetableTimeCell(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 5.dp)
                     .size(width = 18.dp, height = 2.5.dp)
-                    .background(
-                        color = accent.copy(alpha = 0.65f + 0.35f * ambientPulse),
-                        shape = JumpChipShape,
-                    ),
+                    .drawBehind {
+                        val pulse = ambientPulseProvider()
+                        drawRoundRect(
+                            color = accent.copy(alpha = 0.65f + 0.35f * pulse),
+                            cornerRadius = CornerRadius(size.height / 2f),
+                        )
+                    },
             )
         }
 

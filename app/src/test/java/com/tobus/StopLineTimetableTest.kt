@@ -206,4 +206,63 @@ class StopLineTimetableTest {
         assertEquals(21, com.tobus.ui.screens.computeTypicalHeadwayMinutes(departures, baseSec))
         assertNull(com.tobus.ui.screens.computeTypicalHeadwayMinutes(departures.take(2), baseSec))
     }
+
+    @Test
+    fun dstFallBackSundayProducesValidNonInvertedWindowBounds() {
+        // Sunday 2026-10-25 is the Europe/Rome DST fall-back day (25 hours; 03:00 CEST -> 02:00 CET).
+        val rule = com.tobus.data.model.StopArrivalAlertRule(
+            id = "dst_rule",
+            stopId = "gtt:317",
+            stopCode = "317",
+            stopName = "SANTA RITA",
+            directionId = 0,
+            lat = 45.0410,
+            lon = 7.6380,
+            lineCode = "12",
+            daysOfWeek = setOf(7), // ISO Sunday
+            defaultWindow = com.tobus.data.model.TimeWindow(
+                startMinuteOfDay = 8 * 60, // 08:00
+                endMinuteOfDay = 8 * 60 + 20, // 08:20
+            ),
+            leadMinutes = 8,
+            enabled = true,
+        )
+        val sunday0805 = romeEpochMillis(2026, 10, 25, 8, 5)
+        val expectedStart = romeEpochMillis(2026, 10, 25, 8, 0)
+        val expectedEnd = romeEpochMillis(2026, 10, 25, 8, 20)
+
+        val active = ArrivalScheduleCalculator.findActiveWindow(rule, sunday0805, romeTz)
+        assertNotNull(active)
+        assertEquals(expectedStart, active!!.startEpochMillis)
+        assertEquals(expectedEnd, active.endEpochMillis)
+        assertTrue(active.endEpochMillis > active.startEpochMillis)
+
+        // While inside the uncompleted window on DST fall-back Sunday, findNextWindowStart must return nowMillis
+        val nextInside = ArrivalScheduleCalculator.findNextWindowStart(listOf(rule), sunday0805, emptySet(), romeTz)
+        assertNotNull(nextInside)
+        assertEquals(sunday0805, nextInside!!.startEpochMillis)
+    }
+
+    @Test
+    fun stopTimetablePrefersDepartureTimeOverArrivalTimeAtDwellStops() {
+        val zip = createSyntheticGtfsZip(
+            mapOf(
+                "routes.txt" to "route_id,route_short_name\nR12,12\n",
+                "calendar.txt" to "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nFER,1,1,1,1,1,1,1,20261201,20261231\n",
+                "trips.txt" to "route_id,service_id,trip_id,trip_headsign\nR12,FER,T1,ALLAMANO\n",
+                "stop_times.txt" to "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type\nT1,08:10:00,08:16:00,317,1,0\n",
+            ),
+        )
+        val now = romeEpochMillis(2026, 12, 4, 7, 0)
+        val stop = TransitStop("317", "317", "CAPOLINEA", 45.041, 7.638, directionId = 0)
+
+        val result = GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+            zipFile = zip,
+            stop = stop,
+            lineCode = "12",
+            dayOffset = 0,
+            nowMillis = now,
+        )
+        assertEquals(listOf("08:16"), result.departures.map { it.clockTime })
+    }
 }

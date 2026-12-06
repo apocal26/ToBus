@@ -37,6 +37,8 @@ internal class StopFocusCoordinator(
     private var stopArrivalsJob: Job? = null
     private var focusArrivalJob: Job? = null
     private var stopSearchJob: Job? = null
+    private var stopSearchSeq: Long = 0L
+    private var stopArrivalsSeq: Long = 0L
     private var returnStopAfterBus: TransitStop? = null
     private var returnStopArrivalsSnapshot: List<StopArrival> = emptyList()
     private var returnStopZoom: Double = 15.6
@@ -288,35 +290,43 @@ internal class StopFocusCoordinator(
 
     fun searchStops(query: String) {
         stopSearchJob?.cancel()
+        val seq = ++stopSearchSeq
         stopSearchJob = scope.launch {
-            if (query.isNotBlank()) {
-                delay(90L)
-            }
-            val state = uiState.value
-            if (state.stopSearchResults.isEmpty()) {
-                uiState.update { it.copy(isLoadingStopIndex = true) }
+            try {
+                if (query.isNotBlank()) {
+                    delay(90L)
+                }
+                val state = uiState.value
+                if (state.stopSearchResults.isEmpty()) {
+                    uiState.update { it.copy(isLoadingStopIndex = true) }
+                    syncLinePickerState()
+                }
+                val index = withContext(Dispatchers.IO) {
+                    repository.getStopSearchIndex()
+                }
+                val current = uiState.value
+                val matches = withContext(Dispatchers.Default) {
+                    GttStaticRouteStore.searchStops(
+                        index = index,
+                        query = query,
+                        preferredLine = current.settings.selectedLine,
+                        userLat = current.userLocation?.lat,
+                        userLon = current.userLocation?.lon,
+                    )
+                }
+                uiState.update {
+                    it.copy(
+                        stopSearchResults = matches,
+                        isLoadingStopIndex = false,
+                    )
+                }
                 syncLinePickerState()
+            } finally {
+                if (stopSearchSeq == seq && uiState.value.isLoadingStopIndex) {
+                    uiState.update { it.copy(isLoadingStopIndex = false) }
+                    syncLinePickerState()
+                }
             }
-            val index = withContext(Dispatchers.IO) {
-                repository.getStopSearchIndex()
-            }
-            val current = uiState.value
-            val matches = withContext(Dispatchers.Default) {
-                GttStaticRouteStore.searchStops(
-                    index = index,
-                    query = query,
-                    preferredLine = current.settings.selectedLine,
-                    userLat = current.userLocation?.lat,
-                    userLon = current.userLocation?.lon,
-                )
-            }
-            uiState.update {
-                it.copy(
-                    stopSearchResults = matches,
-                    isLoadingStopIndex = false,
-                )
-            }
-            syncLinePickerState()
         }
     }
 
@@ -357,39 +367,46 @@ internal class StopFocusCoordinator(
         val liveVehicles = uiState.value.lineVehicles
         val routePatterns = uiState.value.routePatterns
         stopArrivalsJob?.cancel()
+        val seq = ++stopArrivalsSeq
         stopArrivalsJob = scope.launch {
-            if (!silent) {
-                uiState.update { it.copy(isLoadingStopArrivals = true) }
-            }
-            val onDeferredReady: (() -> Unit)? = if (allowDeferredPatternFollowUp) {
-                {
-                    scope.launch {
-                        if (uiState.value.selectedStop?.stopId == stop.stopId) {
-                            refreshSelectedStopArrivals(
-                                silent = true,
-                                allowDeferredPatternFollowUp = false,
-                            )
+            try {
+                if (!silent) {
+                    uiState.update { it.copy(isLoadingStopArrivals = true) }
+                }
+                val onDeferredReady: (() -> Unit)? = if (allowDeferredPatternFollowUp) {
+                    {
+                        scope.launch {
+                            if (uiState.value.selectedStop?.stopId == stop.stopId) {
+                                refreshSelectedStopArrivals(
+                                    silent = true,
+                                    allowDeferredPatternFollowUp = false,
+                                )
+                            }
                         }
                     }
+                } else {
+                    null
                 }
-            } else {
-                null
-            }
-            val arrivals = repository.fetchStopArrivals(
-                stop = stop,
-                preferredLine = line,
-                liveVehicles = liveVehicles,
-                routePatterns = routePatterns,
-                forceRefresh = !silent || !allowDeferredPatternFollowUp,
-                onDeferredPatternsReady = onDeferredReady,
-            )
-            if (uiState.value.selectedStop?.stopId == stop.stopId) {
-                uiState.update {
-                    it.copy(
-                        stopArrivals = arrivals,
-                        isLoadingStopArrivals = false,
-                        nowMillis = System.currentTimeMillis(),
-                    )
+                val arrivals = repository.fetchStopArrivals(
+                    stop = stop,
+                    preferredLine = line,
+                    liveVehicles = liveVehicles,
+                    routePatterns = routePatterns,
+                    forceRefresh = !silent || !allowDeferredPatternFollowUp,
+                    onDeferredPatternsReady = onDeferredReady,
+                )
+                if (uiState.value.selectedStop?.stopId == stop.stopId) {
+                    uiState.update {
+                        it.copy(
+                            stopArrivals = arrivals,
+                            isLoadingStopArrivals = false,
+                            nowMillis = System.currentTimeMillis(),
+                        )
+                    }
+                }
+            } finally {
+                if (stopArrivalsSeq == seq && uiState.value.isLoadingStopArrivals) {
+                    uiState.update { it.copy(isLoadingStopArrivals = false) }
                 }
             }
         }

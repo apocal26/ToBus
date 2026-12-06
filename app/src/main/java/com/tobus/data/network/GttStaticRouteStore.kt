@@ -187,6 +187,13 @@ class GttStaticRouteStore(context: Context) {
         }
     }
 
+    private fun isWithinTurinOvernightWindow(nowMillis: Long): Boolean {
+        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Rome")).apply {
+            timeInMillis = nowMillis
+        }
+        return cal.get(java.util.Calendar.HOUR_OF_DAY) < 4
+    }
+
     private fun buildStopTimetableCacheKey(
         stop: TransitStop,
         normLine: String,
@@ -195,8 +202,9 @@ class GttStaticRouteStore(context: Context) {
     ): String {
         val zipStamp = "${gtfsZipFile.lastModified()}_${gtfsZipFile.length()}"
         val yyyymmdd = GtfsStaticStopTimetableExtractor.resolveTargetDateYyyymmdd(dayOffset, nowMillis)
+        val overnightPhase = if (dayOffset == 0 && isWithinTurinOvernightWindow(nowMillis)) "ov1" else "ov0"
         val stopKey = stop.stopId.trim().ifBlank { stop.stopCode.trim() }
-        return "$zipStamp|$yyyymmdd|$stopKey|$normLine"
+        return "$zipStamp|$yyyymmdd|$overnightPhase|$stopKey|$normLine"
     }
 
     fun getStopLineDayTimetableFastIfInRam(
@@ -219,11 +227,7 @@ class GttStaticRouteStore(context: Context) {
     ): StopLineDayTimetable = withContext(Dispatchers.IO) {
         val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
         val clampedOffset = dayOffset.coerceIn(0, 7)
-        val zipFile = if (hasCachedGtfsZip()) {
-            gtfsZipFile
-        } else {
-            ensureGtfsZipReady()
-        }
+        val zipFile = ensureGtfsZipReady()
         if (zipFile == null || normLine.isEmpty()) {
             val romeTz = java.util.TimeZone.getTimeZone("Europe/Rome")
             val cal = java.util.Calendar.getInstance(romeTz).apply {
@@ -587,10 +591,9 @@ class GttStaticRouteStore(context: Context) {
                     writer.newLine()
                 }
             }
-            if (lineCatalogCacheFile.exists()) {
-                lineCatalogCacheFile.delete()
+            if (!replaceFileAtomically(tmp, lineCatalogCacheFile)) {
+                runCatching { tmp.delete() }
             }
-            tmp.renameTo(lineCatalogCacheFile)
         } catch (e: Exception) {
             Log.d(TAG, "Scrittura cache disco catalogo linee fallita: ${e.message}")
         }
@@ -673,41 +676,74 @@ class GttStaticRouteStore(context: Context) {
                     writer.newLine()
                 }
             }
-            if (stopIndexCacheFile.exists()) {
-                stopIndexCacheFile.delete()
+            if (!replaceFileAtomically(tmp, stopIndexCacheFile)) {
+                runCatching { tmp.delete() }
             }
-            tmp.renameTo(stopIndexCacheFile)
         } catch (e: Exception) {
             Log.d(TAG, "Scrittura cache disco indice fermate fallita: ${e.message}")
         }
     }
 
-    private fun readGtfsConditionalHeaders(): Pair<String?, String?> {
-        if (!gtfsMetaFile.exists()) return null to null
+    private data class GtfsMetadata(
+        val etag: String? = null,
+        val lastModified: String? = null,
+        val checkedAtMillis: Long = 0L,
+    )
+
+    private fun readGtfsMetadata(): GtfsMetadata {
+        if (!gtfsMetaFile.exists()) return GtfsMetadata()
         return runCatching {
             val lines = gtfsMetaFile.readLines(StandardCharsets.UTF_8)
             val etag = lines.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() }
             val lastMod = lines.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-            etag to lastMod
-        }.getOrDefault(null to null)
+            val checkedAt = lines.getOrNull(2)?.trim()?.toLongOrNull() ?: 0L
+            GtfsMetadata(etag = etag, lastModified = lastMod, checkedAtMillis = checkedAt)
+        }.getOrDefault(GtfsMetadata())
     }
 
-    private fun saveGtfsConditionalHeaders(etag: String?, lastModified: String?) {
+    private fun saveGtfsMetadata(etag: String?, lastModified: String?, checkedAtMillis: Long = System.currentTimeMillis()) {
         runCatching {
-            gtfsMetaFile.writeText("${etag.orEmpty()}\n${lastModified.orEmpty()}", StandardCharsets.UTF_8)
+            val tmp = File(gtfsDir, "gtt_gtfs.meta.tmp")
+            tmp.writeText("${etag.orEmpty()}\n${lastModified.orEmpty()}\n$checkedAtMillis", StandardCharsets.UTF_8)
+            if (!replaceFileAtomically(tmp, gtfsMetaFile)) {
+                gtfsMetaFile.writeText("${etag.orEmpty()}\n${lastModified.orEmpty()}\n$checkedAtMillis", StandardCharsets.UTF_8)
+                runCatching { tmp.delete() }
+            }
+        }
+    }
+
+    /**
+     * Atomically replaces [target] with [tmp] on POSIX filesystems without deleting [target] first.
+     * Falls back to backup-swap if rename over an existing destination is rejected by the filesystem.
+     */
+    private fun replaceFileAtomically(tmp: File, target: File): Boolean {
+        if (tmp.renameTo(target)) return true
+        if (!target.exists()) return false
+        val backup = File(target.parentFile, "${target.name}.bak")
+        runCatching { if (backup.exists()) backup.delete() }
+        if (!target.renameTo(backup)) return false
+        return if (tmp.renameTo(target)) {
+            runCatching { backup.delete() }
+            true
+        } else {
+            backup.renameTo(target)
+            false
         }
     }
 
     private suspend fun ensureGtfsZipReady(): File? = downloadMutex.withLock {
         val hasExistingValidZip = gtfsZipFile.exists() && gtfsZipFile.length() > MIN_VALID_ZIP_BYTES
+        val meta = if (hasExistingValidZip) readGtfsMetadata() else GtfsMetadata()
         if (hasExistingValidZip) {
-            val ageMs = System.currentTimeMillis() - gtfsZipFile.lastModified()
+            val lastFreshMs = maxOf(gtfsZipFile.lastModified(), meta.checkedAtMillis)
+            val ageMs = System.currentTimeMillis() - lastFreshMs
             if (ageMs < GTFS_TTL_MS) {
                 return@withLock gtfsZipFile
             }
         }
 
-        val (savedEtag, savedLastMod) = if (hasExistingValidZip) readGtfsConditionalHeaders() else (null to null)
+        val savedEtag = meta.etag
+        val savedLastMod = meta.lastModified
         val tmpFile = File(gtfsDir, "gtt_gtfs.zip.tmp")
         for (url in GTFS_ZIP_URLS) {
             try {
@@ -729,8 +765,13 @@ class GttStaticRouteStore(context: Context) {
 
                 downloadClient.newCall(reqBuilder.build()).execute().use { resp ->
                     if (resp.code == 304 && hasExistingValidZip) {
-                        // Upstream GTFS zip is unchanged -> keep cached file & stop search index intact!
-                        gtfsZipFile.setLastModified(System.currentTimeMillis())
+                        // Upstream GTFS zip is unchanged -> refresh check timestamp only, leaving
+                        // zip mtime untouched so on-disk stop/line caches stay warm.
+                        saveGtfsMetadata(
+                            etag = resp.header("ETag") ?: savedEtag,
+                            lastModified = resp.header("Last-Modified") ?: savedLastMod,
+                            checkedAtMillis = System.currentTimeMillis(),
+                        )
                         return@withLock gtfsZipFile
                     }
                     if (!resp.isSuccessful) {
@@ -747,20 +788,23 @@ class GttStaticRouteStore(context: Context) {
 
                     // Validate zip integrity before promoting
                     if (tmpFile.length() > MIN_VALID_ZIP_BYTES && isValidGtfsZip(tmpFile)) {
-                        if (gtfsZipFile.exists()) gtfsZipFile.delete()
-                        if (tmpFile.renameTo(gtfsZipFile)) {
-                            saveGtfsConditionalHeaders(
+                        if (replaceFileAtomically(tmpFile, gtfsZipFile)) {
+                            saveGtfsMetadata(
                                 etag = resp.header("ETag"),
                                 lastModified = resp.header("Last-Modified"),
+                                checkedAtMillis = System.currentTimeMillis(),
                             )
                             Log.i(TAG, "GTFS statico GTT scaricato (${gtfsZipFile.length() / 1024} KB) da $url")
                             return@withLock gtfsZipFile
+                        } else {
+                            runCatching { tmpFile.delete() }
                         }
                     } else {
                         tmpFile.delete()
                     }
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.d(TAG, "Download GTFS zip fallito su $url: ${e.message}")
                 runCatching { tmpFile.delete() }
             }

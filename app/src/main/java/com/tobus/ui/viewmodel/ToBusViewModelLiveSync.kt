@@ -83,7 +83,12 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                     }
 
                     var pollFlyReq: CameraFlyRequest? = null
-                    val nextCamera = if (!hasAutoCenteredCurrentLine && (filtered.isNotEmpty() || currentPatterns.isNotEmpty())) {
+                    val stateForCamera = _uiState.value
+                    val nextCamera = if (!hasAutoCenteredCurrentLine &&
+                        stateForCamera.selectedStop == null &&
+                        stateForCamera.selectedVehicleId == null &&
+                        (filtered.isNotEmpty() || currentPatterns.isNotEmpty())
+                    ) {
                         if (currentPatterns.isNotEmpty()) {
                             hasAutoCenteredCurrentLine = true
                         }
@@ -92,7 +97,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                         pollFlyReq = CameraFlyRequest(target = fitted, id = ++cameraFlySeq, instant = false)
                         fitted
                     } else {
-                        _uiState.value.camera
+                        stateForCamera.camera
                     }
 
                     _uiState.update { state ->
@@ -243,89 +248,94 @@ internal fun ToBusViewModel.onMatoLivePushImpl() {
         pendingMatoSyncOnPickerClose = true
         return
     }
-    val epochAtStart = lineSwitchEpoch
-    val modeAtStart = currentSettingsBefore.dataSourceMode
-    viewModelScope.launch(Dispatchers.Default) {
-        if (lineSwitchEpoch != epochAtStart) return@launch
-        val currentSettings = _uiState.value.settings
-        if (!GttRealtimeRepository.shouldRunMatoStream(currentSettings.dataSourceMode)) return@launch
-        val snapshot = repository.getLiveMatoOverlaySnapshot(currentSettings.dataSourceMode) ?: return@launch
-        if (lineSwitchEpoch != epochAtStart) return@launch
-        val line = currentSettings.selectedLine.trim().uppercase()
-        if (line.isEmpty()) return@launch
-        val evalNowMillis = System.currentTimeMillis()
-        val currentPatterns = _uiState.value.routePatterns
-        val rawLineVehicles = snapshot.allVehicles
-            .filter {
-                it.lineCode.equals(line, ignoreCase = true) ||
-                    it.rawRouteId.equals(line, ignoreCase = true)
-            }
-            .sortedBy { it.vehicleId }
-        val filtered = GttFleetAnalyzer.filterOutConfirmedPhantomsAndDeadGhosts(
-            vehicles = rawLineVehicles,
-            routePatterns = currentPatterns,
-            nowMillis = evalNowMillis,
-            healthyOfficialGtfsOnline = snapshot.healthyOfficialGtfsOnline,
-        )
+    matoPushSignals.tryEmit(Unit)
+}
 
-        if (snapshot.allVehicles.isNotEmpty()) {
-            consecutivePollFailures = 0
+internal fun ToBusViewModel.processMatoLivePushImpl() {
+    if (isLinePickerOpen) {
+        pendingMatoSyncOnPickerClose = true
+        return
+    }
+    val epochAtStart = lineSwitchEpoch
+    val currentSettings = _uiState.value.settings
+    val modeAtStart = currentSettings.dataSourceMode
+    if (!currentSettings.hasSelectedLine || !GttRealtimeRepository.shouldRunMatoStream(modeAtStart)) return
+    val snapshot = repository.getLiveMatoOverlaySnapshot(modeAtStart) ?: return
+    if (lineSwitchEpoch != epochAtStart) return
+    val line = currentSettings.selectedLine.trim().uppercase()
+    if (line.isEmpty()) return
+    val evalNowMillis = System.currentTimeMillis()
+    val currentPatterns = _uiState.value.routePatterns
+    val rawLineVehicles = snapshot.allVehicles
+        .filter {
+            it.lineCode.equals(line, ignoreCase = true) ||
+                it.rawRouteId.equals(line, ignoreCase = true)
         }
-        _uiState.update { state ->
-            if (state.lineSelectionEpoch != epochAtStart || state.settings.dataSourceMode != modeAtStart) {
-                return@update state
-            }
-            val updatedExternal = state.focusedExternalVehicle?.let { ext ->
-                snapshot.allVehicles.firstOrNull { it.vehicleId == ext.vehicleId } ?: ext
-            }
-            val keepSelected = state.selectedVehicleId?.takeIf { id ->
-                filtered.any { it.vehicleId == id } || updatedExternal?.vehicleId == id
-            }
-            val nextActiveLines = when {
-                snapshot.availableLines.size <= 1 && state.allActiveLines.size > 1 ->
-                    state.allActiveLines
-                snapshot.availableLines.none { it.activeVehicleCount == 0 } &&
-                    state.allActiveLines.any { it.activeVehicleCount == 0 } ->
-                    GttRealtimeRepository.mergeLiveSummariesWithStaticCatalog(
-                        liveSummaries = snapshot.availableLines,
-                        staticCatalog = state.allActiveLines,
-                    )
-                else -> snapshot.availableLines
-            }
-            state.copy(
-                lineVehicles = filtered,
-                allActiveLines = nextActiveLines,
-                sourceStatuses = snapshot.sourceStatuses,
-                selectedVehicleId = keepSelected,
-                focusedExternalVehicle = if (keepSelected != null && updatedExternal?.vehicleId == keepSelected) updatedExternal else null,
-                focusedExternalTerminus = if (keepSelected != null && updatedExternal?.vehicleId == keepSelected) state.focusedExternalTerminus else null,
-                isLoadingFeed = false,
-                lastUpdatedMillis = snapshot.fetchedAtMillis,
-                feedTimestampSeconds = snapshot.feedTimestampSeconds,
+        .sortedBy { it.vehicleId }
+    val filtered = GttFleetAnalyzer.filterOutConfirmedPhantomsAndDeadGhosts(
+        vehicles = rawLineVehicles,
+        routePatterns = currentPatterns,
+        nowMillis = evalNowMillis,
+        healthyOfficialGtfsOnline = snapshot.healthyOfficialGtfsOnline,
+    )
+
+    if (snapshot.allVehicles.isNotEmpty()) {
+        consecutivePollFailures = 0
+    }
+    _uiState.update { state ->
+        if (state.lineSelectionEpoch != epochAtStart || state.settings.dataSourceMode != modeAtStart) {
+            return@update state
+        }
+        val updatedExternal = state.focusedExternalVehicle?.let { ext ->
+            snapshot.allVehicles.firstOrNull { it.vehicleId == ext.vehicleId } ?: ext
+        }
+        val keepSelected = state.selectedVehicleId?.takeIf { id ->
+            filtered.any { it.vehicleId == id } || updatedExternal?.vehicleId == id
+        }
+        val nextActiveLines = when {
+            snapshot.availableLines.size <= 1 && state.allActiveLines.size > 1 ->
+                state.allActiveLines
+            snapshot.availableLines.none { it.activeVehicleCount == 0 } &&
+                state.allActiveLines.any { it.activeVehicleCount == 0 } ->
+                GttRealtimeRepository.mergeLiveSummariesWithStaticCatalog(
+                    liveSummaries = snapshot.availableLines,
+                    staticCatalog = state.allActiveLines,
+                )
+            else -> snapshot.availableLines
+        }
+        state.copy(
+            lineVehicles = filtered,
+            allActiveLines = nextActiveLines,
+            sourceStatuses = snapshot.sourceStatuses,
+            selectedVehicleId = keepSelected,
+            focusedExternalVehicle = if (keepSelected != null && updatedExternal?.vehicleId == keepSelected) updatedExternal else null,
+            focusedExternalTerminus = if (keepSelected != null && updatedExternal?.vehicleId == keepSelected) state.focusedExternalTerminus else null,
+            isLoadingFeed = false,
+            lastUpdatedMillis = snapshot.fetchedAtMillis,
+            feedTimestampSeconds = snapshot.feedTimestampSeconds,
+            nowMillis = evalNowMillis,
+            totalCityVehicles = snapshot.allVehicles.size,
+            errorMessage = if (snapshot.allVehicles.isNotEmpty()) null else state.errorMessage,
+        )
+    }
+    if (_uiState.value.activeLiveAlertRuleIds.isNotEmpty() &&
+        snapshot.allVehicles.isNotEmpty() &&
+        (evalNowMillis - lastMatoLiveAlertSyncMillis) >= 3_000L
+    ) {
+        lastMatoLiveAlertSyncMillis = evalNowMillis
+        viewModelScope.launch(Dispatchers.IO) {
+            StopArrivalAlertEngine.refreshActiveFromForegroundSnapshot(
+                context = appContext,
+                liveVehicles = snapshot.allVehicles,
+                triggerTag = "FG-MQTT",
                 nowMillis = evalNowMillis,
-                totalCityVehicles = snapshot.allVehicles.size,
-                errorMessage = if (snapshot.allVehicles.isNotEmpty()) null else state.errorMessage,
             )
         }
-        if (_uiState.value.activeLiveAlertRuleIds.isNotEmpty() &&
-            snapshot.allVehicles.isNotEmpty() &&
-            (evalNowMillis - lastMatoLiveAlertSyncMillis) >= 3_000L
-        ) {
-            lastMatoLiveAlertSyncMillis = evalNowMillis
-            viewModelScope.launch(Dispatchers.IO) {
-                StopArrivalAlertEngine.refreshActiveFromForegroundSnapshot(
-                    context = appContext,
-                    liveVehicles = snapshot.allVehicles,
-                    triggerTag = "FG-MQTT",
-                    nowMillis = evalNowMillis,
-                )
-            }
-        }
-        syncLinePickerState()
-        resolveMissingVehicleStopNames(filtered)
-        if (_uiState.value.selectedVehicleId != null) {
-            syncSelectedBusTerminusDepartureImpl()
-        }
+    }
+    syncLinePickerState()
+    resolveMissingVehicleStopNames(filtered)
+    if (_uiState.value.selectedVehicleId != null) {
+        syncSelectedBusTerminusDepartureImpl()
     }
 }
 

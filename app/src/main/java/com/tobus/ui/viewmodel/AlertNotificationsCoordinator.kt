@@ -216,17 +216,20 @@ internal class AlertNotificationsCoordinator(
         scope.launch(Dispatchers.IO) {
             if (enabled) {
                 FavoriteAlertNotifier.ensureChannel(appContext)
-                val baselineAlerts = uiState.value.allAlerts
+                val cachedAlerts = uiState.value.allAlerts
                     .ifEmpty { repository.getLastCachedSnapshot()?.alerts.orEmpty() }
-                    .ifEmpty { repository.fetchServiceAlertsNow().orEmpty() }
-                if (baselineAlerts.isNotEmpty()) {
-                    FavoriteAlertNotifier.markAlertsSeen(
-                        context = appContext,
-                        alerts = baselineAlerts,
-                        favoriteLines = favorites.ifEmpty { null },
-                    )
+                val baselineAlerts = cachedAlerts.takeIf { it.isNotEmpty() }
+                    ?: repository.fetchServiceAlertsNow()
+                if (baselineAlerts != null) {
+                    if (baselineAlerts.isNotEmpty()) {
+                        FavoriteAlertNotifier.markAlertsSeen(
+                            context = appContext,
+                            alerts = baselineAlerts,
+                            favoriteLines = favorites.ifEmpty { null },
+                        )
+                    }
+                    preferences.setAlertBaselineSeeded(true)
                 }
-                preferences.setAlertBaselineSeeded(true)
             }
             FavoriteAlertsScheduler.syncSchedule(
                 context = appContext,

@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.WebSocket
@@ -312,20 +313,44 @@ class MatoMqttLiveClient(
             ?: focusedLine
         focusedLine = targetLine
 
-        val ws = activeWebSocket
-        val connSince = connectedSinceMillis.get()
-        val connectedAgeMs = if (connSince > 0L) nowMillis - connSince else 0L
-        val lastActivity = maxOf(
-            lastParsedVehicleAtMillis.get(),
-            lastMessageReceivedAtMillis.get(),
-            lastPingRespAtMillis.get(),
-        )
-        val socketTrulyDead = connectedAgeMs >= 95_000L &&
-            (lastActivity == 0L || (nowMillis - lastActivity) > 95_000L)
-
         scope.launch {
-            if (!isActiveDesired.get()) return@launch
-            if (ws != null && isMqttConnected.get() && !socketTrulyDead) {
+            val ws: WebSocket?
+            val connected: Boolean
+            val connSince: Long
+            val attemptAt: Long
+            val shouldReconnect: Boolean
+            val connectedAgeMs: Long
+            synchronized(socketStateLock) {
+                if (!isActiveDesired.get()) return@launch
+                ws = activeWebSocket
+                connected = isMqttConnected.get()
+                connSince = connectedSinceMillis.get()
+                attemptAt = lastConnectAttemptAtMillis.get()
+                connectedAgeMs = if (connSince > 0L) nowMillis - connSince else 0L
+                val lastActivity = maxOf(
+                    lastParsedVehicleAtMillis.get(),
+                    lastMessageReceivedAtMillis.get(),
+                    lastPingRespAtMillis.get(),
+                )
+                val socketTrulyDead = connected && connectedAgeMs >= 95_000L &&
+                    (lastActivity == 0L || (nowMillis - lastActivity) > 95_000L)
+                val handshakeInProgress = ws != null && !connected &&
+                    (attemptAt == 0L || (nowMillis - attemptAt) < 15_000L)
+                val freshDialInFlight = ws == null && attemptAt > 0L && (nowMillis - attemptAt) in 0L until 3_000L
+                shouldReconnect = when {
+                    handshakeInProgress || freshDialInFlight -> false
+                    socketTrulyDead -> {
+                        reconnectAttempt = (reconnectAttempt + 1) % MatoMqttCodec.HANDSHAKE_PROFILES.size
+                        true
+                    }
+                    ws == null || !connected -> {
+                        reconnectAttempt = 0
+                        true
+                    }
+                    else -> false
+                }
+            }
+            if (!shouldReconnect && ws != null && connected) {
                 if (shouldAllowBroadFallbackForLine(targetLine)) {
                     subscribeForLineImpl(ws, targetLine, includeSecondaryGroups = true)
                     if (connectedAgeMs >= 8_000L && lastParsedVehicleAtMillis.get() < connSince) {
@@ -335,12 +360,7 @@ class MatoMqttLiveClient(
                     unsubscribeBroadFallbacks(ws, reason = "linea senza GPS (L.$targetLine)")
                     subscribeForLineImpl(ws, targetLine, includeSecondaryGroups = false)
                 }
-            } else if (ws == null || !isMqttConnected.get() || socketTrulyDead) {
-                if (socketTrulyDead) {
-                    reconnectAttempt = (reconnectAttempt + 1) % MatoMqttCodec.HANDSHAKE_PROFILES.size
-                } else {
-                    reconnectAttempt = 0
-                }
+            } else if (shouldReconnect) {
                 openSocketImpl()
             }
         }
@@ -351,6 +371,7 @@ class MatoMqttLiveClient(
         synchronized(socketStateLock) {
             isActiveDesired.set(false)
             isMqttConnected.set(false)
+            connectedSinceMillis.set(0L)
             lastConnectAttemptAtMillis.set(0L)
             connectionGen.incrementAndGet()
             reconnectJob?.cancel()
@@ -371,6 +392,38 @@ class MatoMqttLiveClient(
                 runCatching { wsToClose.close(1000, "App in background") }
             }
         }
+    }
+
+    /**
+     * Permanently tears down a dedicated service MQTT client, clearing callbacks, caches,
+     * active socket, and its coroutine scope so no references leak after service stop.
+     */
+    fun destroy() {
+        val wsToClose: WebSocket?
+        synchronized(socketStateLock) {
+            onFocusedLineUpdate = null
+            isActiveDesired.set(false)
+            isMqttConnected.set(false)
+            connectedSinceMillis.set(0L)
+            lastConnectAttemptAtMillis.set(0L)
+            connectionGen.incrementAndGet()
+            reconnectJob?.cancel()
+            reconnectJob = null
+            keepAliveJob?.cancel()
+            keepAliveJob = null
+            silentFallbackJob?.cancel()
+            silentFallbackJob = null
+            subscribedTopicsForConn.clear()
+            subscribedTopicsByLine.clear()
+            broadFallbackTopicsForConn.clear()
+            wsToClose = activeWebSocket
+            activeWebSocket = null
+        }
+        runCatching { wsToClose?.close(1000, "Service stopped") }
+        vehiclesById.clear()
+        retainedCandidatesById.clear()
+        pendingTeleportById.clear()
+        scope.cancel()
     }
 
     fun snapshotFreshVehicles(nowMillis: Long = System.currentTimeMillis()): List<BusVehicle> {
@@ -617,6 +670,10 @@ class MatoMqttLiveClient(
 
         fun appendAndDecode(chunk: ByteArray): List<MqttPacket> {
             if (chunk.isEmpty()) return emptyList()
+            if (buffer.size + chunk.size > MAX_ACCUMULATOR_BUFFER_BYTES) {
+                buffer = ByteArray(0)
+                return emptyList()
+            }
             val combined = ByteArray(buffer.size + chunk.size)
             System.arraycopy(buffer, 0, combined, 0, buffer.size)
             System.arraycopy(chunk, 0, combined, buffer.size, chunk.size)
@@ -632,6 +689,7 @@ class MatoMqttLiveClient(
                 var remainingLength = 0
                 var lenBytes = 0
                 var completeLen = false
+                var malformedVarint = false
                 var idx = offset + 1
                 while (idx < combined.size && lenBytes < 4) {
                     val b = combined[idx++].toInt() and 0xFF
@@ -641,7 +699,15 @@ class MatoMqttLiveClient(
                         completeLen = true
                         break
                     }
+                    if (lenBytes == 4) {
+                        malformedVarint = true
+                        break
+                    }
                     multiplier *= 128
+                }
+                if (malformedVarint || remainingLength < 0 || remainingLength > MAX_ACCUMULATOR_BUFFER_BYTES) {
+                    buffer = ByteArray(0)
+                    return packets
                 }
                 if (!completeLen) break
                 val bodyStart = offset + 1 + lenBytes
@@ -700,6 +766,7 @@ class MatoMqttLiveClient(
 
     companion object {
         internal const val TAG = "MatoMqttLive"
+        internal const val MAX_ACCUMULATOR_BUFFER_BYTES = 256 * 1024
         private const val LIVE_TTL_MILLIS = 120_000L
         private const val RETAINED_STAGING_TTL_MILLIS = 10 * 60_000L
         internal const val NOTIFY_DEBOUNCE_MS = 1_500L

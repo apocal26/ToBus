@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 /**
@@ -56,6 +57,13 @@ object StopArrivalAlertEngine {
     private var fallbackLoopJob: Job? = null
     internal val lastArrivalBoardByRuleId = ConcurrentHashMap<String, Pair<Long, List<StopArrival>>>()
     internal val oppositeDirStrikeByRuleId = ConcurrentHashMap<String, Pair<String, Int>>()
+    internal val ruleRevocationGen = ConcurrentHashMap<String, AtomicLong>()
+
+    internal fun currentRuleRevocationGen(ruleId: String): Long =
+        ruleRevocationGen[ruleId]?.get() ?: 0L
+
+    internal fun isRuleRevokedSince(ruleId: String, snapshotGen: Long): Boolean =
+        currentRuleRevocationGen(ruleId) != snapshotGen
 
     @Volatile
     private var lastBaselineVehicles: List<BusVehicle> = emptyList()
@@ -154,6 +162,7 @@ object StopArrivalAlertEngine {
             }
 
             val candidateRules = candidateRuleIds.mapNotNull { rulesById[it] }
+            val revocationSnapshot = candidateRules.associate { it.id to currentRuleRevocationGen(it.id) }
             val targetLines = candidateRules.map { it.lineCode.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
             val repo = GttRealtimeRepository.getInstance(appContext)
             val settings = prefs.currentSettings()
@@ -204,6 +213,8 @@ object StopArrivalAlertEngine {
             val patternsByLine = loadRoutePatternsForLines(repo, targetLines, mergedVehicles)
 
             for (rule in candidateRules) {
+                val revGen = revocationSnapshot[rule.id] ?: currentRuleRevocationGen(rule.id)
+                if (isRuleRevokedSince(rule.id, revGen)) continue
                 val normLine = rule.lineCode.trim().uppercase()
                 processSingleRule(
                     appContext = appContext,
@@ -216,6 +227,7 @@ object StopArrivalAlertEngine {
                     triggerTag = triggerTag,
                     allowArrivalBoardHttp = true,
                     nowMillis = System.currentTimeMillis(),
+                    revocationGen = revGen,
                 )
             }
 
@@ -256,6 +268,7 @@ object StopArrivalAlertEngine {
             val completedKeys = prefs.getCompletedArrivalWindowKeys(nowMillis)
             val activeRules = latestTracks.keys.mapNotNull { rulesById[it] }
             if (activeRules.isEmpty()) return@withLock
+            val revocationSnapshot = activeRules.associate { it.id to currentRuleRevocationGen(it.id) }
 
             val repo = GttRealtimeRepository.getInstance(appContext)
             val baseline = when {
@@ -277,6 +290,8 @@ object StopArrivalAlertEngine {
             val patternsByLine = loadRoutePatternsForLines(repo, lines, merged)
 
             for (rule in activeRules) {
+                val revGen = revocationSnapshot[rule.id] ?: currentRuleRevocationGen(rule.id)
+                if (isRuleRevokedSince(rule.id, revGen)) continue
                 processSingleRule(
                     appContext = appContext,
                     repo = repo,
@@ -288,6 +303,7 @@ object StopArrivalAlertEngine {
                     triggerTag = triggerTag,
                     allowArrivalBoardHttp = false,
                     nowMillis = nowMillis,
+                    revocationGen = revGen,
                 )
             }
             val stillHasActive = prefs.getActiveLiveTrackStates().isNotEmpty()
@@ -324,6 +340,7 @@ object StopArrivalAlertEngine {
             val completedKeys = prefs.getCompletedArrivalWindowKeys(nowMillis)
             val activeRules = latestTracks.keys.mapNotNull { rulesById[it] }
             if (activeRules.isEmpty()) return@withLock
+            val revocationSnapshot = activeRules.associate { it.id to currentRuleRevocationGen(it.id) }
 
             val repo = GttRealtimeRepository.getInstance(appContext)
             val svcMato = StopArrivalLiveTrackingService.currentServiceMatoVehicles(nowMillis)
@@ -338,6 +355,8 @@ object StopArrivalAlertEngine {
             val patternsByLine = loadRoutePatternsForLines(repo, lines, merged)
 
             for (rule in activeRules) {
+                val revGen = revocationSnapshot[rule.id] ?: currentRuleRevocationGen(rule.id)
+                if (isRuleRevokedSince(rule.id, revGen)) continue
                 processSingleRule(
                     appContext = appContext,
                     repo = repo,
@@ -349,6 +368,7 @@ object StopArrivalAlertEngine {
                     triggerTag = triggerTag,
                     allowArrivalBoardHttp = false,
                     nowMillis = nowMillis,
+                    revocationGen = revGen,
                 )
             }
             if (triggerTag == "FG-POLL") {
@@ -366,6 +386,7 @@ object StopArrivalAlertEngine {
         ruleId: String,
         markWindowCompleted: Boolean,
     ) {
+        ruleRevocationGen.computeIfAbsent(ruleId) { AtomicLong(0L) }.incrementAndGet()
         val appContext = context.applicationContext
         val nowMillis = System.currentTimeMillis()
         val prefs = ToBusPreferences.getInstance(appContext)
@@ -460,7 +481,9 @@ object StopArrivalAlertEngine {
         triggerTag: String,
         allowArrivalBoardHttp: Boolean,
         nowMillis: Long,
+        revocationGen: Long = currentRuleRevocationGen(rule.id),
     ) {
+        if (isRuleRevokedSince(rule.id, revocationGen)) return
         val existingTrack = prefs.getActiveLiveTrackState(rule.id)
         val stopShort = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName }
 
@@ -483,6 +506,7 @@ object StopArrivalAlertEngine {
                     triggerTag = triggerTag,
                     allowArrivalBoardHttp = allowArrivalBoardHttp,
                     nowMillis = nowMillis,
+                    revocationGen = revocationGen,
                 )
                 return
             }
@@ -493,6 +517,7 @@ object StopArrivalAlertEngine {
                 lockedVehicleId = existingTrack.lockedVehicleId,
                 nowMillis = nowMillis,
             )
+            if (isRuleRevokedSince(rule.id, revocationGen)) return
             when (match) {
                 is LiveBusMatchResult.ArrivedOrPassed -> {
                     completeArrivalAndCloseWindow(
@@ -576,6 +601,7 @@ object StopArrivalAlertEngine {
                                 approach.bus.timestampSeconds,
                             ),
                         )
+                        if (isRuleRevokedSince(rule.id, revocationGen)) return
                         prefs.upsertActiveLiveTrackState(updated)
                         StopArrivalLiveNotifier.postTrackingLiveUpdate(
                             context = appContext,
@@ -707,6 +733,7 @@ object StopArrivalAlertEngine {
             triggerTag = triggerTag,
             allowArrivalBoardHttp = allowArrivalBoardHttp,
             nowMillis = nowMillis,
+            revocationGen = revocationGen,
         )
     }
 }

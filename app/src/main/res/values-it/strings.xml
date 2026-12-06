@@ -19,6 +19,7 @@
     <string name="cd_close">Chiudi</string>
     <string name="cd_scroll_more_lines">Scorri per vedere altre linee</string>
     <string name="cd_pin_widget">Aggiungi widget alla schermata Home</string>
+    <string name="cd_open_line_timetable">Mostra orari programmati della linea</string>
     <string name="widget_tap_to_refresh">Aggiorna widget</string>
     <string name="widget_loading">Aggiorno…</string>
     <string name="widget_stop_live_title">Fermata Live</string>

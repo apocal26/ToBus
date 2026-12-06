@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,7 +64,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -91,6 +93,7 @@ import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.util.runSuspendCatching
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassBottomSheetDialog
 import com.tobus.ui.glass.LightHapticKind
@@ -201,7 +204,8 @@ internal fun StopLineTimetableContent(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val isReducedMotion = LocalToBusReducedMotion.current
-    val ambientPulse = rememberTimetableAmbientPulse()
+    val ambientPulseState = rememberTimetableAmbientPulse()
+    val ambientPulseProvider: () -> Float = remember(ambientPulseState) { { ambientPulseState.value } }
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
@@ -225,6 +229,7 @@ internal fun StopLineTimetableContent(
         mutableStateOf<ScheduledStopDeparture?>(null)
     }
     var reloadNonce by remember(request.stop.stopId, request.lineCode) { mutableIntStateOf(0) }
+    var lastHandledReloadNonce by remember(request.stop.stopId, request.lineCode) { mutableIntStateOf(0) }
 
     val loadedByOffset = remember(request.stop.stopId, request.lineCode) {
         mutableStateMapOf<Int, StopLineDayTimetable>().apply {
@@ -235,14 +240,18 @@ internal fun StopLineTimetableContent(
 
     LaunchedEffect(request.stop.stopId, request.lineCode, selectedDay, reloadNonce) {
         val targetOffset = selectedDay.offset
-        if (loadedByOffset[targetOffset] == null || reloadNonce > 0) {
+        val isExplicitReload = reloadNonce != lastHandledReloadNonce
+        if (isExplicitReload) {
+            lastHandledReloadNonce = reloadNonce
+        }
+        if (loadedByOffset[targetOffset] == null || isExplicitReload) {
             val loaded = loadDayTimetable(targetOffset)
             loadedByOffset[targetOffset] = loaded
         }
         // Silently pre-warm the opposite day so switching Oggi ↔ Domani feels instantaneous
         val otherOffset = if (targetOffset == 0) 1 else 0
         if (loadedByOffset[otherOffset] == null) {
-            runCatching {
+            runSuspendCatching {
                 val otherLoaded = loadDayTimetable(otherOffset)
                 if (otherLoaded.sourceAvailable) {
                     loadedByOffset[otherOffset] = otherLoaded
@@ -265,10 +274,11 @@ internal fun StopLineTimetableContent(
         currentTimetable?.primaryHeadsign?.let(::shortTurinPlaceName)?.trim()
     }
 
-    val nowSec = nowMillis / 1000L
+    val nowMinuteBucket = nowMillis / 60_000L
+    val nowSec = nowMinuteBucket * 60L
     val isToday = selectedDay == TimetableDayTab.TODAY
-    val todayShortTag = remember(nowMillis / 60_000L) { formatShortDayTag(nowMillis, 0) }
-    val tomorrowShortTag = remember(nowMillis / 60_000L) { formatShortDayTag(nowMillis, 1) }
+    val todayShortTag = remember(nowMinuteBucket) { formatShortDayTag(nowMillis, 0) }
+    val tomorrowShortTag = remember(nowMinuteBucket) { formatShortDayTag(nowMillis, 1) }
 
     val pastCount = remember(currentTimetable, isToday, nowSec) {
         if (!isToday || currentTimetable == null) 0
@@ -556,7 +566,9 @@ internal fun StopLineTimetableContent(
                                 Box(
                                     modifier = Modifier
                                         .size(12.dp)
-                                        .background(lineAccent.copy(alpha = 0.24f * ambientPulse), CircleShape),
+                                        .drawBehind {
+                                            drawCircle(color = lineAccent.copy(alpha = 0.24f * ambientPulseProvider()))
+                                        },
                                 )
                                 Box(
                                     modifier = Modifier
@@ -589,9 +601,18 @@ internal fun StopLineTimetableContent(
                             )
                         }
                     } else {
+                        val depCount = currentTimetable.departures.size
                         val summaryLabel = when {
-                            isToday -> "${currentTimetable.departures.size} " + tr("corse terminate", "trips ended")
-                            else -> "${currentTimetable.departures.size} " + tr("corse programmate", "scheduled trips")
+                            isToday -> if (depCount == 1) {
+                                tr("1 corsa terminata", "1 trip ended")
+                            } else {
+                                "$depCount " + tr("corse terminate", "trips ended")
+                            }
+                            else -> if (depCount == 1) {
+                                tr("1 corsa programmata", "1 scheduled trip")
+                            } else {
+                                "$depCount " + tr("corse programmate", "scheduled trips")
+                            }
                         }
                         Text(
                             text = summaryLabel,
@@ -623,7 +644,11 @@ internal fun StopLineTimetableContent(
                                 .padding(horizontal = 9.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = "$upcomingCount " + tr("rimaste", "left"),
+                                text = if (upcomingCount == 1) {
+                                    tr("1 rimasta", "1 left")
+                                } else {
+                                    "$upcomingCount " + tr("rimaste", "left")
+                                },
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Medium,
                                     fontFeatureSettings = "tnum",
@@ -818,47 +843,60 @@ internal fun StopLineTimetableContent(
                         }
                         val dayAnimKey = selectedDay.offset * 10 + if (showPastDepartures) 1 else 0
 
+                        val bottomFadeDp = if (selectedDeparture != null) {
+                            if (isInlineWidePanel) 98.dp else 114.dp
+                        } else {
+                            if (isInlineWidePanel) 74.dp else 92.dp
+                        }
+
                         LazyColumn(
                             state = readyListState,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                .drawWithContent {
-                                    drawContent()
+                                .drawWithCache {
                                     val topFadePx = 16.dp.toPx().coerceAtMost(size.height * 0.14f)
-                                    val bottomFadeDp = if (selectedDeparture != null) {
-                                        if (isInlineWidePanel) 98.dp else 114.dp
-                                    } else {
-                                        if (isInlineWidePanel) 74.dp else 92.dp
-                                    }
                                     val bottomFadePx = bottomFadeDp.toPx().coerceAtMost(size.height * 0.34f)
-                                    if (canScrollUp && topFadePx > 0f) {
-                                        drawRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(Color.Transparent, Color.Black),
-                                                startY = 0f,
-                                                endY = topFadePx,
-                                            ),
-                                            topLeft = Offset.Zero,
-                                            size = Size(size.width, topFadePx),
-                                            blendMode = BlendMode.DstIn,
+                                    val topFadeBrush = if (topFadePx > 0f) {
+                                        Brush.verticalGradient(
+                                            colors = listOf(Color.Transparent, Color.Black),
+                                            startY = 0f,
+                                            endY = topFadePx,
                                         )
+                                    } else {
+                                        null
                                     }
-                                    if (canScrollDown && bottomFadePx > 0f) {
-                                        drawRect(
-                                            brush = Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.Black,
-                                                    Color(0x55000000),
-                                                    Color.Transparent,
-                                                ),
-                                                startY = size.height - bottomFadePx,
-                                                endY = size.height,
+                                    val bottomFadeBrush = if (bottomFadePx > 0f) {
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Black,
+                                                Color(0x55000000),
+                                                Color.Transparent,
                                             ),
-                                            topLeft = Offset(0f, size.height - bottomFadePx),
-                                            size = Size(size.width, bottomFadePx),
-                                            blendMode = BlendMode.DstIn,
+                                            startY = size.height - bottomFadePx,
+                                            endY = size.height,
                                         )
+                                    } else {
+                                        null
+                                    }
+                                    onDrawWithContent {
+                                        drawContent()
+                                        if (canScrollUp && topFadeBrush != null) {
+                                            drawRect(
+                                                brush = topFadeBrush,
+                                                topLeft = Offset.Zero,
+                                                size = Size(size.width, topFadePx),
+                                                blendMode = BlendMode.DstIn,
+                                            )
+                                        }
+                                        if (canScrollDown && bottomFadeBrush != null) {
+                                            drawRect(
+                                                brush = bottomFadeBrush,
+                                                topLeft = Offset(0f, size.height - bottomFadePx),
+                                                size = Size(size.width, bottomFadePx),
+                                                blendMode = BlendMode.DstIn,
+                                            )
+                                        }
                                     }
                                 },
                             contentPadding = PaddingValues(top = 6.dp, bottom = bottomListPadding),
@@ -927,7 +965,7 @@ internal fun StopLineTimetableContent(
                                     group = group,
                                     rowIndex = idx,
                                     dayAnimationKey = dayAnimKey,
-                                    ambientPulse = ambientPulse,
+                                    ambientPulseProvider = ambientPulseProvider,
                                     isToday = isToday,
                                     nowSec = nowSec,
                                     nextUpcomingEpochSec = nextUpcomingEpochSec,
@@ -993,8 +1031,10 @@ internal fun StopLineTimetableContent(
             var lastSelectedDeparture by remember(request.stop.stopId, request.lineCode, selectedDay) {
                 mutableStateOf<ScheduledStopDeparture?>(null)
             }
-            if (selectedDeparture != null) {
-                lastSelectedDeparture = selectedDeparture
+            SideEffect {
+                if (selectedDeparture != null) {
+                    lastSelectedDeparture = selectedDeparture
+                }
             }
             val showFloatingDock = bodyKey.startsWith("ready_") &&
                 (selectedDeparture != null || (supportsQuickAlert && upcomingCount > 0))

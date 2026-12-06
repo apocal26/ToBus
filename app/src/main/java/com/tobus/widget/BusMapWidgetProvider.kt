@@ -26,12 +26,14 @@ import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.ToBusDiagnosticsLog
 import com.tobus.data.preferences.ToBusPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 open class BusMapWidgetProvider : AppWidgetProvider() {
 
@@ -51,48 +53,54 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         val square = isSquareVariant
         widgetScope.launch {
             try {
-                widgetRefreshMutex.withLock {
-                    val prefs = ToBusPreferences.getInstance(appContext)
-                    val lineByWidget = appWidgetIds.associateWith { id ->
-                        resolveLineForWidget(prefs, id)
-                    }
-                    val targetLines = lineByWidget.values.filter { it.isNotEmpty() }.toSet()
-                    val allAlreadyRendered = lineByWidget.isNotEmpty() && lineByWidget.all { (id, line) ->
-                        line.isNotEmpty() && prefs.getMapWidgetRenderedLine(id).equals(line, ignoreCase = true)
-                    }
-                    if (!isNetworkReadyForWidget(appContext) && allAlreadyRendered) {
-                        ToBusDiagnosticsLog.record(
-                            category = DiagCategory.WIDGET,
-                            message = "Map onUpdate skip standby/offline (${targetLines.joinToString(",")})",
-                            detail = "netReady=false alreadyRendered=true -> JobScheduler retry",
-                            severity = DiagSeverity.INFO,
-                        )
-                        WidgetRefreshJobScheduler.scheduleNetworkRetry(appContext)
-                        return@withLock
-                    }
-                    val bundle = BusMapWidgetUpdater.fetchMultiLineWidgetDataFast(
-                        context = appContext,
-                        targetLines = targetLines,
-                        useCachedOnly = false,
-                    )
-                    for (widgetId in appWidgetIds) {
-                        val line = lineByWidget[widgetId].orEmpty()
-                        val alreadyRendered = line.isNotEmpty() &&
-                            prefs.getMapWidgetRenderedLine(widgetId).equals(line, ignoreCase = true)
-                        BusMapWidgetUpdater.updateSingleWidget(
+                withTimeoutOrNull(RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                    widgetRefreshMutex.withLock {
+                        val prefs = ToBusPreferences.getInstance(appContext)
+                        val lineByWidget = appWidgetIds.associateWith { id ->
+                            resolveLineForWidget(prefs, id)
+                        }
+                        val targetLines = lineByWidget.values.filter { it.isNotEmpty() }.toSet()
+                        val allAlreadyRendered = lineByWidget.isNotEmpty() && lineByWidget.all { (id, line) ->
+                            line.isNotEmpty() && prefs.getMapWidgetRenderedLine(id).equals(line, ignoreCase = true)
+                        }
+                        if (!isNetworkReadyForWidget(appContext) && allAlreadyRendered) {
+                            ToBusDiagnosticsLog.record(
+                                category = DiagCategory.WIDGET,
+                                message = "Map onUpdate skip standby/offline (${targetLines.joinToString(",")})",
+                                detail = "netReady=false alreadyRendered=true -> JobScheduler retry",
+                                severity = DiagSeverity.INFO,
+                            )
+                            WidgetRefreshJobScheduler.scheduleNetworkRetry(appContext)
+                            return@withLock
+                        }
+                        val bundle = BusMapWidgetUpdater.fetchMultiLineWidgetDataFast(
                             context = appContext,
-                            appWidgetManager = appWidgetManager,
-                            appWidgetId = widgetId,
-                            isSquare = square,
-                            configuredLine = line,
-                            preloadedSnapshot = bundle.snapshot,
-                            preloadedPatterns = bundle.patternsByLine[line],
-                            fetchFailed = bundle.fetchFailed,
-                            isManualOrInitial = !alreadyRendered,
+                            targetLines = targetLines,
                             useCachedOnly = false,
                         )
+                        for (widgetId in appWidgetIds) {
+                            val line = lineByWidget[widgetId].orEmpty()
+                            val alreadyRendered = line.isNotEmpty() &&
+                                prefs.getMapWidgetRenderedLine(widgetId).equals(line, ignoreCase = true)
+                            BusMapWidgetUpdater.updateSingleWidget(
+                                context = appContext,
+                                appWidgetManager = appWidgetManager,
+                                appWidgetId = widgetId,
+                                isSquare = square,
+                                configuredLine = line,
+                                preloadedSnapshot = bundle.snapshot,
+                                preloadedPatterns = bundle.patternsByLine[line],
+                                fetchFailed = bundle.fetchFailed,
+                                isManualOrInitial = !alreadyRendered,
+                                useCachedOnly = false,
+                            )
+                        }
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Map widget onUpdate failed: ${e.message}")
             } finally {
                 pendingResult.finish()
             }
@@ -115,28 +123,34 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         val square = isSquareVariant
         widgetScope.launch {
             try {
-                widgetRefreshMutex.withLock {
-                    val line = resolveLineForWidget(prefs, appWidgetId)
-                    val useCached = !isNetworkReadyForWidget(appContext)
-                    val bundle = BusMapWidgetUpdater.fetchMultiLineWidgetDataFast(
-                        context = appContext,
-                        targetLines = if (line.isNotEmpty()) setOf(line) else emptySet(),
-                        useCachedOnly = useCached,
-                    )
-                    BusMapWidgetUpdater.updateSingleWidget(
-                        context = appContext,
-                        appWidgetManager = appWidgetManager,
-                        appWidgetId = appWidgetId,
-                        providedOptions = newOptions,
-                        isSquare = square,
-                        configuredLine = line,
-                        preloadedSnapshot = bundle.snapshot,
-                        preloadedPatterns = bundle.patternsByLine[line],
-                        fetchFailed = bundle.fetchFailed,
-                        isManualOrInitial = true,
-                        useCachedOnly = useCached,
-                    )
+                withTimeoutOrNull(RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                    widgetRefreshMutex.withLock {
+                        val line = resolveLineForWidget(prefs, appWidgetId)
+                        val useCached = !isNetworkReadyForWidget(appContext)
+                        val bundle = BusMapWidgetUpdater.fetchMultiLineWidgetDataFast(
+                            context = appContext,
+                            targetLines = if (line.isNotEmpty()) setOf(line) else emptySet(),
+                            useCachedOnly = useCached,
+                        )
+                        BusMapWidgetUpdater.updateSingleWidget(
+                            context = appContext,
+                            appWidgetManager = appWidgetManager,
+                            appWidgetId = appWidgetId,
+                            providedOptions = newOptions,
+                            isSquare = square,
+                            configuredLine = line,
+                            preloadedSnapshot = bundle.snapshot,
+                            preloadedPatterns = bundle.patternsByLine[line],
+                            fetchFailed = bundle.fetchFailed,
+                            isManualOrInitial = true,
+                            useCachedOnly = useCached,
+                        )
+                    }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Map widget options changed failed: ${e.message}")
             } finally {
                 pendingResult.finish()
             }
@@ -164,82 +178,21 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                 val pendingResult = goAsync()
                 widgetScope.launch {
                     try {
-                        if (isPackageReplaced) {
-                            com.tobus.data.network.AppUpdateDownloader.cleanupOldUpdates(appContext)
-                        }
-                        BusMapWidgetUpdater.refreshAllInstalledWidgets(appContext, showLoadingFeedback = false, useCachedOnly = false)
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
-            }
-
-            ACTION_WIDGET_PINNED -> {
-                val appWidgetId = intent.getIntExtra(
-                    AppWidgetManager.EXTRA_APPWIDGET_ID,
-                    AppWidgetManager.INVALID_APPWIDGET_ID,
-                )
-                val pinnedLine = intent.getStringExtra(EXTRA_PINNED_LINE)?.trim()?.uppercase().orEmpty()
-                val square = intent.getBooleanExtra(EXTRA_IS_SQUARE, isSquareVariant)
-                val prefs = ToBusPreferences.getInstance(appContext)
-                if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && pinnedLine.isNotEmpty()) {
-                    val pendingConfig = prefs.consumePendingPinWidgetConfigIfFresh()
-                    val configToSave = if (pendingConfig != null && pendingConfig.lineCode.equals(pinnedLine, ignoreCase = true)) {
-                        pendingConfig
-                    } else {
-                        val dirExtra = intent.getStringExtra(EXTRA_PINNED_DIRECTION)
-                        val camExtra = intent.getStringExtra(EXTRA_PINNED_CAMERA_MODE)
-                        val radExtra = intent.getStringExtra(EXTRA_PINNED_RADIUS)
-                        val stopExtra = intent.getStringExtra(EXTRA_PINNED_ANCHOR_STOP)
-                        WidgetMapConfig(
-                            lineCode = pinnedLine,
-                            directionFilter = WidgetDirectionFilter.fromId(dirExtra),
-                            cameraMode = camExtra?.takeIf { it.isNotBlank() }?.let { WidgetCameraMode.fromId(it) },
-                            framingRadius = radExtra?.takeIf { it.isNotBlank() }?.let { WidgetFramingRadius.fromId(it) },
-                            anchorStopId = stopExtra?.takeIf { it.isNotBlank() },
-                        )
-                    }
-                    prefs.setMapWidgetConfig(appWidgetId, configToSave)
-                    prefs.clearPendingPinWidgetLine()
-                    schedulePeriodicUpdates(appContext, prefs.currentSettings().refreshInterval)
-                    val pendingResult = goAsync()
-                    widgetScope.launch {
-                        try {
-                            BusMapWidgetUpdater.updateConfiguredWidgetInternal(
+                        withTimeoutOrNull(RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                            if (isPackageReplaced) {
+                                com.tobus.data.network.AppUpdateDownloader.cleanupOldUpdates(appContext)
+                            }
+                            BusMapWidgetUpdater.refreshAllInstalledWidgets(
                                 context = appContext,
-                                appWidgetId = appWidgetId,
-                                isSquare = square,
-                                lineCode = configToSave.lineCode,
+                                showLoadingFeedback = false,
+                                useCachedOnly = false,
+                                timeoutMs = RECEIVER_GO_ASYNC_TIMEOUT_MS,
                             )
-                        } finally {
-                            pendingResult.finish()
                         }
-                    }
-                }
-            }
-
-            ACTION_WIDGET_REFRESH -> {
-                val manual = intent.getBooleanExtra(EXTRA_MANUAL_TAP, false)
-                val prefs = ToBusPreferences.getInstance(appContext)
-                // Always re-arm the next self-rescheduling alarm + JobScheduler backup first
-                val interval = prefs.currentSettings().refreshInterval
-                schedulePeriodicUpdates(appContext, interval)
-
-                // Battery Saver: throttle automatic background refreshes conservatively (>= max(2x, 15m))
-                // rather than starving widgets indefinitely.
-                if (!manual) {
-                    val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                    if (pm?.isPowerSaveMode == true) {
-                        val minPowerSaveGapMs = maxOf(interval.minutes * 2L, 15L) * 60_000L
-                        val elapsed = System.currentTimeMillis() - prefs.getLastWidgetRefreshAttemptMillis()
-                        if (elapsed < minPowerSaveGapMs) return
-                    }
-                }
-
-                val pendingResult = goAsync()
-                widgetScope.launch {
-                    try {
-                        BusMapWidgetUpdater.refreshAllInstalledWidgets(appContext, showLoadingFeedback = manual, useCachedOnly = false)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Widget boot/upgrade refresh failed: ${e.message}")
                     } finally {
                         pendingResult.finish()
                     }
@@ -281,7 +234,9 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         internal const val EXTRA_MANUAL_TAP = "extra_manual_tap"
         private const val PERIODIC_REQUEST_CODE = 4041
         private const val PIN_CALLBACK_REQUEST_CODE_BASE = 5100
-        internal const val WIDGET_NETWORK_TIMEOUT_MS = 7_500L
+        private const val RECEIVER_GO_ASYNC_TIMEOUT_MS = 7_500L
+        private const val ALARM_STALE_GRACE_MS = 5L * 60L * 1_000L
+        internal const val WIDGET_NETWORK_TIMEOUT_MS = 6_500L
         internal const val WIDGET_RENDER_TIMEOUT_MS = 4_500L
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -359,11 +314,13 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             context: Context,
             showLoadingFeedback: Boolean,
             useCachedOnly: Boolean,
+            timeoutMs: Long = 7_500L,
         ) {
             BusMapWidgetUpdater.refreshAllInstalledWidgets(
                 context = context.applicationContext,
                 showLoadingFeedback = showLoadingFeedback,
                 useCachedOnly = useCachedOnly,
+                timeoutMs = timeoutMs,
             )
         }
 
@@ -452,29 +409,39 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             val existing = PendingIntent.getBroadcast(
                 appContext,
                 PERIODIC_REQUEST_CODE,
-                Intent(appContext, BusMapWidgetProvider::class.java).apply { action = ACTION_WIDGET_REFRESH },
+                buildPeriodicIntent(appContext),
                 flags,
             )
-            if (existing == null) {
+            val nextAlarmAt = ToBusPreferences.getInstance(appContext).getNextWidgetPeriodicAlarmAtMillis()
+            val now = System.currentTimeMillis()
+            val maxReasonableFutureMs = maxOf(interval.minutes * 60_000L * 2L, 30L * 60_000L)
+            val alarmHealthy = existing != null &&
+                nextAlarmAt > now - ALARM_STALE_GRACE_MS &&
+                nextAlarmAt <= now + maxReasonableFutureMs
+            if (!alarmHealthy) {
                 schedulePeriodicUpdates(appContext, interval)
             }
         }
 
         fun schedulePeriodicUpdates(context: Context, interval: RefreshInterval) {
             val appContext = context.applicationContext
+            val hasWidgets = hasAnyInstalledWidgets(appContext)
+            if (interval == RefreshInterval.MANUAL || !hasWidgets) {
+                cancelPeriodicUpdates(appContext)
+                return
+            }
+
+            // Clean up any legacy periodic alarm that targeted the exported provider before upgrade
+            cancelLegacyPeriodicAlarmIfPresent(appContext)
+
             val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
             val pi = buildPeriodicPendingIntent(appContext)
             alarmManager?.cancel(pi)
 
-            val hasWidgets = hasAnyInstalledWidgets(appContext)
-            if (interval == RefreshInterval.MANUAL || !hasWidgets) {
-                WidgetRefreshJobScheduler.syncSchedule(appContext, interval, hasInstalledWidgets = hasWidgets)
-                return
-            }
-
             if (alarmManager != null) {
                 val intervalMillis = interval.minutes * 60_000L
                 val triggerAtMillis = SystemClock.elapsedRealtime() + intervalMillis
+                val triggerAtWallMs = System.currentTimeMillis() + intervalMillis
 
                 // Self-rescheduling non-wakeup alarm: never wakes a sleeping screen, requires no exact-alarm
                 // permission, and uses setAndAllowWhileIdle on Android M+ so Doze batching doesn't starve updates.
@@ -494,9 +461,13 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                             pi,
                         )
                     }
+                    ToBusPreferences.getInstance(appContext).setNextWidgetPeriodicAlarmAtMillis(triggerAtWallMs)
                 } catch (e: Exception) {
                     Log.w(TAG, "Fallback AlarmManager.set: ${e.message}")
-                    alarmManager.set(AlarmManager.ELAPSED_REALTIME, triggerAtMillis, pi)
+                    runCatching {
+                        alarmManager.set(AlarmManager.ELAPSED_REALTIME, triggerAtMillis, pi)
+                        ToBusPreferences.getInstance(appContext).setNextWidgetPeriodicAlarmAtMillis(triggerAtWallMs)
+                    }
                 }
             }
 
@@ -506,17 +477,48 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         fun cancelPeriodicUpdates(context: Context) {
             val appContext = context.applicationContext
             val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-            alarmManager?.cancel(buildPeriodicPendingIntent(appContext))
+            val flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            val existing = PendingIntent.getBroadcast(
+                appContext,
+                PERIODIC_REQUEST_CODE,
+                buildPeriodicIntent(appContext),
+                flags,
+            )
+            if (existing != null) {
+                alarmManager?.cancel(existing)
+                existing.cancel()
+            }
+            cancelLegacyPeriodicAlarmIfPresent(appContext)
+            ToBusPreferences.getInstance(appContext).clearNextWidgetPeriodicAlarmAtMillis()
             WidgetRefreshJobScheduler.cancel(appContext)
         }
 
-        private fun buildPeriodicPendingIntent(context: Context): PendingIntent {
-            val intent = Intent(context, BusMapWidgetProvider::class.java).apply {
+        private fun cancelLegacyPeriodicAlarmIfPresent(appContext: Context) {
+            val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            val legacyIntent = Intent(appContext, BusMapWidgetProvider::class.java).apply {
+                action = ACTION_WIDGET_REFRESH
+            }
+            val legacy = PendingIntent.getBroadcast(
+                appContext,
+                PERIODIC_REQUEST_CODE,
+                legacyIntent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            )
+            if (legacy != null) {
+                alarmManager?.cancel(legacy)
+                legacy.cancel()
+            }
+        }
+
+        private fun buildPeriodicIntent(context: Context): Intent =
+            Intent(context, WidgetInternalActionReceiver::class.java).apply {
                 action = ACTION_WIDGET_REFRESH
                 putExtra(EXTRA_MANUAL_TAP, false)
             }
+
+        private fun buildPeriodicPendingIntent(context: Context): PendingIntent {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            return PendingIntent.getBroadcast(context, PERIODIC_REQUEST_CODE, intent, flags)
+            return PendingIntent.getBroadcast(context, PERIODIC_REQUEST_CODE, buildPeriodicIntent(context), flags)
         }
 
 
@@ -545,7 +547,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             val prefs = ToBusPreferences.getInstance(appContext)
             val successCallback = if (effectiveConfig != null) {
                 prefs.setPendingPinWidgetConfig(effectiveConfig)
-                val callbackIntent = Intent(appContext, targetClass).apply {
+                val callbackIntent = Intent(appContext, WidgetInternalActionReceiver::class.java).apply {
                     action = ACTION_WIDGET_PINNED
                     putExtra(EXTRA_PINNED_LINE, effectiveConfig.lineCode)
                     putExtra(EXTRA_PINNED_DIRECTION, effectiveConfig.directionFilter.id)

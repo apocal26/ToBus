@@ -183,8 +183,8 @@ class StopArrivalLiveTrackingService : Service() {
             severity = DiagSeverity.WARN,
         )
         val hasRemaining = ToBusPreferences.getInstance(applicationContext).getActiveLiveTrackStates().isNotEmpty()
-        StopArrivalAlertScheduler.syncSchedule(applicationContext)
         detachAndStop(preserveRemainingTracks = hasRemaining)
+        StopArrivalAlertScheduler.syncSchedule(applicationContext)
     }
 
     override fun onDestroy() {
@@ -273,7 +273,7 @@ class StopArrivalLiveTrackingService : Service() {
     }
 
     private fun stopDedicatedMatoMqtt() {
-        runCatching { liveMatoClient?.stop() }
+        runCatching { liveMatoClient?.destroy() }
         liveMatoClient = null
         activeMqttClientRef = null
         currentMqttLine = ""

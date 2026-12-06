@@ -27,6 +27,7 @@ import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.ToBusDiagnosticsLog
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.util.runSuspendCatching
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,7 +73,13 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         val pendingResult = goAsync()
         widgetScope.launch {
             try {
-                refreshAllStopWidgets(appContext, showLoading = false)
+                withTimeoutOrNull(WidgetInternalActionReceiver.RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                    refreshAllStopWidgets(appContext, showLoading = false)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Stop widget onUpdate failed: ${e.message}")
             } finally {
                 pendingResult.finish()
             }
@@ -90,7 +97,13 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         val pendingResult = goAsync()
         widgetScope.launch {
             try {
-                refreshAllStopWidgets(appContext, showLoading = false, onlyWidgetId = appWidgetId)
+                withTimeoutOrNull(WidgetInternalActionReceiver.RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                    refreshAllStopWidgets(appContext, showLoading = false, onlyWidgetId = appWidgetId)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Stop widget options changed failed: ${e.message}")
             } finally {
                 pendingResult.finish()
             }
@@ -103,82 +116,6 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         for (id in appWidgetIds) {
             prefs.clearStopWidgetPrefs(id)
             StopWidgetRowCache.clearWidget(context.applicationContext, id)
-        }
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        val appContext = context.applicationContext
-        when (intent.action) {
-            ACTION_STOP_WIDGET_REFRESH -> {
-                val interval = ToBusPreferences.getInstance(appContext).currentSettings().refreshInterval
-                BusMapWidgetProvider.schedulePeriodicUpdates(appContext, interval)
-                val targetId = intent.getIntExtra(
-                    AppWidgetManager.EXTRA_APPWIDGET_ID,
-                    AppWidgetManager.INVALID_APPWIDGET_ID,
-                ).takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-
-                val pendingResult = goAsync()
-                widgetScope.launch {
-                    try {
-                        refreshAllStopWidgets(appContext, showLoading = true, onlyWidgetId = targetId)
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
-            }
-
-            ACTION_STOP_WIDGET_NEXT_FAV -> {
-                val targetId = intent.getIntExtra(
-                    AppWidgetManager.EXTRA_APPWIDGET_ID,
-                    AppWidgetManager.INVALID_APPWIDGET_ID,
-                )
-                val pendingResult = goAsync()
-                widgetScope.launch {
-                    try {
-                        val prefs = ToBusPreferences.getInstance(appContext)
-                        if (targetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                            prefs.cycleStopWidgetIndex(targetId, +1)
-                        } else {
-                            prefs.cycleStopWidgetIndex(+1)
-                        }
-                        refreshAllStopWidgets(
-                            appContext,
-                            showLoading = true,
-                            onlyWidgetId = targetId.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID },
-                        )
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
-            }
-
-            ACTION_STOP_WIDGET_PINNED -> {
-                val targetId = intent.getIntExtra(
-                    AppWidgetManager.EXTRA_APPWIDGET_ID,
-                    AppWidgetManager.INVALID_APPWIDGET_ID,
-                )
-                if (targetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                    val stopId = intent.getStringExtra(EXTRA_PINNED_STOP_ID)?.trim()?.takeIf { it.isNotEmpty() }
-                    val lines = intent.getStringArrayListExtra(EXTRA_PINNED_STOP_LINES)
-                        ?.map { it.trim().uppercase() }
-                        ?.filter { it.isNotEmpty() }
-                        ?.toSet()
-                        .orEmpty()
-                    val config = WidgetStopConfig(stopId = stopId, selectedLines = lines)
-                    val prefs = ToBusPreferences.getInstance(appContext)
-                    prefs.setStopWidgetConfig(targetId, config)
-                    prefs.clearPendingPinStopWidgetConfig()
-                    val pendingResult = goAsync()
-                    widgetScope.launch {
-                        try {
-                            refreshAllStopWidgets(appContext, showLoading = true, onlyWidgetId = targetId)
-                        } finally {
-                            pendingResult.finish()
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -206,8 +143,8 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         const val ACTION_STOP_WIDGET_NEXT_FAV = "com.tobus.ACTION_STOP_WIDGET_NEXT_FAV"
         const val ACTION_STOP_WIDGET_PINNED = "com.tobus.ACTION_STOP_WIDGET_PINNED"
         const val EXTRA_OPEN_STOP_ID = "extra_open_stop_id"
-        private const val EXTRA_PINNED_STOP_ID = "extra_pinned_stop_id"
-        private const val EXTRA_PINNED_STOP_LINES = "extra_pinned_stop_lines"
+        internal const val EXTRA_PINNED_STOP_ID = "extra_pinned_stop_id"
+        internal const val EXTRA_PINNED_STOP_LINES = "extra_pinned_stop_lines"
         private const val STOP_PIN_CALLBACK_REQ_CODE_BASE = 8400
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -454,7 +391,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 if (!target.isPinnedStop && favorites.size > 1) {
                     views.setViewVisibility(R.id.stop_widget_switch_btn, View.VISIBLE)
                     views.setTextViewText(R.id.stop_widget_switch_btn, "${favIdx + 1}/${favorites.size} ›")
-                    val nextIntent = Intent(context, StopArrivalsWidgetProvider::class.java).apply {
+                    val nextIntent = Intent(context, WidgetInternalActionReceiver::class.java).apply {
                         action = ACTION_STOP_WIDGET_NEXT_FAV
                         putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                     }
@@ -532,7 +469,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 views.setOnClickPendingIntent(R.id.stop_widget_empty_text, openHeaderPending)
 
                 // Refresh circle button
-                val refreshIntent = Intent(context, StopArrivalsWidgetProvider::class.java).apply {
+                val refreshIntent = Intent(context, WidgetInternalActionReceiver::class.java).apply {
                     action = ACTION_STOP_WIDGET_REFRESH
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                 }
@@ -650,7 +587,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             val prefs = ToBusPreferences.getInstance(appContext)
             val successCallback = if (config != null) {
                 prefs.setPendingPinStopWidgetConfig(config)
-                val callbackIntent = Intent(appContext, StopArrivalsWidgetProvider::class.java).apply {
+                val callbackIntent = Intent(appContext, WidgetInternalActionReceiver::class.java).apply {
                     action = ACTION_STOP_WIDGET_PINNED
                     config.stopId?.let { putExtra(EXTRA_PINNED_STOP_ID, it) }
                     putStringArrayListExtra(

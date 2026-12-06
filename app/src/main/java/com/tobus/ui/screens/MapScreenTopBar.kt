@@ -398,7 +398,10 @@ Column(
                                 uiState.settings.dataSourceMode.isFixed ->
                                     tr("Solo ${uiState.settings.dataSourceMode.labelIt}", "${uiState.settings.dataSourceMode.labelIt} only")
                                 depotCount > 0 && staleOrStuckCount > 0 ->
-                                    tr("$depotCount dep. · $staleOrStuckCount fermi", "$depotCount depot · $staleOrStuckCount stalled")
+                                    tr(
+                                        if (staleOrStuckCount == 1) "$depotCount dep. · 1 fermo" else "$depotCount dep. · $staleOrStuckCount fermi",
+                                        "$depotCount depot · $staleOrStuckCount stalled",
+                                    )
                                 depotCount > 0 && activeReliableCount > 0 ->
                                     tr("+$depotCount in deposito", "+$depotCount in depot")
                                 offRouteCount > 0 && activeReliableCount > 0 ->

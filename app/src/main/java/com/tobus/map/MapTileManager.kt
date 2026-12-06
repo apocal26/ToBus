@@ -1,5 +1,7 @@
 package com.tobus.map
 
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -8,6 +10,7 @@ import android.util.Log
 import android.util.LruCache
 import com.tobus.BuildConfig
 import com.tobus.data.model.MapStyle
+import com.tobus.util.awaitResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -56,13 +59,31 @@ class MapTileManager private constructor(context: Context) {
             .build()
     }
 
-    // Generous 40 MB RAM cache keeps multiple zoom levels warm -> zero flashes when zooming
-    private val memoryCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(40 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+    private val maxCacheSizeKb: Int = computeAdaptiveCacheSizeKb(appContext)
+
+    private val memoryCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(maxCacheSizeKb) {
+        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
     }
 
     private val inFlightRequests = ConcurrentHashMap<String, CompletableDeferred<Bitmap?>>()
     private val tileWriteCount = AtomicInteger(0)
+
+    fun clearMemoryCache() {
+        memoryCache.evictAll()
+    }
+
+    @Suppress("DEPRECATION")
+    fun onTrimMemory(level: Int) {
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                memoryCache.evictAll()
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                memoryCache.trimToSize((maxCacheSizeKb / 2).coerceAtLeast(4 * 1024))
+            }
+        }
+    }
 
     /**
      * Strictly RAM-only lookup safe to call on the Main Thread during Compose layout/draw.
@@ -210,7 +231,7 @@ class MapTileManager private constructor(context: Context) {
                         .header("Referer", REFERER_URL)
                         .build()
 
-                    httpClient.newCall(request).execute().use { response ->
+                    httpClient.newCall(request).awaitResponse().use { response ->
                         if (!response.isSuccessful) continue
                         val bytes = response.body?.bytes() ?: continue
                         if (bytes.size < 100) continue
@@ -317,6 +338,21 @@ class MapTileManager private constructor(context: Context) {
         fun getInstance(context: Context): MapTileManager {
             return instance ?: synchronized(this) {
                 instance ?: MapTileManager(context).also { instance = it }
+            }
+        }
+
+        private fun computeAdaptiveCacheSizeKb(context: Context): Int {
+            val maxHeapKb = (Runtime.getRuntime().maxMemory() / 1024L)
+                .coerceAtLeast(32L * 1024L)
+                .coerceAtMost(Int.MAX_VALUE.toLong())
+                .toInt()
+            val activityManager = runCatching {
+                context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            }.getOrNull()
+            return if (activityManager?.isLowRamDevice == true) {
+                minOf(12 * 1024, (maxHeapKb / 10).coerceAtLeast(6 * 1024))
+            } else {
+                (maxHeapKb / 8).coerceIn(12 * 1024, 32 * 1024)
             }
         }
 

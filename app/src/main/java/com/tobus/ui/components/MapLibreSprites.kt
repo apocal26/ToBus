@@ -8,11 +8,33 @@ import android.graphics.Path as AndroidPath
 import android.graphics.RectF
 import com.tobus.data.model.RouteColorPalette
 import org.maplibre.android.maps.Style
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
-private val landmarkSpriteCache = ConcurrentHashMap<String, Map<String, Bitmap>>()
-private val transitSpriteCache = ConcurrentHashMap<String, Map<String, Bitmap>>()
+private const val MAX_LANDMARK_SPRITE_SETS = 2
+private const val MAX_TRANSIT_SPRITE_SETS = 3
+
+private val spriteCacheLock = Any()
+
+private val landmarkSpriteCache = object : LinkedHashMap<String, Map<String, Bitmap>>(4, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Bitmap>>?): Boolean =
+        size > MAX_LANDMARK_SPRITE_SETS
+}
+
+private val transitSpriteCache = object : LinkedHashMap<String, Map<String, Bitmap>>(4, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Bitmap>>?): Boolean =
+        size > MAX_TRANSIT_SPRITE_SETS
+}
+
+/**
+ * Clears cached sprite references under memory pressure without recycling bitmaps
+ * that MapLibre's GL thread may still be uploading or referencing.
+ */
+internal fun clearMapLibreSpriteCaches() {
+    synchronized(spriteCacheLock) {
+        landmarkSpriteCache.clear()
+        transitSpriteCache.clear()
+    }
+}
 
 /**
  * Generates and caches landmark dot bitmaps off the main thread so MapLibre style setup
@@ -21,7 +43,9 @@ private val transitSpriteCache = ConcurrentHashMap<String, Map<String, Bitmap>>(
 internal fun getOrCreateLandmarkDotSprites(isDark: Boolean, density: Float): Map<String, Bitmap> {
     val dpi = (density * 160f).roundToInt().coerceAtLeast(160)
     val cacheKey = "${dpi}_${if (isDark) 1 else 0}"
-    landmarkSpriteCache[cacheKey]?.let { return it }
+    synchronized(spriteCacheLock) {
+        landmarkSpriteCache[cacheKey]?.let { return it }
+    }
 
     val rim = if (isDark) AndroidColor.parseColor("#111722") else AndroidColor.WHITE
     val out = LinkedHashMap<String, Bitmap>(7)
@@ -87,7 +111,9 @@ internal fun getOrCreateLandmarkDotSprites(isDark: Boolean, density: Float): Map
     addDot(MapLibreTransitIds.LM_STADIUM, if (isDark) "#9AAEF8" else "#5056B8")
     addDot(MapLibreTransitIds.LM_DEFAULT, if (isDark) "#BFD0E4" else "#475569")
 
-    landmarkSpriteCache[cacheKey] = out
+    synchronized(spriteCacheLock) {
+        landmarkSpriteCache[cacheKey] = out
+    }
     return out
 }
 
@@ -112,7 +138,9 @@ internal fun getOrCreateTransitSprites(
 ): Map<String, Bitmap> {
     val dpi = (density * 160f).roundToInt().coerceAtLeast(160)
     val cacheKey = "${dpi}_${palette.id}"
-    transitSpriteCache[cacheKey]?.let { return it }
+    synchronized(spriteCacheLock) {
+        transitSpriteCache[cacheKey]?.let { return it }
+    }
 
     val primary = palette.primaryArgb
     val secondary = palette.secondaryArgb
@@ -157,7 +185,9 @@ internal fun getOrCreateTransitSprites(
     out[MapLibreTransitIds.ICON_ROUTE_CHEVRON] = createRouteChevronBitmap(density = density)
     out[MapLibreTransitIds.ICON_FAV_STOP_STAR] = createFavoriteStarBitmap(density = density)
 
-    transitSpriteCache[cacheKey] = out
+    synchronized(spriteCacheLock) {
+        transitSpriteCache[cacheKey] = out
+    }
     return out
 }
 

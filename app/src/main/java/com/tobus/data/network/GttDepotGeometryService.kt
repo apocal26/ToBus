@@ -9,9 +9,11 @@ import com.tobus.data.network.GttDepotOsmParsers.toFiniteDouble
 import com.tobus.data.network.MinimalJsonParser.optArray
 import com.tobus.data.network.MinimalJsonParser.optLong
 import com.tobus.data.network.MinimalJsonParser.optString
+import com.tobus.util.awaitResponse
 import java.io.File
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -61,7 +63,10 @@ internal class GttDepotGeometryService(
     private var memoryCacheSchemaVersion: Int = 0
 
     @Volatile
-    private var lastAttemptAtMillis: Long = 0L
+    private var consecutiveFailures: Int = 0
+
+    @Volatile
+    private var backoffUntilMillis: Long = 0L
 
     @Volatile
     internal var lastDepotLoadSummary: String = "In attesa"
@@ -123,18 +128,23 @@ internal class GttDepotGeometryService(
                 }
             }
 
-            if (!forceRefresh && lastAttemptAtMillis > 0L && (now - lastAttemptAtMillis) < FAILURE_RETRY_COOLDOWN_MS) {
+            if (!forceRefresh && now < backoffUntilMillis) {
                 return@withLock memoryCache.ifEmpty {
                     readCacheFromDisk(now, allowExpired = true)?.depots.orEmpty()
                 }
             }
-            lastAttemptAtMillis = now
 
             val endpointErrors = mutableListOf<String>()
-            val overpassResult = queryOverpassTurinDepots(endpointErrors)
+            var hitRateLimitOrBlock = false
+            val overpassResult = queryOverpassTurinDepots(
+                endpointErrors = endpointErrors,
+                onRateLimited = { hitRateLimitOrBlock = true },
+            )
             if (overpassResult != null && overpassResult.depots.isNotEmpty()) {
                 val fetched = overpassResult.depots
                 val host = extractHost(overpassResult.sourceUrl)
+                consecutiveFailures = 0
+                backoffUntilMillis = 0L
                 memoryCache = fetched
                 memoryFetchedAtMillis = now
                 memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
@@ -152,8 +162,13 @@ internal class GttDepotGeometryService(
                 return@withLock fetched
             }
 
-            val nominatimDepots = queryNominatimTurinDepots(endpointErrors)
+            val nominatimDepots = queryNominatimTurinDepots(
+                endpointErrors = endpointErrors,
+                onRateLimited = { hitRateLimitOrBlock = true },
+            )
             if (nominatimDepots.isNotEmpty()) {
+                consecutiveFailures = 0
+                backoffUntilMillis = 0L
                 memoryCache = nominatimDepots
                 memoryFetchedAtMillis = now
                 memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
@@ -171,11 +186,15 @@ internal class GttDepotGeometryService(
                 return@withLock nominatimDepots
             }
 
+            consecutiveFailures = (consecutiveFailures + 1).coerceAtMost(10)
+            val backoffMs = computeFailureBackoffMs(consecutiveFailures, hitRateLimitOrBlock)
+            backoffUntilMillis = now + backoffMs
+
             val errSummary = endpointErrors.joinToString(" · ").ifBlank { "nessun endpoint disponibile" }.take(180)
             lastDepotLoadSummary = "Fail: $errSummary"
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.CACHE,
-                message = "Depots OSM non disponibili (retry ${FAILURE_RETRY_COOLDOWN_MS / 1000}s)",
+                message = "Depots OSM non disponibili (retry ${backoffMs / 60_000L}m)",
                 detail = errSummary,
                 severity = DiagSeverity.WARN,
             )
@@ -198,7 +217,8 @@ internal class GttDepotGeometryService(
         memoryCache = emptyList()
         memoryFetchedAtMillis = 0L
         memoryCacheSchemaVersion = 0
-        lastAttemptAtMillis = 0L
+        consecutiveFailures = 0
+        backoffUntilMillis = 0L
         lastDepotLoadSummary = "Cache svuotata"
         return runCatching {
             val f = cacheFileProvider()
@@ -211,7 +231,10 @@ internal class GttDepotGeometryService(
         val depots: List<GttDepot>,
     )
 
-    private fun queryOverpassTurinDepots(endpointErrors: MutableList<String>): DepotFetchSuccess? {
+    private suspend fun queryOverpassTurinDepots(
+        endpointErrors: MutableList<String>,
+        onRateLimited: () -> Unit,
+    ): DepotFetchSuccess? {
         if (overpassEndpoints.isEmpty()) return null
         val mediaType = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
         val encodedBody = "data=" + URLEncoder.encode(OVERPASS_DEPOTS_QL, "UTF-8")
@@ -226,8 +249,11 @@ internal class GttDepotGeometryService(
                     .header("Accept", "application/json, */*")
                     .build()
 
-                fastOsmHttpClient.newCall(req).execute().use { resp ->
+                fastOsmHttpClient.newCall(req).awaitResponse().use { resp ->
                     if (!resp.isSuccessful) {
+                        if (resp.code == 429 || resp.code == 403) {
+                            onRateLimited()
+                        }
                         val err = "$host HTTP ${resp.code}"
                         endpointErrors.add(err)
                         Log.d(TAG, "Overpass depot HTTP ${resp.code} on $endpoint")
@@ -285,6 +311,8 @@ internal class GttDepotGeometryService(
                         severity = DiagSeverity.WARN,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val msg = e.message?.take(40) ?: e::class.java.simpleName
                 endpointErrors.add("$host $msg")
@@ -300,7 +328,10 @@ internal class GttDepotGeometryService(
         return null
     }
 
-    private suspend fun queryNominatimTurinDepots(endpointErrors: MutableList<String>): List<GttDepot> {
+    private suspend fun queryNominatimTurinDepots(
+        endpointErrors: MutableList<String>,
+        onRateLimited: () -> Unit,
+    ): List<GttDepot> {
         val baseUrl = nominatimSearchUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
         val matchedByKey = LinkedHashMap<String, GttDepot>()
         var requestCount = 0
@@ -326,7 +357,7 @@ internal class GttDepotGeometryService(
                         .header("Accept-Language", "it")
                         .build()
 
-                    fastOsmHttpClient.newCall(req).execute().use { resp ->
+                    fastOsmHttpClient.newCall(req).awaitResponse().use { resp ->
                         if (resp.code == 429 || resp.code == 403) {
                             endpointErrors.add("nominatim HTTP ${resp.code}")
                             ToBusDiagnosticsLog.record(
@@ -335,6 +366,7 @@ internal class GttDepotGeometryService(
                                 detail = url,
                                 severity = DiagSeverity.WARN,
                             )
+                            onRateLimited()
                             rateLimitedOrBlocked = true
                             return@use
                         }
@@ -348,6 +380,8 @@ internal class GttDepotGeometryService(
                             matchedByKey[seedKey] = depots.first()
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     val msg = e.message?.take(36) ?: e::class.java.simpleName
                     endpointErrors.add("nominatim $msg")
@@ -461,8 +495,19 @@ internal class GttDepotGeometryService(
         private const val MIN_COMPATIBLE_CACHE_VERSION = 2
         private const val CACHE_SCHEMA_VERSION = 3
         private const val CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1000L
-        private const val FAILURE_RETRY_COOLDOWN_MS = 30_000L
+        private const val BACKOFF_STEP_1_MS = 2L * 60L * 1000L
+        private const val BACKOFF_STEP_2_MS = 10L * 60L * 1000L
+        private const val BACKOFF_MAX_MS = 30L * 60L * 1000L
         private const val NOMINATIM_REQUEST_INTERVAL_MS = 1_050L
+
+        internal fun computeFailureBackoffMs(consecutiveFailures: Int, rateLimitedOrBlocked: Boolean): Long {
+            if (rateLimitedOrBlocked) return BACKOFF_MAX_MS
+            return when {
+                consecutiveFailures <= 1 -> BACKOFF_STEP_1_MS
+                consecutiveFailures == 2 -> BACKOFF_STEP_2_MS
+                else -> BACKOFF_MAX_MS
+            }
+        }
 
         internal val OVERPASS_DEPOTS_QL: String
             get() = GttDepotOsmParsers.OVERPASS_DEPOTS_QL

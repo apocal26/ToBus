@@ -17,7 +17,7 @@ on:
         default: ''
         type: string
       prerelease:
-        description: 'Segna come Pre-release su GitHub (nascosta all updater in-app)'
+        description: 'Segna come Pre-release su GitHub (visibile con canale beta attivo nel menu debug)'
         required: false
         default: false
         type: boolean
@@ -37,6 +37,7 @@ jobs:
       - name: Resolve release tag
         env:
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
         run: |
@@ -49,7 +50,15 @@ jobs:
             echo "Errore: il tag della versione non può essere vuoto." >&2
             exit 1
           fi
+          IS_PRE="false"
+          if printf '%s' "$TAG" | grep -Eiq '(^|[-_.0-9])(alpha|beta|rc)([-_.0-9]|$)'; then
+            IS_PRE="true"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_PRERELEASE" = "true" ]; then
+            IS_PRE="true"
+          fi
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "IS_PRERELEASE=${IS_PRE}" >> "$GITHUB_ENV"
+          echo "Resolved tag=${TAG}, is_prerelease=${IS_PRE}"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -84,20 +93,41 @@ jobs:
           VERSION_CLEAN="${RELEASE_TAG#v}"
           VERSION_CLEAN="${VERSION_CLEAN#V}"
 
-          # Compute strictly monotonic Int32-safe versionCode from semantic version + run_number
-          # e.g. v1.0 (run 5) -> 10000005, v1.1 (run 6) -> 10100006, v1.1.2 (run 7) -> 10102007
+          # Compute strictly monotonic Int32-safe versionCode from core semantic version + stage bucket
+          # Buckets per (major, minor, patch): alpha [1..199] < beta [200..599] < rc [600..899] < stable [900..999]
           VERSION_CODE="$(python3 - "$VERSION_CLEAN" "$RUN_NUMBER" <<'PY'
           import re, sys
-          ver, run_num = sys.argv[1], int(sys.argv[2])
-          nums = [int(x) for x in re.findall(r'\d+', ver)]
-          major = nums[0] if len(nums) > 0 else 1
-          minor = nums[1] if len(nums) > 1 else 0
-          patch = nums[2] if len(nums) > 2 else 0
+          ver, run_num = sys.argv[1].strip(), int(sys.argv[2])
+          m = re.match(r'^(\d+)\.(\d+)(?:\.(\d+))?(.*)$', ver)
+          if m:
+              major = int(m.group(1))
+              minor = int(m.group(2))
+              patch = int(m.group(3)) if m.group(3) is not None else 0
+              suffix = (m.group(4) or '').strip().lower()
+          else:
+              nums = [int(x) for x in re.findall(r'\d+', ver)]
+              major = nums[0] if len(nums) > 0 else 1
+              minor = nums[1] if len(nums) > 1 else 0
+              patch = nums[2] if len(nums) > 2 else 0
+              suffix = ''
+
+          if not suffix:
+              stage_offset = 900 + (run_num % 100)
+          else:
+              pre_nums = [int(x) for x in re.findall(r'\d+', suffix)]
+              pre_num = pre_nums[0] if pre_nums else 0
+              if re.search(r'(^|[-_.\d])(rc|pre)([-_.\d]|$)', suffix):
+                  stage_offset = 600 + (min(pre_num, 299) if pre_num > 0 else (run_num % 100))
+              elif re.search(r'(^|[-_.\d])beta([-_.\d]|$)', suffix):
+                  stage_offset = 200 + (min(pre_num, 399) if pre_num > 0 else (run_num % 100))
+              else:
+                  stage_offset = min(pre_num, 199) if pre_num > 0 else (1 + (run_num % 199))
+
           if major >= 2000:
               # Date-based tag (e.g. v2026.11.26) -> keep strictly within Int32 max (2,147,483,647)
-              code = ((major % 100) * 10_000_000) + ((minor % 100) * 100_000) + ((patch % 100) * 1_000) + (run_num % 1_000)
+              code = ((major % 100) * 10_000_000) + ((minor % 100) * 100_000) + ((patch % 100) * 1_000) + stage_offset
           else:
-              code = min(major, 200) * 10_000_000 + min(minor, 99) * 100_000 + min(patch, 99) * 1_000 + (run_num % 1_000)
+              code = min(major, 200) * 10_000_000 + min(minor, 99) * 100_000 + min(patch, 99) * 1_000 + stage_offset
           print(max(1, min(code, 2_100_000_000)))
           PY
           )"
@@ -123,7 +153,7 @@ jobs:
           if [ "$DETECTED_ALIAS" != "upload" ]; then
             echo "Normalizing temporary keystore alias '${DETECTED_ALIAS}' -> 'upload'..."
             keytool -changealias -keystore "${RUNNER_TEMP}/release-upload-key.jks" \
-              -storepass "$STORE_PASSWORD" -alias "$DETECTED_ALIAS" -destalias upload
+              -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$DETECTED_ALIAS" -destalias upload
           fi
           export KEYSTORE_PATH="${RUNNER_TEMP}/release-upload-key.jks"
           SIGN_PASS="$STORE_PASSWORD"
@@ -206,7 +236,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ToBus ${{ env.RELEASE_TAG }}
           body: ${{ inputs.notes }}
-          prerelease: ${{ inputs.prerelease || false }}
+          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
           generate_release_notes: ${{ inputs.notes == '' }}
           files: |
             release-artifacts/*-universal.apk

@@ -226,6 +226,7 @@ internal object BusMapWidgetUpdater {
         context: Context,
         showLoadingFeedback: Boolean,
         useCachedOnly: Boolean,
+        timeoutMs: Long = 7_500L,
     ) = BusMapWidgetProvider.widgetRefreshMutex.withLock {
         val manager = AppWidgetManager.getInstance(context)
         val wideIds = manager.getAppWidgetIds(ComponentName(context, BusMapWidgetProvider::class.java))
@@ -285,10 +286,10 @@ internal object BusMapWidgetUpdater {
             }
         }
 
-        // Refresh Map, Stop Arrivals, and Favorite Alerts widgets IN PARALLEL inside Android's
-        // 10s BroadcastReceiver budget so a slow endpoint on one widget never starves the others.
+        // Refresh Map, Stop Arrivals, and Favorite Alerts widgets IN PARALLEL inside the caller's
+        // timeout budget so a slow endpoint on one widget never starves the others or triggers ANR.
         val hasMapWidgets = wideIds.isNotEmpty() || squareIds.isNotEmpty()
-        withTimeoutOrNull(9_000L) {
+        withTimeoutOrNull(timeoutMs) {
             coroutineScope {
                 val mapJob = if (hasMapWidgets) {
                     async {
@@ -700,7 +701,7 @@ internal object BusMapWidgetUpdater {
         views.setOnClickPendingIntent(R.id.widget_map_image, openPending)
         views.setOnClickPendingIntent(R.id.widget_header_pill, openPending)
 
-        val refreshIntent = Intent(context, BusMapWidgetProvider::class.java).apply {
+        val refreshIntent = Intent(context, WidgetInternalActionReceiver::class.java).apply {
             action = BusMapWidgetProvider.ACTION_WIDGET_REFRESH
             putExtra(BusMapWidgetProvider.EXTRA_MANUAL_TAP, true)
         }

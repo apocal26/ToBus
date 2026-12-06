@@ -289,15 +289,8 @@ object ArrivalScheduleCalculator {
         val month = cal.get(Calendar.MONTH)
         val day = cal.get(Calendar.DAY_OF_MONTH)
 
-        val startCal = Calendar.getInstance(timeZone).apply {
-            set(year, month, day, window.startMinuteOfDay / 60, window.startMinuteOfDay % 60, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val endCal = Calendar.getInstance(timeZone).apply {
-            set(year, month, day, 0, 0, 0)
-            set(Calendar.MILLISECOND, 0)
-            add(Calendar.MINUTE, window.endMinuteOfDay)
-        }
+        val startCal = buildWallClockCalendar(year, month, day, window.startMinuteOfDay, timeZone)
+        val endCal = buildWallClockCalendar(year, month, day, window.endMinuteOfDay, timeZone)
         return ActiveWindowInstance(
             ruleId = rule.id,
             windowKey = buildWindowKey(rule.id, year, month, day, window.startMinuteOfDay),
@@ -306,6 +299,33 @@ object ArrivalScheduleCalculator {
             startEpochMillis = startCal.timeInMillis,
             endEpochMillis = endCal.timeInMillis,
         )
+    }
+
+    /**
+     * Resolves a wall-clock [minuteOfDay] (0..1440+) on `(year, month, day)` in [timeZone]
+     * without adding elapsed minutes from midnight — avoiding 1-hour shifts on DST fall-back
+     * and spring-forward days.
+     */
+    private fun buildWallClockCalendar(
+        year: Int,
+        month: Int,
+        day: Int,
+        minuteOfDay: Int,
+        timeZone: TimeZone,
+    ): Calendar = Calendar.getInstance(timeZone).apply {
+        set(Calendar.MILLISECOND, 0)
+        if (minuteOfDay >= 1440) {
+            val extraDays = minuteOfDay / 1440
+            val remMinutes = minuteOfDay % 1440
+            set(year, month, day, 0, 0, 0)
+            add(Calendar.DAY_OF_MONTH, extraDays)
+            set(Calendar.HOUR_OF_DAY, remMinutes / 60)
+            set(Calendar.MINUTE, remMinutes % 60)
+            set(Calendar.SECOND, 0)
+        } else {
+            val safeMin = minuteOfDay.coerceAtLeast(0)
+            set(year, month, day, safeMin / 60, safeMin % 60, 0)
+        }
     }
 
     /**
@@ -362,15 +382,8 @@ object ArrivalScheduleCalculator {
                 val key = buildWindowKey(rule.id, year, month, day, window.startMinuteOfDay)
                 if (key in completedWindowKeys) continue
 
-                val startCal = Calendar.getInstance(timeZone).apply {
-                    set(year, month, day, window.startMinuteOfDay / 60, window.startMinuteOfDay % 60, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                val endCal = Calendar.getInstance(timeZone).apply {
-                    set(year, month, day, 0, 0, 0)
-                    set(Calendar.MILLISECOND, 0)
-                    add(Calendar.MINUTE, window.endMinuteOfDay)
-                }
+                val startCal = buildWallClockCalendar(year, month, day, window.startMinuteOfDay, timeZone)
+                val endCal = buildWallClockCalendar(year, month, day, window.endMinuteOfDay, timeZone)
 
                 // If currently inside this uncompleted window, schedule immediately (now)
                 val triggerMs = when {

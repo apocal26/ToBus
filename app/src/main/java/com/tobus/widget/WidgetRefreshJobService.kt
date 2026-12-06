@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Resilient network-aware periodic backup job for Home Screen Widgets via Android [JobScheduler].
@@ -29,13 +30,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 class WidgetRefreshJobService : JobService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var activeJob: Job? = null
+    private val activeJobs = ConcurrentHashMap<Int, Job>()
 
     override fun onStartJob(params: JobParameters?): Boolean {
+        val jobParams = params ?: return false
+        val jobId = jobParams.jobId
         val appContext = applicationContext
         val prefs = ToBusPreferences.getInstance(appContext)
         val interval = prefs.currentSettings().refreshInterval
-        val isNetworkRetry = params?.jobId == WidgetRefreshJobScheduler.RETRY_JOB_ID
+        val isNetworkRetry = jobId == WidgetRefreshJobScheduler.RETRY_JOB_ID
 
         if (!BusMapWidgetProvider.hasAnyInstalledWidgets(appContext)) {
             WidgetRefreshJobScheduler.cancel(appContext)
@@ -65,14 +68,16 @@ class WidgetRefreshJobService : JobService() {
             return false
         }
 
-        activeJob?.cancel()
-        activeJob = serviceScope.launch {
+        activeJobs.remove(jobId)?.cancel()
+        lateinit var launched: Job
+        launched = serviceScope.launch {
             try {
                 withTimeoutOrNull(14_000L) {
                     BusMapWidgetProvider.refreshAllWidgetsSynchronously(
                         context = appContext,
                         showLoadingFeedback = false,
                         useCachedOnly = false,
+                        timeoutMs = 13_000L,
                     )
                 }
             } catch (ce: CancellationException) {
@@ -80,19 +85,25 @@ class WidgetRefreshJobService : JobService() {
             } catch (e: Exception) {
                 Log.d(TAG, "Job refresh widget saltato: ${e.message}")
             } finally {
-                jobFinished(params, false)
+                activeJobs.remove(jobId, launched)
+                jobFinished(jobParams, false)
             }
         }
+        activeJobs[jobId] = launched
         return true
     }
 
     override fun onStopJob(params: JobParameters?): Boolean {
-        activeJob?.cancel()
-        activeJob = null
-        return false
+        val jobId = params?.jobId
+        if (jobId != null) {
+            activeJobs.remove(jobId)?.cancel()
+        }
+        return jobId == WidgetRefreshJobScheduler.RETRY_JOB_ID
     }
 
     override fun onDestroy() {
+        activeJobs.values.forEach { it.cancel() }
+        activeJobs.clear()
         serviceScope.cancel()
         super.onDestroy()
     }

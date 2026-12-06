@@ -40,6 +40,10 @@ internal class WidgetPreviewCoordinator(
     private var previewRenderJob: Job? = null
     private var stopPreviewJob: Job? = null
     private var widgetUpdateJob: Job? = null
+    @Volatile
+    private var stopPreviewSeq: Long = 0L
+    @Volatile
+    private var previewRenderSeq: Long = 0L
     private val pendingMapUpdate = AtomicBoolean(false)
     private val pendingStopsUpdate = AtomicBoolean(false)
     private val pendingAlertsUpdate = AtomicBoolean(false)
@@ -168,31 +172,38 @@ internal class WidgetPreviewCoordinator(
             return
         }
         stopPreviewJob?.cancel()
+        val seq = ++stopPreviewSeq
         stopPreviewJob = scope.launch {
             uiState.update { it.copy(isLoadingStopWidgetPreview = true) }
-            val cachedAll = repository.getLastCachedSnapshot()?.allVehicles ?: uiState.value.lineVehicles
-            val byStopId: Map<String, List<StopArrival>> = coroutineScope {
-                allFavorites.map { fav ->
-                    async {
-                        val lineVehicles = cachedAll.filter {
-                            it.lineCode.equals(fav.lineCode, ignoreCase = true)
+            try {
+                val cachedAll = repository.getLastCachedSnapshot()?.allVehicles ?: uiState.value.lineVehicles
+                val byStopId: Map<String, List<StopArrival>> = coroutineScope {
+                    allFavorites.map { fav ->
+                        async {
+                            val lineVehicles = cachedAll.filter {
+                                it.lineCode.equals(fav.lineCode, ignoreCase = true)
+                            }
+                            val arrivals = runSuspendCatching {
+                                repository.fetchStopArrivals(
+                                    stop = fav.toTransitStop(),
+                                    preferredLine = fav.lineCode,
+                                    liveVehicles = lineVehicles,
+                                )
+                            }.getOrDefault(emptyList())
+                            fav.stopId to arrivals
                         }
-                        val arrivals = runSuspendCatching {
-                            repository.fetchStopArrivals(
-                                stop = fav.toTransitStop(),
-                                preferredLine = fav.lineCode,
-                                liveVehicles = lineVehicles,
-                            )
-                        }.getOrDefault(emptyList())
-                        fav.stopId to arrivals
-                    }
-                }.awaitAll().toMap()
-            }
-            uiState.update {
-                it.copy(
-                    stopWidgetPreviewByStopId = byStopId,
-                    isLoadingStopWidgetPreview = false,
-                )
+                    }.awaitAll().toMap()
+                }
+                uiState.update {
+                    it.copy(
+                        stopWidgetPreviewByStopId = byStopId,
+                        isLoadingStopWidgetPreview = false,
+                    )
+                }
+            } finally {
+                if (stopPreviewSeq == seq && uiState.value.isLoadingStopWidgetPreview) {
+                    uiState.update { it.copy(isLoadingStopWidgetPreview = false) }
+                }
             }
         }
     }
@@ -211,42 +222,49 @@ internal class WidgetPreviewCoordinator(
             return
         }
         previewRenderJob?.cancel()
+        val seq = ++previewRenderSeq
         previewRenderJob = scope.launch(Dispatchers.IO) {
             val state = uiState.value
             uiState.update { it.copy(isRenderingPreview = true) }
-            val density = appContext.resources.displayMetrics.density.coerceIn(2.0f, 3.0f)
-            val widthPx = (state.previewSize.widthDp * density).toInt()
-            val heightPx = (state.previewSize.heightDp * density).toInt()
+            try {
+                val density = appContext.resources.displayMetrics.density.coerceIn(2.0f, 3.0f)
+                val widthPx = (state.previewSize.widthDp * density).toInt()
+                val heightPx = (state.previewSize.heightDp * density).toInt()
 
-            val neutralPreviewConfig = WidgetMapConfig(
-                lineCode = state.settings.selectedLine,
-                directionFilter = WidgetDirectionFilter.BOTH,
-                cameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
-                framingRadius = WidgetFramingRadius.BALANCED,
-                anchorStopId = null,
-            )
-
-            val bitmap = runSuspendCatching {
-                TransitMapBitmapRenderer.renderWidgetMap(
-                    context = appContext,
-                    widthPx = widthPx,
-                    heightPx = heightPx,
-                    density = density,
-                    settings = state.settings,
-                    vehicles = state.lineVehicles,
-                    routePatterns = state.routePatterns,
-                    favoriteStops = state.favoriteStops,
-                    isCompactSquare = state.previewSize.isSquare,
-                    widgetConfig = neutralPreviewConfig,
-                    userLocation = null,
+                val neutralPreviewConfig = WidgetMapConfig(
+                    lineCode = state.settings.selectedLine,
+                    directionFilter = WidgetDirectionFilter.BOTH,
+                    cameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
+                    framingRadius = WidgetFramingRadius.BALANCED,
+                    anchorStopId = null,
                 )
-            }.getOrNull()
 
-            uiState.update {
-                it.copy(
-                    widgetPreviewBitmap = bitmap ?: it.widgetPreviewBitmap,
-                    isRenderingPreview = false,
-                )
+                val bitmap = runSuspendCatching {
+                    TransitMapBitmapRenderer.renderWidgetMap(
+                        context = appContext,
+                        widthPx = widthPx,
+                        heightPx = heightPx,
+                        density = density,
+                        settings = state.settings,
+                        vehicles = state.lineVehicles,
+                        routePatterns = state.routePatterns,
+                        favoriteStops = state.favoriteStops,
+                        isCompactSquare = state.previewSize.isSquare,
+                        widgetConfig = neutralPreviewConfig,
+                        userLocation = null,
+                    )
+                }.getOrNull()
+
+                uiState.update {
+                    it.copy(
+                        widgetPreviewBitmap = bitmap ?: it.widgetPreviewBitmap,
+                        isRenderingPreview = false,
+                    )
+                }
+            } finally {
+                if (previewRenderSeq == seq && uiState.value.isRenderingPreview) {
+                    uiState.update { it.copy(isRenderingPreview = false) }
+                }
             }
         }
     }

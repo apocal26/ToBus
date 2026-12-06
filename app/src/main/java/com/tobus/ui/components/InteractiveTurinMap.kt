@@ -1,5 +1,7 @@
 package com.tobus.ui.components
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.util.Log
 import android.view.View
 import androidx.compose.animation.core.Animatable
@@ -34,6 +36,7 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleHealthAssessment
+import com.tobus.map.MapTileManager
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.viewmodel.CameraFlyRequest
 import com.tobus.ui.viewmodel.UserLocationState
@@ -398,7 +401,36 @@ fun InteractiveTurinMap(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
 
+        val appCtx = context.applicationContext
+        val memoryCallbacks = object : ComponentCallbacks2 {
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() {
+                if (isMapAlive()) {
+                    runCatching { mapView.onLowMemory() }
+                }
+                clearMapLibreSpriteCaches()
+                MapTileManager.getInstance(appCtx).clearMemoryCache()
+            }
+
+            @Suppress("DEPRECATION")
+            override fun onTrimMemory(level: Int) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && isMapAlive()) {
+                    runCatching { mapView.onLowMemory() }
+                }
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                ) {
+                    clearMapLibreSpriteCaches()
+                }
+                MapTileManager.getInstance(appCtx).onTrimMemory(level)
+            }
+        }
+        appCtx.registerComponentCallbacks(memoryCallbacks)
+
         onDispose {
+            runCatching { appCtx.unregisterComponentCallbacks(memoryCallbacks) }
             lifecycleOwner.lifecycle.removeObserver(observer)
             lifecycleController.destroy()
         }
@@ -508,7 +540,14 @@ fun InteractiveTurinMap(
                             closestBusDist = d
                         }
                     }
+                    val dirFilter = latestFocusedDirectionFilter
                     for (bus in latestVehicles) {
+                        if (dirFilter != null &&
+                            bus.vehicleId != latestSelectedVehicleId &&
+                            (latestResolvedDirectionById[bus.vehicleId] ?: bus.directionId) != dirFilter
+                        ) {
+                            continue
+                        }
                         val (lat, lon, _) = currentPoseForBus(bus)
                         val pt = map.projection.toScreenLocation(LatLng(lat, lon))
                         val d = hypot(pt.x - tapScreen.x, pt.y - tapScreen.y)

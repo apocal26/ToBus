@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -191,10 +192,12 @@ fun GlassBottomSheetDialog(
     val dragDismissModifier = remember(dismissDistancePx, dismissVelocityPxPerSec, maxUpwardStretchPx) {
         Modifier.pointerInput(Unit) {
             val velocityTracker = VelocityTracker()
+            var accumulatedRawY = 0f
             detectVerticalDragGestures(
                 onDragStart = {
                     if (!isDismissing) {
                         isDragging = true
+                        accumulatedRawY = 0f
                         velocityTracker.resetTracking()
                     }
                 },
@@ -228,7 +231,8 @@ fun GlassBottomSheetDialog(
                 onVerticalDrag = { change, dragAmount ->
                     if (!isDismissing) {
                         change.consume()
-                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                        accumulatedRawY += dragAmount
+                        velocityTracker.addPosition(change.uptimeMillis, Offset(0f, accumulatedRawY))
                         val rawNext = dragOffsetPx.value + dragAmount
                         val damped = if (rawNext >= 0f) {
                             rawNext
@@ -369,9 +373,13 @@ fun GlassBottomSheetDialog(
                     ),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                val targetHeight = (this.maxHeight * heightFraction).coerceAtLeast(320.dp)
+                val targetHeight = (this.maxHeight * heightFraction)
+                    .coerceAtLeast(minOf(320.dp, this.maxHeight))
+                    .coerceAtMost(this.maxHeight)
                 val targetHeightPx = with(density) { targetHeight.toPx() }
-                measuredSheetHeightPx = targetHeightPx
+                SideEffect {
+                    measuredSheetHeightPx = targetHeightPx
+                }
 
                 CompositionLocalProvider(LocalGlassModalDismiss provides triggerAnimatedDismiss) {
                     Box(

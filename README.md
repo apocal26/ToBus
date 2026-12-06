@@ -250,7 +250,7 @@ ToBus è un progetto indipendente, **gratuito, senza pubblicità, senza tracciam
 ### Privacy
 - **Nessun account e nessun server proprietario:** linee preferite, fermate, impostazioni e regole avvisi restano esclusivamente sul tuo dispositivo (con supporto opzionale al backup di sistema Android o esportazione manuale in JSON).
 - **Nessun analytics né SDK pubblicitari:** l'app non integra strumenti di profilazione o annunci.
-- **Posizione GPS:** usata solo su tua richiesta per centrare la mappa o inquadrare il widget "Intorno a me"; non viene mai salvata o inviata a server di terze parti.
+- **Posizione GPS:** usata solo su tua richiesta per centrare la mappa o inquadrare il widget "Intorno a me"; l'ultima posizione nota resta esclusivamente in memoria locale sul dispositivo (esclusa dal backup cloud di sistema) e non viene mai inviata a server di terze parti.
 - **Connessioni dirette:** per funzionare, il telefono contatta direttamente le fonti pubbliche di trasporto, mappe e GitHub Releases (esponendo solo il normale indirizzo IP di connessione verso quei servizi).
 
 ### Fonti dati e attribuzioni

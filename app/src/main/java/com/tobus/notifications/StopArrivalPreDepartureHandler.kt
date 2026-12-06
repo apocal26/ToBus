@@ -34,7 +34,9 @@ internal suspend fun StopArrivalAlertEngine.tryAcquireNewAlertTrack(
     triggerTag: String,
     allowArrivalBoardHttp: Boolean,
     nowMillis: Long,
+    revocationGen: Long = currentRuleRevocationGen(rule.id),
 ) {
+    if (isRuleRevokedSince(rule.id, revocationGen)) return
     // Case B: Waiting inside an active, uncompleted scheduled or one-shot window for a live GPS bus
     val activeWindow = ArrivalScheduleCalculator.findActiveWindow(rule, nowMillis) ?: return
     if (activeWindow.windowKey in completedKeys) return
@@ -69,6 +71,7 @@ internal suspend fun StopArrivalAlertEngine.tryAcquireNewAlertTrack(
     )
 
     if (match is LiveBusMatchResult.Approaching) {
+        if (isRuleRevokedSince(rule.id, revocationGen)) return
         val approach = match.approach
         if (match.isArrivingNow && !rule.isOneShot) {
             prefs.markWindowVehicleCompleted(
@@ -116,6 +119,7 @@ internal suspend fun StopArrivalAlertEngine.tryAcquireNewAlertTrack(
             windowEndEpochMillis = activeWindow.endEpochMillis,
             lastBusTimestampSeconds = approach.bus.timestampSeconds,
         )
+        if (isRuleRevokedSince(rule.id, revocationGen)) return
         prefs.upsertActiveLiveTrackState(newTrack)
         StopArrivalLiveNotifier.postTrackingLiveUpdate(
             context = appContext,
@@ -180,6 +184,7 @@ internal suspend fun StopArrivalAlertEngine.tryAcquireNewAlertTrack(
     }
 
     if (preDepArrival != null) {
+        if (isRuleRevokedSince(rule.id, revocationGen)) return
         if (rule.isOneShot) {
             prefs.clearOneShotEmptySince(rule.id)
         }
@@ -212,6 +217,7 @@ internal suspend fun StopArrivalAlertEngine.tryAcquireNewAlertTrack(
             isPreDepartureCapolinea = true,
             scheduledArrivalEpochSeconds = preDepArrival.arrivalEpochSeconds,
         )
+        if (isRuleRevokedSince(rule.id, revocationGen)) return
         prefs.upsertActiveLiveTrackState(newTrack)
         StopArrivalLiveNotifier.postTrackingLiveUpdate(
             context = appContext,
@@ -328,7 +334,9 @@ internal suspend fun StopArrivalAlertEngine.processPreDepartureCapolineaTrack(
     triggerTag: String,
     allowArrivalBoardHttp: Boolean,
     nowMillis: Long,
+    revocationGen: Long = currentRuleRevocationGen(rule.id),
 ) {
+    if (isRuleRevokedSince(rule.id, revocationGen)) return
     val excludedVehicles = prefs.getCompletedVehiclesForWindow(existingTrack.windowInstanceKey, nowMillis)
     val excludedEpochs = prefs.getCompletedScheduledEpochsForWindow(existingTrack.windowInstanceKey, nowMillis)
     val maxPromoteLeadSec = maxOf(
@@ -345,6 +353,7 @@ internal suspend fun StopArrivalAlertEngine.processPreDepartureCapolineaTrack(
         excludedVehicleIds = excludedVehicles,
     )
     if (departMatch is LiveBusMatchResult.Approaching) {
+        if (isRuleRevokedSince(rule.id, revocationGen)) return
         val approach = departMatch.approach
         if (departMatch.isArrivingNow) {
             completeArrivalAndCloseWindow(
@@ -388,6 +397,7 @@ internal suspend fun StopArrivalAlertEngine.processPreDepartureCapolineaTrack(
             isPreDepartureCapolinea = false,
             scheduledArrivalEpochSeconds = 0L,
         )
+        if (isRuleRevokedSince(rule.id, revocationGen)) return
         prefs.upsertActiveLiveTrackState(promoted)
         StopArrivalLiveNotifier.postTrackingLiveUpdate(
             context = appContext,
@@ -521,6 +531,7 @@ internal suspend fun StopArrivalAlertEngine.processPreDepartureCapolineaTrack(
         lastEtaSeconds = remainingEta,
         scheduledArrivalEpochSeconds = targetEpoch,
     )
+    if (isRuleRevokedSince(rule.id, revocationGen)) return
     prefs.upsertActiveLiveTrackState(updated)
     StopArrivalLiveNotifier.postTrackingLiveUpdate(
         context = appContext,

@@ -29,6 +29,8 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
         silentFallbackJob?.cancel()
         silentFallbackJob = null
         myGen = connectionGen.incrementAndGet()
+        isMqttConnected.set(false)
+        connectedSinceMillis.set(0L)
         previousSocket = activeWebSocket
         activeWebSocket = null
         subscribedTopicsForConn.clear()
@@ -67,6 +69,7 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
     val request = reqBuilder.build()
 
     val accumulator = MatoMqttLiveClient.MqttFrameAccumulator()
+    var listenerTerminated = false
     val socket = wsClient.newWebSocket(
         request,
         object : WebSocketListener() {
@@ -265,6 +268,7 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 val handled = synchronized(socketStateLock) {
+                    listenerTerminated = true
                     if (connectionGen.get() != myGen) {
                         false
                     } else {
@@ -302,6 +306,7 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 val handled = synchronized(socketStateLock) {
+                    listenerTerminated = true
                     if (connectionGen.get() != myGen) {
                         false
                     } else {
@@ -339,7 +344,7 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
         },
     )
     val shouldCancelNewSocket = synchronized(socketStateLock) {
-        if (isActiveDesired.get() && connectionGen.get() == myGen) {
+        if (isActiveDesired.get() && connectionGen.get() == myGen && !listenerTerminated) {
             activeWebSocket = socket
             false
         } else {

@@ -23,6 +23,7 @@ import com.tobus.data.network.ToBusDiagnosticsLog
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.util.runSuspendCatching
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,7 +57,13 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
         val pendingResult = goAsync()
         widgetScope.launch {
             try {
-                refreshAllAlertWidgets(appContext, showLoading = false)
+                withTimeoutOrNull(WidgetInternalActionReceiver.RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                    refreshAllAlertWidgets(appContext, showLoading = false)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Alerts widget onUpdate failed: ${e.message}")
             } finally {
                 pendingResult.finish()
             }
@@ -74,14 +81,20 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
         val pendingResult = goAsync()
         widgetScope.launch {
             try {
-                // Re-render layout immediately from cached alerts for instant resize responsiveness
-                val cachedAlerts = GttRealtimeRepository.getInstance(appContext).getLastCachedSnapshot()?.alerts
-                refreshAllAlertWidgets(
-                    context = appContext,
-                    showLoading = false,
-                    onlyWidgetId = appWidgetId,
-                    preloadedAlerts = cachedAlerts,
-                )
+                withTimeoutOrNull(WidgetInternalActionReceiver.RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                    // Re-render layout immediately from cached alerts for instant resize responsiveness
+                    val cachedAlerts = GttRealtimeRepository.getInstance(appContext).getLastCachedSnapshot()?.alerts
+                    refreshAllAlertWidgets(
+                        context = appContext,
+                        showLoading = false,
+                        onlyWidgetId = appWidgetId,
+                        preloadedAlerts = cachedAlerts,
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Alerts widget options changed failed: ${e.message}")
             } finally {
                 pendingResult.finish()
             }
@@ -93,28 +106,6 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
         val appContext = context.applicationContext
         for (id in appWidgetIds) {
             FavoriteAlertsWidgetCache.clearWidget(appContext, id)
-        }
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        val appContext = context.applicationContext
-        if (intent.action == ACTION_ALERTS_WIDGET_REFRESH) {
-            val interval = ToBusPreferences.getInstance(appContext).currentSettings().refreshInterval
-            BusMapWidgetProvider.schedulePeriodicUpdates(appContext, interval)
-            val targetId = intent.getIntExtra(
-                AppWidgetManager.EXTRA_APPWIDGET_ID,
-                AppWidgetManager.INVALID_APPWIDGET_ID,
-            ).takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
-
-            val pendingResult = goAsync()
-            widgetScope.launch {
-                try {
-                    refreshAllAlertWidgets(appContext, showLoading = true, onlyWidgetId = targetId)
-                } finally {
-                    pendingResult.finish()
-                }
-            }
         }
     }
 
@@ -542,7 +533,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.alerts_widget_empty_container, openPending)
 
             // Refresh circle button
-            val refreshIntent = Intent(context, FavoriteAlertsWidgetProvider::class.java).apply {
+            val refreshIntent = Intent(context, WidgetInternalActionReceiver::class.java).apply {
                 action = ACTION_ALERTS_WIDGET_REFRESH
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             }

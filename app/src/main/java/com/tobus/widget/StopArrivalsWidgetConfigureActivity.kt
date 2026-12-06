@@ -37,7 +37,11 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.util.AppShortcutsManager
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Configuration Activity launched by Android whenever the user places a ToBus Stops Widget
@@ -112,37 +116,44 @@ class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
 
                     LaunchedEffect(favoriteStops) {
                         isLoadingStopLines = true
-                        val loaded = withContext(Dispatchers.IO) {
-                            val index = runSuspendCatching { repo.getStopSearchIndex() }
+                        val index = withContext(Dispatchers.IO) {
+                            runSuspendCatching { repo.getStopSearchIndex() }
                                 .getOrDefault(emptyList())
-                            val byId = HashMap<String, MutableSet<String>>(favoriteStops.size)
+                        }
+                        stopSearchIndex = index
+
+                        val resolvedLines = withContext(Dispatchers.IO) {
                             val indexById = index.associateBy { it.stopId.trim().lowercase() }
                             val indexByCode = index.associateBy { it.stopCode.trim().lowercase() }
 
-                            for (fav in favoriteStops) {
-                                val set = LinkedHashSet<String>()
-                                val entry = indexById[fav.stopId.trim().lowercase()]
-                                    ?: indexByCode[fav.stopCode.trim().lowercase()]
-                                entry?.lines?.forEach { set.add(it) }
-                                if (fav.lineCode.isNotBlank()) set.add(fav.lineCode)
+                            coroutineScope {
+                                favoriteStops.map { fav ->
+                                    async {
+                                        val set = LinkedHashSet<String>()
+                                        val entry = indexById[fav.stopId.trim().lowercase()]
+                                            ?: indexByCode[fav.stopCode.trim().lowercase()]
+                                        entry?.lines?.forEach { set.add(it) }
+                                        if (fav.lineCode.isNotBlank()) set.add(fav.lineCode)
 
-                                // If static index has no lines for this stop yet, peek live arrivals once
-                                if (set.size <= 1) {
-                                    val liveArrivals = runSuspendCatching {
-                                        repo.fetchStopArrivals(
-                                            stop = fav.toTransitStop(),
-                                            preferredLine = fav.lineCode,
-                                            liveVehicles = emptyList(),
-                                        )
-                                    }.getOrDefault(emptyList())
-                                    liveArrivals.forEach { set.add(it.lineCode) }
-                                }
-                                byId[fav.stopId] = set
+                                        // If static index has no lines for this stop yet, peek live arrivals once in parallel
+                                        if (set.size <= 1) {
+                                            val liveArrivals = withTimeoutOrNull(3_000L) {
+                                                runSuspendCatching {
+                                                    repo.fetchStopArrivals(
+                                                        stop = fav.toTransitStop(),
+                                                        preferredLine = fav.lineCode,
+                                                        liveVehicles = emptyList(),
+                                                    )
+                                                }.getOrDefault(emptyList())
+                                            }.orEmpty()
+                                            liveArrivals.forEach { set.add(it.lineCode) }
+                                        }
+                                        fav.stopId to sortStopWidgetLineCodes(set)
+                                    }
+                                }.awaitAll().toMap()
                             }
-                            index to byId.mapValues { (_, lines) -> sortStopWidgetLineCodes(lines) }
                         }
-                        stopSearchIndex = loaded.first
-                        availableLinesByStopId = loaded.second
+                        availableLinesByStopId = resolvedLines
                         isLoadingStopLines = false
                     }
 

@@ -635,18 +635,34 @@ if (sortedVehicles.isNotEmpty()) {
                                     "Linea ${uiState.settings.selectedLine} non tracciata dal vivo",
                                     "Line ${uiState.settings.selectedLine} has no live tracking",
                                 )
-                            uiState.settings.hideInactiveOnMap && uiState.lineVehicles.isNotEmpty() ->
+                            uiState.settings.hideInactiveOnMap && uiState.lineVehicles.isNotEmpty() -> {
+                                val hiddenCount = uiState.lineVehicles.size
                                 if (isSelectedTramLine) {
-                                    tr(
-                                        "${uiState.lineVehicles.size} tram in deposito o fermi nascosti",
-                                        "${uiState.lineVehicles.size} depot or stalled trams hidden",
-                                    )
+                                    if (hiddenCount == 1) {
+                                        tr(
+                                            "1 tram in deposito o fermo nascosto",
+                                            "1 depot or stalled tram hidden",
+                                        )
+                                    } else {
+                                        tr(
+                                            "$hiddenCount tram in deposito o fermi nascosti",
+                                            "$hiddenCount depot or stalled trams hidden",
+                                        )
+                                    }
                                 } else {
-                                    tr(
-                                        "${uiState.lineVehicles.size} mezzi in deposito o fermi nascosti",
-                                        "${uiState.lineVehicles.size} depot or stalled buses hidden",
-                                    )
+                                    if (hiddenCount == 1) {
+                                        tr(
+                                            "1 mezzo in deposito o fermo nascosto",
+                                            "1 depot or stalled bus hidden",
+                                        )
+                                    } else {
+                                        tr(
+                                            "$hiddenCount mezzi in deposito o fermi nascosti",
+                                            "$hiddenCount depot or stalled buses hidden",
+                                        )
+                                    }
                                 }
+                            }
                             isFixedMato ->
                                 if (isSelectedTramLine) {
                                     tr(

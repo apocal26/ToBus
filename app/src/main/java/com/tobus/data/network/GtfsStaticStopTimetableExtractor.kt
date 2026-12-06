@@ -251,8 +251,8 @@ internal object GtfsStaticStopTimetableExtractor {
                     val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(header)
                     val idxTrip = cols["trip_id"] ?: return emptyResult(sourceAvailable = false)
                     val idxStop = cols["stop_id"] ?: return emptyResult(sourceAvailable = false)
-                    val idxArr = cols["arrival_time"] ?: cols["departure_time"] ?: return emptyResult(sourceAvailable = false)
-                    val idxDep = cols["departure_time"] ?: idxArr
+                    val idxDep = cols["departure_time"] ?: cols["arrival_time"] ?: return emptyResult(sourceAvailable = false)
+                    val idxArr = cols["arrival_time"] ?: idxDep
                     val idxPickup = cols["pickup_type"] ?: -1
 
                     var line = reader.readLine()
@@ -286,8 +286,8 @@ internal object GtfsStaticStopTimetableExtractor {
                                 if (sid in resolvedStopIds) {
                                     val pickupType = if (idxPickup >= 0) fields.getOrNull(idxPickup)?.trim() else null
                                     if (pickupType != "1") {
-                                        val timeStr = fields.getOrNull(idxArr)?.trim().orEmpty()
-                                            .ifBlank { fields.getOrNull(idxDep)?.trim().orEmpty() }
+                                        val timeStr = fields.getOrNull(idxDep)?.trim().orEmpty()
+                                            .ifBlank { fields.getOrNull(idxArr)?.trim().orEmpty() }
                                         val sec = GtfsStaticCsvAndCalendar.parseGtfsTimeSeconds(timeStr)
                                         if (sec != null && sec >= 0) {
                                             if (targetHeadsign != null) {

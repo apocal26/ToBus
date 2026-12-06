@@ -48,6 +48,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,8 +142,24 @@ fun WidgetStopConfigurator(
         }
     }
 
-    var selectedStopId by remember(initialStopId) { mutableStateOf(initialStopId) }
-    var filterMode by remember(initialConfig) {
+    val filterModeSaver = remember {
+        Saver<StopWidgetLineFilterMode, String>(
+            save = { it.name },
+            restore = { saved ->
+                runCatching { StopWidgetLineFilterMode.valueOf(saved) }
+                    .getOrDefault(StopWidgetLineFilterMode.ALL_LINES)
+            },
+        )
+    }
+    val selectedLinesSaver = remember {
+        listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        )
+    }
+
+    var selectedStopId by rememberSaveable(initialStopId) { mutableStateOf(initialStopId) }
+    var filterMode by rememberSaveable(initialConfig, stateSaver = filterModeSaver) {
         mutableStateOf(
             if (initialConfig?.hasLineFilter == true) {
                 StopWidgetLineFilterMode.SELECTED_LINES
@@ -149,7 +168,7 @@ fun WidgetStopConfigurator(
             },
         )
     }
-    var selectedLines by remember(initialConfig) {
+    var selectedLines by rememberSaveable(initialConfig, stateSaver = selectedLinesSaver) {
         mutableStateOf(
             initialConfig?.selectedLines
                 ?.map { it.trim().uppercase() }
@@ -158,7 +177,7 @@ fun WidgetStopConfigurator(
                 .orEmpty(),
         )
     }
-    var stopSearchQuery by remember { mutableStateOf("") }
+    var stopSearchQuery by rememberSaveable { mutableStateOf("") }
 
     // Keep selectedStopId synced when the user adds a first favorite stop right inside the configurator
     LaunchedEffect(favoriteStops) {

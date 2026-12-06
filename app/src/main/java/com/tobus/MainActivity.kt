@@ -156,41 +156,78 @@ class MainActivity : ComponentActivity() {
         consumeLaunchIntent(intent)
     }
 
+    private fun sanitizeDeepLinkText(raw: String?, maxLen: Int): String? {
+        val cleaned = raw
+            ?.trim()
+            ?.filterNot { it.isISOControl() }
+            ?.take(maxLen)
+            ?.trim()
+        return cleaned?.takeIf { it.isNotEmpty() }
+    }
+
     private fun consumeLaunchIntent(intent: Intent?) {
-        val stopId = intent?.getStringExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID)?.trim()
-        if (!stopId.isNullOrEmpty()) {
+        val stopId = sanitizeDeepLinkText(
+            intent?.getStringExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID),
+            maxLen = 64,
+        )
+        if (stopId != null) {
             pendingOpenStopId.value = stopId
             pendingOpenStopSeq.longValue += 1L
-            intent.removeExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID)
+            intent?.removeExtra(StopArrivalsWidgetProvider.EXTRA_OPEN_STOP_ID)
         }
         val openAlerts = intent?.getBooleanExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_DIALOG, false) == true
         if (openAlerts) {
-            pendingOpenAlertsLine.value = intent.getStringExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_LINE)?.trim()
+            pendingOpenAlertsLine.value = sanitizeDeepLinkText(
+                intent?.getStringExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_LINE),
+                maxLen = 24,
+            )
             pendingOpenAlertsSeq.longValue += 1L
-            intent.removeExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_DIALOG)
-            intent.removeExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_LINE)
+            intent?.removeExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_DIALOG)
+            intent?.removeExtra(FavoriteAlertNotifier.EXTRA_OPEN_ALERTS_LINE)
         }
-        val widgetLine = intent?.getStringExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE)?.trim()?.uppercase()
-        if (!widgetLine.isNullOrEmpty()) {
+        val widgetLine = sanitizeDeepLinkText(
+            intent?.getStringExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE),
+            maxLen = 24,
+        )?.uppercase()
+        if (widgetLine != null) {
             pendingOpenWidgetLine.value = widgetLine
             pendingOpenWidgetLineSeq.longValue += 1L
-            intent.removeExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE)
+            intent?.removeExtra(BusMapWidgetProvider.EXTRA_OPEN_WIDGET_LINE)
         }
-        val arrivalLine = intent?.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_LINE)?.trim()?.uppercase()
-        val arrivalStopId = intent?.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_ID)?.trim()
-        if (!arrivalLine.isNullOrEmpty() && !arrivalStopId.isNullOrEmpty()) {
-            pendingArrivalAlertTarget.value = PendingArrivalAlertDeepLink(
-                lineCode = arrivalLine,
-                stopId = arrivalStopId,
-                stopCode = intent.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_CODE)?.trim().orEmpty(),
-                stopName = intent.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_NAME)?.trim().orEmpty(),
-                lat = intent.getDoubleExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_LAT, 45.0703),
-                lon = intent.getDoubleExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_LON, 7.6869),
-                directionId = intent.getIntExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_DIR, 0),
-            )
-            pendingArrivalAlertSeq.longValue += 1L
-            intent.removeExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_LINE)
-            intent.removeExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_ID)
+        val arrivalLine = sanitizeDeepLinkText(
+            intent?.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_LINE),
+            maxLen = 24,
+        )?.uppercase()
+        val arrivalStopId = sanitizeDeepLinkText(
+            intent?.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_ID),
+            maxLen = 64,
+        )
+        if (arrivalLine != null && arrivalStopId != null) {
+            val rawLat = intent?.getDoubleExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_LAT, 45.0703) ?: 45.0703
+            val rawLon = intent?.getDoubleExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_LON, 7.6869) ?: 7.6869
+            val coordsValid = rawLat.isFinite() && rawLon.isFinite() &&
+                rawLat in -90.0..90.0 && rawLon in -180.0..180.0
+            if (coordsValid) {
+                val rawDir = intent?.getIntExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_DIR, 0) ?: 0
+                pendingArrivalAlertTarget.value = PendingArrivalAlertDeepLink(
+                    lineCode = arrivalLine,
+                    stopId = arrivalStopId,
+                    stopCode = sanitizeDeepLinkText(
+                        intent?.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_CODE),
+                        maxLen = 24,
+                    ).orEmpty(),
+                    stopName = sanitizeDeepLinkText(
+                        intent?.getStringExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_NAME),
+                        maxLen = 120,
+                    ).orEmpty(),
+                    lat = rawLat,
+                    lon = rawLon,
+                    directionId = if (rawDir == 1) 1 else 0,
+                )
+                pendingArrivalAlertSeq.longValue += 1L
+            }
+            intent?.removeExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_LINE)
+            intent?.removeExtra(StopArrivalLiveNotifier.EXTRA_OPEN_ARRIVAL_STOP_ID)
         }
     }
 }

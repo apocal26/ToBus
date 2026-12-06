@@ -4,10 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Handles scheduled alarm ticks, Live Update "Ferma" / swipe-dismiss intents,
@@ -50,7 +52,16 @@ class StopArrivalAlertReceiver : BroadcastReceiver() {
                 val pendingResult = goAsync()
                 receiverScope.launch {
                     try {
-                        StopArrivalAlertEngine.evaluateTick(appContext)
+                        val completed = withTimeoutOrNull(RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                            StopArrivalAlertEngine.evaluateTick(appContext)
+                            true
+                        } == true
+                        if (!completed) {
+                            Log.w(TAG, "Arrival alert tick timed out after ${RECEIVER_GO_ASYNC_TIMEOUT_MS}ms; rescheduling")
+                            StopArrivalAlertScheduler.syncSchedule(appContext)
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
                     } catch (e: Exception) {
                         Log.w(TAG, "Arrival alert tick failed: ${e.message}")
                         StopArrivalAlertScheduler.syncSchedule(appContext)
@@ -64,6 +75,7 @@ class StopArrivalAlertReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "StopArrivalReceiver"
+        private const val RECEIVER_GO_ASYNC_TIMEOUT_MS = 7_500L
         const val ACTION_ARRIVAL_ALERT_TICK = "com.tobus.ACTION_ARRIVAL_ALERT_TICK"
         const val ACTION_STOP_LIVE_ALERT = "com.tobus.ACTION_STOP_LIVE_ALERT"
         const val ACTION_DISMISS_LIVE_ALERT = "com.tobus.ACTION_DISMISS_LIVE_ALERT"

@@ -1005,6 +1005,38 @@ class MatoLiveAndMergeTest {
         assertEquals(1, validOverlay.size)
     }
 
+    @Test
+    fun mqttFrameAccumulator_resetsOnMalformedVarintAndOversizedChunk_thenDecodesValidFrame() {
+        val acc = MatoMqttLiveClient.MqttFrameAccumulator()
+
+        // 1) Malformed 4-byte remaining length varint (all 4 bytes with continuation bit 0x80 set)
+        val malformed = byteArrayOf(0x30, 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x01)
+        val malformedResult = acc.appendAndDecode(malformed)
+        assertTrue("Malformed varint must not emit packets", malformedResult.isEmpty())
+
+        // Buffer must have been cleared so a subsequent valid CONNACK decodes cleanly
+        val connAck = byteArrayOf(0x20, 0x02, 0x00, 0x00)
+        val afterMalformed = acc.appendAndDecode(connAck)
+        assertEquals(1, afterMalformed.size)
+        val decodedConnAck = afterMalformed.first() as? MatoMqttLiveClient.MqttPacket.ConnAck
+        assertNotNull(decodedConnAck)
+        assertEquals(0, decodedConnAck?.returnCode)
+
+        // 2) Oversized chunk exceeding 256 KB cap must reset buffer cleanly
+        val oversized = ByteArray(MatoMqttLiveClient.MAX_ACCUMULATOR_BUFFER_BYTES + 64) { 0x30 }
+        val oversizedResult = acc.appendAndDecode(oversized)
+        assertTrue("Oversized chunk must reset buffer without emitting packets", oversizedResult.isEmpty())
+
+        // Subsequent valid PUBLISH packet must decode cleanly
+        val validPublish = buildPublishPacket("/gtt/55/1234", """{"lat":45.07,"lon":7.68}""")
+        val afterOversized = acc.appendAndDecode(validPublish)
+        assertEquals(1, afterOversized.size)
+        val publish = afterOversized.first() as? MatoMqttLiveClient.MqttPacket.Publish
+        assertNotNull(publish)
+        assertEquals("/gtt/55/1234", publish?.topic)
+        assertEquals("""{"lat":45.07,"lon":7.68}""", publish?.payload?.toString(StandardCharsets.UTF_8))
+    }
+
     private fun sampleBus(
         vehicleId: String,
         lineCode: String,

@@ -573,7 +573,7 @@ internal fun buildExactStopMapsGeoUriString(
     val rawLabel = when {
         cleanName.isNotEmpty() && code.isNotEmpty() -> "$cleanName #$code"
         cleanName.isNotEmpty() -> cleanName
-        code.isNotEmpty() -> "Fermata #$code"
+        code.isNotEmpty() -> "${tr("Fermata", "Stop")} #$code"
         else -> ""
     }
     if (rawLabel.isEmpty()) {

@@ -48,35 +48,41 @@ internal class AppUpdateCoordinator(
         if (uiState.value.isCheckingUpdate) return
         scope.launch {
             uiState.update { it.copy(isCheckingUpdate = true) }
-            val result = AppUpdateChecker.checkForUpdate(preferences = preferences, force = true)
-            uiState.update { state ->
-                when (result) {
-                    is UpdateCheckResult.Available -> state.copy(
-                        isCheckingUpdate = false,
-                        availableUpdate = result.info,
-                    )
-                    UpdateCheckResult.UpToDate -> state.copy(
-                        isCheckingUpdate = false,
-                        statusToast = tr(
-                            "ToBus è già aggiornata all'ultima versione",
-                            "ToBus is already up to date",
-                        ),
-                    )
-                    UpdateCheckResult.RepoNotConfigured -> state.copy(
-                        isCheckingUpdate = false,
-                        statusToast = tr(
-                            "Imposta prima il repository GitHub",
-                            "Set up the GitHub repository first",
-                        ),
-                    )
-                    UpdateCheckResult.Throttled -> state.copy(isCheckingUpdate = false)
-                    is UpdateCheckResult.Error -> state.copy(
-                        isCheckingUpdate = false,
-                        statusToast = tr(
-                            "Controllo aggiornamenti non riuscito (${result.message})",
-                            "Update check failed (${result.message})",
-                        ),
-                    )
+            try {
+                val result = AppUpdateChecker.checkForUpdate(preferences = preferences, force = true)
+                uiState.update { state ->
+                    when (result) {
+                        is UpdateCheckResult.Available -> state.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = result.info,
+                        )
+                        UpdateCheckResult.UpToDate -> state.copy(
+                            isCheckingUpdate = false,
+                            statusToast = tr(
+                                "ToBus è già aggiornata all'ultima versione",
+                                "ToBus is already up to date",
+                            ),
+                        )
+                        UpdateCheckResult.RepoNotConfigured -> state.copy(
+                            isCheckingUpdate = false,
+                            statusToast = tr(
+                                "Imposta prima il repository GitHub",
+                                "Set up the GitHub repository first",
+                            ),
+                        )
+                        UpdateCheckResult.Throttled -> state.copy(isCheckingUpdate = false)
+                        is UpdateCheckResult.Error -> state.copy(
+                            isCheckingUpdate = false,
+                            statusToast = tr(
+                                "Controllo aggiornamenti non riuscito (${result.message})",
+                                "Update check failed (${result.message})",
+                            ),
+                        )
+                    }
+                }
+            } finally {
+                if (uiState.value.isCheckingUpdate) {
+                    uiState.update { it.copy(isCheckingUpdate = false) }
                 }
             }
         }

@@ -30,7 +30,9 @@ import com.tobus.util.AppShortcutsManager
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,25 +89,35 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     internal var isLinePickerOpen = false
     @Volatile
     internal var pendingMatoSyncOnPickerClose = false
+    @Volatile
     internal var consecutivePollFailures = 0
     internal var lastViewportDp: Pair<Int, Int> = 390 to 820
     internal var routeLoadJob: Job? = null
     internal var routeLoadSeq: Long = 0L
+    @Volatile
     internal var lineSwitchEpoch: Long = 0L
     internal var refreshLiveJob: Job? = null
     internal var liveRefreshSeq: Long = 0L
+    @Volatile
     private var lineCatalogJob: Job? = null
     private var foregroundPollingJob: Job? = null
     private var clockTickerJob: Job? = null
     internal var depotLoadJob: Job? = null
+    @Volatile
     internal var terminusDepartureJob: Job? = null
+    @Volatile
     internal var lastTerminusDepartureQueryKey: String? = null
     internal var lastDepotAttemptMillis: Long = 0L
     internal var lastWidgetSyncMillis: Long = 0L
+    @Volatile
     internal var lastMatoLiveAlertSyncMillis: Long = 0L
     internal var cameraFlySeq: Long = 0L
     internal var dismissedOutageStableKey: String? = null
     internal val mqttStreamOwner = Any()
+    internal val matoPushSignals = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
 
     private val locationController = MapLocationController(
         appContext = appContext,
@@ -211,6 +223,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             preferences.activeLiveAlertRuleIds.collect { activeIds ->
                 _uiState.update { it.copy(activeLiveAlertRuleIds = activeIds) }
+            }
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            matoPushSignals.collect {
+                processMatoLivePushImpl()
             }
         }
         updateCoordinator.scheduleStartupCheck()

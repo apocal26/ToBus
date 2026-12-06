@@ -7,7 +7,9 @@ import com.tobus.data.model.LiveFeedSnapshot
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.TripDelayInfo
+import com.tobus.util.awaitResponse
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -35,7 +37,7 @@ internal class GttRealtimeHttpFeeds(
     private val httpClient: OkHttpClient,
     private val userAgent: String,
 ) {
-    fun fetchVehicleSource(
+    suspend fun fetchVehicleSource(
         id: String,
         name: String,
         urls: List<String>,
@@ -57,7 +59,7 @@ internal class GttRealtimeHttpFeeds(
                 }
                 val req = reqBuilder.build()
 
-                httpClient.newCall(req).execute().use { resp ->
+                httpClient.newCall(req).awaitResponse().use { resp ->
                     if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
                     val bytes = resp.body?.bytes() ?: throw IOException("Corpo vuoto")
                     if (bytes.isEmpty()) throw IOException("Feed vuoto")
@@ -76,6 +78,8 @@ internal class GttRealtimeHttpFeeds(
                         error = null,
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.d(TAG, "Fonte $name fallita ($url): ${e.message}")
                 lastErr = e
@@ -96,7 +100,7 @@ internal class GttRealtimeHttpFeeds(
         )
     }
 
-    fun fetchTripUpdatesSource(): TripUpdatesSourceResult {
+    suspend fun fetchTripUpdatesSource(): TripUpdatesSourceResult {
         val start = SystemClock.elapsedRealtime()
         for (url in TRIP_UPDATES_URLS) {
             try {
@@ -110,7 +114,7 @@ internal class GttRealtimeHttpFeeds(
                         .header("X-BusOne-Use", "nonprofit")
                 }
                 val req = reqBuilder.build()
-                httpClient.newCall(req).execute().use { resp ->
+                httpClient.newCall(req).awaitResponse().use { resp ->
                     if (!resp.isSuccessful) continue
                     val bytes = resp.body?.bytes() ?: continue
                     if (bytes.isEmpty()) continue
@@ -128,6 +132,8 @@ internal class GttRealtimeHttpFeeds(
                         ),
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.d(TAG, "TripUpdates skip $url: ${e.message}")
             }
@@ -146,7 +152,7 @@ internal class GttRealtimeHttpFeeds(
         )
     }
 
-    fun fetchAlertsSource(cachedAlertsCount: Int): AlertsSourceResult {
+    suspend fun fetchAlertsSource(cachedAlertsCount: Int): AlertsSourceResult {
         val start = SystemClock.elapsedRealtime()
         for (url in ALERTS_URLS) {
             try {
@@ -160,7 +166,7 @@ internal class GttRealtimeHttpFeeds(
                         .header("X-BusOne-Use", "nonprofit")
                 }
                 val req = reqBuilder.build()
-                httpClient.newCall(req).execute().use { resp ->
+                httpClient.newCall(req).awaitResponse().use { resp ->
                     if (!resp.isSuccessful) continue
                     val bytes = resp.body?.bytes() ?: continue
                     val rawList = GtfsRtProtobufParser.parseServiceAlerts(bytes)
@@ -189,6 +195,8 @@ internal class GttRealtimeHttpFeeds(
                         ),
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.d(TAG, "Alerts skip $url: ${e.message}")
             }

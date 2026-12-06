@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Network-aware periodic backup & connectivity-recovery [JobService] for favorite-line and
@@ -21,14 +22,16 @@ import kotlinx.coroutines.launch
 class FavoriteAlertsJobService : JobService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var activeJob: Job? = null
+    private val activeJobs = ConcurrentHashMap<Int, Job>()
 
     override fun onStartJob(params: JobParameters?): Boolean {
+        val jobParams = params ?: return false
+        val jobId = jobParams.jobId
         val appContext = applicationContext
         val prefs = ToBusPreferences.getInstance(appContext)
         val settings = prefs.currentSettings()
         val favorites = prefs.currentFavoriteLines()
-        val isNetworkRetry = params?.jobId == FavoriteAlertsScheduler.RETRY_JOB_ID
+        val isNetworkRetry = jobId == FavoriteAlertsScheduler.RETRY_JOB_ID
 
         if (!settings.notifyFavoriteLineAlerts || favorites.isEmpty()) {
             FavoriteAlertsScheduler.syncSchedule(
@@ -50,8 +53,9 @@ class FavoriteAlertsJobService : JobService() {
             return false
         }
 
-        activeJob?.cancel()
-        activeJob = serviceScope.launch {
+        activeJobs.remove(jobId)?.cancel()
+        lateinit var launched: Job
+        launched = serviceScope.launch {
             var succeeded = true
             try {
                 succeeded = FavoriteAlertsBackgroundRunner.runBackgroundCheck(
@@ -66,20 +70,26 @@ class FavoriteAlertsJobService : JobService() {
                 Log.d(TAG, "Controllo avvisi background saltato: ${e.message}")
                 succeeded = false
             } finally {
+                activeJobs.remove(jobId, launched)
                 // Retry with system backoff on one-shot recovery jobs if network failed transiently
-                jobFinished(params, isNetworkRetry && !succeeded)
+                jobFinished(jobParams, isNetworkRetry && !succeeded)
             }
         }
+        activeJobs[jobId] = launched
         return true
     }
 
     override fun onStopJob(params: JobParameters?): Boolean {
-        activeJob?.cancel()
-        activeJob = null
-        return params?.jobId == FavoriteAlertsScheduler.RETRY_JOB_ID
+        val jobId = params?.jobId
+        if (jobId != null) {
+            activeJobs.remove(jobId)?.cancel()
+        }
+        return jobId == FavoriteAlertsScheduler.RETRY_JOB_ID
     }
 
     override fun onDestroy() {
+        activeJobs.values.forEach { it.cancel() }
+        activeJobs.clear()
         serviceScope.cancel()
         super.onDestroy()
     }

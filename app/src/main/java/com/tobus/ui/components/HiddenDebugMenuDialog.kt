@@ -130,6 +130,7 @@ fun HiddenDebugMenuDialog(
                 favoriteLines = prefs.currentFavoriteLines(),
                 runtime = repo.getDebugRuntimeTelemetry(),
                 simulatedOutageEnabled = repo.isSimulatedOutageEnabled(),
+                includeBetaUpdates = prefs.isIncludeBetaUpdatesEnabled(),
             )
         }
         logEntries = ToBusDiagnosticsLog.snapshot(categories = selectedLogFilter.categories)
@@ -446,6 +447,27 @@ fun HiddenDebugMenuDialog(
                         },
                         currentGithubRepo = uiState.githubRepoSlug,
                         onEditGithubRepo = { showGithubRepoDialog = true },
+                        includeBetaUpdates = snapshot.includeBetaUpdates,
+                        onToggleIncludeBetaUpdates = { enabled ->
+                            val prefs = ToBusPreferences.getInstance(context)
+                            prefs.setIncludeBetaUpdatesEnabled(enabled)
+                            prefs.setLastUpdateCheckMillis(0L)
+                            if (enabled) {
+                                prefs.setDismissedUpdateTag(null)
+                            }
+                            val msg = if (enabled) {
+                                "Canale aggiornamenti beta ATTIVATO (include GitHub pre-release)."
+                            } else {
+                                "Canale aggiornamenti beta disattivato (solo release stabili)."
+                            }
+                            ToBusDiagnosticsLog.record(
+                                category = DiagCategory.DEBUG,
+                                message = msg,
+                                severity = DiagSeverity.INFO,
+                            )
+                            recordConsoleOutput(msg)
+                            refreshTick++
+                        },
                     )
 
                     DebugMenuTab.LOGS -> DebugLogViewerTab(

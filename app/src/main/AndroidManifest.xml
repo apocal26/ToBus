@@ -130,6 +130,10 @@
         </receiver>
 
         <receiver
+            android:name=".widget.WidgetInternalActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notifications.StopArrivalAlertReceiver"
             android:exported="false">
             <intent-filter>

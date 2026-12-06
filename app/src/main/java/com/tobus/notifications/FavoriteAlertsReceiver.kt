@@ -13,6 +13,7 @@ import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.ToBusDiagnosticsLog
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.util.runSuspendCatching
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -102,7 +103,7 @@ internal object FavoriteAlertsBackgroundRunner {
         val repo = GttRealtimeRepository.getInstance(appContext)
         val startedElapsed = SystemClock.elapsedRealtime()
         val alerts = withTimeoutOrNull(totalTimeoutMs) {
-            val first = runCatching { repo.fetchServiceAlertsNow() }.getOrNull()
+            val first = runSuspendCatching { repo.fetchServiceAlertsNow() }.getOrNull()
             if (first != null) {
                 first
             } else {
@@ -110,7 +111,7 @@ internal object FavoriteAlertsBackgroundRunner {
                 val elapsed = SystemClock.elapsedRealtime() - startedElapsed
                 if (totalTimeoutMs - elapsed >= 2_800L && hasActiveNetwork(appContext)) {
                     delay(700L)
-                    runCatching { repo.fetchServiceAlertsNow() }.getOrNull()
+                    runSuspendCatching { repo.fetchServiceAlertsNow() }.getOrNull()
                 } else {
                     null
                 }
@@ -166,7 +167,7 @@ class FavoriteAlertsReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             -> {
-                FavoriteAlertsScheduler.syncScheduleFromPrefs(appContext)
+                FavoriteAlertsScheduler.syncScheduleFromPrefs(appContext, forceRearm = true)
             }
 
             FavoriteAlertsScheduler.ACTION_FAVORITE_ALERTS_CHECK -> {
@@ -186,12 +187,19 @@ class FavoriteAlertsReceiver : BroadcastReceiver() {
                 val pendingResult = goAsync()
                 receiverScope.launch {
                     try {
-                        FavoriteAlertsBackgroundRunner.runBackgroundCheck(
-                            context = appContext,
-                            triggerTag = "ALARM",
-                            bypassRecentDedup = false,
-                            totalTimeoutMs = 8_500L,
-                        )
+                        val finished = withTimeoutOrNull(RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                            FavoriteAlertsBackgroundRunner.runBackgroundCheck(
+                                context = appContext,
+                                triggerTag = "ALARM",
+                                bypassRecentDedup = false,
+                                totalTimeoutMs = 6_800L,
+                            )
+                            true
+                        } == true
+                        if (!finished) {
+                            Log.w(TAG, "Check avvisi alarm timed out after ${RECEIVER_GO_ASYNC_TIMEOUT_MS}ms")
+                            FavoriteAlertsScheduler.scheduleNetworkRetry(appContext)
+                        }
                     } catch (ce: CancellationException) {
                         throw ce
                     } catch (e: Exception) {
@@ -207,6 +215,7 @@ class FavoriteAlertsReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "FavoriteAlertsReceiver"
+        private const val RECEIVER_GO_ASYNC_TIMEOUT_MS = 7_500L
         private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

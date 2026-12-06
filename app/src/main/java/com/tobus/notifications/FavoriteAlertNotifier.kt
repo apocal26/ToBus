@@ -271,7 +271,11 @@ object FavoriteAlertNotifier {
         val fingerprints = HashSet<String>()
         for (alert in alerts) {
             if (favSet != null) {
-                val hitsFav = alert.affectedLines.any { it.trim().uppercase(Locale.ROOT) in favSet }
+                val hitsFav = alert.affectedLines.any { it.trim().uppercase(Locale.ROOT) in favSet } ||
+                    favSet.any { ServiceAlertOrganizer.matchesLine(alert, it) } ||
+                    (ServiceAlertOrganizer.isNetworkWide(alert) &&
+                        alert.classifyCategory() == ServiceAlertCategory.CRITICAL &&
+                        isGenuineCitywideCritical(alert))
                 if (!hitsFav) continue
             }
             fingerprints.addAll(computeAlertFingerprints(alert))
@@ -311,6 +315,10 @@ object FavoriteAlertNotifier {
                 return 0
             }
 
+            // Check notification permission BEFORE persisting seen fingerprints so alerts are not
+            // permanently swallowed if the user temporarily revoked notifications in system settings.
+            if (postNotifications && !hasNotificationPermission(context)) return 0
+
             val seenMap = prefs.getSeenAlertFingerprints(nowMillis)
             val matches = findNewFavoriteLineAlerts(
                 alerts = alerts,
@@ -330,7 +338,6 @@ object FavoriteAlertNotifier {
         }
 
         if (!postNotifications) return 0
-        if (!hasNotificationPermission(context)) return 0
 
         ensureChannel(context)
         return postMatchedNotifications(context, newMatches)
@@ -555,6 +562,7 @@ object FavoriteAlertsScheduler {
     internal const val POWER_SAVE_INTERVAL_MS = 60L * 60L * 1_000L
     private const val FLEX_INTERVAL_MS = 10L * 60L * 1_000L
     internal const val MIN_BACKGROUND_CHECK_GAP_MS = 18L * 60L * 1_000L
+    private const val ALARM_STALE_GRACE_MS = 5L * 60L * 1_000L
 
     fun isJobScheduled(context: Context): Boolean {
         val scheduler = context.applicationContext
@@ -570,17 +578,20 @@ object FavoriteAlertsScheduler {
             ALARM_REQUEST_CODE,
             buildAlarmIntent(appContext),
             flags,
-        )
-        return existing != null
+        ) ?: return false
+        val nextAlarmAt = ToBusPreferences.getInstance(appContext).getNextFavoriteAlertAlarmAtMillis()
+        val now = System.currentTimeMillis()
+        return nextAlarmAt > now - ALARM_STALE_GRACE_MS
     }
 
-    fun syncScheduleFromPrefs(context: Context) {
+    fun syncScheduleFromPrefs(context: Context, forceRearm: Boolean = false) {
         val appContext = context.applicationContext
         val prefs = ToBusPreferences.getInstance(appContext)
         syncSchedule(
             context = appContext,
             enabled = prefs.currentSettings().notifyFavoriteLineAlerts,
             hasFavoriteLines = prefs.currentFavoriteLines().isNotEmpty(),
+            forceRearm = forceRearm,
         )
     }
 
@@ -588,6 +599,7 @@ object FavoriteAlertsScheduler {
         context: Context,
         enabled: Boolean,
         hasFavoriteLines: Boolean,
+        forceRearm: Boolean = false,
     ) {
         val appContext = context.applicationContext
         val scheduler = appContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
@@ -600,7 +612,7 @@ object FavoriteAlertsScheduler {
         }
 
         // 1. Keep AlarmManager chain armed (survives Pixel Adaptive Battery & Doze)
-        ensureAlarmScheduled(appContext)
+        ensureAlarmScheduled(appContext, forceRearm = forceRearm)
 
         // 2. Keep JobScheduler periodic job armed as network-aware backup & self-healer
         if (scheduler != null && scheduler.getPendingJob(JOB_ID) == null) {
@@ -617,9 +629,9 @@ object FavoriteAlertsScheduler {
         }
     }
 
-    fun ensureAlarmScheduled(context: Context) {
+    fun ensureAlarmScheduled(context: Context, forceRearm: Boolean = false) {
         val appContext = context.applicationContext
-        if (!isAlarmScheduled(appContext)) {
+        if (forceRearm || !isAlarmScheduled(appContext)) {
             scheduleNextAlarm(appContext)
         }
     }
@@ -629,6 +641,7 @@ object FavoriteAlertsScheduler {
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val intervalMs = delayMsOverride ?: computeAlarmIntervalMs(appContext)
         val triggerAtElapsed = SystemClock.elapsedRealtime() + intervalMs
+        val triggerAtWallMs = System.currentTimeMillis() + intervalMs
         val pi = buildAlarmPendingIntent(appContext)
         alarmManager.cancel(pi)
         try {
@@ -645,10 +658,12 @@ object FavoriteAlertsScheduler {
                     pi,
                 )
             }
+            ToBusPreferences.getInstance(appContext).setNextFavoriteAlertAlarmAtMillis(triggerAtWallMs)
         } catch (e: Exception) {
             Log.w(TAG, "Fallback AlarmManager.set per avvisi: ${e.message}")
             runCatching {
                 alarmManager.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAtElapsed, pi)
+                ToBusPreferences.getInstance(appContext).setNextFavoriteAlertAlarmAtMillis(triggerAtWallMs)
             }
         }
     }
@@ -667,6 +682,7 @@ object FavoriteAlertsScheduler {
             alarmManager?.cancel(existing)
             existing.cancel()
         }
+        ToBusPreferences.getInstance(appContext).clearNextFavoriteAlertAlarmAtMillis()
     }
 
     fun scheduleNetworkRetry(context: Context) {

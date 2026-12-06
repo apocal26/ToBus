@@ -14,9 +14,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -69,7 +71,7 @@ object AppUpdateDownloader {
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)
-            .followSslRedirects(true)
+            .followSslRedirects(false)
             .build()
     }
 
@@ -124,9 +126,22 @@ object AppUpdateDownloader {
         val lower = host?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (lower.isEmpty()) return false
         return lower == "github.com" ||
-            lower.endsWith(".github.com") ||
-            lower == "githubusercontent.com" ||
-            lower.endsWith(".githubusercontent.com")
+            lower == "objects.githubusercontent.com" ||
+            lower == "release-assets.githubusercontent.com"
+    }
+
+    private fun isTrustedRedirectChain(response: Response): Boolean {
+        var hop: Response? = response
+        var hops = 0
+        while (hop != null && hops < 20) {
+            val url = hop.request.url
+            if (!url.isHttps || !isAllowedDownloadHost(url.host)) {
+                return false
+            }
+            hop = hop.priorResponse
+            hops++
+        }
+        return hops > 0
     }
 
     internal fun sanitizeApkFileName(tagName: String): String {
@@ -163,19 +178,97 @@ object AppUpdateDownloader {
     internal fun matchesExpectedPackageName(context: Context, apkFile: File): Boolean {
         if (!apkFile.isFile || !apkFile.name.endsWith(".apk")) return false
         val pm = context.applicationContext.packageManager
+        val sigFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
         val archiveInfo = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(0L))
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(sigFlag.toLong()))
             } else {
                 @Suppress("DEPRECATION")
-                pm.getPackageArchiveInfo(apkFile.absolutePath, 0)
+                pm.getPackageArchiveInfo(apkFile.absolutePath, sigFlag)
             }
         }.getOrNull()
         if (archiveInfo == null) {
             Log.w(TAG, "getPackageArchiveInfo returned null for ${apkFile.name}")
             return false
         }
-        return archiveInfo.packageName == context.packageName
+        if (archiveInfo.packageName != context.packageName) {
+            Log.w(TAG, "Package mismatch: expected=${context.packageName}, got=${archiveInfo.packageName}")
+            return false
+        }
+
+        val installedInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(sigFlag.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, sigFlag)
+            }
+        }.getOrNull() ?: return false
+
+        val archiveVersionCode = extractLongVersionCode(archiveInfo)
+        val installedVersionCode = extractLongVersionCode(installedInfo)
+        if (archiveVersionCode < installedVersionCode) {
+            Log.w(TAG, "Rejecting APK downgrade: archive=$archiveVersionCode < installed=$installedVersionCode")
+            return false
+        }
+
+        val archiveSigners = extractSigningCertSha256(archiveInfo)
+        val installedSigners = extractSigningCertSha256(installedInfo)
+        if (archiveSigners.isEmpty() || installedSigners.isEmpty()) {
+            Log.w(TAG, "Unable to verify APK signing certificates")
+            return false
+        }
+        val archiveHistory = extractSigningHistorySha256(archiveInfo)
+        val installedHistory = extractSigningHistorySha256(installedInfo)
+        val signatureMatches = archiveSigners == installedSigners ||
+            (archiveSigners.size == 1 && archiveSigners.first() in installedHistory) ||
+            (installedSigners.size == 1 && installedSigners.first() in archiveHistory)
+        if (!signatureMatches) {
+            Log.w(TAG, "Rejecting APK with mismatched signing certificate")
+            return false
+        }
+        return true
+    }
+
+    private fun extractLongVersionCode(info: android.content.pm.PackageInfo): Long {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+    }
+
+    private fun extractSigningCertSha256(info: android.content.pm.PackageInfo): Set<String> {
+        val rawCerts: Array<android.content.pm.Signature>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.signingInfo?.let { si ->
+                if (si.hasMultipleSigners()) si.apkContentsSigners else si.apkContentsSigners
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        }
+        return rawCerts.orEmpty().mapTo(LinkedHashSet()) { sig -> sha256Hex(sig.toByteArray()) }
+    }
+
+    private fun extractSigningHistorySha256(info: android.content.pm.PackageInfo): Set<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return extractSigningCertSha256(info)
+        val history = info.signingInfo?.signingCertificateHistory ?: return extractSigningCertSha256(info)
+        return history.mapTo(LinkedHashSet()) { sig -> sha256Hex(sig.toByteArray()) }
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val sb = StringBuilder(digest.size * 2)
+        for (b in digest) {
+            sb.append(String.format(Locale.ROOT, "%02x", b))
+        }
+        return sb.toString()
     }
 
     suspend fun downloadApk(
@@ -207,8 +300,7 @@ object AppUpdateDownloader {
             call.execute().use { response ->
                 currentCoroutineContext().ensureActive()
 
-                val finalUrl = response.request.url
-                if (!finalUrl.isHttps || !isAllowedDownloadHost(finalUrl.host)) {
+                if (!isTrustedRedirectChain(response)) {
                     return@withContext Result.failure(IOException("Host di download non autorizzato"))
                 }
                 if (!response.isSuccessful) {
@@ -249,6 +341,11 @@ object AppUpdateDownloader {
                 if (totalBytes > 0L && downloaded != totalBytes) {
                     partFile.delete()
                     return@withContext Result.failure(IOException("Download incompleto, riprova"))
+                }
+                val expectedSize = update.selectedApkSizeBytes
+                if (expectedSize != null && expectedSize > 0L && partFile.length() != expectedSize) {
+                    partFile.delete()
+                    return@withContext Result.failure(IOException("Dimensione APK non corrispondente alla release"))
                 }
                 if (partFile.length() < MIN_VALID_APK_BYTES || !hasValidApkHeader(partFile)) {
                     partFile.delete()
