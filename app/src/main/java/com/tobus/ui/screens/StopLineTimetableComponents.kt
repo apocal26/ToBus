@@ -3,7 +3,6 @@ package com.tobus.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -43,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -87,7 +85,6 @@ import com.tobus.ui.theme.TextTertiary
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
-import kotlinx.coroutines.delay
 
 internal data class TimetableHourGroup(
     val key: String,
@@ -311,13 +308,11 @@ internal fun TimetablePastTogglePill(
 
 /**
  * Swiss-timetable 4-column editorial hour row with an inset Liquid Glass ambient card
- * for the active hour, crisp tabular numerals, and silky cascading entrance animation.
+ * for the active hour and crisp tabular numerals.
  */
 @Composable
 internal fun TimetableEditorialHourRow(
     group: TimetableHourGroup,
-    rowIndex: Int,
-    dayAnimationKey: Int,
     ambientPulseProvider: () -> Float,
     isToday: Boolean,
     nowSec: Long,
@@ -331,7 +326,6 @@ internal fun TimetableEditorialHourRow(
     onSelectDeparture: (ScheduledStopDeparture) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isReducedMotion = LocalToBusReducedMotion.current
     val fontScale = LocalDensity.current.fontScale
     val columns = if (fontScale >= 1.25f) 3 else 4
     val hourText = remember(group.hourOfDay) {
@@ -339,24 +333,6 @@ internal fun TimetableEditorialHourRow(
     }
     val chunkedRows = remember(group.departures, columns) {
         group.departures.chunked(columns)
-    }
-
-    // Fast, silk-smooth staggered entrance when opening or flipping Oggi ↔ Domani (capped to first 6 rows)
-    val shouldAnimateEntrance = !isReducedMotion && rowIndex < 6
-    val entranceProgress = remember(dayAnimationKey, group.key) {
-        Animatable(if (shouldAnimateEntrance) 0f else 1f)
-    }
-    LaunchedEffect(dayAnimationKey, group.key, shouldAnimateEntrance) {
-        if (!shouldAnimateEntrance) {
-            entranceProgress.snapTo(1f)
-        } else {
-            val staggerMs = rowIndex * 22L
-            if (staggerMs > 0L) delay(staggerMs)
-            entranceProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-            )
-        }
     }
 
     val activeCardFill = remember(group.isNextActiveHour, accent) {
@@ -388,11 +364,6 @@ internal fun TimetableEditorialHourRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                val p = entranceProgress.value
-                alpha = p
-                translationY = (1f - p) * 18f
-            }
             .testTag("timetable_hour_${group.key}"),
     ) {
         val rowContainerModifier = if (activeCardFill != null && activeCardBorder != null) {

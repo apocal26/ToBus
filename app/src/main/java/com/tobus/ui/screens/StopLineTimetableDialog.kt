@@ -65,13 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -507,15 +502,19 @@ internal fun StopLineTimetableContent(
             else -> "ready_${selectedDay.offset}"
         }
 
-        val readyListState = rememberLazyListState()
+        // Dedicated LazyListState per day so outgoing & incoming AnimatedContent pages never fight
+        // over a single scroll controller during the Oggi ↔ Domani transition.
+        val todayListState = rememberLazyListState()
+        val tomorrowListState = rememberLazyListState()
+        val activeListState = if (isToday) todayListState else tomorrowListState
         val hasBannerItem = allTodayFinished
 
-        // Reset scroll to the top when flipping Oggi ↔ Domani or toggling past runs
-        LaunchedEffect(selectedDay, showPastDepartures) {
-            readyListState.scrollToItem(0)
+        // Reset Today's scroll to top when expanding/collapsing past runs
+        LaunchedEffect(showPastDepartures) {
+            todayListState.scrollToItem(0)
         }
 
-        // Clean interactive status strip (tappable Prossima + cadence | Past toggle or service span + active alert pill)
+        // Clean interactive status strip (fixed min height prevents vertical jump on Oggi ↔ Domani flip)
         if (bodyKey.startsWith("ready_") && currentTimetable != null) {
             val serviceSpanLabel = remember(currentTimetable) {
                 val first = currentTimetable.departures.firstOrNull()?.clockTime
@@ -525,7 +524,8 @@ internal fun StopLineTimetableContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 10.dp),
+                    .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 10.dp)
+                    .heightIn(min = 30.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -545,9 +545,9 @@ internal fun StopLineTimetableContent(
                                         val itemIndex = nextGroupIdx + if (hasBannerItem) 1 else 0
                                         scope.launch {
                                             if (isReducedMotion) {
-                                                readyListState.scrollToItem(itemIndex)
+                                                activeListState.scrollToItem(itemIndex)
                                             } else {
-                                                readyListState.animateScrollToItem(itemIndex)
+                                                activeListState.animateScrollToItem(itemIndex)
                                             }
                                         }
                                     }
@@ -639,9 +639,11 @@ internal fun StopLineTimetableContent(
                     } else if (isToday && upcomingCount > 0) {
                         Box(
                             modifier = Modifier
+                                .height(30.dp)
                                 .background(Color(0x13FFFFFF), RoundedCornerShape(999.dp))
                                 .border(0.65.dp, Color(0x1DFFFFFF), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = if (upcomingCount == 1) {
@@ -660,9 +662,11 @@ internal fun StopLineTimetableContent(
                     } else if (!isToday && serviceSpanLabel != null) {
                         Box(
                             modifier = Modifier
+                                .height(30.dp)
                                 .background(Color(0x13FFFFFF), RoundedCornerShape(999.dp))
                                 .border(0.65.dp, Color(0x1DFFFFFF), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = serviceSpanLabel,
@@ -746,17 +750,17 @@ internal fun StopLineTimetableContent(
                         fadeIn(snap()) togetherWith fadeOut(snap())
                     } else if (isDayFlip) {
                         val forward = targetState.endsWith("_1")
-                        (fadeIn(tween(185, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(tween(225, easing = FastOutSlowInEasing)) {
-                                if (forward) it / 8 else -it / 8
+                        (fadeIn(tween(190, delayMillis = 35, easing = FastOutSlowInEasing)) +
+                            slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) {
+                                if (forward) it / 10 else -it / 10
                             })
                             .togetherWith(
-                                fadeOut(tween(115)) +
-                                    slideOutHorizontally(tween(145)) {
-                                        if (forward) -it / 10 else it / 10
+                                fadeOut(tween(115, easing = FastOutSlowInEasing)) +
+                                    slideOutHorizontally(tween(145, easing = FastOutSlowInEasing)) {
+                                        if (forward) -it / 12 else it / 12
                                     },
                             )
-                            .using(SizeTransform(clip = false))
+                            .using(SizeTransform(clip = true))
                     } else {
                         fadeIn(tween(180, easing = FastOutSlowInEasing))
                             .togetherWith(fadeOut(tween(110)))
@@ -819,11 +823,49 @@ internal fun StopLineTimetableContent(
                     }
 
                     else -> {
-                        val canScrollUp by remember(readyListState) {
-                            derivedStateOf { readyListState.canScrollBackward }
+                        val pageOffset = if (stateKey.endsWith("_1")) 1 else 0
+                        val pageIsToday = pageOffset == 0
+                        val pageTimetable = loadedByOffset[pageOffset]
+                        val pageListState = if (pageIsToday) todayListState else tomorrowListState
+                        val pageNextUpcomingEpochSec = remember(pageTimetable, pageIsToday, nowSec) {
+                            if (!pageIsToday || pageTimetable == null) null
+                            else pageTimetable.departures.firstOrNull { it.epochSeconds >= nowSec - 60L }?.epochSeconds
                         }
-                        val canScrollDown by remember(readyListState) {
-                            derivedStateOf { readyListState.canScrollForward }
+                        val pageUpcomingCount = remember(pageTimetable, pageIsToday, nowSec) {
+                            if (pageTimetable == null) 0
+                            else if (!pageIsToday) pageTimetable.departures.size
+                            else pageTimetable.departures.count { it.epochSeconds >= nowSec - 60L }
+                        }
+                        val pageAllTodayFinished = pageIsToday &&
+                            pageTimetable != null &&
+                            pageTimetable.departures.isNotEmpty() &&
+                            pageUpcomingCount == 0
+                        val pagePrimaryHeadsignNorm = remember(pageTimetable?.primaryHeadsign) {
+                            pageTimetable?.primaryHeadsign?.let(::shortTurinPlaceName)?.trim()
+                        }
+                        val pageHourGroups = remember(
+                            pageTimetable,
+                            pageIsToday,
+                            nowSec,
+                            showPastDepartures,
+                            pageAllTodayFinished,
+                            pageNextUpcomingEpochSec,
+                        ) {
+                            if (pageTimetable == null) {
+                                emptyList()
+                            } else {
+                                buildTimetableHourGroups(
+                                    departures = pageTimetable.departures,
+                                    isToday = pageIsToday,
+                                    nowSec = nowSec,
+                                    includePast = showPastDepartures || pageAllTodayFinished,
+                                    nextUpcomingEpochSec = pageNextUpcomingEpochSec,
+                                )
+                            }
+                        }
+
+                        val canScrollUp by remember(pageListState) {
+                            derivedStateOf { pageListState.canScrollBackward }
                         }
                         val safeBottomInset = if (isInlineWidePanel) {
                             12.dp
@@ -841,150 +883,114 @@ internal fun StopLineTimetableContent(
                         } else {
                             if (isInlineWidePanel) 70.dp else 86.dp
                         }
-                        val dayAnimKey = selectedDay.offset * 10 + if (showPastDepartures) 1 else 0
 
-                        val bottomFadeDp = if (selectedDeparture != null) {
-                            if (isInlineWidePanel) 98.dp else 114.dp
-                        } else {
-                            if (isInlineWidePanel) 74.dp else 92.dp
-                        }
-
-                        LazyColumn(
-                            state = readyListState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                .drawWithCache {
-                                    val topFadePx = 16.dp.toPx().coerceAtMost(size.height * 0.14f)
-                                    val bottomFadePx = bottomFadeDp.toPx().coerceAtMost(size.height * 0.34f)
-                                    val topFadeBrush = if (topFadePx > 0f) {
-                                        Brush.verticalGradient(
-                                            colors = listOf(Color.Transparent, Color.Black),
-                                            startY = 0f,
-                                            endY = topFadePx,
-                                        )
-                                    } else {
-                                        null
-                                    }
-                                    val bottomFadeBrush = if (bottomFadePx > 0f) {
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Black,
-                                                Color(0x55000000),
-                                                Color.Transparent,
-                                            ),
-                                            startY = size.height - bottomFadePx,
-                                            endY = size.height,
-                                        )
-                                    } else {
-                                        null
-                                    }
-                                    onDrawWithContent {
-                                        drawContent()
-                                        if (canScrollUp && topFadeBrush != null) {
-                                            drawRect(
-                                                brush = topFadeBrush,
-                                                topLeft = Offset.Zero,
-                                                size = Size(size.width, topFadePx),
-                                                blendMode = BlendMode.DstIn,
-                                            )
-                                        }
-                                        if (canScrollDown && bottomFadeBrush != null) {
-                                            drawRect(
-                                                brush = bottomFadeBrush,
-                                                topLeft = Offset(0f, size.height - bottomFadePx),
-                                                size = Size(size.width, bottomFadePx),
-                                                blendMode = BlendMode.DstIn,
-                                            )
-                                        }
-                                    }
-                                },
-                            contentPadding = PaddingValues(top = 6.dp, bottom = bottomListPadding),
-                        ) {
-                            if (allTodayFinished) {
-                                item(key = "today_finished_banner") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                                            .background(lineAccent.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
-                                            .border(1.dp, lineAccent.copy(alpha = 0.36f), RoundedCornerShape(18.dp))
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Text(
-                                            text = tr(
-                                                "Ultime corse di oggi terminate",
-                                                "Today's scheduled trips have ended",
-                                            ),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = TextPrimary,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        val tomorrowInt = remember { MutableInteractionSource() }
-                                        Surface(
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = pageListState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(top = 6.dp, bottom = bottomListPadding),
+                            ) {
+                                if (pageAllTodayFinished) {
+                                    item(key = "today_finished_banner") {
+                                        Row(
                                             modifier = Modifier
-                                                .heightIn(min = 36.dp)
-                                                .glassInteractive(tomorrowInt) {
-                                                    selectedDay = TimetableDayTab.TOMORROW
-                                                }
-                                                .testTag("timetable_switch_tomorrow_button"),
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = lineAccent,
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                                .background(lineAccent.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                                                .border(1.dp, lineAccent.copy(alpha = 0.36f), RoundedCornerShape(18.dp))
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                            Text(
+                                                text = tr(
+                                                    "Ultime corse di oggi terminate",
+                                                    "Today's scheduled trips have ended",
+                                                ),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = TextPrimary,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            val tomorrowInt = remember { MutableInteractionSource() }
+                                            Surface(
+                                                modifier = Modifier
+                                                    .heightIn(min = 36.dp)
+                                                    .glassInteractive(tomorrowInt) {
+                                                        selectedDay = TimetableDayTab.TOMORROW
+                                                    }
+                                                    .testTag("timetable_switch_tomorrow_button"),
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = lineAccent,
                                             ) {
-                                                Text(
-                                                    text = tr("Domani", "Tomorrow"),
-                                                    style = MaterialTheme.typography.labelMedium.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                    ),
-                                                    color = onLineAccent,
-                                                )
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                                    contentDescription = null,
-                                                    tint = onLineAccent,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = tr("Domani", "Tomorrow"),
+                                                        style = MaterialTheme.typography.labelMedium.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                        ),
+                                                        color = onLineAccent,
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                        contentDescription = null,
+                                                        tint = onLineAccent,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
+
+                                itemsIndexed(
+                                    items = pageHourGroups,
+                                    key = { _, g -> g.key },
+                                ) { idx, group ->
+                                    TimetableEditorialHourRow(
+                                        group = group,
+                                        ambientPulseProvider = ambientPulseProvider,
+                                        isToday = pageIsToday,
+                                        nowSec = nowSec,
+                                        nextUpcomingEpochSec = pageNextUpcomingEpochSec,
+                                        selectedDeparture = if (pageOffset == selectedDay.offset) selectedDeparture else null,
+                                        primaryHeadsignNorm = pagePrimaryHeadsignNorm,
+                                        accent = lineAccent,
+                                        onAccent = onLineAccent,
+                                        supportsQuickAlert = supportsQuickAlert,
+                                        showBottomDivider = idx < pageHourGroups.lastIndex,
+                                        onSelectDeparture = { tapped ->
+                                            selectedDeparture = if (selectedDeparture?.epochSeconds == tapped.epochSeconds &&
+                                                selectedDeparture?.tripId == tapped.tripId
+                                            ) {
+                                                null
+                                            } else {
+                                                tapped
+                                            }
+                                        },
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
                             }
 
-                            itemsIndexed(
-                                items = hourGroups,
-                                key = { _, g -> g.key },
-                            ) { idx, group ->
-                                TimetableEditorialHourRow(
-                                    group = group,
-                                    rowIndex = idx,
-                                    dayAnimationKey = dayAnimKey,
-                                    ambientPulseProvider = ambientPulseProvider,
-                                    isToday = isToday,
-                                    nowSec = nowSec,
-                                    nextUpcomingEpochSec = nextUpcomingEpochSec,
-                                    selectedDeparture = selectedDeparture,
-                                    primaryHeadsignNorm = primaryHeadsignNorm,
-                                    accent = lineAccent,
-                                    onAccent = onLineAccent,
-                                    supportsQuickAlert = supportsQuickAlert,
-                                    showBottomDivider = idx < hourGroups.lastIndex,
-                                    onSelectDeparture = { tapped ->
-                                        selectedDeparture = if (selectedDeparture?.epochSeconds == tapped.epochSeconds &&
-                                            selectedDeparture?.tripId == tapped.tripId
-                                        ) {
-                                            null
-                                        } else {
-                                            tapped
-                                        }
-                                    },
-                                    modifier = Modifier.animateItem(),
+                            // Lightweight top edge feather (replaces heavy Offscreen DstIn compositing pass)
+                            if (canScrollUp) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .fillMaxWidth()
+                                        .height(14.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color(0xD80A0F1A),
+                                                    Color.Transparent,
+                                                ),
+                                            ),
+                                        ),
                                 )
                             }
                         }
