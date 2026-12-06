@@ -616,6 +616,18 @@ object GttFleetAnalyzer {
         previousDirectionId = previousDirectionId,
     )
 
+    fun resolveDisplayBearing(
+        bus: BusVehicle,
+        routePatterns: List<RoutePattern>,
+        resolvedDirectionId: Int?,
+        rawBearing: Float? = bus.bearing,
+    ): Float? = GttFleetRouteMatcher.resolveDisplayBearing(
+        bus = bus,
+        routePatterns = routePatterns,
+        resolvedDirectionId = resolvedDirectionId,
+        rawBearing = rawBearing,
+    )
+
     fun findCurrentStop(
         bus: BusVehicle,
         routePatterns: List<RoutePattern>,

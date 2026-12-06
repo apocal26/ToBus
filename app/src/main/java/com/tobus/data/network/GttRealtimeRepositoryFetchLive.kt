@@ -445,6 +445,12 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                 val rawSummaries: List<LineSummary>,
             )
 
+            val staticTripDirs = if (!normFocus.isNullOrBlank() && staticRouteStore.hasCachedGtfsZip()) {
+                staticRouteStore.getTripDirectionsForLineIfZipReady(normFocus)
+            } else {
+                emptyMap()
+            }
+
             val committed = synchronized(pipelineLock) {
                 val commitNowMillis = System.currentTimeMillis()
                 if (!widgetFastMode) {
@@ -559,7 +565,22 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                     }
                 }
 
-                val enrichedRaw = movementTracker.enrichWithTripUpdatesAndMovement(kinematicallySafe, activeTripUpdates, commitNowMillis)
+                val enrichedMovement = movementTracker.enrichWithTripUpdatesAndMovement(kinematicallySafe, activeTripUpdates, commitNowMillis)
+                val cachedFocusPatterns = if (!normFocus.isNullOrBlank()) {
+                    routeGeometryService.getMemoryCachedPatterns(normFocus)
+                } else {
+                    emptyList()
+                }
+                val enrichedRaw = if (!normFocus.isNullOrBlank() && staticTripDirs.isNotEmpty()) {
+                    GttVehicleMergeEngine.enrichMissingDirectionsFromStaticTrips(
+                        vehicles = enrichedMovement,
+                        targetLine = normFocus,
+                        tripDirections = staticTripDirs,
+                        routePatterns = cachedFocusPatterns,
+                    )
+                } else {
+                    enrichedMovement
+                }
                 val enriched = if (widgetFastMode) {
                     enrichedRaw
                 } else {

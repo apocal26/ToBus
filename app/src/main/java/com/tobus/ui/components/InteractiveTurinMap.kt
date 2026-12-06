@@ -217,6 +217,40 @@ fun InteractiveTurinMap(
         }
     }
 
+    val displayBearingById = remember(
+        vehicles,
+        routePatterns,
+        resolvedDirectionById,
+        activeExternalBus,
+        focusedExternalRoutePatterns,
+    ) {
+        val out = HashMap<String, Float?>(vehicles.size + 1)
+        for (bus in vehicles) {
+            val dir = resolvedDirectionById[bus.vehicleId] ?: bus.directionId
+            out[bus.vehicleId] = GttFleetAnalyzer.resolveDisplayBearing(
+                bus = bus,
+                routePatterns = routePatterns,
+                resolvedDirectionId = dir,
+                rawBearing = bus.bearing,
+            )
+        }
+        if (activeExternalBus != null) {
+            val extDir = if (focusedExternalRoutePatterns.isNotEmpty()) {
+                GttFleetAnalyzer.resolveDirectionId(activeExternalBus, focusedExternalRoutePatterns)
+                    ?: activeExternalBus.directionId
+            } else {
+                activeExternalBus.directionId
+            }
+            out[activeExternalBus.vehicleId] = GttFleetAnalyzer.resolveDisplayBearing(
+                bus = activeExternalBus,
+                routePatterns = focusedExternalRoutePatterns,
+                resolvedDirectionId = extDir,
+                rawBearing = activeExternalBus.bearing,
+            )
+        }
+        out
+    }
+
     val hasExternalRouteFocus = activeExternalBus != null && focusedExternalRoutePatterns.isNotEmpty()
     val highlightedMainDirectionId = remember(
         selectedVehicleId,
@@ -267,6 +301,7 @@ fun InteractiveTurinMap(
     val latestShiftCameraForBottomSheet by rememberUpdatedState(shiftCameraForBottomSheet)
     val latestBusHealthById by rememberUpdatedState(busHealthById)
     val latestResolvedDirectionById by rememberUpdatedState(resolvedDirectionById)
+    val latestDisplayBearingById by rememberUpdatedState(displayBearingById)
     val latestColorByDirection by rememberUpdatedState(colorByDirection)
     val latestRouteColorPalette by rememberUpdatedState(routeColorPalette)
     val latestShowVehicleLabels by rememberUpdatedState(showVehicleLabels)
@@ -293,7 +328,12 @@ fun InteractiveTurinMap(
                 lerpAngleDeg(from.bearing, to.bearing, t),
             )
         } else {
-            Triple(bus.latitude, bus.longitude, bus.bearing)
+            val resolvedBearing = if (latestDisplayBearingById.containsKey(bus.vehicleId)) {
+                latestDisplayBearingById[bus.vehicleId]
+            } else {
+                bus.bearing
+            }
+            Triple(bus.latitude, bus.longitude, resolvedBearing)
         }
     }
 
@@ -899,6 +939,7 @@ fun InteractiveTurinMap(
         selectedVehicleId = selectedVehicleId,
         busVisualHealthById = busVisualHealthById,
         resolvedDirectionById = resolvedDirectionById,
+        displayBearingById = displayBearingById,
         showVehicleLabels = showVehicleLabels,
         focusedDirectionFilter = focusedDirectionFilter,
         latestExternalBus = latestExternalBus,

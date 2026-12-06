@@ -735,10 +735,15 @@ object TransitMapBitmapRenderer {
                 fillPaint.alpha = alphaInt
                 canvas.drawCircle(sx, sy, radius, fillPaint)
 
-                // Direction chevron ONLY for moving active buses; upright dot otherwise
+                // Direction chevron ONLY for moving active buses with valid/aligned heading; upright dot otherwise
                 arrowPaint.color = COLOR_INK_DARK
                 arrowPaint.alpha = alphaInt
-                val bearing = bus.bearing
+                val bearing = GttFleetAnalyzer.resolveDisplayBearing(
+                    bus = bus,
+                    routePatterns = routePatterns,
+                    resolvedDirectionId = resolvedDirection,
+                    rawBearing = bus.bearing,
+                )
                 if (bearing != null && !health.isInactiveOrSuspicious) {
                     drawDirectionalChevron(canvas, sx, sy, bearing, radius * 0.64f, arrowPaint)
                 } else {

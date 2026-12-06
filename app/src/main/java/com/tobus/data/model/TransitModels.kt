@@ -50,6 +50,7 @@ data class TripDelayInfo(
     val nextStopId: String?,
     val timestampSeconds: Long,
     val stopPredictions: List<StopTimePrediction> = emptyList(),
+    val directionId: Int? = null,
 )
 
 private val WHITESPACE_COLLAPSE_REGEX = Regex("\\s+")

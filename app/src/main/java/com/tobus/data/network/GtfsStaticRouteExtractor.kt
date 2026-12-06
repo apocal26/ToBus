@@ -539,4 +539,80 @@ internal object GtfsStaticRouteExtractor {
                 .sortedWith(GtfsRtProtobufParser.lineCodeComparator)
         }
     }
+
+    /**
+     * Extracts normalized `trip_id -> direction_id` mappings for [targetLine] from `trips.txt`.
+     * Only records rows that carry an explicit GTFS `direction_id` (`0` or `1`) — never fabricates
+     * synthetic directions when the column is absent or blank.
+     */
+    fun extractTripDirectionsFromZip(
+        zipFile: File,
+        targetLine: String,
+    ): Map<String, Int> {
+        val normTarget = GtfsStaticCsvAndCalendar.normalizeLineKey(targetLine)
+        if (normTarget.isEmpty()) return emptyMap()
+        return ZipFile(zipFile).use { zip ->
+            val routesEntry = zip.getEntry("routes.txt") ?: return emptyMap()
+            val tripsEntry = zip.getEntry("trips.txt") ?: return emptyMap()
+
+            val matchingRouteIds = HashSet<String>(4)
+            zip.getInputStream(routesEntry).use { stream ->
+                BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 16 * 1024).use { reader ->
+                    val header = reader.readLine() ?: return emptyMap()
+                    val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(header)
+                    val idxId = cols["route_id"] ?: -1
+                    val idxShort = cols["route_short_name"] ?: -1
+                    if (idxId < 0) return emptyMap()
+
+                    var line = reader.readLine()
+                    while (line != null) {
+                        if (line.isNotBlank()) {
+                            val fields = GtfsStaticCsvAndCalendar.parseCsvLine(line)
+                            val routeId = fields.getOrNull(idxId)?.trim().orEmpty()
+                            val shortName = if (idxShort >= 0) fields.getOrNull(idxShort)?.trim().orEmpty() else ""
+                            if (routeId.isNotEmpty() &&
+                                (GtfsStaticCsvAndCalendar.normalizeLineKey(shortName) == normTarget ||
+                                    GtfsStaticCsvAndCalendar.normalizeLineKey(routeId) == normTarget)
+                            ) {
+                                matchingRouteIds.add(routeId)
+                            }
+                        }
+                        line = reader.readLine()
+                    }
+                }
+            }
+            if (matchingRouteIds.isEmpty()) return emptyMap()
+
+            val result = HashMap<String, Int>(256)
+            var idxRouteId = -1
+            var idxTripId = -1
+            var idxDirId = -1
+            zip.getInputStream(tripsEntry).use { stream ->
+                GtfsStaticCsvAndCalendar.scanCsvMatchingFirstColumn(
+                    inputStream = stream,
+                    targetColumnName = "route_id",
+                    wantedValues = matchingRouteIds,
+                    bufferSize = 64 * 1024,
+                    onHeader = { cols ->
+                        idxRouteId = cols["route_id"] ?: -1
+                        idxTripId = cols["trip_id"] ?: -1
+                        idxDirId = cols["direction_id"] ?: -1
+                        idxRouteId >= 0 && idxTripId >= 0 && idxDirId >= 0
+                    },
+                    onMatchingLine = { line ->
+                        val fields = GtfsStaticCsvAndCalendar.parseCsvLine(line)
+                        val routeId = fields.getOrNull(idxRouteId)?.trim().orEmpty()
+                        if (routeId !in matchingRouteIds) return@scanCsvMatchingFirstColumn
+                        val dirId = fields.getOrNull(idxDirId)?.trim()?.toIntOrNull()
+                        if (dirId != 0 && dirId != 1) return@scanCsvMatchingFirstColumn
+                        val normTrip = GtfsRtProtobufParser.normalizeTripId(fields.getOrNull(idxTripId))
+                        if (!normTrip.isNullOrEmpty()) {
+                            result[normTrip] = dirId
+                        }
+                    },
+                )
+            }
+            result
+        }
+    }
 }

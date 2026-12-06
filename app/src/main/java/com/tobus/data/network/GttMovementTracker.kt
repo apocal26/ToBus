@@ -117,6 +117,27 @@ internal class GttMovementTracker(
                 else -> null
             }
 
+            // Fresh displacement vector for validating noisy/stuck onboard GPS bearings:
+            // prefer the latest step vector (prev.last -> now) when >= 22m so real 90° corners stay crisp.
+            val freshMoveBearing = when {
+                prev == null || tripChanged || observationGapMs > 5 * 60_000L || !confirmedPhysicalMove -> null
+                stepDistMeters in 22.0..650.0 ->
+                    GttVehicleMergeEngine.initialBearingDeg(
+                        prev.lastLat,
+                        prev.lastLon,
+                        bus.latitude,
+                        bus.longitude,
+                    ).toFloat()
+                anchorDistMeters in 26.0..650.0 && stepDistMeters >= 14.0 ->
+                    GttVehicleMergeEngine.initialBearingDeg(
+                        prev.anchorLat,
+                        prev.anchorLon,
+                        bus.latitude,
+                        bus.longitude,
+                    ).toFloat()
+                else -> null
+            }
+
             // Override a protobuf default 0.0° bearing when real physical movement or fresh prior heading
             // on the same trip clearly disagrees (> 65° away from Due North).
             val zeroBearingContradicted = bus.bearing != null && bus.bearing == 0f && (
@@ -128,7 +149,16 @@ internal class GttMovementTracker(
                         GttFleetAnalyzer.angleDiffDeg(0.0, prev.inferredBearing.toDouble()) > 65.0)
                 )
 
+            // Also override any non-zero raw GPS bearing that strongly contradicts confirmed physical travel
+            // (e.g. stuck/sideways 270° transponder heading while physically moving 25m North).
+            val moveContradictsRawBearing = bus.bearing != null &&
+                freshMoveBearing != null &&
+                GttFleetAnalyzer.angleDiffDeg(bus.bearing.toDouble(), freshMoveBearing.toDouble()) > 65.0
+
+            val rawBearingContradicted = zeroBearingContradicted || moveContradictsRawBearing
+
             val computedBearing = when {
+                moveContradictsRawBearing -> freshMoveBearing
                 zeroBearingContradicted -> displacementBearing ?: prev?.inferredBearing
                 bus.bearing != null -> bus.bearing
                 displacementBearing != null -> displacementBearing
@@ -198,7 +228,7 @@ internal class GttMovementTracker(
             }
 
             bus.copy(
-                bearing = if (zeroBearingContradicted) computedBearing else (bus.bearing ?: record.inferredBearing),
+                bearing = if (rawBearingContradicted) computedBearing else (bus.bearing ?: record.inferredBearing),
                 lastMovedAtMillis = record.lastMovedAtMillis,
                 stationarySinceMillis = stationarySince,
             )

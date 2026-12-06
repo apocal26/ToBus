@@ -381,11 +381,22 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
                 timestampMillis = nowMillis,
             )
         }
-        val enrichedScopeRaw = movementTracker.enrichWithTripUpdatesAndMovement(
+        val enrichedScopeMovement = movementTracker.enrichWithTripUpdatesAndMovement(
             kinematicallySafeScope,
             freshCachedTripUpdates(nowMillis),
             nowMillis,
         )
+        val cachedFocusTripDirs = activeFocus?.let { staticRouteStore.getTripDirectionsFastIfInRam(it) }
+        val enrichedScopeRaw = if (!activeFocus.isNullOrBlank() && !cachedFocusTripDirs.isNullOrEmpty()) {
+            GttVehicleMergeEngine.enrichMissingDirectionsFromStaticTrips(
+                vehicles = enrichedScopeMovement,
+                targetLine = activeFocus,
+                tripDirections = cachedFocusTripDirs,
+                routePatterns = routeGeometryService.getMemoryCachedPatterns(activeFocus),
+            )
+        } else {
+            enrichedScopeMovement
+        }
         val enrichedScope = GttVehicleMergeEngine.applyVerifiedDropoutGrace(
             freshVehicles = enrichedScopeRaw,
             graceCache = verifiedDropoutGraceCache,

@@ -469,6 +469,7 @@ internal fun MapLayerAndBusMotionEffects(
     selectedVehicleId: String?,
     busVisualHealthById: Map<String, BusMapVisualHealth>,
     resolvedDirectionById: Map<String, Int?>,
+    displayBearingById: Map<String, Float?>,
     showVehicleLabels: Boolean,
     focusedDirectionFilter: Int?,
     latestExternalBus: BusVehicle?,
@@ -699,8 +700,8 @@ internal fun MapLayerAndBusMotionEffects(
         isMapAlive = isMapAlive,
     )
 
-    // Smooth 1-second GPU bus glide whenever vehicle positions or headings update
-    LaunchedEffect(allAnimatableVehicles, isForegroundActive) {
+    // Smooth 1-second GPU bus glide whenever vehicle positions or cleaned headings update
+    LaunchedEffect(allAnimatableVehicles, displayBearingById, isForegroundActive) {
         val prevT = busMotionProgress.value
         val activeIds = HashSet<String>(allAnimatableVehicles.size)
         var anyMoved = false
@@ -720,7 +721,12 @@ internal fun MapLayerAndBusMotionEffects(
                 prevTo
             }
 
-            val nextPose = AnimatedBusPose(bus.latitude, bus.longitude, bus.bearing)
+            val targetBearing = if (displayBearingById.containsKey(id)) {
+                displayBearingById[id]
+            } else {
+                bus.bearing
+            }
+            val nextPose = AnimatedBusPose(bus.latitude, bus.longitude, targetBearing)
             if (currentPose != null) {
                 val distM = GttFleetAnalyzer.haversineMeters(
                     currentPose.lat,
@@ -794,6 +800,7 @@ internal fun MapLayerAndBusMotionEffects(
         selectedVehicleId,
         busVisualHealthById,
         resolvedDirectionById,
+        displayBearingById,
         colorByDirection,
         showVehicleLabels,
         focusedDirectionFilter,
@@ -807,6 +814,7 @@ internal fun MapLayerAndBusMotionEffects(
         activeStyle,
         styleReadyTick,
         activeExternalBus,
+        displayBearingById,
     ) {
         if (!isMapAlive()) return@LaunchedEffect
         activeStyle?.let { style -> pushExternalBus(style, busMotionProgress.value) }

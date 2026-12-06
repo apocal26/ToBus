@@ -86,8 +86,6 @@ internal fun SettingsAdvancedSections(
     onExportConfigBackup: () -> Unit = {},
     onImportConfigBackup: () -> Unit = {},
     onReportBug: () -> Unit,
-    onOpenCrashDiagnostics: () -> Unit = {},
-    crashCount: Int = 0,
     onOpenCredits: () -> Unit,
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
@@ -615,69 +613,6 @@ internal fun SettingsAdvancedSections(
             ) {
                 Text(
                     text = tr("Segnala", "Report"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = GlassBandBorder)
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val crashAccent = if (crashCount > 0) AccentRed else AccentEmerald
-            AccentIconBadge(
-                icon = ToBusIcons.Sensors,
-                accent = crashAccent,
-                size = 38.dp,
-                iconSize = 19.dp,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr("Diagnostica crash", "Crash diagnostics"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                )
-                Text(
-                    text = if (crashCount > 0) {
-                        tr(
-                            "$crashCount crash registrati · apri, copia o condividi .txt",
-                            "$crashCount crashes recorded · open, copy or share .txt",
-                        )
-                    } else {
-                        tr(
-                            "Monitoraggio attivo · JVM, crash nativi, ANR e memoria",
-                            "Monitoring active · JVM, native crashes, ANR & memory",
-                        )
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (crashCount > 0) AccentRed else TextSubtitle,
-                )
-            }
-            val crashInt = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .glassInteractive(crashInt, enableHoverScale = false, onClick = onOpenCrashDiagnostics)
-                    .background(
-                        if (crashCount > 0) AccentRed.copy(alpha = 0.20f) else GlassPillFill,
-                        RoundedCornerShape(999.dp),
-                    )
-                    .border(
-                        1.dp,
-                        if (crashCount > 0) AccentRed.copy(alpha = 0.55f) else GlassPillBorder,
-                        RoundedCornerShape(999.dp),
-                    )
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("open_crash_diagnostics_button"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (crashCount > 0) "${tr("Apri", "Open")} ($crashCount)" else tr("Apri", "Open"),
                     style = MaterialTheme.typography.labelMedium,
                     color = TextPrimary,
                 )

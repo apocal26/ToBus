@@ -202,11 +202,52 @@ internal object GttVehicleMergeEngine {
             } else {
                 bus.copy(
                     contributingSources = bus.contributingSources + "TripUpdates",
+                    directionId = bus.directionId ?: tu.directionId?.takeIf { it == 0 || it == 1 },
                     delaySeconds = tu.delaySeconds ?: bus.delaySeconds,
                     nextStopId = tu.nextStopId ?: bus.nextStopId ?: bus.stopId,
                 )
             }
         }
+    }
+
+    /**
+     * Fills missing `directionId` on vehicles of [targetLine] using explicit GTFS static
+     * `tripId -> direction_id` mappings so cold-start vehicles display the right direction color
+     * and track-aligned arrow immediately before their first physical movement update.
+     *
+     * Safety guards:
+     * - Never overwrites an already-declared `bus.directionId`.
+     * - Skips completely if [routePatterns] come from Overpass OSM (`osm_*`), whose 0/1 direction
+     *   indices are assigned by relation size rather than GTT's GTFS `direction_id`.
+     */
+    fun enrichMissingDirectionsFromStaticTrips(
+        vehicles: List<BusVehicle>,
+        targetLine: String?,
+        tripDirections: Map<String, Int>,
+        routePatterns: List<com.tobus.data.model.RoutePattern> = emptyList(),
+    ): List<BusVehicle> {
+        val normTarget = targetLine?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: return vehicles
+        if (vehicles.isEmpty() || tripDirections.isEmpty()) return vehicles
+        if (routePatterns.any { it.id.startsWith("osm_", ignoreCase = true) }) return vehicles
+
+        var anyChanged = false
+        val out = ArrayList<BusVehicle>(vehicles.size)
+        for (bus in vehicles) {
+            if (bus.directionId == null &&
+                bus.lineCode.equals(normTarget, ignoreCase = true) &&
+                !bus.tripId.isNullOrBlank()
+            ) {
+                val normTrip = GtfsRtProtobufParser.normalizeTripId(bus.tripId)
+                val staticDir = normTrip?.let { tripDirections[it] }?.takeIf { it == 0 || it == 1 }
+                if (staticDir != null) {
+                    out.add(bus.copy(directionId = staticDir))
+                    anyChanged = true
+                    continue
+                }
+            }
+            out.add(bus)
+        }
+        return if (anyChanged) out else vehicles
     }
 
     /**

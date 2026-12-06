@@ -84,6 +84,15 @@ class GttStaticRouteStore(context: Context) {
     private val inFlightStopTimetables =
         ConcurrentHashMap<String, CompletableDeferred<StopLineDayTimetable>>()
 
+    private val tripDirectionsCacheLock = Any()
+    private val tripDirectionsCache = object : LinkedHashMap<String, Map<String, Int>>(20, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Int>>?): Boolean {
+            return size > 16
+        }
+    }
+    private val inFlightTripDirections =
+        ConcurrentHashMap<String, CompletableDeferred<Map<String, Int>>>()
+
     private val downloadClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -166,6 +175,58 @@ class GttStaticRouteStore(context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "Errore lettura GTFS zip batch (${targets.size} linee): ${e.message}")
             emptyMap()
+        }
+    }
+
+    /**
+     * Zero-I/O RAM lookup for cached GTFS `tripId -> directionId` mappings for [lineCode].
+     * Returns `null` if not yet warmed in RAM.
+     */
+    fun getTripDirectionsFastIfInRam(lineCode: String): Map<String, Int>? {
+        val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
+        if (normLine.isEmpty() || !hasCachedGtfsZip()) return null
+        val key = "${gtfsZipFile.lastModified()}_${gtfsZipFile.length()}|$normLine"
+        return synchronized(tripDirectionsCacheLock) { tripDirectionsCache[key] }
+    }
+
+    /**
+     * Returns explicit GTFS `tripId -> directionId` (`0` or `1`) mappings for [lineCode] from the
+     * locally cached GTFS zip, cached in an LRU RAM map. Never triggers a network download.
+     */
+    suspend fun getTripDirectionsForLineIfZipReady(lineCode: String): Map<String, Int> {
+        val normLine = GtfsStaticCsvAndCalendar.normalizeLineKey(lineCode)
+        if (normLine.isEmpty() || !hasCachedGtfsZip()) return emptyMap()
+        val key = "${gtfsZipFile.lastModified()}_${gtfsZipFile.length()}|$normLine"
+        synchronized(tripDirectionsCacheLock) {
+            tripDirectionsCache[key]?.let { return it }
+        }
+
+        val ownDeferred = CompletableDeferred<Map<String, Int>>()
+        val existing = inFlightTripDirections.putIfAbsent(key, ownDeferred)
+        if (existing != null) {
+            return existing.await()
+        }
+
+        return try {
+            val extracted = withContext(Dispatchers.IO) {
+                runCatching {
+                    GtfsStaticRouteExtractor.extractTripDirectionsFromZip(gtfsZipFile, normLine)
+                }.getOrElse { e ->
+                    Log.d(TAG, "Trip direction lookup skipped per linea $normLine: ${e.message}")
+                    emptyMap()
+                }
+            }
+            synchronized(tripDirectionsCacheLock) {
+                tripDirectionsCache[key] = extracted
+            }
+            ownDeferred.complete(extracted)
+            extracted
+        } catch (e: Throwable) {
+            ownDeferred.complete(emptyMap())
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            emptyMap()
+        } finally {
+            inFlightTripDirections.remove(key, ownDeferred)
         }
     }
 

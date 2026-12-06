@@ -564,6 +564,7 @@ object GtfsRtProtobufParser {
     private fun parseTripUpdate(reader: ProtoReader): TripDelayInfo? {
         var tripId: String? = null
         var routeId: String? = null
+        var directionId: Int? = null
         var tripScheduleRel = 0
         var vehicleId: String? = null
         var vehicleLabel: String? = null
@@ -587,6 +588,7 @@ object GtfsRtProtobufParser {
                             tField == 1 && tWire == WIRE_LENGTH_DELIMITED -> tripId = sub.readString()
                             tField == 4 && tWire == WIRE_VARINT -> tripScheduleRel = sub.readVarint32()
                             tField == 5 && tWire == WIRE_LENGTH_DELIMITED -> routeId = sub.readString()
+                            tField == 6 && tWire == WIRE_VARINT -> directionId = sub.readVarint32().takeIf { it == 0 || it == 1 }
                             else -> sub.skipField(tWire)
                         }
                     }
@@ -690,6 +692,7 @@ object GtfsRtProtobufParser {
             nextStopId = nextStopId,
             timestampSeconds = ts,
             stopPredictions = predictions,
+            directionId = directionId,
         )
     }
 

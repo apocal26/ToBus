@@ -176,11 +176,22 @@ internal object GttFleetRouteMatcher {
                 return if (clearReversal) oppMatch.directionId else validPrevDir
             }
 
-            if (!nearTerminus && abs(m0.score - m1.score) >= 28.0) {
-                return if (m0.score < m1.score) 0 else 1
+            // Check unique stopId / nextStopId match before falling back to weak bearing score,
+            // so a noisy sideways GPS angle on a shared corridor never overrides an explicit stop match.
+            matchDirectionByStopIds(bus, dir0, dir1)?.let { return it }
+
+            val winner = if (m0.score < m1.score) m0 else m1
+            val loser = if (m0.score < m1.score) m1 else m0
+            val winnerAlignedWithTrack = (winner.angleDiffDeg ?: 180.0) <= 55.0
+            val clearlyOnSeparateOneWayBranch =
+                (loser.distMeters - winner.distMeters) >= 28.0 && winner.distMeters <= 120.0
+            if (winnerAlignedWithTrack || clearlyOnSeparateOneWayBranch) {
+                val threshold = if (!nearTerminus) 28.0 else 42.0
+                if (abs(m0.score - m1.score) >= threshold) {
+                    return winner.directionId
+                }
             }
-            return matchDirectionByStopIds(bus, dir0, dir1)
-                ?: if (abs(m0.score - m1.score) >= 42.0) (if (m0.score < m1.score) 0 else 1) else null
+            return null
         }
 
         // Fallback when no heading is available (e.g. freshly polled stationary bus)
@@ -699,5 +710,90 @@ internal object GttFleetRouteMatcher {
             }
         }
         return best
+    }
+
+    /**
+     * Resolves the cleanest visual marker bearing for rendering on the map and widget.
+     *
+     * - Off-route / detour (> 45m from route polyline) or missing route geometry: returns raw bearing unchanged.
+     * - On-route with a resolved direction: keeps raw bearing when already aligned (<= 25°), keeps raw
+     *   bearing when travelling fast opposite to declared direction (>= 12 km/h & >= 135°), and otherwise
+     *   snaps noisy/sideways/missing headings cleanly onto the route polyline tangent.
+     * - On-route with unresolved direction (ambiguous cold start): suppresses sideways bearings (> 55°
+     *   from every route direction) by returning `null` so the UI shows the clean upright dot (`NODIR`)
+     *   instead of an arrow pointing sideways into buildings.
+     */
+    fun resolveDisplayBearing(
+        bus: BusVehicle,
+        routePatterns: List<RoutePattern>,
+        resolvedDirectionId: Int?,
+        rawBearing: Float? = bus.bearing,
+    ): Float? {
+        val cleanRaw = rawBearing?.takeIf { it.isFinite() }?.let { ((it % 360f) + 360f) % 360f }
+        if (routePatterns.isEmpty()) return cleanRaw
+
+        val maxSnapPerpMeters = 45.0
+        var bestDir0: GttFleetAnalyzer.PolylineProjection? = null
+        var bestDir1: GttFleetAnalyzer.PolylineProjection? = null
+        var bestAny: GttFleetAnalyzer.PolylineProjection? = null
+
+        for (pattern in routePatterns) {
+            for (seg in pattern.segments) {
+                if (seg.size < 2) continue
+                val proj = projectAlongPolyline(bus.latitude, bus.longitude, seg) ?: continue
+                if (bestAny == null || proj.perpMeters < bestAny.perpMeters) {
+                    bestAny = proj
+                }
+                when (pattern.directionId) {
+                    0 -> if (bestDir0 == null || proj.perpMeters < bestDir0.perpMeters) bestDir0 = proj
+                    1 -> if (bestDir1 == null || proj.perpMeters < bestDir1.perpMeters) bestDir1 = proj
+                }
+            }
+        }
+
+        val closestAny = bestAny ?: return cleanRaw
+        if (closestAny.perpMeters > maxSnapPerpMeters) {
+            return cleanRaw
+        }
+
+        val dirProj = when (resolvedDirectionId) {
+            0 -> bestDir0
+            1 -> bestDir1
+            else -> null
+        }
+
+        if (dirProj != null && dirProj.perpMeters <= maxSnapPerpMeters) {
+            val tangent = (((dirProj.tangentBearingDeg.toFloat() % 360f) + 360f) % 360f)
+            if (cleanRaw == null) {
+                return tangent
+            }
+            val diff = GttFleetAnalyzer.angleDiffDeg(cleanRaw.toDouble(), dirProj.tangentBearingDeg)
+            if (diff <= 25.0) return cleanRaw
+            if (diff >= 135.0 && (bus.speedKmh ?: 0f) >= 12f) return cleanRaw
+            return tangent
+        }
+
+        // Unresolved direction on-route (cold start without trip/stop/movement confirmation)
+        if (cleanRaw == null) return null
+
+        val candidateProjs = listOfNotNull(bestDir0, bestDir1)
+            .filter { it.perpMeters <= maxSnapPerpMeters }
+            .ifEmpty { listOf(closestAny) }
+
+        var bestAlignedProj: GttFleetAnalyzer.PolylineProjection? = null
+        var minAngleDiff = Double.POSITIVE_INFINITY
+        for (proj in candidateProjs) {
+            val d = GttFleetAnalyzer.angleDiffDeg(cleanRaw.toDouble(), proj.tangentBearingDeg)
+            if (d < minAngleDiff) {
+                minAngleDiff = d
+                bestAlignedProj = proj
+            }
+        }
+
+        return when {
+            minAngleDiff > 55.0 -> null // Sideways noise at cold start -> show clean NODIR dot
+            minAngleDiff <= 25.0 -> cleanRaw
+            else -> bestAlignedProj?.let { (((it.tangentBearingDeg.toFloat() % 360f) + 360f) % 360f) } ?: cleanRaw
+        }
     }
 }
