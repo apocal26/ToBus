@@ -17,6 +17,7 @@ import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.TerminusHysteresisTracker
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
@@ -125,6 +126,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     internal var terminusDepartureJob: Job? = null
     @Volatile
     internal var lastTerminusDepartureQueryKey: String? = null
+    internal val terminusHysteresis = TerminusHysteresisTracker()
     internal var lastDepotAttemptMillis: Long = 0L
     internal var lastWidgetSyncMillis: Long = 0L
     @Volatile

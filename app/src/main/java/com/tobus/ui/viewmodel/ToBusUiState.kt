@@ -90,6 +90,7 @@ data class ToBusUiState(
     val isRefreshingAlerts: Boolean = false,
     val selectedVehicleId: String? = null,
     val selectedBusTerminusDeparture: TerminusDepartureInfo? = null,
+    val terminusHeldVehicleIds: Set<String> = emptySet(),
     val focusedExternalVehicle: BusVehicle? = null,
     val focusedExternalTerminus: String? = null,
     val focusedExternalRoutePatterns: List<RoutePattern> = emptyList(),

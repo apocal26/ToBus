@@ -3,6 +3,7 @@ package com.tobus.data.network
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.TerminusHysteresisTracker
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -143,6 +144,7 @@ internal class BusDiagnosticTracker {
     private val recentDrops = ArrayDeque<DroppedBusDiagnosticTrace>(MAX_RECENT_DROPS)
     private val lastDropDedup = HashMap<String, Long>()
     private val lastConflictDedup = HashMap<String, Long>()
+    private val terminusHysteresis = TerminusHysteresisTracker()
     private var lastUiHiddenSignature: String = ""
 
     fun reset() {
@@ -153,6 +155,7 @@ internal class BusDiagnosticTracker {
             recentDrops.clear()
             lastDropDedup.clear()
             lastConflictDedup.clear()
+            terminusHysteresis.clear()
             lastUiHiddenSignature = ""
         }
     }
@@ -166,6 +169,7 @@ internal class BusDiagnosticTracker {
             prevStates.clear()
             latestSnapshot = emptyList()
             lastConflictDedup.clear()
+            terminusHysteresis.clear()
             lastUiHiddenSignature = ""
             if (norm != null) {
                 ToBusDiagnosticsLog.record(
@@ -291,7 +295,9 @@ internal class BusDiagnosticTracker {
                 activeLine = normLine
                 prevStates.clear()
                 lastConflictDedup.clear()
+                terminusHysteresis.clear()
             }
+            terminusHysteresis.pruneExpired(nowMillis)
 
             for (vid in allIds) {
                 val gttV = gttMap[vid]
@@ -362,7 +368,7 @@ internal class BusDiagnosticTracker {
 
                 if (mergedV != null) {
                     val spatial = GttFleetAnalyzer.assessSpatial(mergedV, routePatterns)
-                    val health = GttFleetAnalyzer.assessWithSpatial(mergedV, spatial, nowMillis)
+                    val health = terminusHysteresis.updateAndAssess(mergedV, spatial, nowMillis)
                     val ghostDropReason = GttFleetAnalyzer.explainFilterVerdictWithSpatial(
                         bus = mergedV,
                         spatial = spatial,

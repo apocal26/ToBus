@@ -230,11 +230,21 @@ fun MapScreen(
             bus.vehicleId to GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
         }
     }
-    val healthByVehicleId = remember(uiState.lineVehicles, spatialByVehicleId, uiState.nowMillis) {
+    val healthByVehicleId = remember(
+        uiState.lineVehicles,
+        spatialByVehicleId,
+        uiState.nowMillis,
+        uiState.terminusHeldVehicleIds,
+    ) {
         uiState.lineVehicles.associate { bus ->
             val spatial = spatialByVehicleId[bus.vehicleId]
                 ?: GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
-            bus.vehicleId to GttFleetAnalyzer.assessWithSpatial(bus, spatial, uiState.nowMillis)
+            bus.vehicleId to GttFleetAnalyzer.assessWithSpatial(
+                bus = bus,
+                spatial = spatial,
+                nowMillis = uiState.nowMillis,
+                wasAtTerminus = bus.vehicleId in uiState.terminusHeldVehicleIds,
+            )
         }
     }
     val stickyDirectionByVehicleId = remember {

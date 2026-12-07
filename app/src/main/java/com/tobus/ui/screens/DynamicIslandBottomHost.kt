@@ -137,8 +137,19 @@ fun CompactDynamicIslandDockAndInspector(
             val currentStop = remember(selBus, activePatterns, resolvedDirectionId) {
                 GttFleetAnalyzer.findCurrentStop(selBus, activePatterns, resolvedDirectionId)
             }
-            val health = remember(selBus, activePatterns, uiState.nowMillis) {
-                GttFleetAnalyzer.assess(selBus, activePatterns, uiState.nowMillis)
+            val health = remember(
+                selBus,
+                activePatterns,
+                uiState.nowMillis,
+                isExternal,
+                uiState.terminusHeldVehicleIds,
+            ) {
+                GttFleetAnalyzer.assess(
+                    bus = selBus,
+                    routePatterns = activePatterns,
+                    nowMillis = uiState.nowMillis,
+                    wasAtTerminus = !isExternal && selBus.vehicleId in uiState.terminusHeldVehicleIds,
+                )
             }
             val terminusName = if (isExternal) {
                 uiState.focusedExternalTerminus

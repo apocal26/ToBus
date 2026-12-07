@@ -129,8 +129,14 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             dismissedOutageStableKey = null
                         }
                         val nextOutageDismissed = nextOutage != null && nextOutage.stableKey == dismissedOutageStableKey
+                        val nextHeldTerminusIds = terminusHysteresis.updateFleet(
+                            vehicles = filtered,
+                            routePatterns = state.routePatterns,
+                            nowMillis = evalNowMillis,
+                        )
                         state.copy(
                             lineVehicles = filtered,
+                            terminusHeldVehicleIds = nextHeldTerminusIds,
                             allActiveLines = nextActiveLines,
                             isLoadingLines = if (nextActiveLines.size > 1) false else state.isLoadingLines,
                             lineCatalogError = if (nextActiveLines.isNotEmpty()) null else state.lineCatalogError,
@@ -306,8 +312,14 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
                 )
             else -> snapshot.availableLines
         }
+        val nextHeldTerminusIds = terminusHysteresis.updateFleet(
+            vehicles = filtered,
+            routePatterns = state.routePatterns,
+            nowMillis = evalNowMillis,
+        )
         state.copy(
             lineVehicles = filtered,
+            terminusHeldVehicleIds = nextHeldTerminusIds,
             allActiveLines = nextActiveLines,
             sourceStatuses = snapshot.sourceStatuses,
             selectedVehicleId = keepSelected,
@@ -402,11 +414,25 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
         else -> previousState.camera
     }
 
+    if (!isSameLoadedLine) {
+        terminusHysteresis.clear()
+    }
+    val selectNowMillis = System.currentTimeMillis()
+    val nextHeldTerminusIds = if (isSameLoadedLine) {
+        terminusHysteresis.updateFleet(
+            vehicles = filtered,
+            routePatterns = previousState.routePatterns,
+            nowMillis = selectNowMillis,
+        )
+    } else {
+        emptySet()
+    }
     _uiState.update {
         it.copy(
             settings = updated,
             lineSelectionEpoch = nextEpoch,
             lineVehicles = filtered,
+            terminusHeldVehicleIds = nextHeldTerminusIds,
             allAlerts = allAlerts,
             lineAlerts = lineAlerts,
             routePatterns = if (isSameLoadedLine) it.routePatterns else emptyList(),
@@ -529,9 +555,15 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                         cleanedVehicles.any { it.vehicleId == selId } ||
                             state.focusedExternalVehicle?.vehicleId == selId
                     }
+                    val nextHeldTerminusIds = terminusHysteresis.updateFleet(
+                        vehicles = cleanedVehicles,
+                        routePatterns = patterns,
+                        nowMillis = evalNow,
+                    )
                     state.copy(
                         routePatterns = patterns,
                         lineVehicles = cleanedVehicles,
+                        terminusHeldVehicleIds = nextHeldTerminusIds,
                         selectedVehicleId = keepSel,
                         nowMillis = evalNow,
                         isLoadingInitialRoute = false,
@@ -567,10 +599,19 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                             val liveTrips = currentLive
                                 .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
                                 .toSet()
+                            val liveDirsMask = currentLive.fold(0) { acc, v ->
+                                if (v.tripId.isNullOrBlank()) acc
+                                else when (v.directionId) {
+                                    0 -> acc or 1
+                                    1 -> acc or 2
+                                    else -> acc
+                                }
+                            }
                             lastAutoRouteHealMillis = evalNow
                             lastAutoRouteHealTripSignature = liveTrips.sorted().joinToString(",")
                             val todayDate = GttRouteGeometryService.formatRomeYyyyMmDd(evalNow)
                             verifiedLiveRouteKey = "${lineCode.trim().uppercase()}|$todayDate"
+                            verifiedLiveRouteDirsMask = verifiedLiveRouteDirsMask or liveDirsMask
                             ToBusDiagnosticsLog.record(
                                 category = DiagCategory.ROUTE,
                                 message = "Cache percorso L.$lineCode disallineata · ricarico",

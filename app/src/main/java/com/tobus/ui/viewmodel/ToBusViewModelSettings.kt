@@ -114,7 +114,12 @@ internal fun ToBusViewModel.selectVehicleImpl(vehicle: BusVehicle?) {
             currentSnapshot.routePatterns
         }
         if (activePatterns.isNotEmpty()) {
-            val health = GttFleetAnalyzer.assess(vehicle, activePatterns, evalNow)
+            val health = GttFleetAnalyzer.assess(
+                bus = vehicle,
+                routePatterns = activePatterns,
+                nowMillis = evalNow,
+                wasAtTerminus = !isExternal && vehicle.vehicleId in currentSnapshot.terminusHeldVehicleIds,
+            )
             if (health.isAtTerminus && !health.isInactiveOrSuspicious) {
                 val resolvedDir = GttFleetAnalyzer.resolveDirectionId(vehicle, activePatterns) ?: vehicle.directionId
                 val departingStop = GttFleetAnalyzer.findDepartingTerminusStop(vehicle, activePatterns, resolvedDir)
@@ -184,7 +189,12 @@ internal fun ToBusViewModel.syncSelectedBusTerminusDepartureImpl() {
         return
     }
     val evalNow = System.currentTimeMillis()
-    val health = GttFleetAnalyzer.assess(bus, activePatterns, evalNow)
+    val health = GttFleetAnalyzer.assess(
+        bus = bus,
+        routePatterns = activePatterns,
+        nowMillis = evalNow,
+        wasAtTerminus = !isExternal && bus.vehicleId in state.terminusHeldVehicleIds,
+    )
     if (!health.isAtTerminus || health.isInactiveOrSuspicious) {
         terminusDepartureJob?.cancel()
         terminusDepartureJob = null
@@ -598,6 +608,7 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
             hasAutoCenteredCurrentLine = false
             needsRouteRefit = true
             resetLiveRouteVerificationState()
+            terminusHysteresis.clear()
             pendingViewportRouteRefit = !hasRealViewportSize
         }
 
@@ -610,6 +621,7 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
                 isLoadingInitialRoute = if (lineChanged) updated.hasSelectedLine else state.isLoadingInitialRoute,
                 selectedVehicleId = if (lineChanged) null else state.selectedVehicleId,
                 selectedBusTerminusDeparture = if (lineChanged) null else state.selectedBusTerminusDeparture,
+                terminusHeldVehicleIds = if (lineChanged) emptySet() else state.terminusHeldVehicleIds,
                 focusedExternalVehicle = if (lineChanged) null else state.focusedExternalVehicle,
                 focusedExternalTerminus = if (lineChanged) null else state.focusedExternalTerminus,
                 focusedExternalRoutePatterns = if (lineChanged) emptyList() else state.focusedExternalRoutePatterns,

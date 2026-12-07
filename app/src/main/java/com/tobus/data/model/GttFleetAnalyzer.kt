@@ -33,6 +33,7 @@ object GttFleetAnalyzer {
     internal const val TERMINUS_PHANTOM_GUARD_METERS = 190.0
     internal const val TERMINUS_CORE_BAY_METERS = 35.0
     private const val TERMINUS_BAY_METERS = 65.0
+    internal const val TERMINUS_HYSTERESIS_HOLD_METERS = 115.0
     private const val TERMINUS_STATIONARY_SECONDS = 20L
     private const val TERMINUS_OUTER_LOOP_STATIONARY_SECONDS = 40L
     private const val TERMINUS_ACTIVE_MOTION_WINDOW_SECONDS = 30L
@@ -181,6 +182,7 @@ object GttFleetAnalyzer {
         bus: BusVehicle,
         spatial: VehicleSpatialStatus,
         nowMillis: Long,
+        wasAtTerminus: Boolean = false,
     ): VehicleHealthAssessment {
         val ageSec = bus.gpsAgeSeconds(nowMillis)
         val statSec = bus.stationarySinceMillis?.let { ((nowMillis - it) / 1000L).coerceAtLeast(0L) }
@@ -189,7 +191,6 @@ object GttFleetAnalyzer {
         // Real physical movement always defeats a lagged feed timestamp: an actively moving bus
         // never triggers stale/blocked warnings just because GTT's protobuf timestamp lags behind.
         val isStale = ageSec != null && ageSec >= staleThreshold && !hasMovedRecently
-        val isMovingFast = bus.speedKmh != null && bus.speedKmh >= 12f
         val inCoreTerminusBay = spatial.distanceToTerminusMeters <= TERMINUS_CORE_BAY_METERS
         val inTerminusBay = spatial.distanceToTerminusMeters <= TERMINUS_BAY_METERS
         val requiredTerminusStationarySec = if (spatial.distanceToTerminusMeters > TERMINUS_NEAR_METERS) {
@@ -200,7 +201,20 @@ object GttFleetAnalyzer {
         // Check raw displacement timestamp directly because TransitModels.hasRecentPhysicalMovement
         // returns false as soon as stationarySinceMillis is set (1–6s after departing into the loop).
         val rawMovedAgoSec = bus.lastMovedAtMillis?.let { ((nowMillis - it) / 1000L).coerceAtLeast(0L) }
+        // A bus physically stationary for >= requiredTerminusStationarySec cannot genuinely travel
+        // at >= 12 km/h (>= 67m in 20s): treat such onboard speedKmh as stale/frozen sensor telemetry.
+        val isPhysicallyStationaryAtTerminus = statSec != null &&
+            statSec >= requiredTerminusStationarySec &&
+            (rawMovedAgoSec == null || rawMovedAgoSec >= requiredTerminusStationarySec)
+        val isMovingFast = bus.speedKmh != null &&
+            bus.speedKmh >= 12f &&
+            !isPhysicallyStationaryAtTerminus
+        // When a vehicle was ALREADY confirmed parked at this terminus, keep it calmly in pause
+        // during slow shuffles inside the turnaround bay/loop (<= 115m without >= 12 km/h driving speed).
+        val inTerminusHysteresisZone = wasAtTerminus &&
+            spatial.distanceToTerminusMeters <= TERMINUS_HYSTERESIS_HOLD_METERS
         val isActivelyDepartingTerminus = !inCoreTerminusBay &&
+            !inTerminusHysteresisZone &&
             rawMovedAgoSec != null &&
             rawMovedAgoSec < TERMINUS_ACTIVE_MOTION_WINDOW_SECONDS &&
             (statSec == null || statSec < requiredTerminusStationarySec)
@@ -212,6 +226,7 @@ object GttFleetAnalyzer {
             !isActivelyDepartingTerminus &&
             (
                 inCoreTerminusBay ||
+                    inTerminusHysteresisZone ||
                     (inTerminusBay && (bus.speedKmh == null || bus.speedKmh < 8f || statSec != null || bus.bearing == null)) ||
                     (statSec != null && statSec >= requiredTerminusStationarySec)
                 )
@@ -237,8 +252,14 @@ object GttFleetAnalyzer {
         bus: BusVehicle,
         routePatterns: List<RoutePattern>,
         nowMillis: Long,
+        wasAtTerminus: Boolean = false,
     ): VehicleHealthAssessment {
-        return assessWithSpatial(bus, assessSpatial(bus, routePatterns, nowMillis), nowMillis)
+        return assessWithSpatial(
+            bus = bus,
+            spatial = assessSpatial(bus, routePatterns, nowMillis),
+            nowMillis = nowMillis,
+            wasAtTerminus = wasAtTerminus,
+        )
     }
 
     /**
@@ -324,7 +345,9 @@ object GttFleetAnalyzer {
                 if (otherDir != null && otherDir != pattern.directionId) continue
                 val proj = projectAlongPolyline(other.latitude, other.longitude, pattern.points) ?: continue
                 if (proj.perpMeters > 120.0) continue
-                if (proj.alongMeters !in 150.0..1800.0) continue
+                // Keep window to 150m..950m (~0.5-3 min after pull-out) so high-frequency lines
+                // (e.g. Line 4 every 4-5 min) do not suppress overdue grace due to a previous run.
+                if (proj.alongMeters !in 150.0..950.0) continue
 
                 val bearing = other.bearing
                 if (bearing != null) {

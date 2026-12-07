@@ -865,9 +865,18 @@ class GttRealtimeRepository private constructor(context: Context) {
                     )
                 if (!tripMatched && !vehicleMatched) continue
 
-                val pred = tu.stopPredictions.firstOrNull {
+                val predIdx = tu.stopPredictions.indexOfFirst {
                     it.stopId.trim().equals(targetStop, ignoreCase = true)
-                } ?: continue
+                }
+                if (predIdx < 0) continue
+                val pred = tu.stopPredictions[predIdx]
+                // Skip arriving-trip final-stop predictions at shared terminus stops:
+                // if this stop is the last stop of a multi-stop TripUpdate, or a single-stop
+                // prediction with arrival-only (no departure time), the trip is ENDING here.
+                val isFinalArrivalOnly =
+                    (predIdx > 0 && predIdx == tu.stopPredictions.lastIndex) ||
+                        (tu.stopPredictions.size == 1 && pred.departureEpochSeconds == null)
+                if (isFinalArrivalOnly) continue
                 val depEpoch = pred.departureEpochSeconds ?: pred.arrivalEpochSeconds ?: continue
                 if (depEpoch !in minEpoch..maxEpoch) continue
 
