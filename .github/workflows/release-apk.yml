@@ -79,8 +79,31 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Cache Robolectric Maven SDKs
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-robolectric-m2-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-m2-
+
       - name: Run Unit Tests
-        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          LOG_FILE="${RUNNER_TEMP}/unit-tests.log"
+          if ROBOLECTRIC_DEPENDENCY_REPO_URL="https://maven-central.storage-download.googleapis.com/maven2" \
+             ROBOLECTRIC_DEPENDENCY_REPO_ID="google-maven-central" \
+             gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee "$LOG_FILE"; then
+            exit 0
+          fi
+          if grep -q "MavenArtifactFetcher" "$LOG_FILE"; then
+            echo "::warning::Robolectric artifact download failed on mirror; retrying once against Maven Central..."
+            ROBOLECTRIC_DEPENDENCY_REPO_URL="https://repo1.maven.org/maven2" \
+            ROBOLECTRIC_DEPENDENCY_REPO_ID="mavenCentral" \
+            gradle :app:testDebugUnitTest --rerun --no-daemon --stacktrace
+          else
+            exit 1
+          fi
 
       - name: Build & Verify Release APK
         env:

@@ -90,6 +90,24 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       isReturnDefaultValues = true
+      val robolectricRepoUrl = providers.gradleProperty("robolectricRepoUrl")
+        .orElse(providers.environmentVariable("ROBOLECTRIC_DEPENDENCY_REPO_URL"))
+        .map { it.trim() }
+        .orNull
+        ?.ifBlank { null }
+      val robolectricRepoId = providers.gradleProperty("robolectricRepoId")
+        .orElse(providers.environmentVariable("ROBOLECTRIC_DEPENDENCY_REPO_ID"))
+        .map { it.trim() }
+        .orNull
+        ?.ifBlank { null }
+      all { test ->
+        if (robolectricRepoUrl != null) {
+          test.systemProperty("robolectric.dependency.repo.url", robolectricRepoUrl)
+        }
+        if (robolectricRepoId != null) {
+          test.systemProperty("robolectric.dependency.repo.id", robolectricRepoId)
+        }
+      }
     }
   }
   // Opt-in per-ABI APK splits used exclusively by the GitHub Release workflow (-PtobusAbiSplits=true).
