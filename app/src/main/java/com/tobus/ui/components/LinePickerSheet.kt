@@ -154,6 +154,7 @@ fun LinePickerSheet(
     onSelectStop: (StopSearchEntry) -> Unit,
     onToggleFavoriteStop: (TransitStop) -> Unit = {},
     onClearRecentStops: () -> Unit = {},
+    onRequestUserLocation: (() -> Unit)? = null,
     onRetryLoadLines: () -> Unit = {},
     onDismiss: () -> Unit,
     isInitialSetup: Boolean = false,
@@ -321,10 +322,14 @@ fun LinePickerSheet(
     BackHandler(enabled = !isInitialSetup, onBack = latestOnDismiss)
     BackHandler(enabled = reorderingLineCode != null) { reorderingLineCode = null }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        val isTabletWide = maxWidth >= 740.dp
+        val horizontalPad = if (isTabletWide) 24.dp else 20.dp
+        val isCompactStopsHeader = activeTab == PickerTab.STOPS && !isInitialSetup
+
         // Clickable scrim behind sheet (absorbs map touches; non-dismissible during initial line choice)
         Box(
             modifier = Modifier
@@ -343,10 +348,10 @@ fun LinePickerSheet(
         Column(
             modifier = Modifier
                 .statusBarsPadding()
-                .padding(top = 28.dp)
-                .widthIn(max = 580.dp)
+                .padding(top = if (isTabletWide) 18.dp else 22.dp)
+                .widthIn(max = if (isTabletWide) 940.dp else 580.dp)
                 .fillMaxWidth()
-                .fillMaxHeight(0.92f)
+                .fillMaxHeight(if (isTabletWide) 0.90f else 0.93f)
                 .graphicsLayer { translationY = headerDragOffsetY.value }
                 .background(SheetOpaqueContainerColor, SheetTopShape)
                 .border(width = 1.dp, brush = SheetTopRimBrush, shape = SheetTopShape)
@@ -391,13 +396,18 @@ fun LinePickerSheet(
                             Modifier
                         },
                     )
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(
+                        start = horizontalPad,
+                        end = horizontalPad,
+                        top = if (isCompactStopsHeader) 10.dp else 12.dp,
+                        bottom = if (isCompactStopsHeader) 8.dp else 12.dp,
+                    ),
             ) {
                 if (!isInitialSetup) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
-                            .padding(bottom = 10.dp)
+                            .padding(bottom = if (isCompactStopsHeader) 6.dp else 10.dp)
                             .width(40.dp)
                             .height(4.dp)
                             .background(Color(0x45FFFFFF), CircleShape),
@@ -410,20 +420,68 @@ fun LinePickerSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = when {
-                                isInitialSetup && activeTab == PickerTab.LINES -> tr("Scegli la tua linea", "Choose your line")
-                                activeTab == PickerTab.LINES -> tr("Linea GTT", "GTT Line")
-                                else -> tr("Cerca Fermata", "Search Stop")
-                            },
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = TextHero,
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = if (activeTab == PickerTab.LINES) {
-                                when {
+                    if (activeTab == PickerTab.STOPS) {
+                        val secondaryAccent = ToBusThemeTokens.secondaryAccent
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = tr("Fermate", "Stops"),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = TextHero,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .background(
+                                        if (userLocation != null) secondaryAccent.copy(alpha = 0.14f) else Color(0x14FFFFFF),
+                                        PillShape,
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (userLocation != null) secondaryAccent.copy(alpha = 0.34f) else Color(0x20FFFFFF),
+                                        PillShape,
+                                    )
+                                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(
+                                            if (userLocation != null) secondaryAccent else TextTertiary,
+                                            CircleShape,
+                                        ),
+                                )
+                                Text(
+                                    text = if (userLocation != null) {
+                                        tr("Vicino a te", "Near you")
+                                    } else {
+                                        tr("Torino", "Turin")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (userLocation != null) secondaryAccent else TextSubtitle,
+                                )
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isInitialSetup) {
+                                    tr("Scegli la tua linea", "Choose your line")
+                                } else {
+                                    tr("Linea GTT", "GTT Line")
+                                },
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = TextHero,
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = when {
                                     isInitialSetup && !isGlobalLineCountsUpstreamEmpty && activeNowCount > 0 ->
                                         tr(
                                             "$activeNowCount linee attive ora · usata su mappa e widget",
@@ -442,21 +500,13 @@ fun LinePickerSheet(
                                         tr("${stableActiveLines.size} linee GTT disponibili · tocca o cerca", "${stableActiveLines.size} GTT lines available · tap or search")
                                     else ->
                                         tr("Cerca o inserisci il numero della linea", "Search or enter the line number")
-                                }
-                            } else {
-                                if (stopQuery.isBlank() && userLocation != null) {
-                                    tr("Nodi raggruppati vicino a te · direzione per linea", "Grouped hubs near you · direction per line")
-                                } else if (stopQuery.isBlank()) {
-                                    tr("Nodi raggruppati · cerca nome, #palina o linea", "Grouped hubs · search name, #code or line")
-                                } else {
-                                    tr("Paline raggruppate per nodo · tocca per aprire", "Poles grouped by hub · tap to open")
-                                }
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSubtitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSubtitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     if (!isInitialSetup) {
                         GlassCircleIconButton(
@@ -469,37 +519,24 @@ fun LinePickerSheet(
                 }
             }
 
-            // Segmented switcher & search input
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-            ) {
-                PickerSegmentedToggle(
-                    selected = activeTab,
-                    onSelect = { activeTab = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("picker_mode_segmented_toggle"),
-                )
+            // Segmented switcher & search input: side-by-side command bar on tablet, compact stack on phone
+            val focusManager = LocalFocusManager.current
+            val primaryAccent = ToBusThemeTokens.primaryAccent
+            val secondaryAccent = ToBusThemeTokens.secondaryAccent
+            val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                val focusManager = LocalFocusManager.current
-                val primaryAccent = ToBusThemeTokens.primaryAccent
-                val secondaryAccent = ToBusThemeTokens.secondaryAccent
-                val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+            val searchFieldContent: @Composable (Modifier) -> Unit = { fieldModifier ->
                 if (activeTab == PickerTab.LINES) {
                     OutlinedTextField(
                         value = lineQuery,
                         onValueChange = { if (it.length <= 10) lineQuery = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("line_search_input"),
+                        modifier = fieldModifier.testTag("line_search_input"),
                         placeholder = {
                             Text(
                                 text = tr("Cerca linea (es. 4, 15, 55, 68, SF2…)", "Search line (e.g. 4, 15, 55, 68, SF2…)"),
                                 color = TextTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         leadingIcon = {
@@ -543,53 +580,17 @@ fun LinePickerSheet(
                             cursorColor = primaryAccent,
                         ),
                     )
-
-                    if (cleanedLineQuery.isNotEmpty() && !exactMatchExists) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val customInteraction = remember { MutableInteractionSource() }
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .glassInteractive(customInteraction) {
-                                    latestOnSelectLine(normalizedLineQuery.ifEmpty { cleanedLineQuery })
-                                    latestOnDismiss()
-                                }
-                                .testTag("select_custom_line_button"),
-                            shape = PillShape,
-                            color = primaryAccent,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                Icon(
-                                    imageVector = ToBusIcons.vehicleForLine(normalizedLineQuery.ifEmpty { cleanedLineQuery }),
-                                    contentDescription = null,
-                                    tint = onPrimaryAccent,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = tr("Monitora linea $cleanedLineQuery", "Track line $cleanedLineQuery"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = onPrimaryAccent,
-                                )
-                            }
-                        }
-                    }
                 } else {
                     OutlinedTextField(
                         value = stopQuery,
                         onValueChange = { if (it.length <= 42) stopQuery = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("stop_search_input"),
+                        modifier = fieldModifier.testTag("stop_search_input"),
                         placeholder = {
                             Text(
                                 text = tr("Es. Porta Nuova 12, #317, Politecnico…", "E.g. Porta Nuova 12, #317, Politecnico…"),
                                 color = TextTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         leadingIcon = {
@@ -636,7 +637,78 @@ fun LinePickerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (activeTab == PickerTab.STOPS) 10.dp else 12.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPad),
+            ) {
+                if (isTabletWide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        PickerSegmentedToggle(
+                            selected = activeTab,
+                            onSelect = { activeTab = it },
+                            modifier = Modifier
+                                .weight(0.36f)
+                                .testTag("picker_mode_segmented_toggle"),
+                        )
+                        searchFieldContent(Modifier.weight(0.64f))
+                    }
+                } else {
+                    PickerSegmentedToggle(
+                        selected = activeTab,
+                        onSelect = { activeTab = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("picker_mode_segmented_toggle"),
+                    )
+
+                    Spacer(modifier = Modifier.height(if (activeTab == PickerTab.STOPS) 8.dp else 12.dp))
+
+                    searchFieldContent(Modifier.fillMaxWidth())
+                }
+
+                if (activeTab == PickerTab.LINES && cleanedLineQuery.isNotEmpty() && !exactMatchExists) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val customInteraction = remember { MutableInteractionSource() }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .glassInteractive(customInteraction) {
+                                latestOnSelectLine(normalizedLineQuery.ifEmpty { cleanedLineQuery })
+                                latestOnDismiss()
+                            }
+                            .testTag("select_custom_line_button"),
+                        shape = PillShape,
+                        color = primaryAccent,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = ToBusIcons.vehicleForLine(normalizedLineQuery.ifEmpty { cleanedLineQuery }),
+                                contentDescription = null,
+                                tint = onPrimaryAccent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = tr("Monitora linea $cleanedLineQuery", "Track line $cleanedLineQuery"),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = onPrimaryAccent,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (activeTab == PickerTab.STOPS) 8.dp else 12.dp))
 
             // Scrollable content owns 100% of remaining vertical space with zero gesture wrappers.
             if (activeTab == PickerTab.LINES) {
@@ -744,8 +816,8 @@ fun LinePickerSheet(
                             .fillMaxWidth()
                             .weight(1f),
                     ) {
-                        val columnCount = remember(maxWidth) {
-                            ((maxWidth - 40.dp + 10.dp) / 104.dp).toInt().coerceIn(3, 5)
+                        val columnCount = remember(maxWidth, isTabletWide) {
+                            ((maxWidth - (horizontalPad * 2) + 10.dp) / 104.dp).toInt().coerceIn(3, if (isTabletWide) 7 else 5)
                         }
                         val favoriteRows = remember(favoriteSummaries, columnCount) {
                             favoriteSummaries.chunked(columnCount).mapIndexed { rowIdx, row ->
@@ -804,7 +876,7 @@ fun LinePickerSheet(
                                 .fillMaxSize()
                                 .testTag("active_lines_grid"),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 20.dp),
+                            contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 2.dp, bottom = 20.dp),
                         ) {
                             if (isGlobalLineCountsUpstreamEmpty && cleanedLineQuery.isEmpty()) {
                                 item(
@@ -984,6 +1056,8 @@ fun LinePickerSheet(
                     onToggleFavoriteStop = onToggleFavoriteStop,
                     onClearRecentStops = onClearRecentStops,
                     onDismiss = latestOnDismiss,
+                    isTabletWide = isTabletWide,
+                    onRequestUserLocation = onRequestUserLocation,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),

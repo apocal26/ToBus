@@ -1,5 +1,6 @@
 package com.tobus
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -433,6 +434,27 @@ private fun LinePickerHost(
     onDismiss: () -> Unit,
 ) {
     val pickerState by viewModel.linePickerState.collectAsStateWithLifecycle()
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        viewModel.onLocationPermissionResult(granted)
+    }
+    val requestUserLocation = remember(viewModel, locationPermissionLauncher) {
+        {
+            if (viewModel.hasLocationPermission()) {
+                viewModel.onUserLocationButtonClicked()
+            } else {
+                locationPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    ),
+                )
+            }
+        }
+    }
     LinePickerSheet(
         selectedLine = pickerState.selectedLine,
         activeLines = pickerState.activeLines,
@@ -455,6 +477,7 @@ private fun LinePickerHost(
         onSelectStop = onSelectStop,
         onToggleFavoriteStop = viewModel::toggleFavoriteStop,
         onClearRecentStops = viewModel::clearRecentSearchedStops,
+        onRequestUserLocation = requestUserLocation,
         onRetryLoadLines = { viewModel.ensureLineCatalogLoaded(force = true) },
         onDismiss = onDismiss,
         isInitialSetup = isInitialSetup,

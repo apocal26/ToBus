@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,9 +51,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -69,6 +75,7 @@ import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.TextBody
@@ -78,14 +85,14 @@ import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 import java.util.Locale
 
-private val HubCardShape = RoundedCornerShape(18.dp)
+internal val HubCardShape = RoundedCornerShape(18.dp)
 private val EmblemShape = RoundedCornerShape(12.dp)
-private val PoleCodePillShape = RoundedCornerShape(7.dp)
-private val HubCardFill = Color(0xFF151A26)
-private val HubCardExpandedFill = Color(0xFF192030)
-private val HubCardHighlightFill = Color(0xFF1A202E)
-private val HubCardBorderIdle = Color(0x20FFFFFF)
-private val HubDividerColor = Color(0x16FFFFFF)
+internal val PoleCodePillShape = RoundedCornerShape(7.dp)
+internal val HubCardFill = Color(0xFF141925)
+internal val HubCardExpandedFill = Color(0xFF192132)
+internal val HubCardHighlightFill = Color(0xFF181F2E)
+internal val HubCardBorderIdle = Color(0x26FFFFFF)
+internal val HubDividerColor = Color(0x18FFFFFF)
 
 private val MetroChipFill = Color(0x2EFF4D67)
 private val MetroChipBorder = Color(0x66FF4D67)
@@ -97,6 +104,44 @@ private val RegularChipFill = Color(0x14FFFFFF)
 private val RegularChipBorder = Color(0x1EFFFFFF)
 
 private const val MAX_INITIAL_POLES_IN_HUB = 4
+
+/**
+ * Lightweight Liquid Glass card chrome designed for 90/120fps scrolling:
+ * deep obsidian fill + vertical top specular highlight sheen + luminous top-weighted rim border.
+ */
+internal fun Modifier.liquidGlassCardSurface(
+    shape: Shape,
+    baseFill: Color,
+    rimColor: Color,
+    topSheenAlpha: Float = 0.085f,
+): Modifier = this
+    .clip(shape)
+    .background(baseFill, shape)
+    .drawBehind {
+        if (topSheenAlpha > 0f && size.height > 0f) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.White.copy(alpha = topSheenAlpha),
+                        0.38f to Color.White.copy(alpha = topSheenAlpha * 0.22f),
+                        0.68f to Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = size.height,
+                ),
+            )
+        }
+    }
+    .border(
+        width = 1.dp,
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                rimColor,
+                rimColor.copy(alpha = (rimColor.alpha * 0.42f).coerceIn(0.06f, 0.45f)),
+            ),
+        ),
+        shape = shape,
+    )
 
 /**
  * Highlights query tokens inside a stop name so users scan matching results effortlessly.
@@ -149,6 +194,15 @@ internal fun StopHubAccordionCard(
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val accentTint = if (hub.hasActiveLine) primaryAccent else secondaryAccent
     var showAllPoles by remember(hub.groupKey, hub.poles.size) { mutableStateOf(false) }
+    var selectedHubLine by remember(hub.groupKey) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isExpanded, hub.allLineChips) {
+        if (!isExpanded) {
+            selectedHubLine = null
+        } else if (selectedHubLine != null && hub.allLineChips.none { it.code.equals(selectedHubLine, ignoreCase = true) }) {
+            selectedHubLine = null
+        }
+    }
 
     val cardFill by animateColorAsState(
         targetValue = when {
@@ -161,9 +215,9 @@ internal fun StopHubAccordionCard(
     )
     val cardBorder by animateColorAsState(
         targetValue = when {
-            isExpanded -> accentTint.copy(alpha = 0.44f)
-            hub.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.42f)
-            hub.hasActiveLine -> primaryAccent.copy(alpha = 0.34f)
+            isExpanded -> accentTint.copy(alpha = 0.50f)
+            hub.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.44f)
+            hub.hasActiveLine -> primaryAccent.copy(alpha = 0.36f)
             else -> HubCardBorderIdle
         },
         animationSpec = tween(180),
@@ -182,26 +236,401 @@ internal fun StopHubAccordionCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(HubCardShape)
-            .background(cardFill, HubCardShape)
-            .border(width = 1.dp, color = cardBorder, shape = HubCardShape)
-            .testTag("stop_hub_${hub.groupKey}"),
+            .liquidGlassCardSurface(
+                shape = HubCardShape,
+                baseFill = cardFill,
+                rimColor = cardBorder,
+                topSheenAlpha = if (isExpanded) 0.11f else 0.075f,
+            ),
     ) {
-        // Header row: single tap expands/collapses the physical poles inside this hub
-        Row(
+        // Header + collapsed line preview share one generous clickable target so tapping
+        // anywhere on a collapsed hub card immediately expands its physical poles.
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 62.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) {
+                .clickable {
                     performLightHaptic(view, LightHapticKind.TAP_SOFT)
                     onToggleExpand()
                 }
-                .padding(start = 13.dp, end = 12.dp, top = 11.dp, bottom = if (isExpanded) 10.dp else 9.dp),
+                .testTag("stop_hub_${hub.groupKey}"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 62.dp)
+                    .padding(start = 13.dp, end = 12.dp, top = 11.dp, bottom = if (isExpanded) 10.dp else 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                StopHubEmblem(
+                    isMultiPole = true,
+                    accentColor = accentTint,
+                    hasFavorite = hub.hasFavoriteStop,
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = titleAnnotated,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = tr("${hub.poles.size} paline", "${hub.poles.size} poles"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentTint,
+                            modifier = Modifier
+                                .background(accentTint.copy(alpha = 0.15f), PoleCodePillShape)
+                                .border(1.dp, accentTint.copy(alpha = 0.25f), PoleCodePillShape)
+                                .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                        )
+                        if (hub.distanceLabel != null) {
+                            val distText = if (hub.walkMinutesLabel != null) {
+                                "${hub.distanceLabel} · ${hub.walkMinutesLabel}"
+                            } else {
+                                hub.distanceLabel
+                            }
+                            Text(
+                                text = distText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSubtitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else if (hub.totalDistinctLines > 0) {
+                            Text(
+                                text = tr("${hub.totalDistinctLines} linee", "${hub.totalDistinctLines} lines"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSubtitle,
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(
+                            if (isExpanded) accentTint.copy(alpha = 0.16f) else Color(0x14FFFFFF),
+                            CircleShape,
+                        )
+                        .border(
+                            1.dp,
+                            if (isExpanded) accentTint.copy(alpha = 0.36f) else Color(0x1EFFFFFF),
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = if (isExpanded) {
+                            tr("Comprimi paline", "Collapse poles")
+                        } else {
+                            tr("Mostra paline", "Expand poles")
+                        },
+                        tint = if (isExpanded) accentTint else TextSubtitle,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .graphicsLayer { rotationZ = chevronRotation },
+                    )
+                }
+            }
+
+            // Collapsed compact line preview (smoothly folds away when individual poles expand)
+            AnimatedVisibility(
+                visible = !isExpanded && hub.previewLines.isNotEmpty(),
+                enter = expandVertically(animationSpec = tween(160)) + fadeIn(tween(150)),
+                exit = shrinkVertically(animationSpec = tween(130)) + fadeOut(tween(100)),
+            ) {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 60.dp, end = 14.dp, bottom = 11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    for (chip in hub.previewLines) {
+                        StopLineChipBadge(chip = chip)
+                    }
+                    if (hub.overflowLineCount > 0) {
+                        StopLineOverflowPill(count = hub.overflowLineCount)
+                    }
+                }
+            }
+        }
+
+        // Expanded physical poles connected by a transit stem rail + optional in-hub line filter pills
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = expandVertically(
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+            ) + fadeIn(tween(170)),
+            exit = shrinkVertically(
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = 540f),
+            ) + fadeOut(tween(115)),
+        ) {
+            val filteredPoles = remember(hub, selectedHubLine) {
+                StopSearchGrouping.filterHubPolesForLine(hub, selectedHubLine)
+            }
+            val visiblePoles = if (showAllPoles || selectedHubLine != null || filteredPoles.size <= MAX_INITIAL_POLES_IN_HUB) {
+                filteredPoles
+            } else {
+                filteredPoles.subList(0, MAX_INITIAL_POLES_IN_HUB)
+            }
+            val hiddenPolesCount = (filteredPoles.size - visiblePoles.size).coerceAtLeast(0)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 13.dp)
+                        .height(1.dp)
+                        .background(HubDividerColor),
+                )
+                if (hub.allLineChips.size >= 2) {
+                    HubInCardLineFilterRow(
+                        hubGroupKey = hub.groupKey,
+                        lines = hub.allLineChips,
+                        selectedLine = selectedHubLine,
+                        onSelectLine = { next ->
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            selectedHubLine = if (selectedHubLine.equals(next, ignoreCase = true)) null else next
+                        },
+                        contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                visiblePoles.forEachIndexed { index, pole ->
+                    HubPoleSubRow(
+                        pole = pole,
+                        isFirst = index == 0,
+                        isLast = index == visiblePoles.lastIndex && hiddenPolesCount == 0,
+                        starPath = starPath,
+                        starOutlineStroke = starOutlineStroke,
+                        onSelect = { onSelectStop(pole.entry) },
+                        onToggleFavorite = { onToggleFavoriteStop(pole.entry.toTransitStop()) },
+                    )
+                }
+                if (hiddenPolesCount > 0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 42.dp, end = 13.dp, top = 4.dp, bottom = 2.dp)
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color(0x14FFFFFF), RoundedCornerShape(11.dp))
+                            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(11.dp))
+                            .clickable {
+                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                showAllPoles = true
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = tr(
+                                "Mostra altre $hiddenPolesCount paline",
+                                "Show $hiddenPolesCount more poles",
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = secondaryAccent,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clickable in-hub line filter strip ("Tutte" + hub lines) that narrows a multi-pole hub
+ * down to only the poles serving the tapped line and spotlights that line's exact destination.
+ */
+@Composable
+internal fun HubInCardLineFilterRow(
+    hubGroupKey: String,
+    lines: List<StopLineChipData>,
+    selectedLine: String?,
+    onSelectLine: (String?) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+    modifier: Modifier = Modifier,
+) {
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("hub_line_filter_row_$hubGroupKey"),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item(key = "hub_line_all") {
+            val isAll = selectedLine == null
+            val interaction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 32.dp)
+                    .glassInteractive(interactionSource = interaction, hapticKind = null) {
+                        onSelectLine(null)
+                    }
+                    .background(
+                        if (isAll) secondaryAccent.copy(alpha = 0.22f) else Color(0x14FFFFFF),
+                        RoundedCornerShape(999.dp),
+                    )
+                    .border(
+                        1.dp,
+                        if (isAll) secondaryAccent.copy(alpha = 0.65f) else Color(0x1EFFFFFF),
+                        RoundedCornerShape(999.dp),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("hub_line_filter_${hubGroupKey}_all"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = tr("Tutte", "All"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isAll) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isAll) secondaryAccent else TextSubtitle,
+                )
+            }
+        }
+        items(
+            items = lines,
+            key = { "hub_line_${it.code}" },
+        ) { chip ->
+            val isSelected = selectedLine != null && selectedLine.equals(chip.code, ignoreCase = true)
+            val interaction = remember { MutableInteractionSource() }
+            val pillFill = when {
+                isSelected -> secondaryAccent
+                chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.20f)
+                chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.13f)
+                else -> Color(0x14FFFFFF)
+            }
+            val pillBorder = when {
+                isSelected -> secondaryAccent
+                chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.62f)
+                chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.42f)
+                else -> Color(0x20FFFFFF)
+            }
+            val pillTextColor = when {
+                isSelected -> onSecondaryAccent
+                chip.tier == StopLineChipTier.ACTIVE -> primaryAccent
+                else -> TextPrimary
+            }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 32.dp)
+                    .glassInteractive(interactionSource = interaction, hapticKind = null) {
+                        onSelectLine(chip.code)
+                    }
+                    .background(pillFill, RoundedCornerShape(999.dp))
+                    .border(1.dp, pillBorder, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("hub_line_filter_${hubGroupKey}_${chip.code}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = chip.code,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isSelected || chip.tier == StopLineChipTier.ACTIVE) FontWeight.Bold else FontWeight.SemiBold,
+                    color = pillTextColor,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact selectable master-list card for multi-pole hubs in the tablet 2-pane layout.
+ * Tapping selects this hub into the live right-hand Detail Inspector without accordion shifting.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun StopHubTabletMasterRow(
+    hub: StopHubUiModel,
+    isSelected: Boolean,
+    highlightTokens: List<String>,
+    onSelectHub: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val accentTint = if (hub.hasActiveLine) primaryAccent else secondaryAccent
+
+    val cardFill by animateColorAsState(
+        targetValue = when {
+            isSelected -> Color(0xFF1D273B)
+            hub.hasActiveLine || hub.hasQueryLineMatch -> HubCardHighlightFill
+            else -> HubCardFill
+        },
+        animationSpec = tween(160),
+        label = "tablet_hub_fill",
+    )
+    val cardBorder by animateColorAsState(
+        targetValue = when {
+            isSelected -> accentTint.copy(alpha = 0.65f)
+            hub.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.38f)
+            hub.hasActiveLine -> primaryAccent.copy(alpha = 0.32f)
+            else -> HubCardBorderIdle
+        },
+        animationSpec = tween(160),
+        label = "tablet_hub_border",
+    )
+    val titleAnnotated = remember(hub.displayName, highlightTokens, secondaryAccent) {
+        buildHighlightedStopTitle(hub.displayName, highlightTokens, secondaryAccent)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .liquidGlassCardSurface(
+                shape = HubCardShape,
+                baseFill = cardFill,
+                rimColor = cardBorder,
+                topSheenAlpha = if (isSelected) 0.13f else 0.07f,
+            )
+            .drawBehind {
+                if (isSelected) {
+                    val barW = 3.5.dp.toPx()
+                    val vPad = 12.dp.toPx()
+                    drawRoundRect(
+                        color = accentTint,
+                        topLeft = Offset(0f, vPad),
+                        size = Size(barW, (size.height - vPad * 2f).coerceAtLeast(16f)),
+                        cornerRadius = CornerRadius(barW, barW),
+                    )
+                }
+            }
+            .clickable {
+                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                onSelectHub()
+            }
+            .padding(start = 13.dp, end = 10.dp, top = 11.dp, bottom = 10.dp)
+            .testTag("stop_hub_${hub.groupKey}"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             StopHubEmblem(
                 isMultiPole = true,
@@ -229,17 +658,17 @@ internal fun StopHubAccordionCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = accentTint,
                         modifier = Modifier
-                            .background(accentTint.copy(alpha = 0.14f), PoleCodePillShape)
+                            .background(accentTint.copy(alpha = 0.15f), PoleCodePillShape)
+                            .border(1.dp, accentTint.copy(alpha = 0.25f), PoleCodePillShape)
                             .padding(horizontal = 6.dp, vertical = 1.5.dp),
                     )
                     if (hub.distanceLabel != null) {
-                        val distText = if (hub.walkMinutesLabel != null) {
-                            "${hub.distanceLabel} · ${hub.walkMinutesLabel}"
-                        } else {
-                            hub.distanceLabel
-                        }
                         Text(
-                            text = distText,
+                            text = if (hub.walkMinutesLabel != null) {
+                                "${hub.distanceLabel} · ${hub.walkMinutesLabel}"
+                            } else {
+                                hub.distanceLabel
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSubtitle,
                             maxLines = 1,
@@ -255,38 +684,19 @@ internal fun StopHubAccordionCard(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .background(Color(0x14FFFFFF), CircleShape)
-                    .border(1.dp, Color(0x1EFFFFFF), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) {
-                        tr("Comprimi paline", "Collapse poles")
-                    } else {
-                        tr("Mostra paline", "Expand poles")
-                    },
-                    tint = if (isExpanded) accentTint else TextSubtitle,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .graphicsLayer { rotationZ = chevronRotation },
-                )
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = if (isSelected) accentTint else TextTertiary,
+                modifier = Modifier.size(18.dp),
+            )
         }
 
-        // Collapsed compact line preview (smoothly folds away when individual poles expand)
-        AnimatedVisibility(
-            visible = !isExpanded && hub.previewLines.isNotEmpty(),
-            enter = expandVertically(animationSpec = tween(160)) + fadeIn(tween(150)),
-            exit = shrinkVertically(animationSpec = tween(130)) + fadeOut(tween(100)),
-        ) {
+        if (hub.previewLines.isNotEmpty()) {
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 60.dp, end = 14.dp, bottom = 11.dp),
+                    .padding(start = 46.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -298,83 +708,12 @@ internal fun StopHubAccordionCard(
                 }
             }
         }
-
-        // Expanded physical poles connected by a transit stem rail
-        AnimatedVisibility(
-            visible = isExpanded,
-            enter = expandVertically(
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
-            ) + fadeIn(tween(170)),
-            exit = shrinkVertically(
-                animationSpec = spring(dampingRatio = 0.92f, stiffness = 540f),
-            ) + fadeOut(tween(115)),
-        ) {
-            val visiblePoles = if (showAllPoles || hub.poles.size <= MAX_INITIAL_POLES_IN_HUB) {
-                hub.poles
-            } else {
-                hub.poles.subList(0, MAX_INITIAL_POLES_IN_HUB)
-            }
-            val hiddenPolesCount = (hub.poles.size - visiblePoles.size).coerceAtLeast(0)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 13.dp)
-                        .height(1.dp)
-                        .background(HubDividerColor),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                visiblePoles.forEachIndexed { index, pole ->
-                    HubPoleSubRow(
-                        pole = pole,
-                        isFirst = index == 0,
-                        isLast = index == visiblePoles.lastIndex && hiddenPolesCount == 0,
-                        starPath = starPath,
-                        starOutlineStroke = starOutlineStroke,
-                        onSelect = { onSelectStop(pole.entry) },
-                        onToggleFavorite = { onToggleFavoriteStop(pole.entry.toTransitStop()) },
-                    )
-                }
-                if (hiddenPolesCount > 0) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 42.dp, end = 13.dp, top = 4.dp, bottom = 2.dp)
-                            .heightIn(min = 40.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(Color(0x12FFFFFF), RoundedCornerShape(11.dp))
-                            .border(1.dp, Color(0x1CFFFFFF), RoundedCornerShape(11.dp))
-                            .clickable {
-                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                                showAllPoles = true
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = tr(
-                                "Mostra altre $hiddenPolesCount paline",
-                                "Show $hiddenPolesCount more poles",
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = secondaryAccent,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HubPoleSubRow(
+internal fun HubPoleSubRow(
     pole: StopPoleUiModel,
     isFirst: Boolean,
     isLast: Boolean,
@@ -391,6 +730,9 @@ private fun HubPoleSubRow(
         pole.hasActiveLine -> primaryAccent
         pole.isFavoriteStop -> primaryAccent.copy(alpha = 0.85f)
         else -> secondaryAccent.copy(alpha = 0.72f)
+    }
+    val remainingLines = remember(pole) {
+        StopSearchGrouping.remainingLinesWithoutFocus(pole)
     }
 
     Row(
@@ -447,7 +789,7 @@ private fun HubPoleSubRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (pole.focusLineCode != null && pole.focusLineTier != null) {
+                if (pole.focusLineCode != null && pole.focusLineTier != null && pole.primaryDirectionLabel != null) {
                     StopLineChipBadge(
                         chip = StopLineChipData(pole.focusLineCode, pole.focusLineTier),
                         compact = true,
@@ -466,7 +808,7 @@ private fun HubPoleSubRow(
                 )
             }
 
-            // Second row: #code badge + capolinea tag + lines on this exact pole
+            // Second row: #code badge + capolinea tag + deduplicated remaining lines on this exact pole
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -482,10 +824,7 @@ private fun HubPoleSubRow(
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
-                for (chip in pole.visibleLines) {
-                    if (chip.code.equals(pole.focusLineCode, ignoreCase = true) && pole.visibleLines.size == 1) {
-                        continue
-                    }
+                for (chip in remainingLines) {
                     StopLineChipBadge(chip = chip)
                 }
                 if (pole.overflowLineCount > 0) {
@@ -494,7 +833,7 @@ private fun HubPoleSubRow(
             }
         }
 
-        // Quick favorite star (48dp touch zone) + subtle go chevron
+        // Quick favorite star (accessible 48dp touch zone) + subtle go chevron
         StopStarToggleButton(
             isFavorite = pole.isFavoriteStop,
             stopName = pole.entry.displayName,
@@ -529,14 +868,20 @@ internal fun SingleStopGlassCard(
     starOutlineStroke: Stroke,
     onSelect: (StopSearchEntry) -> Unit,
     onToggleFavoriteStop: (TransitStop) -> Unit,
+    isHighlightedSelection: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val accentTint = if (pole.hasActiveLine) primaryAccent else secondaryAccent
-    val cardFill = if (pole.hasActiveLine || pole.hasQueryLineMatch) HubCardHighlightFill else HubCardFill
+    val cardFill = when {
+        isHighlightedSelection -> Color(0xFF1D273B)
+        pole.hasActiveLine || pole.hasQueryLineMatch -> HubCardHighlightFill
+        else -> HubCardFill
+    }
     val cardBorder = when {
+        isHighlightedSelection -> accentTint.copy(alpha = 0.62f)
         pole.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.44f)
         pole.hasActiveLine -> primaryAccent.copy(alpha = 0.36f)
         else -> HubCardBorderIdle
@@ -544,16 +889,22 @@ internal fun SingleStopGlassCard(
     val titleAnnotated = remember(pole.entry.displayName, highlightTokens, secondaryAccent) {
         buildHighlightedStopTitle(pole.entry.displayName, highlightTokens, secondaryAccent)
     }
+    val remainingLines = remember(pole) {
+        StopSearchGrouping.remainingLinesWithoutFocus(pole)
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 68.dp)
-            .clip(HubCardShape)
-            .background(cardFill, HubCardShape)
-            .border(width = 1.dp, color = cardBorder, shape = HubCardShape)
+            .liquidGlassCardSurface(
+                shape = HubCardShape,
+                baseFill = cardFill,
+                rimColor = cardBorder,
+                topSheenAlpha = if (isHighlightedSelection) 0.12f else 0.075f,
+            )
             .clickable { onSelect(pole.entry) }
-            .padding(start = 13.dp, end = 6.dp, top = 11.dp, bottom = 11.dp)
+            .padding(start = 13.dp, end = 4.dp, top = 11.dp, bottom = 11.dp)
             .testTag("stop_search_item_${pole.entry.stopId}"),
         verticalAlignment = Alignment.Top,
     ) {
@@ -623,12 +974,12 @@ internal fun SingleStopGlassCard(
                 }
             }
 
-            if (pole.visibleLines.isNotEmpty()) {
+            if (remainingLines.isNotEmpty() || pole.overflowLineCount > 0) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    for (chip in pole.visibleLines) {
+                    for (chip in remainingLines) {
                         StopLineChipBadge(chip = chip)
                     }
                     if (pole.overflowLineCount > 0) {
@@ -656,7 +1007,7 @@ internal fun SingleStopGlassCard(
 }
 
 @Composable
-private fun StopHubEmblem(
+internal fun StopHubEmblem(
     isMultiPole: Boolean,
     accentColor: Color,
     hasFavorite: Boolean,
@@ -665,7 +1016,7 @@ private fun StopHubEmblem(
     val emblemBrush = remember(accentColor) {
         Brush.linearGradient(
             colors = listOf(
-                accentColor.copy(alpha = 0.24f),
+                accentColor.copy(alpha = 0.26f),
                 accentColor.copy(alpha = 0.08f),
             ),
         )
@@ -674,7 +1025,7 @@ private fun StopHubEmblem(
         modifier = modifier
             .size(36.dp)
             .background(emblemBrush, EmblemShape)
-            .border(1.dp, accentColor.copy(alpha = 0.34f), EmblemShape),
+            .border(1.dp, accentColor.copy(alpha = 0.36f), EmblemShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -790,7 +1141,7 @@ internal fun StopLineChipBadge(
 }
 
 @Composable
-private fun StopLineOverflowPill(count: Int) {
+internal fun StopLineOverflowPill(count: Int) {
     Text(
         text = "+$count",
         style = MaterialTheme.typography.labelSmall,
@@ -800,13 +1151,14 @@ private fun StopLineOverflowPill(count: Int) {
 }
 
 @Composable
-private fun StopStarToggleButton(
+internal fun StopStarToggleButton(
     isFavorite: Boolean,
     stopName: String,
     stopId: String,
     starPath: Path,
     starOutlineStroke: Stroke,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val starColor by animateColorAsState(
@@ -825,8 +1177,8 @@ private fun StopStarToggleButton(
         tr("Salva $stopName nei preferiti", "Save $stopName to favorites")
     }
     Box(
-        modifier = Modifier
-            .size(44.dp)
+        modifier = modifier
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(
                 role = Role.Button,

@@ -128,4 +128,66 @@ class StopSearchHubGroupingTest {
         assertEquals("318", favFiltered.results.first().stopId)
         assertEquals(2, favFiltered.unfilteredMatchCount)
     }
+
+    @Test
+    fun filterHubPolesForLine_filtersMatchingPolesAndSpotlightsExactLineDirection() {
+        val pnNord = StopSearchEntry(
+            stopId = "40",
+            stopCode = "40",
+            name = "PORTA NUOVA",
+            lat = 45.0622,
+            lon = 7.6786,
+            lines = listOf("4", "12", "55"),
+            headsigns = listOf("Falchera", "Allason Cap"),
+            lineHeadsigns = mapOf("4" to "Falchera", "12" to "Allason Cap", "55" to "Vanchiglia"),
+        )
+        val pnSud = StopSearchEntry(
+            stopId = "41",
+            stopCode = "41",
+            name = "PORTA NUOVA",
+            lat = 45.0616,
+            lon = 7.6789,
+            lines = listOf("12", "68"),
+            headsigns = listOf("Allamano", "Cafasso"),
+            lineHeadsigns = mapOf("12" to "Allamano", "68" to "Cafasso"),
+        )
+        val pnEst = StopSearchEntry(
+            stopId = "42",
+            stopCode = "42",
+            name = "PORTA NUOVA",
+            lat = 45.0619,
+            lon = 7.6791,
+            lines = listOf("55", "68"),
+            headsigns = listOf("Cafasso"),
+            lineHeadsigns = mapOf("55" to "Gerbido", "68" to "Cafasso"),
+        )
+
+        val hub = StopSearchGrouping.groupStopsIntoHubs(
+            entries = listOf(pnNord, pnSud, pnEst),
+            query = "Porta Nuova",
+            selectedLine = "4",
+            favoriteLines = emptySet(),
+            favoriteStopIds = emptySet(),
+        ).single()
+
+        assertEquals(3, hub.poles.size)
+        assertTrue(hub.allLineChips.map { it.code }.containsAll(listOf("4", "12", "55", "68")))
+
+        // Filtering inside hub by line 55 keeps only poles 40 & 42 and spotlights line 55 headsigns
+        val line55Poles = StopSearchGrouping.filterHubPolesForLine(hub, "55")
+        assertEquals(listOf("40", "42"), line55Poles.map { it.entry.stopId })
+        assertEquals("55", line55Poles[0].focusLineCode)
+        assertEquals("Vanchiglia", line55Poles[0].primaryDirectionLabel)
+        assertEquals("55", line55Poles[1].focusLineCode)
+        assertEquals("Gerbido", line55Poles[1].primaryDirectionLabel)
+
+        // Focus line badge is NOT duplicated in remainingLinesWithoutFocus
+        val remaining40 = StopSearchGrouping.remainingLinesWithoutFocus(line55Poles[0])
+        assertTrue(remaining40.none { it.code.equals("55", ignoreCase = true) })
+        assertTrue(remaining40.any { it.code == "4" })
+        assertTrue(remaining40.any { it.code == "12" })
+
+        // Clearing filter restores all 3 poles
+        assertEquals(3, StopSearchGrouping.filterHubPolesForLine(hub, null).size)
+    }
 }

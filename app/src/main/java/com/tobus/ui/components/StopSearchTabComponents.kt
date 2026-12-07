@@ -2,6 +2,7 @@ package com.tobus.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Search
@@ -47,13 +46,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.GttFleetAnalyzer
@@ -75,6 +79,7 @@ import com.tobus.ui.viewmodel.UserLocationState
 import kotlin.math.roundToInt
 
 private val RecentChipShape = RoundedCornerShape(13.dp)
+private val FavoriteCardShape = RoundedCornerShape(17.dp)
 private val FilterChipShape = RoundedCornerShape(999.dp)
 private val EmptyCardShape = RoundedCornerShape(20.dp)
 
@@ -99,6 +104,8 @@ internal fun StopSearchTabContent(
     onToggleFavoriteStop: (TransitStop) -> Unit,
     onClearRecentStops: () -> Unit,
     onDismiss: () -> Unit,
+    isTabletWide: Boolean = false,
+    onRequestUserLocation: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -136,7 +143,7 @@ internal fun StopSearchTabContent(
         )
     }
 
-    // Track per-hub expand state; when searching, auto-expand the #1 top multi-pole hub
+    // Track per-hub expand state on phone; when searching, auto-expand the #1 top multi-pole hub
     // so the user immediately sees both sides of the street with zero extra taps!
     var expandedByHubKey by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     LaunchedEffect(trimmedQuery, activeFilter) {
@@ -164,22 +171,31 @@ internal fun StopSearchTabContent(
         }
     }
 
+    val horizontalPad = if (isTabletWide) 24.dp else 20.dp
+
     Column(modifier = modifier) {
-        // 1. Sleek Quick-Filter Chip Rail
+        // 1. Sleek Quick-Filter Chip Rail (including 1-tap GPS activation when location is off)
         StopSearchFilterBar(
             activeFilter = activeFilter,
             selectedLine = selectedLine,
             hasFavoriteLines = favoriteLines.isNotEmpty(),
             hasUserLocation = userLocation != null,
+            horizontalPadding = horizontalPad,
             onSelectFilter = { next ->
                 performLightHaptic(view, LightHapticKind.TAP_SOFT)
                 onSelectFilter(next)
             },
+            onRequestUserLocation = onRequestUserLocation?.let { req ->
+                {
+                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    req()
+                }
+            },
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(if (isTabletWide) 12.dp else 8.dp))
 
-        // 2. Main scrollable body
+        // 2. Main adaptive body (Tablet 2-Pane Master-Detail vs Phone single column)
         when {
             isLoadingStopIndex && hubs.isEmpty() && (!isQueryEmpty || favoriteStops.isEmpty()) -> {
                 Box(
@@ -191,8 +207,11 @@ internal fun StopSearchTabContent(
                 ) {
                     Row(
                         modifier = Modifier
-                            .background(Color(0xFF151A26), RoundedCornerShape(16.dp))
-                            .border(1.dp, Color(0x20FFFFFF), RoundedCornerShape(16.dp))
+                            .liquidGlassCardSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                baseFill = HubCardFill,
+                                rimColor = HubCardBorderIdle,
+                            )
                             .padding(horizontal = 18.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
@@ -225,7 +244,32 @@ internal fun StopSearchTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = horizontalPad),
+                )
+            }
+
+            isTabletWide && hubs.isNotEmpty() -> {
+                val showDiscoverySections = isQueryEmpty && activeFilter == StopSearchFilterMode.ALL
+                StopSearchTabletMasterDetailContent(
+                    hubs = hubs,
+                    favoriteStops = favoriteStops,
+                    recentSearchedStops = recentSearchedStops,
+                    showDiscoverySections = showDiscoverySections,
+                    isQueryEmpty = isQueryEmpty,
+                    activeFilter = activeFilter,
+                    selectedLine = selectedLine,
+                    userLocation = userLocation,
+                    highlightTokens = highlightTokens,
+                    stopListState = stopListState,
+                    starPath = starPath,
+                    starOutlineStroke = starOutlineStroke,
+                    onSelectFilter = onSelectFilter,
+                    onSelectStop = selectStopAndDismiss,
+                    onToggleFavoriteStop = latestOnToggleFavoriteStop,
+                    onClearRecentStops = onClearRecentStops,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                 )
             }
 
@@ -240,7 +284,7 @@ internal fun StopSearchTabContent(
                         .weight(1f)
                         .testTag("stop_search_results_list"),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 22.dp),
+                    contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 2.dp, bottom = 22.dp),
                 ) {
                     // Discovery Home: Recent searched stops strip
                     if (showDiscoverySections && recentSearchedStops.isNotEmpty()) {
@@ -256,39 +300,19 @@ internal fun StopSearchTabContent(
                         }
                     }
 
-                    // Discovery Home: Favorite stops quick access
+                    // Discovery Home: Compact Horizontal Favorite Stops Carousel
                     if (showDiscoverySections && favoriteStops.isNotEmpty()) {
-                        item(key = "stop_fav_header", contentType = "section_header") {
-                            StopSectionHeaderRow(
-                                icon = Icons.Rounded.Star,
-                                iconTint = primaryAccent,
-                                title = tr("Fermate preferite", "Favorite stops"),
-                                badgeText = "${favoriteStops.size}",
-                                modifier = Modifier.padding(top = if (recentSearchedStops.isNotEmpty()) 4.dp else 0.dp),
-                            )
-                        }
-                        items(
-                            items = favoriteStops,
-                            key = { "fav_stop_${it.stopId}" },
-                            contentType = { "fav_stop_row" },
-                        ) { fav ->
-                            FavoriteStopCompactRow(
-                                fav = fav,
+                        item(key = "stop_fav_carousel", contentType = "fav_carousel") {
+                            FavoriteStopsHorizontalSection(
+                                favoriteStops = favoriteStops,
                                 userLat = userLat,
                                 userLon = userLon,
-                                onClick = {
-                                    selectStopAndDismiss(
-                                        StopSearchEntry(
-                                            stopId = fav.stopId,
-                                            stopCode = fav.stopCode,
-                                            name = fav.name,
-                                            lat = fav.lat,
-                                            lon = fav.lon,
-                                            lines = listOfNotNull(fav.lineCode.takeIf { it.isNotBlank() }),
-                                            headsigns = listOfNotNull(fav.terminusName?.takeIf { it.isNotBlank() }),
-                                        ),
-                                    )
-                                },
+                                starPath = starPath,
+                                starOutlineStroke = starOutlineStroke,
+                                cardWidthDp = 240.dp,
+                                onSelectStop = selectStopAndDismiss,
+                                onToggleFavoriteStop = latestOnToggleFavoriteStop,
+                                modifier = Modifier.padding(top = if (recentSearchedStops.isNotEmpty()) 4.dp else 0.dp),
                             )
                         }
                     }
@@ -332,7 +356,7 @@ internal fun StopSearchTabContent(
                                 },
                                 modifier = Modifier.padding(
                                     top = if (showDiscoverySections && (recentSearchedStops.isNotEmpty() || favoriteStops.isNotEmpty())) {
-                                        6.dp
+                                        4.dp
                                     } else {
                                         0.dp
                                     },
@@ -386,7 +410,9 @@ private fun StopSearchFilterBar(
     selectedLine: String,
     hasFavoriteLines: Boolean,
     hasUserLocation: Boolean,
+    horizontalPadding: Dp,
     onSelectFilter: (StopSearchFilterMode) -> Unit,
+    onRequestUserLocation: (() -> Unit)?,
 ) {
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
@@ -396,7 +422,7 @@ private fun StopSearchFilterBar(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("stop_search_filter_bar"),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item(key = "filter_all") {
@@ -468,6 +494,18 @@ private fun StopSearchFilterBar(
                     modifier = Modifier.testTag("stop_filter_nearby"),
                 )
             }
+        } else if (onRequestUserLocation != null) {
+            item(key = "filter_enable_location") {
+                StopFilterGlassChip(
+                    label = tr("Attiva posizione", "Enable location"),
+                    icon = ToBusIcons.MyLocation,
+                    selected = false,
+                    accentColor = secondaryAccent,
+                    subtleAccentOutline = true,
+                    onClick = onRequestUserLocation,
+                    modifier = Modifier.testTag("stop_filter_enable_location"),
+                )
+            }
         }
     }
 }
@@ -479,21 +517,34 @@ private fun StopFilterGlassChip(
     selected: Boolean,
     accentColor: Color,
     onClick: () -> Unit,
+    subtleAccentOutline: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val fillColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.20f) else Color(0xFF151A26),
+        targetValue = when {
+            selected -> accentColor.copy(alpha = 0.22f)
+            subtleAccentOutline -> accentColor.copy(alpha = 0.09f)
+            else -> HubCardFill
+        },
         animationSpec = tween(160),
         label = "filter_chip_fill",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.65f) else Color(0x22FFFFFF),
+        targetValue = when {
+            selected -> accentColor.copy(alpha = 0.70f)
+            subtleAccentOutline -> accentColor.copy(alpha = 0.42f)
+            else -> Color(0x26FFFFFF)
+        },
         animationSpec = tween(160),
         label = "filter_chip_border",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) accentColor else TextBody,
+        targetValue = when {
+            selected -> accentColor
+            subtleAccentOutline -> accentColor
+            else -> TextBody
+        },
         animationSpec = tween(160),
         label = "filter_chip_text",
     )
@@ -502,8 +553,12 @@ private fun StopFilterGlassChip(
         modifier = modifier
             .heightIn(min = 38.dp)
             .glassInteractive(interactionSource = interaction, hapticKind = null, onClick = onClick)
-            .background(fillColor, FilterChipShape)
-            .border(1.dp, borderColor, FilterChipShape)
+            .liquidGlassCardSurface(
+                shape = FilterChipShape,
+                baseFill = fillColor,
+                rimColor = borderColor,
+                topSheenAlpha = if (selected) 0.12f else 0.06f,
+            )
             .padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -519,14 +574,14 @@ private fun StopFilterGlassChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (selected || subtleAccentOutline) FontWeight.SemiBold else FontWeight.Medium,
             color = contentColor,
         )
     }
 }
 
 @Composable
-private fun RecentSearchedStopsSection(
+internal fun RecentSearchedStopsSection(
     recentStops: List<StopSearchEntry>,
     onSelectStop: (StopSearchEntry) -> Unit,
     onClear: () -> Unit,
@@ -534,7 +589,7 @@ private fun RecentSearchedStopsSection(
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -568,9 +623,12 @@ private fun RecentSearchedStopsSection(
                 Row(
                     modifier = Modifier
                         .heightIn(min = 40.dp)
-                        .clip(RecentChipShape)
-                        .background(Color(0xFF161C29), RecentChipShape)
-                        .border(1.dp, Color(0x22FFFFFF), RecentChipShape)
+                        .liquidGlassCardSurface(
+                            shape = RecentChipShape,
+                            baseFill = Color(0xFF161C29),
+                            rimColor = Color(0x26FFFFFF),
+                            topSheenAlpha = 0.07f,
+                        )
                         .clickable { onSelectStop(entry) }
                         .padding(horizontal = 11.dp, vertical = 8.dp)
                         .testTag("recent_stop_chip_${entry.stopId}"),
@@ -600,13 +658,80 @@ private fun RecentSearchedStopsSection(
     }
 }
 
+/**
+ * Compact horizontal carousel of Liquid Glass favorite stop cards so users with many saved stops
+ * still see "Vicino a te" immediately above the fold on both phone and tablet.
+ */
 @Composable
-private fun FavoriteStopCompactRow(
+internal fun FavoriteStopsHorizontalSection(
+    favoriteStops: List<FavoriteStop>,
+    userLat: Double?,
+    userLon: Double?,
+    starPath: Path,
+    starOutlineStroke: Stroke,
+    cardWidthDp: Dp,
+    onSelectStop: (StopSearchEntry) -> Unit,
+    onToggleFavoriteStop: (TransitStop) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        StopSectionHeaderRow(
+            icon = Icons.Rounded.Star,
+            iconTint = primaryAccent,
+            title = tr("Fermate preferite", "Favorite stops"),
+            badgeText = "${favoriteStops.size}",
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(end = 4.dp),
+        ) {
+            items(
+                items = favoriteStops,
+                key = { "fav_stop_${it.stopId}" },
+            ) { fav ->
+                FavoriteStopGlassCard(
+                    fav = fav,
+                    userLat = userLat,
+                    userLon = userLon,
+                    starPath = starPath,
+                    starOutlineStroke = starOutlineStroke,
+                    cardWidth = cardWidthDp,
+                    onClick = {
+                        onSelectStop(
+                            StopSearchEntry(
+                                stopId = fav.stopId,
+                                stopCode = fav.stopCode,
+                                name = fav.name,
+                                lat = fav.lat,
+                                lon = fav.lon,
+                                lines = listOfNotNull(fav.lineCode.takeIf { it.isNotBlank() }),
+                                headsigns = listOfNotNull(fav.terminusName?.takeIf { it.isNotBlank() }),
+                            ),
+                        )
+                    },
+                    onToggleFavorite = { onToggleFavoriteStop(fav.toTransitStop()) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoriteStopGlassCard(
     fav: FavoriteStop,
     userLat: Double?,
     userLon: Double?,
+    starPath: Path,
+    starOutlineStroke: Stroke,
+    cardWidth: Dp,
     onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
 ) {
+    val view = LocalView.current
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val distLabel = remember(fav.lat, fav.lon, userLat, userLon) {
@@ -621,42 +746,30 @@ private fun FavoriteStopCompactRow(
     val shortDir = remember(fav.terminusName) {
         fav.terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
     }
+    val removeCd = tr("Rimuovi $displayName dai preferiti", "Remove $displayName from favorites")
 
-    Row(
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF191F2E), RoundedCornerShape(16.dp))
-            .border(1.dp, primaryAccent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 10.dp)
-            .testTag("favorite_stop_search_row_${fav.stopId}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .background(primaryAccent.copy(alpha = 0.16f), RoundedCornerShape(11.dp))
-                .border(1.dp, primaryAccent.copy(alpha = 0.34f), RoundedCornerShape(11.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Star,
-                contentDescription = null,
-                tint = primaryAccent,
-                modifier = Modifier.size(17.dp),
+            .width(cardWidth)
+            .heightIn(min = 82.dp)
+            .liquidGlassCardSurface(
+                shape = FavoriteCardShape,
+                baseFill = Color(0xFF192030),
+                rimColor = primaryAccent.copy(alpha = 0.36f),
+                topSheenAlpha = 0.10f,
             )
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)
+            .testTag("favorite_stop_search_row_${fav.stopId}"),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = displayName,
@@ -664,52 +777,77 @@ private fun FavoriteStopCompactRow(
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
-                PoleCodeMicroPill(code = fav.stopCode)
-            }
-            if (shortDir != null || fav.lineCode.isNotBlank()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (fav.lineCode.isNotBlank()) {
-                        StopLineChipBadge(
-                            chip = StopLineChipData(fav.lineCode, StopLineChipTier.FAVORITE),
-                            compact = true,
-                        )
-                    }
-                    if (shortDir != null) {
+                    PoleCodeMicroPill(code = fav.stopCode)
+                    if (distLabel != null) {
                         Text(
-                            text = "→ $shortDir",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSubtitle,
+                            text = distLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = secondaryAccent,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
+
+            // Accessible 48dp direct unfavorite star action
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) {
+                        performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
+                        onToggleFavorite()
+                    }
+                    .semantics { contentDescription = removeCd }
+                    .testTag("favorite_stop_remove_${fav.stopId}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.size(30.dp)) {
+                    drawPath(
+                        path = starPath,
+                        color = primaryAccent,
+                        style = Fill,
+                    )
+                }
+            }
         }
 
-        if (distLabel != null) {
-            Text(
-                text = distLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = secondaryAccent,
-            )
+        if (shortDir != null || fav.lineCode.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (fav.lineCode.isNotBlank()) {
+                    StopLineChipBadge(
+                        chip = StopLineChipData(fav.lineCode, StopLineChipTier.FAVORITE),
+                        compact = true,
+                    )
+                }
+                if (shortDir != null) {
+                    Text(
+                        text = "→ $shortDir",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = TextTertiary,
-            modifier = Modifier.size(16.dp),
-        )
     }
 }
 
 @Composable
-private fun StopSectionHeaderRow(
+internal fun StopSectionHeaderRow(
     icon: ImageVector,
     iconTint: Color,
     title: String,
@@ -784,8 +922,12 @@ private fun StopSearchEmptyOrRecoveryState(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF151A26), EmptyCardShape)
-                .border(1.dp, Color(0x20FFFFFF), EmptyCardShape)
+                .liquidGlassCardSurface(
+                    shape = EmptyCardShape,
+                    baseFill = HubCardFill,
+                    rimColor = HubCardBorderIdle,
+                    topSheenAlpha = 0.08f,
+                )
                 .padding(horizontal = 22.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),

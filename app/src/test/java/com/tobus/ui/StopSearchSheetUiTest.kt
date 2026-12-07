@@ -1,0 +1,175 @@
+package com.tobus.ui
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import com.tobus.data.model.FavoriteStop
+import com.tobus.data.model.LineSummary
+import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.TransitStop
+import com.tobus.ui.components.LinePickerSheet
+import com.tobus.ui.theme.ToBusTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-xxhdpi")
+class StopSearchSheetUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun sampleStops(): List<StopSearchEntry> = listOf(
+        StopSearchEntry(
+            stopId = "40",
+            stopCode = "40",
+            name = "PORTA NUOVA",
+            lat = 45.0622,
+            lon = 7.6786,
+            lines = listOf("4", "12", "55"),
+            headsigns = listOf("Falchera", "Allason Cap"),
+            lineHeadsigns = mapOf("4" to "Falchera", "12" to "Allason Cap", "55" to "Vanchiglia"),
+        ),
+        StopSearchEntry(
+            stopId = "41",
+            stopCode = "41",
+            name = "PORTA NUOVA",
+            lat = 45.0616,
+            lon = 7.6789,
+            lines = listOf("12", "68"),
+            headsigns = listOf("Allamano", "Cafasso"),
+            lineHeadsigns = mapOf("12" to "Allamano", "68" to "Cafasso"),
+        ),
+        StopSearchEntry(
+            stopId = "42",
+            stopCode = "42",
+            name = "PORTA NUOVA",
+            lat = 45.0619,
+            lon = 7.6791,
+            lines = listOf("55", "68"),
+            headsigns = listOf("Gerbido", "Cafasso"),
+            lineHeadsigns = mapOf("55" to "Gerbido", "68" to "Cafasso"),
+        ),
+    )
+
+    @Test
+    fun phoneStopsTab_showsLocationEnableChip_horizontalFavorites_andInHubLineFilter() {
+        var locationRequestedCount = 0
+        var toggledFavStop: TransitStop? = null
+        var selectedStop: StopSearchEntry? = null
+        var dismissed = false
+
+        val favStop = FavoriteStop(
+            stopId = "317",
+            stopCode = "317",
+            name = "SANTA RITA",
+            lat = 45.0435,
+            lon = 7.6382,
+            lineCode = "12",
+            directionId = 0,
+            terminusName = "Allason Cap",
+        )
+
+        composeRule.setContent {
+            ToBusTheme {
+                LinePickerSheet(
+                    selectedLine = "4",
+                    activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
+                    favoriteLines = listOf("4", "12"),
+                    favoriteStops = listOf(favStop),
+                    favoriteStopIds = setOf("317"),
+                    stopSearchResults = sampleStops(),
+                    isLoadingStopIndex = false,
+                    userLocation = null,
+                    onSelectLine = {},
+                    onSearchStops = {},
+                    onSelectStop = { selectedStop = it },
+                    onToggleFavoriteStop = { toggledFavStop = it },
+                    onRequestUserLocation = { locationRequestedCount += 1 },
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+
+        // Switch to Stops tab
+        composeRule.onNodeWithTag("picker_tab_stops").performClick()
+        composeRule.waitForIdle()
+
+        // 1. GPS-off discoverability chip is displayed and triggers location request
+        composeRule.onNodeWithTag("stop_filter_enable_location").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, locationRequestedCount)
+
+        // 2. Horizontal favorite stop card is displayed with direct star unfavorite button
+        composeRule.onNodeWithTag("favorite_stop_search_row_317", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("favorite_stop_remove_317", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        assertEquals("317", toggledFavStop?.stopId)
+
+        // 3. Expand multi-pole Porta Nuova hub and filter poles by line 55 inside the card
+        val hubTag = "stop_hub_hub_porta nuova_40_0"
+        composeRule.onNodeWithTag(hubTag).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stop_search_item_41").assertIsDisplayed()
+
+        // Filter hub by line 55 -> pole 41 (lines 12, 68) disappears, poles 40 and 42 remain
+        composeRule.onNodeWithTag("hub_line_filter_hub_porta nuova_40_0_55").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stop_search_item_41").assertDoesNotExist()
+        composeRule.onNodeWithTag("stop_search_item_42").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("42", selectedStop?.stopId)
+        assertTrue(dismissed)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1024dp-h768dp-xxhdpi")
+    fun tabletStopsTab_displaysTwoPaneMasterDetailInspectorAndFiltersPolesLive() {
+        var selectedStop: StopSearchEntry? = null
+        var dismissed = false
+
+        composeRule.setContent {
+            ToBusTheme {
+                LinePickerSheet(
+                    selectedLine = "4",
+                    activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
+                    favoriteLines = listOf("4"),
+                    stopSearchResults = sampleStops(),
+                    isLoadingStopIndex = false,
+                    userLocation = null,
+                    onSelectLine = {},
+                    onSearchStops = {},
+                    onSelectStop = { selectedStop = it },
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+
+        // Switch to Stops tab on 1024dp tablet
+        composeRule.onNodeWithTag("picker_tab_stops").performClick()
+        composeRule.waitForIdle()
+
+        // Right-pane live Hub Inspector is auto-populated with Porta Nuova's 3 poles immediately
+        composeRule.onNodeWithTag("tablet_stop_hub_inspector", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("stop_search_item_40").assertIsDisplayed()
+        composeRule.onNodeWithTag("stop_search_item_41").assertIsDisplayed()
+        composeRule.onNodeWithTag("stop_search_item_42").assertIsDisplayed()
+
+        // Tap line 68 in-inspector filter -> pole 40 (lines 4, 12, 55) is hidden; tap pole 41 opens immediately
+        composeRule.onNodeWithTag("hub_line_filter_hub_porta nuova_40_0_inspector_68").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("stop_search_item_40").assertDoesNotExist()
+        composeRule.onNodeWithTag("stop_search_item_41").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("41", selectedStop?.stopId)
+        assertTrue(dismissed)
+    }
+}

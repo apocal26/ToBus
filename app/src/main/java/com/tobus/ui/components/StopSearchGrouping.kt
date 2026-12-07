@@ -54,6 +54,7 @@ internal data class StopHubUiModel(
     val hasFavoriteLine: Boolean,
     val hasFavoriteStop: Boolean,
     val previewLines: List<StopLineChipData>,
+    val allLineChips: List<StopLineChipData>,
     val overflowLineCount: Int,
     val totalDistinctLines: Int,
 ) {
@@ -65,6 +66,7 @@ internal object StopSearchGrouping {
     private const val MAX_HUB_CLUSTER_METERS = 550.0
     private const val MAX_POLE_LINE_CHIPS = 7
     private const val MAX_HUB_PREVIEW_CHIPS = 7
+    private const val MAX_HUB_FILTER_CHIPS = 16
 
     fun extractQueryTokens(query: String): List<String> {
         val trimmed = query.trim().lowercase(Locale.ITALY)
@@ -363,6 +365,13 @@ internal object StopSearchGrouping {
                 favoriteLinesUpper = favLinesUpper,
                 maxVisible = MAX_HUB_PREVIEW_CHIPS,
             )
+            val (allLineChips, _) = buildOrderedLineChips(
+                lines = unionLines,
+                queryLineTokensUpper = queryLineTokensUpper,
+                selectedLineUpper = selectedUpper,
+                favoriteLinesUpper = favLinesUpper,
+                maxVisible = MAX_HUB_FILTER_CHIPS,
+            )
             val minDist = hub.poles.mapNotNull { it.distanceMeters }.minOrNull()
             val stableKey = if (hub.poles.size == 1) {
                 "single_${hub.poles.first().entry.stopId}"
@@ -381,9 +390,61 @@ internal object StopSearchGrouping {
                 hasFavoriteLine = hub.poles.any { it.hasFavoriteLine },
                 hasFavoriteStop = hub.poles.any { it.isFavoriteStop },
                 previewLines = previewLines,
+                allLineChips = allLineChips,
                 overflowLineCount = overflow,
                 totalDistinctLines = unionLines.size,
             )
         }
+    }
+
+    /**
+     * Filters a hub's physical poles to only those serving [lineCode] and dynamically spotlights
+     * that exact line's headsign (`→ ...`) on each matching pole.
+     * When [lineCode] is null/blank, returns all poles unchanged.
+     */
+    fun filterHubPolesForLine(
+        hub: StopHubUiModel,
+        lineCode: String?,
+    ): List<StopPoleUiModel> {
+        val clean = lineCode?.trim().orEmpty()
+        if (clean.isEmpty()) return hub.poles
+        val targetUpper = clean.uppercase().replace(" ", "")
+        return hub.poles.mapNotNull { pole ->
+            if (targetUpper !in pole.entry.searchLinesUpper) return@mapNotNull null
+            val exactCode = pole.entry.lines.firstOrNull {
+                it.trim().uppercase().replace(" ", "") == targetUpper
+            } ?: clean
+            val specificDir = pole.entry.lineHeadsigns.entries.firstOrNull {
+                it.key.trim().uppercase().replace(" ", "") == targetUpper
+            }?.value?.takeIf { it.isNotBlank() }
+            val reorderedLines = pole.visibleLines.sortedByDescending {
+                it.code.trim().uppercase().replace(" ", "") == targetUpper
+            }.map { chip ->
+                if (chip.code.trim().uppercase().replace(" ", "") == targetUpper) {
+                    chip.copy(tier = StopLineChipTier.QUERY_MATCH)
+                } else {
+                    chip
+                }
+            }
+            pole.copy(
+                focusLineCode = exactCode,
+                focusLineTier = StopLineChipTier.QUERY_MATCH,
+                primaryDirectionLabel = specificDir ?: pole.primaryDirectionLabel,
+                visibleLines = reorderedLines,
+                hasQueryLineMatch = true,
+            )
+        }
+    }
+
+    /**
+     * Returns [StopPoleUiModel.visibleLines] without duplicating the spotlighted focus line badge
+     * when that focus line is already displayed inline next to the pole's direction (`→ ...`).
+     */
+    fun remainingLinesWithoutFocus(pole: StopPoleUiModel): List<StopLineChipData> {
+        val focus = pole.focusLineCode
+        if (focus.isNullOrBlank() || pole.primaryDirectionLabel.isNullOrBlank()) {
+            return pole.visibleLines
+        }
+        return pole.visibleLines.filterNot { it.code.equals(focus, ignoreCase = true) }
     }
 }
