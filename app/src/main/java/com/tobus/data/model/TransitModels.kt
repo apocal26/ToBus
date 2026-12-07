@@ -462,6 +462,7 @@ data class StopSearchEntry(
     val lon: Double,
     val lines: List<String> = emptyList(),
     val headsigns: List<String> = emptyList(),
+    val lineHeadsigns: Map<String, String> = emptyMap(),
 ) {
     // Pre-computed display & lowercase search fields (allocated once on background thread
     // when the stop index loads -> zero regexes & zero string allocations during scroll/search).
@@ -470,9 +471,31 @@ data class StopSearchEntry(
     internal val searchCodeLower: String = stopCode.lowercase(java.util.Locale.ITALY)
     internal val searchIdLower: String = stopId.lowercase(java.util.Locale.ITALY)
     internal val searchNameLower: String = name.lowercase(java.util.Locale.ITALY)
-    internal val searchHeadLower: String = headsigns.joinToString(" ").lowercase(java.util.Locale.ITALY)
+    internal val searchHeadLower: String = buildString {
+        append(headsigns.joinToString(" "))
+        if (lineHeadsigns.isNotEmpty()) {
+            append(' ')
+            append(lineHeadsigns.values.distinct().joinToString(" "))
+        }
+    }.lowercase(java.util.Locale.ITALY)
     internal val searchLinesLower: List<String> = lines.map { it.lowercase(java.util.Locale.ITALY) }
     internal val searchLinesUpper: List<String> = lines.map { it.trim().uppercase().replace(" ", "") }
+    private val normalizedLineHeadsigns: Map<String, String> = if (lineHeadsigns.isEmpty()) {
+        emptyMap()
+    } else {
+        HashMap<String, String>(lineHeadsigns.size).apply {
+            for ((k, v) in lineHeadsigns) {
+                val nk = k.trim().uppercase().replace(" ", "")
+                if (nk.isNotEmpty() && v.isNotBlank()) put(nk, v)
+            }
+        }
+    }
+
+    fun directionForLine(lineCode: String?): String? {
+        val norm = lineCode?.trim()?.uppercase()?.replace(" ", "")?.takeIf { it.isNotEmpty() }
+            ?: return headsignSummary
+        return normalizedLineHeadsigns[norm] ?: headsignSummary
+    }
 
     fun toTransitStop(directionId: Int = 0): TransitStop = TransitStop(
         stopId = stopId,

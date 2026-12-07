@@ -1,0 +1,389 @@
+package com.tobus.ui.components
+
+import androidx.compose.runtime.Immutable
+import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.network.GtfsStaticScheduleAndSearch
+import java.util.Locale
+import kotlin.math.roundToInt
+
+internal enum class StopLineChipTier {
+    QUERY_MATCH,
+    ACTIVE,
+    FAVORITE,
+    METRO,
+    TRAM,
+    REGULAR,
+}
+
+@Immutable
+internal data class StopLineChipData(
+    val code: String,
+    val tier: StopLineChipTier,
+)
+
+@Immutable
+internal data class StopPoleUiModel(
+    val entry: StopSearchEntry,
+    val distanceMeters: Int?,
+    val distanceLabel: String?,
+    val walkMinutesLabel: String?,
+    val focusLineCode: String?,
+    val focusLineTier: StopLineChipTier?,
+    val primaryDirectionLabel: String?,
+    val visibleLines: List<StopLineChipData>,
+    val overflowLineCount: Int,
+    val hasActiveLine: Boolean,
+    val hasQueryLineMatch: Boolean,
+    val hasFavoriteLine: Boolean,
+    val isFavoriteStop: Boolean,
+    val isCapolinea: Boolean,
+)
+
+@Immutable
+internal data class StopHubUiModel(
+    val groupKey: String,
+    val displayName: String,
+    val poles: List<StopPoleUiModel>,
+    val minDistanceMeters: Int?,
+    val distanceLabel: String?,
+    val walkMinutesLabel: String?,
+    val hasActiveLine: Boolean,
+    val hasQueryLineMatch: Boolean,
+    val hasFavoriteLine: Boolean,
+    val hasFavoriteStop: Boolean,
+    val previewLines: List<StopLineChipData>,
+    val overflowLineCount: Int,
+    val totalDistinctLines: Int,
+) {
+    val isMultiPole: Boolean get() = poles.size > 1
+}
+
+internal object StopSearchGrouping {
+
+    private const val MAX_HUB_CLUSTER_METERS = 550.0
+    private const val MAX_POLE_LINE_CHIPS = 7
+    private const val MAX_HUB_PREVIEW_CHIPS = 7
+
+    fun extractQueryTokens(query: String): List<String> {
+        val trimmed = query.trim().lowercase(Locale.ITALY)
+        if (trimmed.isEmpty()) return emptyList()
+        val tokens = ArrayList<String>(4)
+        var start = -1
+        for (i in trimmed.indices) {
+            val ch = trimmed[i]
+            val isSep = ch == '#' || ch.isWhitespace()
+            if (isSep) {
+                if (start >= 0) {
+                    tokens.add(trimmed.substring(start, i))
+                    start = -1
+                }
+            } else if (start < 0) {
+                start = i
+            }
+        }
+        if (start >= 0) tokens.add(trimmed.substring(start))
+        return tokens
+    }
+
+    fun formatDistanceMeters(meters: Int): String =
+        if (meters < 1000) "$meters m" else "${(meters / 100) / 10.0} km".replace('.', ',')
+
+    fun formatWalkMinutes(meters: Int): String? {
+        if (meters !in 80..1_500) return null
+        val mins = (meters / 75.0).roundToInt().coerceAtLeast(1)
+        return "$mins min"
+    }
+
+    private fun normalizeHubName(displayName: String): String {
+        val sb = StringBuilder(displayName.length)
+        var prevSpace = true
+        for (ch in displayName) {
+            if (ch.isLetterOrDigit()) {
+                sb.append(ch.lowercaseChar())
+                prevSpace = false
+            } else if (!prevSpace) {
+                sb.append(' ')
+                prevSpace = true
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    private fun isMetroLine(codeUpper: String): Boolean =
+        codeUpper == "METRO" || codeUpper == "M1" || codeUpper == "M2"
+
+    private fun isCapolineaName(name: String): Boolean {
+        val lower = name.trim().lowercase(Locale.ITALY)
+        return lower.endsWith(" cap") || lower.endsWith(" cap.") || lower.contains("capolinea")
+    }
+
+    private fun classifyLineTier(
+        code: String,
+        queryLineTokensUpper: Set<String>,
+        selectedLineUpper: String,
+        favoriteLinesUpper: Set<String>,
+    ): StopLineChipTier {
+        val upper = code.trim().uppercase().replace(" ", "")
+        return when {
+            upper in queryLineTokensUpper -> StopLineChipTier.QUERY_MATCH
+            selectedLineUpper.isNotEmpty() && upper == selectedLineUpper -> StopLineChipTier.ACTIVE
+            upper in favoriteLinesUpper -> StopLineChipTier.FAVORITE
+            isMetroLine(upper) -> StopLineChipTier.METRO
+            isTurinTramLine(upper) -> StopLineChipTier.TRAM
+            else -> StopLineChipTier.REGULAR
+        }
+    }
+
+    private fun tierPriority(tier: StopLineChipTier): Int = when (tier) {
+        StopLineChipTier.QUERY_MATCH -> 0
+        StopLineChipTier.ACTIVE -> 1
+        StopLineChipTier.FAVORITE -> 2
+        StopLineChipTier.METRO -> 3
+        StopLineChipTier.TRAM -> 4
+        StopLineChipTier.REGULAR -> 5
+    }
+
+    private fun buildOrderedLineChips(
+        lines: Collection<String>,
+        queryLineTokensUpper: Set<String>,
+        selectedLineUpper: String,
+        favoriteLinesUpper: Set<String>,
+        maxVisible: Int,
+    ): Pair<List<StopLineChipData>, Int> {
+        if (lines.isEmpty()) return emptyList<StopLineChipData>() to 0
+        val seen = HashSet<String>(lines.size)
+        val ranked = ArrayList<StopLineChipData>(lines.size)
+        for (raw in lines) {
+            val clean = raw.trim()
+            val upper = clean.uppercase().replace(" ", "")
+            if (upper.isEmpty() || !seen.add(upper)) continue
+            ranked.add(
+                StopLineChipData(
+                    code = clean,
+                    tier = classifyLineTier(clean, queryLineTokensUpper, selectedLineUpper, favoriteLinesUpper),
+                ),
+            )
+        }
+        ranked.sortWith(
+            compareBy<StopLineChipData> { tierPriority(it.tier) }
+                .thenBy { it.code.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: Int.MAX_VALUE }
+                .thenBy { it.code },
+        )
+        val visible = if (ranked.size <= maxVisible) ranked else ranked.subList(0, maxVisible).toList()
+        val overflow = (ranked.size - visible.size).coerceAtLeast(0)
+        return visible to overflow
+    }
+
+    fun buildPoleUiModel(
+        entry: StopSearchEntry,
+        queryLineTokensUpper: Set<String>,
+        selectedLineUpper: String,
+        favoriteLinesUpper: Set<String>,
+        favoriteStopIds: Set<String>,
+        filterMode: GtfsStaticScheduleAndSearch.StopSearchFilterMode,
+        userLat: Double?,
+        userLon: Double?,
+    ): StopPoleUiModel {
+        val distMeters = if (userLat != null && userLon != null) {
+            GttFleetAnalyzer.haversineMeters(userLat, userLon, entry.lat, entry.lon).roundToInt()
+        } else {
+            null
+        }
+        val queryMatchedLine = entry.lines.firstOrNull { code ->
+            code.trim().uppercase().replace(" ", "") in queryLineTokensUpper
+        }
+        val hasActive = selectedLineUpper.isNotEmpty() && selectedLineUpper in entry.searchLinesUpper
+        val matchedFavoriteLine = entry.lines.firstOrNull { code ->
+            code.trim().uppercase().replace(" ", "") in favoriteLinesUpper
+        }
+        val hasFavorite = matchedFavoriteLine != null
+
+        // Determine the single most helpful line whose exact destination we can spotlight for this pole
+        val candidateFocusLine: Pair<String, StopLineChipTier>? = when {
+            queryMatchedLine != null -> queryMatchedLine to StopLineChipTier.QUERY_MATCH
+            (filterMode == GtfsStaticScheduleAndSearch.StopSearchFilterMode.ACTIVE_LINE || hasActive) &&
+                hasActive -> {
+                val exactCode = entry.lines.firstOrNull {
+                    it.trim().uppercase().replace(" ", "") == selectedLineUpper
+                } ?: selectedLineUpper
+                exactCode to StopLineChipTier.ACTIVE
+            }
+            matchedFavoriteLine != null && entry.lineHeadsigns.isNotEmpty() -> {
+                matchedFavoriteLine to StopLineChipTier.FAVORITE
+            }
+            entry.lines.size == 1 -> {
+                val only = entry.lines.first()
+                only to classifyLineTier(only, queryLineTokensUpper, selectedLineUpper, favoriteLinesUpper)
+            }
+            else -> null
+        }
+
+        val specificDir = candidateFocusLine?.first?.let { line ->
+            val norm = line.trim().uppercase().replace(" ", "")
+            entry.lineHeadsigns.entries.firstOrNull {
+                it.key.trim().uppercase().replace(" ", "") == norm
+            }?.value
+        }
+
+        val focusLineCode: String?
+        val focusLineTier: StopLineChipTier?
+        val primaryDirection: String?
+        if (candidateFocusLine != null && !specificDir.isNullOrBlank()) {
+            focusLineCode = candidateFocusLine.first
+            focusLineTier = candidateFocusLine.second
+            primaryDirection = specificDir
+        } else {
+            focusLineCode = null
+            focusLineTier = null
+            primaryDirection = entry.headsignSummary
+        }
+
+        val (visibleLines, overflow) = buildOrderedLineChips(
+            lines = entry.lines,
+            queryLineTokensUpper = queryLineTokensUpper,
+            selectedLineUpper = selectedLineUpper,
+            favoriteLinesUpper = favoriteLinesUpper,
+            maxVisible = MAX_POLE_LINE_CHIPS,
+        )
+
+        return StopPoleUiModel(
+            entry = entry,
+            distanceMeters = distMeters,
+            distanceLabel = distMeters?.let(::formatDistanceMeters),
+            walkMinutesLabel = distMeters?.let(::formatWalkMinutes),
+            focusLineCode = focusLineCode,
+            focusLineTier = focusLineTier,
+            primaryDirectionLabel = primaryDirection,
+            visibleLines = visibleLines,
+            overflowLineCount = overflow,
+            hasActiveLine = hasActive,
+            hasQueryLineMatch = queryMatchedLine != null,
+            hasFavoriteLine = hasFavorite,
+            isFavoriteStop = entry.stopId in favoriteStopIds,
+            isCapolinea = isCapolineaName(entry.displayName) || isCapolineaName(entry.name),
+        )
+    }
+
+    /**
+     * Groups flat [StopSearchEntry] search results into spatial same-name [StopHubUiModel] hubs
+     * while strictly preserving the top-level search ranking order.
+     *
+     * Poles with the same normalized display name within 550 m collapse into a single expandable hub
+     * (eliminating repetitive identical-name rows like 8x "Porta Nuova"), while stops in different
+     * districts with the same street name stay cleanly separate.
+     */
+    fun groupStopsIntoHubs(
+        entries: List<StopSearchEntry>,
+        query: String,
+        selectedLine: String,
+        favoriteLines: Set<String>,
+        favoriteStopIds: Set<String>,
+        filterMode: GtfsStaticScheduleAndSearch.StopSearchFilterMode =
+            GtfsStaticScheduleAndSearch.StopSearchFilterMode.ALL,
+        userLat: Double? = null,
+        userLon: Double? = null,
+    ): List<StopHubUiModel> {
+        if (entries.isEmpty()) return emptyList()
+
+        val selectedUpper = selectedLine.trim().uppercase().replace(" ", "")
+        val favLinesUpper = favoriteLines
+            .map { it.trim().uppercase().replace(" ", "") }
+            .filter { it.isNotEmpty() }
+            .toHashSet()
+        val queryTokens = extractQueryTokens(query)
+        val allKnownLinesUpper = HashSet<String>(64)
+        for (e in entries) {
+            allKnownLinesUpper.addAll(e.searchLinesUpper)
+        }
+        val queryLineTokensUpper = queryTokens
+            .map { it.uppercase().replace(" ", "") }
+            .filter { it in allKnownLinesUpper }
+            .toHashSet()
+
+        class MutableHub(
+            val normalizedName: String,
+            val displayName: String,
+            val anchorLat: Double,
+            val anchorLon: Double,
+            val poles: MutableList<StopPoleUiModel>,
+        )
+
+        val hubs = ArrayList<MutableHub>(entries.size)
+        val hubsByName = HashMap<String, MutableList<MutableHub>>(entries.size)
+
+        for (entry in entries) {
+            val pole = buildPoleUiModel(
+                entry = entry,
+                queryLineTokensUpper = queryLineTokensUpper,
+                selectedLineUpper = selectedUpper,
+                favoriteLinesUpper = favLinesUpper,
+                favoriteStopIds = favoriteStopIds,
+                filterMode = filterMode,
+                userLat = userLat,
+                userLon = userLon,
+            )
+            val normName = normalizeHubName(entry.displayName)
+            val candidates = hubsByName[normName]
+            val targetHub = candidates?.firstOrNull { hub ->
+                GttFleetAnalyzer.haversineMeters(hub.anchorLat, hub.anchorLon, entry.lat, entry.lon) <=
+                    MAX_HUB_CLUSTER_METERS
+            }
+            if (targetHub != null) {
+                targetHub.poles.add(pole)
+            } else {
+                val created = MutableHub(
+                    normalizedName = normName,
+                    displayName = entry.displayName,
+                    anchorLat = entry.lat,
+                    anchorLon = entry.lon,
+                    poles = mutableListOf(pole),
+                )
+                hubs.add(created)
+                hubsByName.getOrPut(normName) { ArrayList(2) }.add(created)
+            }
+        }
+
+        return hubs.mapIndexed { idx, hub ->
+            hub.poles.sortWith(
+                compareByDescending<StopPoleUiModel> { it.hasQueryLineMatch }
+                    .thenByDescending { it.isFavoriteStop }
+                    .thenByDescending { it.hasActiveLine }
+                    .thenByDescending { it.hasFavoriteLine }
+                    .thenBy { it.distanceMeters ?: Int.MAX_VALUE }
+                    .thenBy { it.entry.stopCode },
+            )
+            val unionLines = LinkedHashSet<String>(12)
+            for (p in hub.poles) unionLines.addAll(p.entry.lines)
+            val (previewLines, overflow) = buildOrderedLineChips(
+                lines = unionLines,
+                queryLineTokensUpper = queryLineTokensUpper,
+                selectedLineUpper = selectedUpper,
+                favoriteLinesUpper = favLinesUpper,
+                maxVisible = MAX_HUB_PREVIEW_CHIPS,
+            )
+            val minDist = hub.poles.mapNotNull { it.distanceMeters }.minOrNull()
+            val stableKey = if (hub.poles.size == 1) {
+                "single_${hub.poles.first().entry.stopId}"
+            } else {
+                "hub_${hub.normalizedName}_${hub.poles.first().entry.stopId}_$idx"
+            }
+            StopHubUiModel(
+                groupKey = stableKey,
+                displayName = hub.displayName,
+                poles = hub.poles.toList(),
+                minDistanceMeters = minDist,
+                distanceLabel = minDist?.let(::formatDistanceMeters),
+                walkMinutesLabel = minDist?.let(::formatWalkMinutes),
+                hasActiveLine = hub.poles.any { it.hasActiveLine },
+                hasQueryLineMatch = hub.poles.any { it.hasQueryLineMatch },
+                hasFavoriteLine = hub.poles.any { it.hasFavoriteLine },
+                hasFavoriteStop = hub.poles.any { it.isFavoriteStop },
+                previewLines = previewLines,
+                overflowLineCount = overflow,
+                totalDistinctLines = unionLines.size,
+            )
+        }
+    }
+}

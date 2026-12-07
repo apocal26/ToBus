@@ -458,7 +458,7 @@ internal object BusMapWidgetUpdater {
         val effectiveSettings = settings.copy(selectedLine = lineCode)
         val snapshot: LiveFeedSnapshot?
         val failed: Boolean
-        val patterns: List<RoutePattern>
+        var patterns: List<RoutePattern>
         if (lineCode.isEmpty()) {
             snapshot = null
             failed = false
@@ -466,8 +466,17 @@ internal object BusMapWidgetUpdater {
         } else if (preloadedSnapshot != null || fetchFailed) {
             snapshot = preloadedSnapshot ?: repo.getLastCachedSnapshot()
             failed = fetchFailed
+            val preloadedTrips = snapshot?.allVehicles
+                ?.asSequence()
+                ?.filter {
+                    it.lineCode.equals(lineCode, ignoreCase = true) ||
+                        it.rawRouteId.equals(lineCode, ignoreCase = true)
+                }
+                ?.mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                ?.toSet()
+                .orEmpty()
             patterns = preloadedPatterns ?: withTimeoutOrNull(2_500L) {
-                runSuspendCatching { repo.fetchRoutePatterns(lineCode) }
+                runSuspendCatching { repo.fetchRoutePatterns(lineCode, activeTripIds = preloadedTrips) }
                     .getOrDefault(emptyList())
             }.orEmpty()
         } else {
@@ -488,6 +497,23 @@ internal object BusMapWidgetUpdater {
                 it.lineCode.equals(lineCode, ignoreCase = true) ||
                     it.rawRouteId.equals(lineCode, ignoreCase = true)
             }.orEmpty()
+        }
+        if (lineCode.isNotEmpty() && patterns.isNotEmpty() && vehicles.isNotEmpty()) {
+            val widgetLiveTrips = vehicles
+                .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                .toSet()
+            if (widgetLiveTrips.isNotEmpty() &&
+                GttFleetAnalyzer.detectCachedRouteMismatch(vehicles, patterns, System.currentTimeMillis()) != null
+            ) {
+                val healed = withTimeoutOrNull(2_500L) {
+                    runSuspendCatching {
+                        repo.fetchRoutePatterns(lineCode, activeTripIds = widgetLiveTrips, forceRefresh = true)
+                    }.getOrNull()
+                }.orEmpty()
+                if (healed.isNotEmpty()) {
+                    patterns = healed
+                }
+            }
         }
         var effectiveTimestampMillis: Long? = snapshot?.fetchedAtMillis
         var usedDiskCacheFallback = false

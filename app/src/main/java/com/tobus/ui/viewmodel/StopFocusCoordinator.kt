@@ -10,6 +10,7 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isGenericDirectionLabel
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.data.network.GtfsStaticScheduleAndSearch
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.GttStaticRouteStore
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,7 @@ internal class StopFocusCoordinator(
     private val nextCameraFlyId: () -> Long,
     private val resolveMissingVehicleStopNames: (List<BusVehicle>) -> Unit,
     private val onSelectLine: (String) -> Unit,
+    private val onRecordRecentStop: (StopSearchEntry) -> Unit = {},
 ) {
     private var stopArrivalsJob: Job? = null
     private var reconcileStopJob: Job? = null
@@ -292,13 +294,17 @@ internal class StopFocusCoordinator(
         return true
     }
 
-    fun searchStops(query: String) {
+    fun searchStops(
+        query: String,
+        filterMode: GtfsStaticScheduleAndSearch.StopSearchFilterMode =
+            GtfsStaticScheduleAndSearch.StopSearchFilterMode.ALL,
+    ) {
         val seq = ++stopSearchSeq
         stopSearchJob?.cancel()
         stopSearchJob = scope.launch {
             try {
                 if (query.isNotBlank()) {
-                    delay(90L)
+                    delay(80L)
                 }
                 val state = uiState.value
                 if (state.stopSearchResults.isEmpty()) {
@@ -309,18 +315,21 @@ internal class StopFocusCoordinator(
                     repository.getStopSearchIndex()
                 }
                 val current = uiState.value
-                val matches = withContext(Dispatchers.Default) {
-                    GttStaticRouteStore.searchStops(
+                val outcome = withContext(Dispatchers.Default) {
+                    GttStaticRouteStore.searchStopsWithFilter(
                         index = index,
                         query = query,
                         preferredLine = current.settings.selectedLine,
+                        favoriteLines = current.favoriteLines.toSet(),
+                        filterMode = filterMode,
                         userLat = current.userLocation?.lat,
                         userLon = current.userLocation?.lon,
                     )
                 }
                 uiState.update {
                     it.copy(
-                        stopSearchResults = matches,
+                        stopSearchResults = outcome.results,
+                        stopSearchUnfilteredCount = outcome.unfilteredMatchCount,
                         isLoadingStopIndex = false,
                     )
                 }
@@ -335,6 +344,7 @@ internal class StopFocusCoordinator(
     }
 
     fun openSearchedStop(entry: StopSearchEntry) {
+        onRecordRecentStop(entry)
         if (!uiState.value.settings.hasSelectedLine) {
             val inferredLine = entry.lines.firstOrNull { it.isNotBlank() }
             if (inferredLine != null) {

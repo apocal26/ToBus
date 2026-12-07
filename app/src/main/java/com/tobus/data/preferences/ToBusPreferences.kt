@@ -6,12 +6,14 @@ import com.tobus.BuildConfig
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.ActiveLiveTrackState
 import com.tobus.data.model.StopArrivalAlertRule
+import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.WidgetStopConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
 import org.json.JSONObject
 
 class ToBusPreferences private constructor(context: Context) {
@@ -406,6 +408,102 @@ class ToBusPreferences private constructor(context: Context) {
         saveFavoriteStops(updated)
         _favoriteStops.value = updated
         return updated
+    }
+
+    fun currentRecentSearchedStops(): List<StopSearchEntry> = readRecentSearchedStops()
+
+    fun recordRecentSearchedStop(entry: StopSearchEntry): List<StopSearchEntry> {
+        val current = readRecentSearchedStops().toMutableList()
+        current.removeAll { it.stopId.equals(entry.stopId, ignoreCase = true) }
+        current.add(0, entry)
+        val capped = if (current.size > MAX_RECENT_SEARCHED_STOPS) {
+            current.subList(0, MAX_RECENT_SEARCHED_STOPS).toList()
+        } else {
+            current.toList()
+        }
+        saveRecentSearchedStops(capped)
+        return capped
+    }
+
+    fun clearRecentSearchedStops(): List<StopSearchEntry> {
+        deviceLocalPrefs.edit().remove(KEY_RECENT_SEARCHED_STOPS).apply()
+        return emptyList()
+    }
+
+    private fun readRecentSearchedStops(): List<StopSearchEntry> {
+        val raw = deviceLocalPrefs.getString(KEY_RECENT_SEARCHED_STOPS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val out = ArrayList<StopSearchEntry>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val stopId = obj.optString("id").trim()
+                val name = obj.optString("name").trim()
+                val lat = obj.optDouble("lat", Double.NaN)
+                val lon = obj.optDouble("lon", Double.NaN)
+                if (stopId.isEmpty() || name.isEmpty() || lat.isNaN() || lon.isNaN()) continue
+                val stopCode = obj.optString("code").trim().ifEmpty { stopId }
+                val linesArr = obj.optJSONArray("lines")
+                val lines = if (linesArr != null) {
+                    List(linesArr.length()) { idx -> linesArr.optString(idx) }.filter { it.isNotBlank() }
+                } else {
+                    emptyList()
+                }
+                val headsArr = obj.optJSONArray("heads")
+                val heads = if (headsArr != null) {
+                    List(headsArr.length()) { idx -> headsArr.optString(idx) }.filter { it.isNotBlank() }
+                } else {
+                    emptyList()
+                }
+                val lhObj = obj.optJSONObject("lh")
+                val lhMap = if (lhObj != null) {
+                    val map = LinkedHashMap<String, String>(lhObj.length())
+                    val keys = lhObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = lhObj.optString(k).trim()
+                        if (k.isNotBlank() && v.isNotBlank()) map[k] = v
+                    }
+                    map
+                } else {
+                    emptyMap()
+                }
+                out.add(
+                    StopSearchEntry(
+                        stopId = stopId,
+                        stopCode = stopCode,
+                        name = name,
+                        lat = lat,
+                        lon = lon,
+                        lines = lines,
+                        headsigns = heads,
+                        lineHeadsigns = lhMap,
+                    ),
+                )
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveRecentSearchedStops(entries: List<StopSearchEntry>) {
+        val arr = JSONArray()
+        for (e in entries) {
+            val obj = JSONObject()
+            obj.put("id", e.stopId)
+            obj.put("code", e.stopCode)
+            obj.put("name", e.name)
+            obj.put("lat", e.lat)
+            obj.put("lon", e.lon)
+            obj.put("lines", JSONArray(e.lines))
+            obj.put("heads", JSONArray(e.headsigns))
+            if (e.lineHeadsigns.isNotEmpty()) {
+                val lh = JSONObject()
+                for ((k, v) in e.lineHeadsigns) lh.put(k, v)
+                obj.put("lh", lh)
+            }
+            arr.put(obj)
+        }
+        deviceLocalPrefs.edit().putString(KEY_RECENT_SEARCHED_STOPS, arr.toString()).apply()
     }
 
     fun getActiveStopWidgetIndex(): Int = deviceLocalPrefs.getInt(KEY_STOP_WIDGET_IDX, 0).coerceAtLeast(0)
@@ -915,6 +1013,7 @@ class ToBusPreferences private constructor(context: Context) {
         internal const val KEY_HIDE_INACTIVE_MAP = "hide_inactive_map"
         internal const val KEY_FAVORITE_STOPS = "favorite_stops_v1"
         internal const val KEY_FAVORITE_LINES = "favorite_lines_v1"
+        private const val KEY_RECENT_SEARCHED_STOPS = "recent_searched_stops_v1"
         private const val KEY_STOP_WIDGET_IDX = "stop_widget_fav_idx"
         private const val KEY_GITHUB_REPO = "github_update_repo"
         private const val KEY_LAST_UPDATE_CHECK_MS = "github_last_update_check_ms"
@@ -946,6 +1045,7 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_ONE_SHOT_EMPTY_SINCE = "one_shot_empty_since_v1"
         internal const val MAX_FAVORITES = 6
         internal const val MAX_FAVORITE_LINES = 12
+        internal const val MAX_RECENT_SEARCHED_STOPS = 6
         internal const val MAX_ARRIVAL_ALERT_RULES = 24
         private const val MAX_SEEN_ALERT_FINGERPRINTS = 600
         private const val SEEN_ALERT_RETENTION_MS = 90L * 24L * 60L * 60L * 1_000L

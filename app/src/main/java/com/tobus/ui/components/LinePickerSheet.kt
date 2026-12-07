@@ -72,10 +72,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.R
+import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.model.TransitStop
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.glassInteractive
@@ -133,7 +136,11 @@ fun LinePickerSheet(
     selectedLine: String,
     activeLines: List<LineSummary>,
     favoriteLines: List<String> = emptyList(),
+    favoriteStops: List<FavoriteStop> = emptyList(),
+    favoriteStopIds: Set<String> = emptySet(),
+    recentSearchedStops: List<StopSearchEntry> = emptyList(),
     stopSearchResults: List<StopSearchEntry>,
+    stopSearchUnfilteredCount: Int = 0,
     isLoadingStopIndex: Boolean,
     isLoadingLines: Boolean = false,
     lineCatalogError: String? = null,
@@ -143,7 +150,10 @@ fun LinePickerSheet(
     onToggleFavoriteLine: (String) -> Unit = {},
     onReorderFavoriteLines: (List<String>) -> Unit = {},
     onSearchStops: (String) -> Unit,
+    onSearchStopsWithFilter: ((String, StopSearchFilterMode) -> Unit)? = null,
     onSelectStop: (StopSearchEntry) -> Unit,
+    onToggleFavoriteStop: (TransitStop) -> Unit = {},
+    onClearRecentStops: () -> Unit = {},
     onRetryLoadLines: () -> Unit = {},
     onDismiss: () -> Unit,
     isInitialSetup: Boolean = false,
@@ -152,6 +162,7 @@ fun LinePickerSheet(
     var activeTab by remember { mutableStateOf(PickerTab.LINES) }
     var lineQuery by remember { mutableStateOf("") }
     var stopQuery by remember { mutableStateOf("") }
+    var stopFilter by remember { mutableStateOf(StopSearchFilterMode.ALL) }
     var showInactiveLines by remember { mutableStateOf(false) }
     var reorderingLineCode by remember { mutableStateOf<String?>(null) }
 
@@ -171,9 +182,23 @@ fun LinePickerSheet(
         }
     }
 
-    LaunchedEffect(activeTab, stopQuery) {
+    LaunchedEffect(selectedLine, favoriteLines, userLocation) {
+        if ((stopFilter == StopSearchFilterMode.ACTIVE_LINE && selectedLine.isBlank()) ||
+            (stopFilter == StopSearchFilterMode.FAVORITE_LINES && favoriteLines.isEmpty()) ||
+            (stopFilter == StopSearchFilterMode.NEARBY && userLocation == null)
+        ) {
+            stopFilter = StopSearchFilterMode.ALL
+        }
+    }
+
+    LaunchedEffect(activeTab, stopQuery, stopFilter) {
         if (activeTab == PickerTab.STOPS) {
-            onSearchStops(stopQuery)
+            val withFilter = onSearchStopsWithFilter
+            if (withFilter != null) {
+                withFilter(stopQuery, stopFilter)
+            } else {
+                onSearchStops(stopQuery)
+            }
         }
     }
 
@@ -420,11 +445,11 @@ fun LinePickerSheet(
                                 }
                             } else {
                                 if (stopQuery.isBlank() && userLocation != null) {
-                                    tr("Paline più vicine con linee e direzione", "Nearest stops with lines and direction")
+                                    tr("Nodi raggruppati vicino a te · direzione per linea", "Grouped hubs near you · direction per line")
                                 } else if (stopQuery.isBlank()) {
-                                    tr("Scrivi nome, #palina o anche la linea (es. Porta Nuova 4)", "Type stop name, #code or line (e.g. Porta Nuova 4)")
+                                    tr("Nodi raggruppati · cerca nome, #palina o linea", "Grouped hubs · search name, #code or line")
                                 } else {
-                                    tr("Ogni risultato mostra #palina, direzione e linee", "Each result shows #code, direction and lines")
+                                    tr("Paline raggruppate per nodo · tocca per aprire", "Poles grouped by hub · tap to open")
                                 }
                             },
                             style = MaterialTheme.typography.bodyMedium,
@@ -611,7 +636,7 @@ fun LinePickerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(if (activeTab == PickerTab.STOPS) 10.dp else 12.dp))
 
             // Scrollable content owns 100% of remaining vertical space with zero gesture wrappers.
             if (activeTab == PickerTab.LINES) {
@@ -939,14 +964,25 @@ fun LinePickerSheet(
                     }
                 }
             } else {
-                LinePickerStopsTab(
+                StopSearchTabContent(
                     isLoadingStopIndex = isLoadingStopIndex,
                     stopSearchResults = stopSearchResults,
+                    stopSearchUnfilteredCount = stopSearchUnfilteredCount,
                     stopQuery = stopQuery,
+                    activeFilter = stopFilter,
                     selectedLine = selectedLine,
+                    favoriteLines = favoriteCodesNormalized,
+                    favoriteStops = favoriteStops,
+                    favoriteStopIds = favoriteStopIds,
+                    recentSearchedStops = recentSearchedStops,
                     userLocation = userLocation,
                     stopListState = stopListState,
+                    starPath = sharedStarPath,
+                    starOutlineStroke = sharedStarOutlineStroke,
+                    onSelectFilter = { stopFilter = it },
                     onSelectStop = latestOnSelectStop,
+                    onToggleFavoriteStop = onToggleFavoriteStop,
+                    onClearRecentStops = onClearRecentStops,
                     onDismiss = latestOnDismiss,
                     modifier = Modifier
                         .fillMaxWidth()

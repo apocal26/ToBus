@@ -5,11 +5,13 @@ import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.tr
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.network.GttRouteGeometryService
 import com.tobus.data.network.ToBusDiagnosticsLog
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.notifications.StopArrivalAlertEngine
@@ -156,13 +158,14 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                     if (_uiState.value.selectedVehicleId != null) {
                         syncSelectedBusTerminusDepartureImpl()
                     }
-                    // Once live vehicles with tripIds arrive on this line, verify route geometry against
-                    // the live tripIds so active Sunday/holiday detours match the street immediately!
-                    val liveTripIds = filtered.mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }.toSet()
-                    if (line.isNotEmpty() && liveTripIds.isNotEmpty() && hasVerifiedLiveRouteForLine != line && routeLoadJob?.isActive != true) {
-                        hasVerifiedLiveRouteForLine = line
-                        loadRouteGeometry(line, activeTripIds = liveTripIds, forceRefresh = true)
-                    }
+                    // Verify route geometry against today's service date, both directions' live tripIds,
+                    // and real-time spatial alignment so holiday/ponte variants or detours self-heal automatically.
+                    maybeAutoRefreshRouteGeometryIfNeeded(
+                        line = line,
+                        liveVehicles = filtered,
+                        currentPatterns = _uiState.value.routePatterns,
+                        evalNowMillis = evalNowMillis,
+                    )
                     regenerateWidgetPreview()
                     consecutivePollFailures = 0
                     val nowSync = System.currentTimeMillis()
@@ -358,7 +361,7 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     val nextEpoch = ++lineSwitchEpoch
     hasAutoCenteredCurrentLine = false
     needsRouteRefit = true
-    hasVerifiedLiveRouteForLine = null
+    resetLiveRouteVerificationState()
     pendingViewportRouteRefit = !hasRealViewportSize
 
     val cachedSnapshot = repository.getLastCachedSnapshot()
@@ -427,9 +430,9 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
         val initialLiveTripIds = filtered
             .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
             .toSet()
-        if (initialLiveTripIds.isNotEmpty()) {
-            hasVerifiedLiveRouteForLine = cleaned
-        }
+        // Do NOT mark the line as live-verified here because loadRouteGeometry runs with
+        // forceRefresh = false (it may return a disk cache written earlier without activeTripIds).
+        // Live verification & mismatch self-healing run automatically once geometry & live buses are ready.
         loadRouteGeometry(
             lineCode = cleaned,
             activeTripIds = initialLiveTripIds,
@@ -465,6 +468,8 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                 return@launch
             }
             if (patterns.isNotEmpty()) {
+                val loadedAtMillis = System.currentTimeMillis()
+                loadedRouteDateYyyyMmDd = GttRouteGeometryService.formatRomeYyyyMmDd(loadedAtMillis)
                 // Pre-warm compact terminus departure index in RAM (~8 KB) so tapping a bus at terminus is instant
                 viewModelScope.launch(Dispatchers.IO) {
                     repository.prefetchTerminusScheduleForLine(lineCode)
@@ -546,6 +551,36 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                     syncSelectedBusTerminusDepartureImpl()
                 }
                 regenerateWidgetPreview()
+
+                // If we just hydrated from disk/RAM cache (!forceRefresh) and live vehicles already
+                // on screen disagree with this cached route, self-heal immediately without waiting for next poll.
+                if (!forceRefresh) {
+                    val currentLive = _uiState.value.lineVehicles
+                    if (currentLive.isNotEmpty()) {
+                        val evalNow = System.currentTimeMillis()
+                        val mismatch = GttFleetAnalyzer.detectCachedRouteMismatch(
+                            vehicles = currentLive,
+                            routePatterns = patterns,
+                            nowMillis = evalNow,
+                        )
+                        if (mismatch != null && evalNow - lastAutoRouteHealMillis >= AUTO_ROUTE_HEAL_NEW_TRIPS_COOLDOWN_MS) {
+                            val liveTrips = currentLive
+                                .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
+                                .toSet()
+                            lastAutoRouteHealMillis = evalNow
+                            lastAutoRouteHealTripSignature = liveTrips.sorted().joinToString(",")
+                            val todayDate = GttRouteGeometryService.formatRomeYyyyMmDd(evalNow)
+                            verifiedLiveRouteKey = "${lineCode.trim().uppercase()}|$todayDate"
+                            ToBusDiagnosticsLog.record(
+                                category = DiagCategory.ROUTE,
+                                message = "Cache percorso L.$lineCode disallineata · ricarico",
+                                detail = "$mismatch liveTrips=${liveTrips.size}",
+                                severity = DiagSeverity.WARN,
+                            )
+                            loadRouteGeometry(lineCode, activeTripIds = liveTrips, forceRefresh = true)
+                        }
+                    }
+                }
             }
         } finally {
             if (routeLoadSeq == currentSeq &&
@@ -553,6 +588,94 @@ internal fun ToBusViewModel.loadRouteGeometryImpl(
                 (isInitialRouteLoad || _uiState.value.isLoadingInitialRoute)
             ) {
                 _uiState.update { it.copy(isLoadingInitialRoute = false) }
+            }
+        }
+    }
+}
+
+private const val AUTO_ROUTE_HEAL_NEW_TRIPS_COOLDOWN_MS = 90_000L
+private const val AUTO_ROUTE_HEAL_SAME_TRIPS_COOLDOWN_MS = 5L * 60L * 1000L
+
+private fun ToBusViewModel.maybeAutoRefreshRouteGeometryIfNeeded(
+    line: String,
+    liveVehicles: List<BusVehicle>,
+    currentPatterns: List<RoutePattern>,
+    evalNowMillis: Long,
+) {
+    if (line.isEmpty() || routeLoadJob?.isActive == true) return
+    val todayRomeDate = GttRouteGeometryService.formatRomeYyyyMmDd(evalNowMillis)
+    val liveTripIds = liveVehicles
+        .mapNotNull { it.tripId?.trim()?.takeIf { t -> t.isNotEmpty() } }
+        .toSet()
+    val liveDirsMask = liveVehicles.fold(0) { acc, v ->
+        if (v.tripId.isNullOrBlank()) acc
+        else when (v.directionId) {
+            0 -> acc or 1
+            1 -> acc or 2
+            else -> acc
+        }
+    }
+    val verifyKey = "$line|$todayRomeDate"
+
+    // 1. Service-day rollover (e.g., Sunday festivo -> Monday feriale across midnight while app stayed alive):
+    if (loadedRouteDateYyyyMmDd != null && loadedRouteDateYyyyMmDd != todayRomeDate) {
+        resetLiveRouteVerificationState()
+        ToBusDiagnosticsLog.record(
+            category = DiagCategory.ROUTE,
+            message = "Cambio giorno servizio · ricarico percorso L.$line",
+            detail = "date=$todayRomeDate liveTrips=${liveTripIds.size}",
+            severity = DiagSeverity.INFO,
+        )
+        if (liveTripIds.isNotEmpty()) {
+            verifiedLiveRouteKey = verifyKey
+            verifiedLiveRouteDirsMask = liveDirsMask
+        }
+        loadRouteGeometry(line, activeTripIds = liveTripIds, forceRefresh = true)
+        return
+    }
+
+    // 2. First live-trip verification for this (line, serviceDate), OR newly observed direction tripId
+    //    (e.g., first poll only had direction 0 trips, now direction 1 trips arrived too):
+    if (liveTripIds.isNotEmpty()) {
+        val needsInitialVerify = verifiedLiveRouteKey != verifyKey
+        val newlyCoveredDirection = !needsInitialVerify && (liveDirsMask and verifiedLiveRouteDirsMask.inv()) != 0
+        if (needsInitialVerify || newlyCoveredDirection) {
+            verifiedLiveRouteKey = verifyKey
+            verifiedLiveRouteDirsMask = if (needsInitialVerify) liveDirsMask else (verifiedLiveRouteDirsMask or liveDirsMask)
+            loadRouteGeometry(line, activeTripIds = liveTripIds, forceRefresh = true)
+            return
+        }
+    }
+
+    // 3. Spatial route mismatch self-healing (holiday/ponte branch, morning market detour, or temporary
+    //    GTT diversion): if an active non-depot bus clearly deviates from its cached direction polyline
+    //    or from the whole cached route, automatically refresh the route geometry with live tripIds.
+    if (currentPatterns.isNotEmpty() && liveVehicles.isNotEmpty()) {
+        val mismatchReason = GttFleetAnalyzer.detectCachedRouteMismatch(
+            vehicles = liveVehicles,
+            routePatterns = currentPatterns,
+            nowMillis = evalNowMillis,
+        )
+        if (mismatchReason != null) {
+            val tripSignature = liveTripIds.sorted().joinToString(",")
+            val elapsedSinceHeal = evalNowMillis - lastAutoRouteHealMillis
+            val cooldownMs = if (tripSignature.isNotEmpty() && tripSignature != lastAutoRouteHealTripSignature) {
+                AUTO_ROUTE_HEAL_NEW_TRIPS_COOLDOWN_MS
+            } else {
+                AUTO_ROUTE_HEAL_SAME_TRIPS_COOLDOWN_MS
+            }
+            if (elapsedSinceHeal >= cooldownMs) {
+                lastAutoRouteHealMillis = evalNowMillis
+                lastAutoRouteHealTripSignature = tripSignature
+                verifiedLiveRouteKey = verifyKey
+                verifiedLiveRouteDirsMask = verifiedLiveRouteDirsMask or liveDirsMask
+                ToBusDiagnosticsLog.record(
+                    category = DiagCategory.ROUTE,
+                    message = "Percorso L.$line disallineato dai bus · auto-aggiornamento",
+                    detail = "$mismatchReason liveTrips=${liveTripIds.size}",
+                    severity = DiagSeverity.WARN,
+                )
+                loadRouteGeometry(line, activeTripIds = liveTripIds, forceRefresh = true)
             }
         }
     }

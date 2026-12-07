@@ -95,6 +95,7 @@ internal class AlertNotificationsCoordinator(
                 },
             )
         }
+        syncLinePickerState()
         widgetCoordinator.regenerateWidgetPreview()
         widgetCoordinator.refreshStopWidgetPreview()
         widgetCoordinator.requestWidgetUpdatesAsync(includeMap = true, includeStops = true)

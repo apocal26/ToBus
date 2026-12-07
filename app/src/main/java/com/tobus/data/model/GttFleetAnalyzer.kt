@@ -732,6 +732,66 @@ object GttFleetAnalyzer {
         requireDepartedFromOrigin = requireDepartedFromOrigin,
     )
 
+    /**
+     * Detects when live, active, non-depot buses on the tracked line clearly disagree with the
+     * currently cached [routePatterns] (e.g., holiday/weekday branch switch like Ponte
+     * dell'Immacolata, morning market detour, or stale widget-cached variant).
+     *
+     * Returns a compact diagnostic reason string when a mismatch is detected, or `null` when
+     * cached patterns match live vehicles cleanly.
+     */
+    fun detectCachedRouteMismatch(
+        vehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern>,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): String? {
+        if (vehicles.isEmpty() || routePatterns.isEmpty()) return null
+        val validPatterns = routePatterns.filter { it.segments.any { seg -> seg.size >= 2 } }
+        if (validPatterns.isEmpty()) return null
+        // Overpass fallback uses arbitrary 0/1 direction IDs, so only run overall off-route checks on OSM.
+        val isOsmFallback = validPatterns.all { it.id.startsWith("osm_", ignoreCase = true) }
+        val dir0Patterns = validPatterns.filter { it.directionId == 0 }
+        val dir1Patterns = validPatterns.filter { it.directionId == 1 }
+        val hasCanonicalBothDirections = !isOsmFallback && dir0Patterns.isNotEmpty() && dir1Patterns.isNotEmpty()
+
+        for (bus in vehicles) {
+            if (bus.isMqttRetained || bus.isHoldover) continue
+            val ageSec = bus.gpsAgeSeconds(nowMillis)
+            val movedRecently = bus.hasRecentPhysicalMovement(nowMillis, 180L)
+            if (ageSec != null && ageSec >= 180L && !movedRecently) continue
+            val hasTrip = !bus.tripId.isNullOrBlank()
+            val isMoving = movedRecently || (bus.speedKmh != null && bus.speedKmh >= 6f)
+            if (!isMoving && !hasTrip) continue
+
+            val spatial = assessSpatial(bus, validPatterns, nowMillis)
+            if (spatial.depotName != null || findDepot(bus.latitude, bus.longitude) != null) continue
+            if (spatial.isNearTerminus) continue
+
+            // 1. Direction-specific branch mismatch: e.g., a live cyan (dir 1) bus running along the
+            // southern weekday branch while the cached cyan polyline is still on the northern holiday loop.
+            val dirId = bus.directionId
+            if (hasCanonicalBothDirections && (dirId == 0 || dirId == 1) && (isMoving || hasTrip)) {
+                val ownDirPatterns = if (dirId == 0) dir0Patterns else dir1Patterns
+                val distOwnDir = minDistanceToRouteMeters(bus.latitude, bus.longitude, ownDirPatterns)
+                if (distOwnDir != null && distOwnDir >= ROUTE_MISMATCH_OWN_DIR_METERS) {
+                    val distAny = spatial.distToRouteMeters?.toInt() ?: -1
+                    return "dir_mismatch:#${bus.vehicleId}(dir=$dirId,dOwn=${distOwnDir.toInt()}m,dAny=${distAny}m)"
+                }
+            }
+
+            // 2. Overall detour / off-route mismatch: an actively running bus with an assigned trip
+            // is far from all cached polylines of the line (and outside every depot & terminus).
+            val distAny = spatial.distToRouteMeters
+            if (distAny != null && distAny >= ROUTE_MISMATCH_ANY_DIR_METERS && hasTrip && isMoving) {
+                return "off_route:#${bus.vehicleId}(dAny=${distAny.toInt()}m)"
+            }
+        }
+        return null
+    }
+
+    private const val ROUTE_MISMATCH_OWN_DIR_METERS = 180.0
+    private const val ROUTE_MISMATCH_ANY_DIR_METERS = 220.0
+
     private fun minDistanceToRouteMeters(
         lat: Double,
         lon: Double,

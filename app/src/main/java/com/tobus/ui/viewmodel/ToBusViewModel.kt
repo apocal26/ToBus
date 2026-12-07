@@ -48,10 +48,12 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     private val initialSettings = preferences.currentSettings()
     private val initialFavoriteStops = preferences.currentFavoriteStops()
+    private val initialRecentSearchedStops = preferences.currentRecentSearchedStops()
     internal val _uiState = MutableStateFlow(
         ToBusUiState(
             settings = initialSettings,
             camera = initialSettings.fixedCamera,
+            recentSearchedStops = initialRecentSearchedStops,
             favoriteStops = initialFavoriteStops,
             favoriteStopIds = initialFavoriteStops.map { it.stopId }.toSet(),
             favoriteLines = preferences.currentFavoriteLines(),
@@ -68,7 +70,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             selectedLine = initialSettings.selectedLine,
             activeLines = emptyList(),
             favoriteLines = _uiState.value.favoriteLines,
+            favoriteStops = initialFavoriteStops,
+            favoriteStopIds = initialFavoriteStops.map { it.stopId }.toSet(),
+            recentSearchedStops = initialRecentSearchedStops,
             stopSearchResults = emptyList(),
+            stopSearchUnfilteredCount = 0,
             isLoadingStopIndex = false,
             userLocation = null,
         ),
@@ -82,8 +88,20 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     internal var hasAutoCenteredCurrentLine = false
     internal var needsRouteRefit = true
-    internal var hasVerifiedLiveRouteForLine: String? = null
+    internal var loadedRouteDateYyyyMmDd: String? = null
+    internal var verifiedLiveRouteKey: String? = null
+    internal var verifiedLiveRouteDirsMask: Int = 0
+    internal var lastAutoRouteHealMillis: Long = 0L
+    internal var lastAutoRouteHealTripSignature: String = ""
     internal var hasRealViewportSize = false
+
+    internal fun resetLiveRouteVerificationState() {
+        loadedRouteDateYyyyMmDd = null
+        verifiedLiveRouteKey = null
+        verifiedLiveRouteDirsMask = 0
+        lastAutoRouteHealMillis = 0L
+        lastAutoRouteHealTripSignature = ""
+    }
     internal var pendingViewportRouteRefit = false
     @Volatile
     internal var isLinePickerOpen = false
@@ -145,6 +163,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         nextCameraFlyId = { ++cameraFlySeq },
         resolveMissingVehicleStopNames = ::resolveMissingVehicleStopNames,
         onSelectLine = ::selectLine,
+        onRecordRecentStop = ::recordRecentSearchedStop,
     )
     internal val alertCoordinator = AlertNotificationsCoordinator(
         appContext = appContext,
@@ -239,7 +258,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             selectedLine = s.settings.selectedLine,
             activeLines = s.allActiveLines,
             favoriteLines = s.favoriteLines,
+            favoriteStops = s.favoriteStops,
+            favoriteStopIds = s.favoriteStopIds,
+            recentSearchedStops = s.recentSearchedStops,
             stopSearchResults = s.stopSearchResults,
+            stopSearchUnfilteredCount = s.stopSearchUnfilteredCount,
             isLoadingStopIndex = s.isLoadingStopIndex,
             isLoadingLines = s.isLoadingLines,
             lineCatalogError = s.lineCatalogError,
@@ -475,9 +498,25 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectStop(stop: TransitStop?) = stopFocusCoordinator.selectStop(stop)
 
-    fun searchStops(query: String) = stopFocusCoordinator.searchStops(query)
+    fun searchStops(
+        query: String,
+        filterMode: com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode =
+            com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode.ALL,
+    ) = stopFocusCoordinator.searchStops(query, filterMode)
 
     fun openSearchedStop(entry: StopSearchEntry) = stopFocusCoordinator.openSearchedStop(entry)
+
+    private fun recordRecentSearchedStop(entry: StopSearchEntry) {
+        val updated = preferences.recordRecentSearchedStop(entry)
+        _uiState.update { it.copy(recentSearchedStops = updated) }
+        syncLinePickerState()
+    }
+
+    fun clearRecentSearchedStops() {
+        val updated = preferences.clearRecentSearchedStops()
+        _uiState.update { it.copy(recentSearchedStops = updated) }
+        syncLinePickerState()
+    }
 
     fun refreshSelectedStopArrivals(silent: Boolean = false) =
         stopFocusCoordinator.refreshSelectedStopArrivals(silent)

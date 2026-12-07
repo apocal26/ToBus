@@ -14,7 +14,7 @@ import java.util.zip.ZipFile
  * Streaming GTFS extractor for stop name lookup, calendar-aware scheduled stop arrivals,
  * physical pole (`palina`) search index construction, and zero-allocation multi-token stop search.
  */
-internal object GtfsStaticScheduleAndSearch {
+object GtfsStaticScheduleAndSearch {
 
     fun extractStopNamesFromZip(
         zipFile: File,
@@ -801,6 +801,7 @@ internal object GtfsStaticScheduleAndSearch {
                 val stopLines = linesByStop[row.id]?.sortedWith(lineSortComparator).orEmpty()
                 if (stopLines.isEmpty()) continue
                 val heads = LinkedHashSet<String>(3)
+                val perLineHeads = LinkedHashMap<String, String>(stopLines.size)
                 repTripsByStop[row.id]?.forEach { tid ->
                     val meta = repByTripId[tid] ?: return@forEach
                     val finalStopId = lastStopByTrip[tid]?.second
@@ -813,7 +814,12 @@ internal object GtfsStaticScheduleAndSearch {
                         ?: meta.headsign.takeIf { it.isNotBlank() }
                         ?: return@forEach
                     val clean = com.tobus.data.model.shortTurinPlaceName(chosen)
-                    if (clean.isNotBlank()) heads.add(clean)
+                    if (clean.isNotBlank()) {
+                        heads.add(clean)
+                        if (!perLineHeads.containsKey(meta.lineCode)) {
+                            perLineHeads[meta.lineCode] = clean
+                        }
+                    }
                 }
                 out.add(
                     StopSearchEntry(
@@ -823,13 +829,26 @@ internal object GtfsStaticScheduleAndSearch {
                         lat = row.lat,
                         lon = row.lon,
                         lines = stopLines,
-                        headsigns = heads.take(2),
+                        headsigns = heads.take(3),
+                        lineHeadsigns = perLineHeads,
                     ),
                 )
             }
             return out
         }
     }
+
+    enum class StopSearchFilterMode {
+        ALL,
+        ACTIVE_LINE,
+        FAVORITE_LINES,
+        NEARBY,
+    }
+
+    data class StopSearchOutcome(
+        val results: List<StopSearchEntry>,
+        val unfilteredMatchCount: Int,
+    )
 
     /**
      * Multi-token stop search supporting stop names, palina numbers, and line numbers together
@@ -843,18 +862,94 @@ internal object GtfsStaticScheduleAndSearch {
         preferredLine: String,
         userLat: Double? = null,
         userLon: Double? = null,
-        limit: Int = 24,
-    ): List<StopSearchEntry> {
-        if (index.isEmpty()) return emptyList()
+        limit: Int = 36,
+    ): List<StopSearchEntry> = searchStopsWithFilter(
+        index = index,
+        query = query,
+        preferredLine = preferredLine,
+        favoriteLines = emptySet(),
+        filterMode = StopSearchFilterMode.ALL,
+        userLat = userLat,
+        userLon = userLon,
+        limit = limit,
+    ).results
+
+    fun searchStopsWithFilter(
+        index: List<StopSearchEntry>,
+        query: String,
+        preferredLine: String,
+        favoriteLines: Set<String> = emptySet(),
+        filterMode: StopSearchFilterMode = StopSearchFilterMode.ALL,
+        userLat: Double? = null,
+        userLon: Double? = null,
+        limit: Int = 36,
+    ): StopSearchOutcome {
+        if (index.isEmpty()) return StopSearchOutcome(emptyList(), 0)
         val normPref = GtfsStaticCsvAndCalendar.normalizeLineKey(preferredLine)
+        val normFavs = if (favoriteLines.isEmpty()) {
+            emptySet()
+        } else {
+            favoriteLines.map { GtfsStaticCsvAndCalendar.normalizeLineKey(it) }
+                .filter { it.isNotEmpty() }
+                .toHashSet()
+        }
         val trimmed = query.trim().lowercase(java.util.Locale.ITALY)
 
+        fun passesFilter(entry: StopSearchEntry): Boolean = when (filterMode) {
+            StopSearchFilterMode.ALL -> true
+            StopSearchFilterMode.NEARBY -> true
+            StopSearchFilterMode.ACTIVE_LINE -> normPref.isEmpty() || normPref in entry.searchLinesUpper
+            StopSearchFilterMode.FAVORITE_LINES -> normFavs.isEmpty() || entry.searchLinesUpper.any { it in normFavs }
+        }
+
         if (trimmed.isEmpty()) {
+            if (filterMode == StopSearchFilterMode.ACTIVE_LINE && normPref.isNotEmpty()) {
+                val matching = ArrayList<Pair<StopSearchEntry, Double>>(64)
+                for (entry in index) {
+                    if (normPref !in entry.searchLinesUpper) continue
+                    val dist = if (userLat != null && userLon != null) {
+                        com.tobus.data.model.GttFleetAnalyzer.haversineMeters(userLat, userLon, entry.lat, entry.lon)
+                    } else {
+                        100_000.0
+                    }
+                    matching.add(entry to dist)
+                }
+                if (userLat != null && userLon != null) {
+                    matching.sortBy { it.second }
+                } else {
+                    matching.sortBy { it.first.displayName }
+                }
+                val takeCount = minOf(limit, matching.size)
+                val out = ArrayList<StopSearchEntry>(takeCount)
+                for (i in 0 until takeCount) out.add(matching[i].first)
+                return StopSearchOutcome(out, matching.size)
+            }
+            if (filterMode == StopSearchFilterMode.FAVORITE_LINES && normFavs.isNotEmpty()) {
+                val matching = ArrayList<Pair<StopSearchEntry, Double>>(64)
+                for (entry in index) {
+                    if (entry.searchLinesUpper.none { it in normFavs }) continue
+                    val dist = if (userLat != null && userLon != null) {
+                        com.tobus.data.model.GttFleetAnalyzer.haversineMeters(userLat, userLon, entry.lat, entry.lon)
+                    } else {
+                        100_000.0
+                    }
+                    matching.add(entry to dist)
+                }
+                if (userLat != null && userLon != null) {
+                    matching.sortBy { it.second }
+                } else {
+                    matching.sortBy { it.first.displayName }
+                }
+                val takeCount = minOf(limit, matching.size)
+                val out = ArrayList<StopSearchEntry>(takeCount)
+                for (i in 0 until takeCount) out.add(matching[i].first)
+                return StopSearchOutcome(out, matching.size)
+            }
             return if (userLat != null && userLon != null) {
                 // Fast bounding-box pre-filter (~2.5 km in Turin ≈ 0.023° lat, 0.033° lon) avoids trig on 90%+ of stops
                 val maxLatDelta = 0.024
                 val maxLonDelta = 0.034
-                val nearby = ArrayList<Pair<StopSearchEntry, Double>>(32)
+                val nearby = ArrayList<Pair<StopSearchEntry, Double>>(48)
                 for (entry in index) {
                     if (kotlin.math.abs(entry.lat - userLat) > maxLatDelta) continue
                     if (kotlin.math.abs(entry.lon - userLon) > maxLonDelta) continue
@@ -869,12 +964,12 @@ internal object GtfsStaticScheduleAndSearch {
                     }
                 }
                 nearby.sortBy { it.second }
-                val takeCount = minOf(14, nearby.size)
+                val takeCount = minOf(28, nearby.size)
                 val res = ArrayList<StopSearchEntry>(takeCount)
                 for (i in 0 until takeCount) {
                     res.add(nearby[i].first)
                 }
-                res
+                StopSearchOutcome(res, res.size)
             } else {
                 val matching = ArrayList<StopSearchEntry>(64)
                 for (entry in index) {
@@ -882,8 +977,9 @@ internal object GtfsStaticScheduleAndSearch {
                         matching.add(entry)
                     }
                 }
-                matching.sortBy { it.name }
-                if (matching.size > 14) matching.subList(0, 14).toList() else matching
+                matching.sortBy { it.displayName }
+                val res = if (matching.size > 24) matching.subList(0, 24).toList() else matching
+                StopSearchOutcome(res, res.size)
             }
         }
 
@@ -905,10 +1001,11 @@ internal object GtfsStaticScheduleAndSearch {
         if (tokStart >= 0) {
             tokens.add(trimmed.substring(tokStart))
         }
-        if (tokens.isEmpty()) return emptyList()
+        if (tokens.isEmpty()) return StopSearchOutcome(emptyList(), 0)
 
         data class ScoredStop(val entry: StopSearchEntry, val score: Double, val distMeters: Double)
         val scored = ArrayList<ScoredStop>(64)
+        var unfilteredMatches = 0
 
         for (entry in index) {
             val codeLower = entry.searchCodeLower
@@ -942,9 +1039,14 @@ internal object GtfsStaticScheduleAndSearch {
                 }
             }
             if (!allMatch) continue
+            unfilteredMatches++
+            if (!passesFilter(entry)) continue
 
             if (normPref.isNotEmpty() && normPref in entry.searchLinesUpper) {
                 score += 18.0
+            }
+            if (normFavs.isNotEmpty() && entry.searchLinesUpper.any { it in normFavs }) {
+                score += 8.0
             }
             val dist = if (userLat != null && userLon != null) {
                 val d = com.tobus.data.model.GttFleetAnalyzer.haversineMeters(
@@ -953,8 +1055,9 @@ internal object GtfsStaticScheduleAndSearch {
                     entry.lat,
                     entry.lon,
                 )
-                // Gentle proximity bonus (up to +20 pts for stops right next to the user)
-                score += (20.0 * (1.0 - (d / 4_000.0).coerceIn(0.0, 1.0)))
+                // Gentle proximity bonus (stronger when NEARBY filter is explicitly active)
+                val proxWeight = if (filterMode == StopSearchFilterMode.NEARBY) 90.0 else 20.0
+                score += (proxWeight * (1.0 - (d / 4_000.0).coerceIn(0.0, 1.0)))
                 d
             } else {
                 100_000.0
@@ -962,16 +1065,24 @@ internal object GtfsStaticScheduleAndSearch {
             scored.add(ScoredStop(entry, score, dist))
         }
 
-        scored.sortWith(
-            compareByDescending<ScoredStop> { it.score }
-                .thenBy { it.distMeters }
-                .thenBy { it.entry.stopCode },
-        )
+        if (filterMode == StopSearchFilterMode.NEARBY && userLat != null && userLon != null) {
+            scored.sortWith(
+                compareBy<ScoredStop> { it.distMeters }
+                    .thenByDescending { it.score }
+                    .thenBy { it.entry.stopCode },
+            )
+        } else {
+            scored.sortWith(
+                compareByDescending<ScoredStop> { it.score }
+                    .thenBy { it.distMeters }
+                    .thenBy { it.entry.stopCode },
+            )
+        }
         val takeCount = minOf(limit, scored.size)
         val out = ArrayList<StopSearchEntry>(takeCount)
         for (i in 0 until takeCount) {
             out.add(scored[i].entry)
         }
-        return out
+        return StopSearchOutcome(out, unfilteredMatches)
     }
 }

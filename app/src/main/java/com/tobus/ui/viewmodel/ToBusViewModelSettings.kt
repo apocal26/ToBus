@@ -451,7 +451,7 @@ internal fun ToBusViewModel.syncOutageStateFromRepositoryImpl(resetDismissal: Bo
 internal fun ToBusViewModel.clearAppCachesImpl() {
     viewModelScope.launch {
         repository.clearLocalCaches()
-        hasVerifiedLiveRouteForLine = null
+        resetLiveRouteVerificationState()
         val currentLine = _uiState.value.settings.selectedLine.trim().uppercase()
         val showDepots = _uiState.value.settings.showDepotsOnMap
         _uiState.update {
@@ -597,7 +597,7 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
             stopFocusCoordinator.clearReturnOriginStop()
             hasAutoCenteredCurrentLine = false
             needsRouteRefit = true
-            hasVerifiedLiveRouteForLine = null
+            resetLiveRouteVerificationState()
             pendingViewportRouteRefit = !hasRealViewportSize
         }
 

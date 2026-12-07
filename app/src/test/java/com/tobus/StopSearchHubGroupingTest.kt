@@ -1,0 +1,131 @@
+package com.tobus
+
+import com.tobus.data.model.StopSearchEntry
+import com.tobus.data.network.GtfsStaticScheduleAndSearch
+import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.ui.components.StopLineChipTier
+import com.tobus.ui.components.StopSearchGrouping
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StopSearchHubGroupingTest {
+
+    @Test
+    fun groupStopsIntoHubs_mergesNearbyHomonymsAndSplitsDistantOnes() {
+        val pnNord = StopSearchEntry(
+            stopId = "40",
+            stopCode = "40",
+            name = "PORTA NUOVA",
+            lat = 45.0622,
+            lon = 7.6786,
+            lines = listOf("4", "12", "55"),
+            headsigns = listOf("Falchera", "Allason Cap"),
+            lineHeadsigns = mapOf("4" to "Falchera", "12" to "Allason Cap", "55" to "Vanchiglia"),
+        )
+        val pnSud = StopSearchEntry(
+            stopId = "41",
+            stopCode = "41",
+            name = "PORTA NUOVA",
+            lat = 45.0616,
+            lon = 7.6789,
+            lines = listOf("12", "68"),
+            headsigns = listOf("Allamano", "Cafasso"),
+            lineHeadsigns = mapOf("12" to "Allamano", "68" to "Cafasso"),
+        )
+        val farSameName = StopSearchEntry(
+            stopId = "9999",
+            stopCode = "9999",
+            name = "PORTA NUOVA",
+            lat = 45.0800, // > 1.9 km away
+            lon = 7.6900,
+            lines = listOf("51"),
+            headsigns = listOf("Park Stura"),
+            lineHeadsigns = mapOf("51" to "Park Stura"),
+        )
+
+        val hubs = StopSearchGrouping.groupStopsIntoHubs(
+            entries = listOf(pnNord, pnSud, farSameName),
+            query = "Porta Nuova 12",
+            selectedLine = "12",
+            favoriteLines = setOf("55"),
+            favoriteStopIds = setOf("41"),
+            userLat = 45.0620,
+            userLon = 7.6787,
+        )
+
+        assertEquals(2, hubs.size)
+        val mainHub = hubs.first()
+        assertEquals(2, mainHub.poles.size)
+        assertTrue(mainHub.isMultiPole)
+        assertEquals(1, hubs[1].poles.size)
+
+        // Exact per-line direction resolution for line 12 on each pole
+        val pole40 = mainHub.poles.first { it.entry.stopId == "40" }
+        val pole41 = mainHub.poles.first { it.entry.stopId == "41" }
+        assertEquals("12", pole40.focusLineCode)
+        assertEquals("Allason Cap", pole40.primaryDirectionLabel)
+        assertEquals("12", pole41.focusLineCode)
+        assertEquals("Allamano", pole41.primaryDirectionLabel)
+        assertTrue(pole41.isFavoriteStop)
+
+        // Line 12 matches both query & active line -> first chip tier is QUERY_MATCH
+        assertEquals("12", pole40.visibleLines.first().code)
+        assertEquals(StopLineChipTier.QUERY_MATCH, pole40.visibleLines.first().tier)
+        val fav55Chip = pole40.visibleLines.firstOrNull { it.code == "55" }
+        assertNotNull(fav55Chip)
+        assertEquals(StopLineChipTier.FAVORITE, fav55Chip?.tier)
+    }
+
+    @Test
+    fun searchStopsWithFilter_reportsUnfilteredCountForFilterRecovery() {
+        val entries = listOf(
+            StopSearchEntry(
+                stopId = "317",
+                stopCode = "317",
+                name = "SANTA RITA",
+                lat = 45.0435,
+                lon = 7.6382,
+                lines = listOf("12", "58"),
+                headsigns = listOf("Allason Cap"),
+                lineHeadsigns = mapOf("12" to "Allason Cap"),
+            ),
+            StopSearchEntry(
+                stopId = "318",
+                stopCode = "318",
+                name = "SANTA RITA",
+                lat = 45.0438,
+                lon = 7.6386,
+                lines = listOf("5", "5B"),
+                headsigns = listOf("Orbassano"),
+                lineHeadsigns = mapOf("5" to "Orbassano"),
+            ),
+        )
+
+        val activeFiltered = GtfsStaticScheduleAndSearch.searchStopsWithFilter(
+            index = entries,
+            query = "Santa Rita",
+            preferredLine = "55",
+            favoriteLines = setOf("5"),
+            filterMode = StopSearchFilterMode.ACTIVE_LINE,
+            userLat = null,
+            userLon = null,
+        )
+        assertTrue(activeFiltered.results.isEmpty())
+        assertEquals(2, activeFiltered.unfilteredMatchCount)
+
+        val favFiltered = GtfsStaticScheduleAndSearch.searchStopsWithFilter(
+            index = entries,
+            query = "Santa Rita",
+            preferredLine = "55",
+            favoriteLines = setOf("5"),
+            filterMode = StopSearchFilterMode.FAVORITE_LINES,
+            userLat = null,
+            userLon = null,
+        )
+        assertEquals(1, favFiltered.results.size)
+        assertEquals("318", favFiltered.results.first().stopId)
+        assertEquals(2, favFiltered.unfilteredMatchCount)
+    }
+}

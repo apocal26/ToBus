@@ -63,8 +63,51 @@ internal class GttRouteGeometryService(
     @Volatile
     private var consecutiveMatoEmptyCount: Int = 0
 
-    fun getMemoryCachedPatterns(normalizedLine: String): List<RoutePattern> =
-        routeMemoryCache[normalizedLine].orEmpty()
+    @Volatile
+    private var lastPrunedRomeDate: String = ""
+
+    fun getMemoryCachedPatterns(normalizedLine: String): List<RoutePattern> {
+        val todayYyyyMmDd = formatRomeYyyyMmDd(System.currentTimeMillis())
+        return routeMemoryCache["${normalizedLine}_$todayYyyyMmDd"]
+            ?: routeMemoryCache[normalizedLine].orEmpty()
+    }
+
+    /**
+     * Automatically removes expired previous-day route files (`route_v*_<OLD_DATE>.json`)
+     * and stale RAM entries once per Europe/Rome service day so holiday/weekday transitions
+     * never leave obsolete route shapes on disk or in memory.
+     */
+    internal fun pruneStaleDiskRouteCachesIfNeeded(todayYyyyMmDd: String): Int {
+        if (lastPrunedRomeDate == todayYyyyMmDd) return 0
+        lastPrunedRomeDate = todayYyyyMmDd
+        val suffix = "_$todayYyyyMmDd.json"
+        // Evict stale-day RAM entries (dated keys from prior days and bare alias keys).
+        val staleMemKeys = routeMemoryCache.keys.filter { key ->
+            val hasDateSuffix = key.length > 9 && key[key.length - 9] == '_' &&
+                key.takeLast(8).all { it.isDigit() }
+            if (hasDateSuffix) {
+                !key.endsWith("_$todayYyyyMmDd")
+            } else {
+                !routeMemoryCache.containsKey("${key}_$todayYyyyMmDd")
+            }
+        }
+        for (staleKey in staleMemKeys) {
+            routeMemoryCache.remove(staleKey)
+        }
+        var deleted = 0
+        runCatching {
+            cacheDirProvider().listFiles()?.forEach { file ->
+                if (file.isFile &&
+                    file.name.startsWith("route_v") &&
+                    file.name.endsWith(".json") &&
+                    !file.name.endsWith(suffix)
+                ) {
+                    if (file.delete()) deleted++
+                }
+            }
+        }
+        return deleted
+    }
 
     fun getMemoryCachedPatternsBatch(lineCodes: Collection<String>): Map<String, List<RoutePattern>> {
         if (lineCodes.isEmpty()) return emptyMap()
@@ -134,6 +177,7 @@ internal class GttRouteGeometryService(
 
         val nowMillis = System.currentTimeMillis()
         val todayYyyyMmDd = formatRomeYyyyMmDd(nowMillis)
+        pruneStaleDiskRouteCachesIfNeeded(todayYyyyMmDd)
         val memKey = "${normalized}_$todayYyyyMmDd"
 
         if (!forceRefresh) {
@@ -184,11 +228,10 @@ internal class GttRouteGeometryService(
 
             val staticStore = staticRouteStoreProvider()
             val hasLocalGtfs = staticStore.hasCachedGtfsZip()
-            val existingMem = routeMemoryCache[memKey]
             val skipMatoForLocalLiveVerify = forceRefresh &&
                 activeTripIds.isNotEmpty() &&
                 hasLocalGtfs &&
-                (nowMillis < matoRouteDownUntilMillis || existingMem?.any { it.id.startsWith("gtfs_") } == true)
+                nowMillis < matoRouteDownUntilMillis
 
             var fetched: List<RoutePattern> = emptyList()
             if (!skipMatoForLocalLiveVerify && nowMillis >= matoRouteDownUntilMillis) {
@@ -274,6 +317,7 @@ internal class GttRouteGeometryService(
 
         val nowMillis = System.currentTimeMillis()
         val todayYyyyMmDd = formatRomeYyyyMmDd(nowMillis)
+        pruneStaleDiskRouteCachesIfNeeded(todayYyyyMmDd)
         val memKey = "${normalized}_$todayYyyyMmDd"
 
         routeMemoryCache[memKey]?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
@@ -332,6 +376,7 @@ internal class GttRouteGeometryService(
 
         val nowMillis = System.currentTimeMillis()
         val todayYyyyMmDd = formatRomeYyyyMmDd(nowMillis)
+        pruneStaleDiskRouteCachesIfNeeded(todayYyyyMmDd)
         val result = ConcurrentHashMap<String, List<RoutePattern>>(normalizedLines.size)
         val missingAfterRamAndDisk = ArrayList<String>()
 
@@ -681,7 +726,7 @@ internal class GttRouteGeometryService(
 
     companion object {
         private const val TAG = "GttRouteGeometry"
-        private const val ROUTE_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
+        private const val ROUTE_CACHE_TTL_MS = 3L * 60L * 60L * 1000L
         private const val MATO_ROUTE_DOWN_COOLDOWN_MS = 5L * 60L * 1000L
         private val SAFE_ROUTE_KEY_REGEX = Regex("[^A-Z0-9_]")
         private val OVERPASS_SAFE_REF_REGEX = Regex("[^A-Za-z0-9/+\\- ]")

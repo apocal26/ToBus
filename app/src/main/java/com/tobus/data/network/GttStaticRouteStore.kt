@@ -670,7 +670,7 @@ class GttStaticRouteStore(context: Context) {
         return try {
             BufferedReader(InputStreamReader(file.inputStream(), StandardCharsets.UTF_8), 64 * 1024).use { reader ->
                 val header = reader.readLine() ?: return null
-                if (header != "#V1|$expectedStamp") return null
+                if (header != "#V2|$expectedStamp") return null
                 val out = ArrayList<StopSearchEntry>(4096)
                 var line = reader.readLine()
                 while (line != null) {
@@ -681,18 +681,39 @@ class GttStaticRouteStore(context: Context) {
                         val t3 = if (t2 >= 0) line.indexOf('\t', t2 + 1) else -1
                         val t4 = if (t3 >= 0) line.indexOf('\t', t3 + 1) else -1
                         val t5 = if (t4 >= 0) line.indexOf('\t', t4 + 1) else -1
+                        val t6 = if (t5 >= 0) line.indexOf('\t', t5 + 1) else -1
                         if (t5 >= 0) {
                             val lat = line.substring(t2 + 1, t3).toDoubleOrNull()
                             val lon = line.substring(t3 + 1, t4).toDoubleOrNull()
                             if (lat != null && lon != null) {
                                 val linesField = line.substring(t4 + 1, t5)
-                                val headsField = line.substring(t5 + 1)
+                                val headsField = if (t6 >= 0) line.substring(t5 + 1, t6) else line.substring(t5 + 1)
+                                val lineHeadsField = if (t6 >= 0) line.substring(t6 + 1) else ""
                                 val normalizedLines = GtfsStaticCsvAndCalendar.splitPipeFast(linesField)
                                     .mapNotNull { raw ->
                                         GtfsRtProtobufParser.normalizeGttLineCode(raw)
                                             .takeIf { it.isNotBlank() && it != "?" }
                                     }
                                     .distinct()
+                                val perLineHeads = if (lineHeadsField.isEmpty()) {
+                                    emptyMap()
+                                } else {
+                                    val map = LinkedHashMap<String, String>(normalizedLines.size)
+                                    for (pair in GtfsStaticCsvAndCalendar.splitPipeFast(lineHeadsField)) {
+                                        val eq = pair.indexOf('=')
+                                        if (eq > 0 && eq < pair.length - 1) {
+                                            val rawLine = pair.substring(0, eq).trim()
+                                            val normLine = GtfsRtProtobufParser.normalizeGttLineCode(rawLine)
+                                                .takeIf { it.isNotBlank() && it != "?" }
+                                                ?: rawLine
+                                            val head = pair.substring(eq + 1).trim()
+                                            if (normLine.isNotEmpty() && head.isNotEmpty()) {
+                                                map[normLine] = head
+                                            }
+                                        }
+                                    }
+                                    map
+                                }
                                 out.add(
                                     StopSearchEntry(
                                         stopId = line.substring(0, t0),
@@ -702,6 +723,7 @@ class GttStaticRouteStore(context: Context) {
                                         lon = lon,
                                         lines = normalizedLines,
                                         headsigns = GtfsStaticCsvAndCalendar.splitPipeFast(headsField),
+                                        lineHeadsigns = perLineHeads,
                                     ),
                                 )
                             }
@@ -721,7 +743,7 @@ class GttStaticRouteStore(context: Context) {
         try {
             val tmp = File(gtfsDir, "stop_search_index_v1.tsv.tmp")
             tmp.bufferedWriter(StandardCharsets.UTF_8).use { writer ->
-                writer.write("#V1|")
+                writer.write("#V2|")
                 writer.write(stamp)
                 writer.newLine()
                 for (e in entries) {
@@ -738,6 +760,14 @@ class GttStaticRouteStore(context: Context) {
                     writer.write(e.lines.joinToString("|") { GtfsStaticCsvAndCalendar.sanitizePipeField(it) })
                     writer.write('\t'.code)
                     writer.write(e.headsigns.joinToString("|") { GtfsStaticCsvAndCalendar.sanitizePipeField(it) })
+                    writer.write('\t'.code)
+                    writer.write(
+                        e.lineHeadsigns.entries.joinToString("|") { (k, v) ->
+                            "${GtfsStaticCsvAndCalendar.sanitizePipeField(k).replace('=', ' ')}=${
+                                GtfsStaticCsvAndCalendar.sanitizePipeField(v).replace('=', ' ')
+                            }"
+                        },
+                    )
                     writer.newLine()
                 }
             }
@@ -972,11 +1002,32 @@ class GttStaticRouteStore(context: Context) {
             preferredLine: String,
             userLat: Double? = null,
             userLon: Double? = null,
-            limit: Int = 24,
+            limit: Int = 36,
         ): List<StopSearchEntry> = GtfsStaticScheduleAndSearch.searchStops(
             index = index,
             query = query,
             preferredLine = preferredLine,
+            userLat = userLat,
+            userLon = userLon,
+            limit = limit,
+        )
+
+        internal fun searchStopsWithFilter(
+            index: List<StopSearchEntry>,
+            query: String,
+            preferredLine: String,
+            favoriteLines: Set<String> = emptySet(),
+            filterMode: GtfsStaticScheduleAndSearch.StopSearchFilterMode =
+                GtfsStaticScheduleAndSearch.StopSearchFilterMode.ALL,
+            userLat: Double? = null,
+            userLon: Double? = null,
+            limit: Int = 36,
+        ): GtfsStaticScheduleAndSearch.StopSearchOutcome = GtfsStaticScheduleAndSearch.searchStopsWithFilter(
+            index = index,
+            query = query,
+            preferredLine = preferredLine,
+            favoriteLines = favoriteLines,
+            filterMode = filterMode,
             userLat = userLat,
             userLon = userLon,
             limit = limit,
