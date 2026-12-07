@@ -1,10 +1,10 @@
 package com.tobus.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,6 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -59,21 +62,24 @@ import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.performLightHaptic
-import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.UserLocationState
 
 private val InspectorPaneShape = RoundedCornerShape(22.dp)
 private val InspectorPaneFill = Color(0xFF151C2B)
+private val InspectorPaneRim = Color(0x34FFFFFF)
 
 /**
  * Adaptive 2-pane Master-Detail layout for the Stops tab on tablets and foldables (>= 740dp).
  *
- * Left pane: quick discovery strips (Recents & horizontal Favorites) + selectable hub/stop list.
- * Right pane: live Hub / Stop Inspector showing all physical poles, in-hub clickable line filter pills,
- * exact per-line directions (`→ ...`), and instant 1-tap open with zero accordion layout jumps.
+ * - Full-width discovery strips (Recents & Favorites) sit cleanly above both columns when browsing
+ *   (and collapse automatically when the software keyboard is open so results stay spacious).
+ * - Left & right columns start at the exact same baseline height for crisp visual balance.
+ * - Right-hand Hub Inspector hugs its content height (zero empty void for 2-pole hubs!) while
+ *   scrolling cleanly when a major hub has many physical poles.
  */
 @Composable
 internal fun StopSearchTabletMasterDetailContent(
@@ -82,6 +88,7 @@ internal fun StopSearchTabletMasterDetailContent(
     recentSearchedStops: List<StopSearchEntry>,
     showDiscoverySections: Boolean,
     isQueryEmpty: Boolean,
+    isImeVisible: Boolean,
     activeFilter: StopSearchFilterMode,
     selectedLine: String,
     userLocation: UserLocationState?,
@@ -100,11 +107,10 @@ internal fun StopSearchTabletMasterDetailContent(
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val totalPolesCount = remember(hubs) { hubs.sumOf { it.poles.size } }
 
+    // Default to the actual #1 top result so left list & right inspector always stay visually aligned.
     var selectedHubKey by remember { mutableStateOf<String?>(null) }
     val activeHub = remember(hubs, selectedHubKey) {
-        hubs.firstOrNull { it.groupKey == selectedHubKey }
-            ?: hubs.firstOrNull { it.isMultiPole }
-            ?: hubs.firstOrNull()
+        hubs.firstOrNull { it.groupKey == selectedHubKey } ?: hubs.firstOrNull()
     }
     LaunchedEffect(activeHub?.groupKey) {
         if (activeHub != null && selectedHubKey != activeHub.groupKey) {
@@ -112,73 +118,71 @@ internal fun StopSearchTabletMasterDetailContent(
         }
     }
 
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Left Master Pane (~46%)
-        LazyColumn(
-            state = stopListState,
-            modifier = Modifier
-                .weight(0.46f)
-                .fillMaxHeight()
-                .testTag("stop_search_results_list"),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 22.dp),
-        ) {
-            if (showDiscoverySections && recentSearchedStops.isNotEmpty()) {
-                item(key = "stop_recent_section", contentType = "recent_strip") {
-                    RecentSearchedStopsSection(
-                        recentStops = recentSearchedStops,
-                        onSelectStop = onSelectStop,
-                        onClear = {
-                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                            onClearRecentStops()
-                        },
-                    )
-                }
+        // Full-width discovery strips above both columns (hidden while typing with keyboard open
+        // so landscape tablet typing keeps maximum height for live search results)
+        if (showDiscoverySections && !isImeVisible) {
+            if (recentSearchedStops.isNotEmpty()) {
+                RecentSearchedStopsSection(
+                    recentStops = recentSearchedStops,
+                    onSelectStop = onSelectStop,
+                    onClear = {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        onClearRecentStops()
+                    },
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+            if (favoriteStops.isNotEmpty()) {
+                FavoriteStopsHorizontalSection(
+                    favoriteStops = favoriteStops,
+                    userLat = userLocation?.lat,
+                    userLon = userLocation?.lon,
+                    starPath = starPath,
+                    starOutlineStroke = starOutlineStroke,
+                    cardWidthDp = 248.dp,
+                    onSelectStop = onSelectStop,
+                    onToggleFavoriteStop = onToggleFavoriteStop,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+        }
+
+        // Aligned column headers row so Master list & Detail inspector start at the exact same Y
+        if (hubs.isNotEmpty()) {
+            val headerTitle = when {
+                !isQueryEmpty -> tr(
+                    if (hubs.size == 1) "1 fermata · ${formatPoleCountLabel(totalPolesCount)}" else "${hubs.size} fermate · ${formatPoleCountLabel(totalPolesCount)}",
+                    if (hubs.size == 1) "1 stop · ${formatPoleCountLabel(totalPolesCount)}" else "${hubs.size} stops · ${formatPoleCountLabel(totalPolesCount)}",
+                )
+                activeFilter == StopSearchFilterMode.ACTIVE_LINE && selectedLine.isNotBlank() ->
+                    tr("Fermate Linea $selectedLine", "Line $selectedLine stops")
+                activeFilter == StopSearchFilterMode.FAVORITE_LINES ->
+                    tr("Fermate delle tue linee", "Stops on your favorite lines")
+                userLocation != null ->
+                    tr("Vicino a te", "Near you")
+                selectedLine.isNotBlank() ->
+                    tr("Fermate Linea $selectedLine", "Line $selectedLine stops")
+                else ->
+                    tr("Fermate Torino", "Turin stops")
+            }
+            val headerTint = when (activeFilter) {
+                StopSearchFilterMode.ACTIVE_LINE, StopSearchFilterMode.FAVORITE_LINES -> primaryAccent
+                else -> secondaryAccent
             }
 
-            if (showDiscoverySections && favoriteStops.isNotEmpty()) {
-                item(key = "stop_fav_carousel", contentType = "fav_carousel") {
-                    FavoriteStopsHorizontalSection(
-                        favoriteStops = favoriteStops,
-                        userLat = userLocation?.lat,
-                        userLon = userLocation?.lon,
-                        starPath = starPath,
-                        starOutlineStroke = starOutlineStroke,
-                        cardWidthDp = 224.dp,
-                        onSelectStop = onSelectStop,
-                        onToggleFavoriteStop = onToggleFavoriteStop,
-                        modifier = Modifier.padding(top = if (recentSearchedStops.isNotEmpty()) 4.dp else 0.dp),
-                    )
-                }
-            }
-
-            if (hubs.isNotEmpty()) {
-                item(key = "stop_results_context_header", contentType = "section_header") {
-                    val headerTitle = when {
-                        !isQueryEmpty -> tr(
-                            if (hubs.size == 1) "1 fermata · $totalPolesCount paline" else "${hubs.size} fermate · $totalPolesCount paline",
-                            if (hubs.size == 1) "1 stop · $totalPolesCount poles" else "${hubs.size} stops · $totalPolesCount poles",
-                        )
-                        activeFilter == StopSearchFilterMode.ACTIVE_LINE && selectedLine.isNotBlank() ->
-                            tr("Fermate Linea $selectedLine", "Line $selectedLine stops")
-                        activeFilter == StopSearchFilterMode.FAVORITE_LINES ->
-                            tr("Fermate delle tue linee", "Stops on your favorite lines")
-                        userLocation != null ->
-                            tr("Vicino a te", "Near you")
-                        selectedLine.isNotBlank() ->
-                            tr("Fermate Linea $selectedLine", "Line $selectedLine stops")
-                        else ->
-                            tr("Fermate Torino", "Turin stops")
-                    }
-                    val headerTint = when (activeFilter) {
-                        StopSearchFilterMode.ACTIVE_LINE, StopSearchFilterMode.FAVORITE_LINES -> primaryAccent
-                        else -> secondaryAccent
-                    }
+            if (!isImeVisible) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     StopSectionHeaderRow(
                         icon = if (!isQueryEmpty) Icons.Rounded.Search else Icons.Rounded.Place,
                         iconTint = headerTint,
@@ -193,71 +197,96 @@ internal fun StopSearchTabletMasterDetailContent(
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
                             onSelectFilter(StopSearchFilterMode.ALL)
                         },
-                        modifier = Modifier.padding(
-                            top = if (showDiscoverySections && (recentSearchedStops.isNotEmpty() || favoriteStops.isNotEmpty())) {
-                                6.dp
-                            } else {
-                                0.dp
-                            },
-                        ),
+                        modifier = Modifier.weight(0.46f),
                     )
-                }
-
-                items(
-                    count = hubs.size,
-                    key = { hubs[it].groupKey },
-                    contentType = { if (hubs[it].isMultiPole) "tablet_hub_row" else "tablet_single_row" },
-                ) { idx ->
-                    val hub = hubs[idx]
-                    val isSelected = hub.groupKey == activeHub?.groupKey
-                    if (hub.isMultiPole) {
-                        StopHubTabletMasterRow(
-                            hub = hub,
-                            isSelected = isSelected,
-                            highlightTokens = highlightTokens,
-                            onSelectHub = { selectedHubKey = hub.groupKey },
-                        )
-                    } else {
-                        SingleStopGlassCard(
-                            pole = hub.poles.first(),
-                            highlightTokens = highlightTokens,
-                            starPath = starPath,
-                            starOutlineStroke = starOutlineStroke,
-                            isHighlightedSelection = isSelected,
-                            onSelect = onSelectStop,
-                            onToggleFavoriteStop = onToggleFavoriteStop,
-                        )
-                    }
+                    Text(
+                        text = if (activeHub?.isMultiPole == true) {
+                            tr("Paline del nodo", "Hub poles")
+                        } else {
+                            tr("Dettaglio fermata", "Stop details")
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(0.54f),
+                    )
                 }
             }
-        }
 
-        // Right Detail Inspector Pane (~54%)
-        Box(
-            modifier = Modifier
-                .weight(0.54f)
-                .fillMaxHeight()
-                .padding(top = 2.dp, bottom = 22.dp),
-        ) {
-            if (activeHub != null) {
-                AnimatedContent(
-                    targetState = activeHub,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = {
-                        fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(110))
-                    },
-                    contentKey = { it.groupKey },
-                    label = "tablet_hub_inspector_swap",
-                ) { hub ->
-                    StopHubTabletInspectorPanel(
-                        hub = hub,
-                        highlightTokens = highlightTokens,
-                        starPath = starPath,
-                        starOutlineStroke = starOutlineStroke,
-                        onSelectStop = onSelectStop,
-                        onToggleFavoriteStop = onToggleFavoriteStop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                // Left Master Pane (~46%)
+                LazyColumn(
+                    state = stopListState,
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxHeight()
+                        .testTag("stop_search_results_list"),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                    contentPadding = PaddingValues(top = 1.dp, bottom = if (isImeVisible) 10.dp else 22.dp),
+                ) {
+                    items(
+                        count = hubs.size,
+                        key = { hubs[it].groupKey },
+                        contentType = { if (hubs[it].isMultiPole) "tablet_hub_row" else "tablet_single_row" },
+                    ) { idx ->
+                        val hub = hubs[idx]
+                        val isSelected = hub.groupKey == activeHub?.groupKey
+                        if (hub.isMultiPole) {
+                            StopHubTabletMasterRow(
+                                hub = hub,
+                                isSelected = isSelected,
+                                highlightTokens = highlightTokens,
+                                onSelectHub = { selectedHubKey = hub.groupKey },
+                            )
+                        } else {
+                            SingleStopGlassCard(
+                                pole = hub.poles.first(),
+                                highlightTokens = highlightTokens,
+                                starPath = starPath,
+                                starOutlineStroke = starOutlineStroke,
+                                isHighlightedSelection = isSelected,
+                                onSelect = onSelectStop,
+                                onToggleFavoriteStop = onToggleFavoriteStop,
+                            )
+                        }
+                    }
+                }
+
+                // Right Detail Inspector Pane (~54%): hugs content height cleanly (zero wasted empty box!)
+                Box(
+                    modifier = Modifier
+                        .weight(0.54f)
+                        .fillMaxHeight()
+                        .padding(top = 1.dp, bottom = if (isImeVisible) 10.dp else 22.dp),
+                    contentAlignment = Alignment.TopStart,
+                ) {
+                    if (activeHub != null) {
+                        AnimatedContent(
+                            targetState = activeHub,
+                            modifier = Modifier.fillMaxWidth(),
+                            transitionSpec = {
+                                fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(110))
+                            },
+                            contentKey = { it.groupKey },
+                            label = "tablet_hub_inspector_swap",
+                        ) { hub ->
+                            StopHubTabletInspectorPanel(
+                                hub = hub,
+                                highlightTokens = highlightTokens,
+                                starPath = starPath,
+                                starOutlineStroke = starOutlineStroke,
+                                onSelectStop = onSelectStop,
+                                onToggleFavoriteStop = onToggleFavoriteStop,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -300,16 +329,29 @@ private fun StopHubTabletInspectorPanel(
             .liquidGlassCardSurface(
                 shape = InspectorPaneShape,
                 baseFill = InspectorPaneFill,
-                rimColor = accentTint.copy(alpha = 0.44f),
-                topSheenAlpha = 0.11f,
+                rimColor = InspectorPaneRim,
+                topSheenAlpha = 0.10f,
             )
+            .drawBehind {
+                // Subtle top accent refraction glow so the inspector feels elevated without a heavy yellow border
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            accentTint.copy(alpha = 0.14f),
+                            Color.Transparent,
+                        ),
+                        startY = 0f,
+                        endY = 64.dp.toPx(),
+                    ),
+                )
+            }
             .testTag("tablet_stop_hub_inspector"),
     ) {
         // Inspector Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 15.dp, bottom = 12.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -337,11 +379,11 @@ private fun StopHubTabletInspectorPanel(
                         Text(
                             text = if (selectedHubLine != null) {
                                 tr(
-                                    "${displayedPoles.size} di ${hub.poles.size} paline",
-                                    "${displayedPoles.size} of ${hub.poles.size} poles",
+                                    "${displayedPoles.size} di ${formatPoleCountLabel(hub.poles.size)}",
+                                    "${displayedPoles.size} of ${formatPoleCountLabel(hub.poles.size)}",
                                 )
                             } else {
-                                tr("${hub.poles.size} paline", "${hub.poles.size} poles")
+                                formatPoleCountLabel(hub.poles.size)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = accentTint,
@@ -366,7 +408,7 @@ private fun StopHubTabletInspectorPanel(
                     }
                     if (hub.totalDistinctLines > 0) {
                         Text(
-                            text = tr("${hub.totalDistinctLines} linee", "${hub.totalDistinctLines} lines"),
+                            text = formatLineCountLabel(hub.totalDistinctLines),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSubtitle,
                         )
@@ -393,17 +435,18 @@ private fun StopHubTabletInspectorPanel(
                         performLightHaptic(view, LightHapticKind.TAP_SOFT)
                         selectedHubLine = if (selectedHubLine.equals(next, ignoreCase = true)) null else next
                     },
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 5.dp),
                 )
             } else {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
 
+            // weight(1f, fill = false) hugs content for 2-pole hubs while scrolling smoothly for 8+ pole hubs
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(bottom = 14.dp),
+                    .weight(1f, fill = false),
+                contentPadding = PaddingValues(bottom = 6.dp),
             ) {
                 itemsIndexed(
                     items = displayedPoles,
@@ -420,6 +463,33 @@ private fun StopHubTabletInspectorPanel(
                     )
                 }
             }
+
+            // Subtle closing micro-footer giving clear guidance without empty dead space
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0x0AFFFFFF))
+                    .drawBehind {
+                        drawLine(
+                            color = HubDividerColor,
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = tr(
+                        "Tocca una palina per aprire arrivi in tempo reale e posizione",
+                        "Tap a pole to open live arrivals & map location",
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         } else {
             val pole = hub.poles.first()
             val remainingLines = remember(pole) {
@@ -428,9 +498,8 @@ private fun StopHubTabletInspectorPanel(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -467,6 +536,17 @@ private fun StopHubTabletInspectorPanel(
                     )
                 }
 
+                if (pole.isCapolinea) {
+                    Text(
+                        text = tr("Capolinea", "Terminus"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = primaryAccent,
+                        modifier = Modifier
+                            .background(primaryAccent.copy(alpha = 0.14f), PoleCodePillShape)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+
                 if (remainingLines.isNotEmpty() || pole.overflowLineCount > 0) {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(
@@ -488,7 +568,7 @@ private fun StopHubTabletInspectorPanel(
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 val openInteraction = remember { MutableInteractionSource() }
                 Row(

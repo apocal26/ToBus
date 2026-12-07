@@ -105,6 +105,7 @@ internal fun StopSearchTabContent(
     onClearRecentStops: () -> Unit,
     onDismiss: () -> Unit,
     isTabletWide: Boolean = false,
+    isImeVisible: Boolean = false,
     onRequestUserLocation: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -193,7 +194,7 @@ internal fun StopSearchTabContent(
             },
         )
 
-        Spacer(modifier = Modifier.height(if (isTabletWide) 12.dp else 8.dp))
+        Spacer(modifier = Modifier.height(if (isImeVisible) 6.dp else if (isTabletWide) 12.dp else 8.dp))
 
         // 2. Main adaptive body (Tablet 2-Pane Master-Detail vs Phone single column)
         when {
@@ -256,6 +257,7 @@ internal fun StopSearchTabContent(
                     recentSearchedStops = recentSearchedStops,
                     showDiscoverySections = showDiscoverySections,
                     isQueryEmpty = isQueryEmpty,
+                    isImeVisible = isImeVisible,
                     activeFilter = activeFilter,
                     selectedLine = selectedLine,
                     userLocation = userLocation,
@@ -284,7 +286,12 @@ internal fun StopSearchTabContent(
                         .weight(1f)
                         .testTag("stop_search_results_list"),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
-                    contentPadding = PaddingValues(start = horizontalPad, end = horizontalPad, top = 2.dp, bottom = 22.dp),
+                    contentPadding = PaddingValues(
+                        start = horizontalPad,
+                        end = horizontalPad,
+                        top = 2.dp,
+                        bottom = if (isImeVisible) 10.dp else 22.dp,
+                    ),
                 ) {
                     // Discovery Home: Recent searched stops strip
                     if (showDiscoverySections && recentSearchedStops.isNotEmpty()) {
@@ -301,7 +308,8 @@ internal fun StopSearchTabContent(
                     }
 
                     // Discovery Home: Compact Horizontal Favorite Stops Carousel
-                    if (showDiscoverySections && favoriteStops.isNotEmpty()) {
+                    // (tucks away while keyboard is open so nearby stops stay visible above the keyboard)
+                    if (showDiscoverySections && !isImeVisible && favoriteStops.isNotEmpty()) {
                         item(key = "stop_fav_carousel", contentType = "fav_carousel") {
                             FavoriteStopsHorizontalSection(
                                 favoriteStops = favoriteStops,
@@ -322,8 +330,8 @@ internal fun StopSearchTabContent(
                         item(key = "stop_results_context_header", contentType = "section_header") {
                             val headerTitle = when {
                                 !isQueryEmpty -> tr(
-                                    if (hubs.size == 1) "1 fermata · $totalPolesCount paline" else "${hubs.size} fermate · $totalPolesCount paline",
-                                    if (hubs.size == 1) "1 stop · $totalPolesCount poles" else "${hubs.size} stops · $totalPolesCount poles",
+                                    if (hubs.size == 1) "1 fermata · ${formatPoleCountLabel(totalPolesCount)}" else "${hubs.size} fermate · ${formatPoleCountLabel(totalPolesCount)}",
+                                    if (hubs.size == 1) "1 stop · ${formatPoleCountLabel(totalPolesCount)}" else "${hubs.size} stops · ${formatPoleCountLabel(totalPolesCount)}",
                                 )
                                 activeFilter == StopSearchFilterMode.ACTIVE_LINE && selectedLine.isNotBlank() ->
                                     tr("Fermate Linea $selectedLine", "Line $selectedLine stops")

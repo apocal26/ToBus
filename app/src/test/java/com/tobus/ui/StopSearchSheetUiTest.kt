@@ -1,9 +1,12 @@
 package com.tobus.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.StopSearchEntry
@@ -157,7 +160,8 @@ class StopSearchSheetUiTest {
         composeRule.waitForIdle()
 
         // Right-pane live Hub Inspector is auto-populated with Porta Nuova's 3 poles immediately
-        composeRule.onNodeWithTag("tablet_stop_hub_inspector", useUnmergedTree = true).assertIsDisplayed()
+        val inspectorNode = composeRule.onNodeWithTag("tablet_stop_hub_inspector", useUnmergedTree = true)
+        inspectorNode.assertIsDisplayed()
         composeRule.onNodeWithTag("stop_search_item_40").assertIsDisplayed()
         composeRule.onNodeWithTag("stop_search_item_41").assertIsDisplayed()
         composeRule.onNodeWithTag("stop_search_item_42").assertIsDisplayed()
@@ -171,5 +175,94 @@ class StopSearchSheetUiTest {
 
         assertEquals("41", selectedStop?.stopId)
         assertTrue(dismissed)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1024dp-h800dp-xxhdpi")
+    fun tabletStopsTab_twoPoleSingleLineHub_usesSingularLabelAndHugsContentWithoutEmptyVoid() {
+        val twoPoleSingleLine = listOf(
+            StopSearchEntry(
+                stopId = "3280",
+                stopCode = "3280",
+                name = "BRACCINI",
+                lat = 45.0580,
+                lon = 7.6480,
+                lines = listOf("12"),
+                headsigns = listOf("Allason Cap"),
+                lineHeadsigns = mapOf("12" to "Allason Cap"),
+            ),
+            StopSearchEntry(
+                stopId = "3550",
+                stopCode = "3550",
+                name = "BRACCINI",
+                lat = 45.0582,
+                lon = 7.6482,
+                lines = listOf("12"),
+                headsigns = listOf("Vittorio Emanuele II Cap"),
+                lineHeadsigns = mapOf("12" to "Vittorio Emanuele II Cap"),
+            ),
+        )
+
+        composeRule.setContent {
+            ToBusTheme {
+                LinePickerSheet(
+                    selectedLine = "12",
+                    activeLines = listOf(LineSummary("12", setOf("12U"), 4)),
+                    stopSearchResults = twoPoleSingleLine,
+                    isLoadingStopIndex = false,
+                    userLocation = null,
+                    onSelectLine = {},
+                    onSearchStops = {},
+                    onSelectStop = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("picker_tab_stops").performClick()
+        composeRule.waitForIdle()
+
+        // Must never show plural "1 linee" / "1 lines"
+        composeRule.onNodeWithText("1 linee", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("1 lines", substring = true, useUnmergedTree = true).assertDoesNotExist()
+
+        // Inspector card hugs its 2 poles instead of stretching across the entire 800dp screen height
+        val inspectorBounds = composeRule
+            .onNodeWithTag("tablet_stop_hub_inspector", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val inspectorHeight = inspectorBounds.bottom - inspectorBounds.top
+        assertTrue(
+            "2-pole inspector card must hug content instead of leaving giant empty box (height=$inspectorHeight)",
+            inspectorHeight < 420.dp,
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w1024dp-h430dp-xxhdpi")
+    fun tabletLandscapeLowHeight_collapsesHeaderAndKeepsPolesVisibleAboveKeyboard() {
+        composeRule.setContent {
+            ToBusTheme {
+                LinePickerSheet(
+                    selectedLine = "4",
+                    activeLines = listOf(LineSummary("4", setOf("4U"), 8)),
+                    stopSearchResults = sampleStops(),
+                    isLoadingStopIndex = false,
+                    userLocation = null,
+                    onSelectLine = {},
+                    onSearchStops = {},
+                    onSelectStop = {},
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("picker_tab_stops").performClick()
+        composeRule.waitForIdle()
+
+        // Even with only 430dp vertical height (simulating open tablet keyboard in landscape),
+        // close button, hub list, and poles inside the right inspector remain visible & usable!
+        composeRule.onNodeWithTag("close_line_picker_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("stop_search_item_40").assertIsDisplayed()
+        composeRule.onNodeWithTag("stop_search_item_41").assertIsDisplayed()
     }
 }

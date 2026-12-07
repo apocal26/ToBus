@@ -1,7 +1,13 @@
 package com.tobus.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,11 +20,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -322,13 +330,17 @@ fun LinePickerSheet(
     BackHandler(enabled = !isInitialSetup, onBack = latestOnDismiss)
     BackHandler(enabled = reorderingLineCode != null) { reorderingLineCode = null }
 
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
         val isTabletWide = maxWidth >= 740.dp
+        val isTightHeight = maxHeight < 520.dp
         val horizontalPad = if (isTabletWide) 24.dp else 20.dp
         val isCompactStopsHeader = activeTab == PickerTab.STOPS && !isInitialSetup
+        val isCompactTypingMode = activeTab == PickerTab.STOPS && (isImeVisible || isTightHeight) && !isInitialSetup
 
         // Clickable scrim behind sheet (absorbs map touches; non-dismissible during initial line choice)
         Box(
@@ -345,13 +357,14 @@ fun LinePickerSheet(
 
         // Opaque dark-glass sheet body — NO outer .clip(SheetTopShape) so the GPU never
         // evaluates a rounded-rect path clip over the scrolling list every frame.
+        // Expands to full height when keyboard is open so landscape tablets & phones keep spacious results.
         Column(
             modifier = Modifier
                 .statusBarsPadding()
-                .padding(top = if (isTabletWide) 18.dp else 22.dp)
+                .padding(top = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp)
                 .widthIn(max = if (isTabletWide) 940.dp else 580.dp)
                 .fillMaxWidth()
-                .fillMaxHeight(if (isTabletWide) 0.90f else 0.93f)
+                .fillMaxHeight(if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f)
                 .graphicsLayer { translationY = headerDragOffsetY.value }
                 .background(SheetOpaqueContainerColor, SheetTopShape)
                 .border(width = 1.dp, brush = SheetTopRimBrush, shape = SheetTopShape)
@@ -363,46 +376,52 @@ fun LinePickerSheet(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            // Dedicated top grab handle & header — ONLY this strip handles swipe-to-dismiss.
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SheetHeaderTopWash, SheetTopShape)
-                    .then(
-                        if (!isInitialSetup) {
-                            Modifier.pointerInput(dismissThresholdPx) {
-                                detectVerticalDragGestures(
-                                    onVerticalDrag = { _, dragAmount ->
-                                        val next = (headerDragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                        sheetScope.launch { headerDragOffsetY.snapTo(next) }
-                                    },
-                                    onDragEnd = {
-                                        if (headerDragOffsetY.value >= dismissThresholdPx) {
-                                            latestOnDismiss()
-                                        } else {
+            // Dedicated top grab handle & header — collapses smoothly while typing in Stops tab
+            // so the search bar & results get maximum vertical room above the keyboard.
+            AnimatedVisibility(
+                visible = !isCompactTypingMode,
+                enter = expandVertically(animationSpec = tween(160)) + fadeIn(tween(140)),
+                exit = shrinkVertically(animationSpec = tween(130)) + fadeOut(tween(100)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SheetHeaderTopWash, SheetTopShape)
+                        .then(
+                            if (!isInitialSetup) {
+                                Modifier.pointerInput(dismissThresholdPx) {
+                                    detectVerticalDragGestures(
+                                        onVerticalDrag = { _, dragAmount ->
+                                            val next = (headerDragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                            sheetScope.launch { headerDragOffsetY.snapTo(next) }
+                                        },
+                                        onDragEnd = {
+                                            if (headerDragOffsetY.value >= dismissThresholdPx) {
+                                                latestOnDismiss()
+                                            } else {
+                                                sheetScope.launch {
+                                                    headerDragOffsetY.animateTo(0f, animationSpec = glassSpring())
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
                                             sheetScope.launch {
                                                 headerDragOffsetY.animateTo(0f, animationSpec = glassSpring())
                                             }
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        sheetScope.launch {
-                                            headerDragOffsetY.animateTo(0f, animationSpec = glassSpring())
-                                        }
-                                    },
-                                )
-                            }
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(
-                        start = horizontalPad,
-                        end = horizontalPad,
-                        top = if (isCompactStopsHeader) 10.dp else 12.dp,
-                        bottom = if (isCompactStopsHeader) 8.dp else 12.dp,
-                    ),
-            ) {
+                                        },
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(
+                            start = horizontalPad,
+                            end = horizontalPad,
+                            top = if (isCompactStopsHeader) 10.dp else 12.dp,
+                            bottom = if (isCompactStopsHeader) 8.dp else 12.dp,
+                        ),
+                ) {
                 if (!isInitialSetup) {
                     Box(
                         modifier = Modifier
@@ -517,6 +536,11 @@ fun LinePickerSheet(
                         )
                     }
                 }
+                }
+            }
+
+            if (isCompactTypingMode) {
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             // Segmented switcher & search input: side-by-side command bar on tablet, compact stack on phone
@@ -656,19 +680,48 @@ fun LinePickerSheet(
                                 .testTag("picker_mode_segmented_toggle"),
                         )
                         searchFieldContent(Modifier.weight(0.64f))
+                        if (isCompactTypingMode) {
+                            GlassCircleIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_close),
+                                onClick = latestOnDismiss,
+                                modifier = Modifier.testTag("close_line_picker_button"),
+                            )
+                        }
                     }
                 } else {
-                    PickerSegmentedToggle(
-                        selected = activeTab,
-                        onSelect = { activeTab = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("picker_mode_segmented_toggle"),
-                    )
+                    AnimatedVisibility(
+                        visible = !isCompactTypingMode,
+                        enter = expandVertically(animationSpec = tween(160)) + fadeIn(tween(140)),
+                        exit = shrinkVertically(animationSpec = tween(130)) + fadeOut(tween(100)),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            PickerSegmentedToggle(
+                                selected = activeTab,
+                                onSelect = { activeTab = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("picker_mode_segmented_toggle"),
+                            )
+                            Spacer(modifier = Modifier.height(if (activeTab == PickerTab.STOPS) 8.dp else 12.dp))
+                        }
+                    }
 
-                    Spacer(modifier = Modifier.height(if (activeTab == PickerTab.STOPS) 8.dp else 12.dp))
-
-                    searchFieldContent(Modifier.fillMaxWidth())
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        searchFieldContent(Modifier.weight(1f))
+                        if (isCompactTypingMode) {
+                            GlassCircleIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_close),
+                                onClick = latestOnDismiss,
+                                modifier = Modifier.testTag("close_line_picker_button"),
+                            )
+                        }
+                    }
                 }
 
                 if (activeTab == PickerTab.LINES && cleanedLineQuery.isNotEmpty() && !exactMatchExists) {
@@ -1057,6 +1110,7 @@ fun LinePickerSheet(
                     onClearRecentStops = onClearRecentStops,
                     onDismiss = latestOnDismiss,
                     isTabletWide = isTabletWide,
+                    isImeVisible = isImeVisible || isTightHeight,
                     onRequestUserLocation = onRequestUserLocation,
                     modifier = Modifier
                         .fillMaxWidth()

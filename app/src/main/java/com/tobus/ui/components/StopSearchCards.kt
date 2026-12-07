@@ -105,6 +105,18 @@ private val RegularChipBorder = Color(0x1EFFFFFF)
 
 private const val MAX_INITIAL_POLES_IN_HUB = 4
 
+internal fun formatPoleCountLabel(count: Int): String = if (count == 1) {
+    tr("1 palina", "1 pole")
+} else {
+    tr("$count paline", "$count poles")
+}
+
+internal fun formatLineCountLabel(count: Int): String = if (count == 1) {
+    tr("1 linea", "1 line")
+} else {
+    tr("$count linee", "$count lines")
+}
+
 /**
  * Lightweight Liquid Glass card chrome designed for 90/120fps scrolling:
  * deep obsidian fill + vertical top specular highlight sheen + luminous top-weighted rim border.
@@ -284,7 +296,7 @@ internal fun StopHubAccordionCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = tr("${hub.poles.size} paline", "${hub.poles.size} poles"),
+                            text = formatPoleCountLabel(hub.poles.size),
                             style = MaterialTheme.typography.labelSmall,
                             color = accentTint,
                             modifier = Modifier
@@ -307,7 +319,7 @@ internal fun StopHubAccordionCard(
                             )
                         } else if (hub.totalDistinctLines > 0) {
                             Text(
-                                text = tr("${hub.totalDistinctLines} linee", "${hub.totalDistinctLines} lines"),
+                                text = formatLineCountLabel(hub.totalDistinctLines),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSubtitle,
                             )
@@ -654,7 +666,7 @@ internal fun StopHubTabletMasterRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = tr("${hub.poles.size} paline", "${hub.poles.size} poles"),
+                        text = formatPoleCountLabel(hub.poles.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = accentTint,
                         modifier = Modifier
@@ -676,7 +688,7 @@ internal fun StopHubTabletMasterRow(
                         )
                     } else if (hub.totalDistinctLines > 0) {
                         Text(
-                            text = tr("${hub.totalDistinctLines} linee", "${hub.totalDistinctLines} lines"),
+                            text = formatLineCountLabel(hub.totalDistinctLines),
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSubtitle,
                         )
@@ -774,8 +786,16 @@ internal fun HubPoleSubRow(
                     radius = 3.6.dp.toPx(),
                     center = Offset(railX, nodeY),
                 )
+                if (!isLast) {
+                    drawLine(
+                        color = Color(0x12FFFFFF),
+                        start = Offset(46.dp.toPx(), size.height - 0.5.dp.toPx()),
+                        end = Offset(size.width - 14.dp.toPx(), size.height - 0.5.dp.toPx()),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
             }
-            .padding(start = 46.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = 46.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
             .testTag("stop_search_item_${pole.entry.stopId}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
