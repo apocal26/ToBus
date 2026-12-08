@@ -87,6 +87,7 @@ data class ToBusUiState(
     val sourceStatuses: List<DataSourceStatus> = emptyList(),
     val allAlerts: List<ServiceAlertInfo> = emptyList(),
     val lineAlerts: List<ServiceAlertInfo> = emptyList(),
+    val readAlertFingerprints: Set<String> = emptySet(),
     val isRefreshingAlerts: Boolean = false,
     val selectedVehicleId: String? = null,
     val selectedBusTerminusDeparture: TerminusDepartureInfo? = null,

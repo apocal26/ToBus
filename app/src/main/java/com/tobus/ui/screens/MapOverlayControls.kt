@@ -1,5 +1,6 @@
 package com.tobus.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -9,7 +10,12 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +45,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -459,8 +467,9 @@ internal fun ActiveBusDirectionGlassPill(
 @Composable
 internal fun GttAlertsGlassButton(
     lineAlertCategory: ServiceAlertCategory?,
-    hasGeneralAlerts: Boolean,
+    hasUnreadGeneralAlerts: Boolean,
     badgeCount: Int,
+    isLineAlertBadge: Boolean = lineAlertCategory != null && badgeCount > 0,
     isLightBasemap: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -477,17 +486,22 @@ internal fun GttAlertsGlassButton(
             Brush.verticalGradient(listOf(neutralFill, neutralFill))
         }
     }
-    val borderBrush = remember(lineStyle, hasGeneralAlerts) {
+    val borderBrush = remember(lineStyle, hasUnreadGeneralAlerts) {
         when {
             lineStyle != null -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), lineStyle.accent))
-            hasGeneralAlerts -> liquidGlassRimBrush(topAlpha = 0.56f, midAlpha = 0.22f, bottomAlpha = 0.36f)
+            hasUnreadGeneralAlerts -> liquidGlassRimBrush(topAlpha = 0.56f, midAlpha = 0.22f, bottomAlpha = 0.36f)
             else -> liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
         }
     }
     val iconTint = when {
         lineStyle != null -> lineStyle.softText
-        hasGeneralAlerts -> TextPrimary.copy(alpha = 0.90f)
+        hasUnreadGeneralAlerts -> TextPrimary.copy(alpha = 0.90f)
         else -> TextSubtitle
+    }
+
+    var displayedBadgeCount by remember { mutableIntStateOf(badgeCount.coerceAtLeast(1)) }
+    if (badgeCount > 0) {
+        displayedBadgeCount = badgeCount
     }
 
     Box(
@@ -509,7 +523,7 @@ internal fun GttAlertsGlassButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (hasLineAlert || hasGeneralAlerts) {
+                imageVector = if (hasLineAlert || hasUnreadGeneralAlerts) {
                     ToBusIcons.NotificationsActive
                 } else {
                     ToBusIcons.NotificationsNone
@@ -520,24 +534,37 @@ internal fun GttAlertsGlassButton(
             )
         }
 
-        if (hasLineAlert || hasGeneralAlerts) {
-            val dotColor = lineStyle?.accent ?: Color(0xFF334155)
-            val badgeTextColor = lineStyle?.onAccentInk ?: Color(0xFFE2E8F0)
+        AnimatedVisibility(
+            visible = badgeCount > 0,
+            enter = scaleIn(
+                initialScale = 0.6f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+            ) + fadeIn(tween(140)),
+            exit = scaleOut(
+                targetScale = 0.6f,
+                animationSpec = tween(120),
+            ) + fadeOut(tween(110)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 2.dp, end = 2.dp),
+        ) {
+            val useLineBadgeColors = isLineAlertBadge && lineStyle != null
+            val dotColor = if (useLineBadgeColors) lineStyle.accent else Color(0xFF334155)
+            val badgeTextColor = if (useLineBadgeColors) lineStyle.onAccentInk else Color(0xFFE2E8F0)
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
                     .background(dotColor, CircleShape)
                     .border(
                         width = 1.dp,
-                        color = if (hasLineAlert) Color(0xFF0A0A0E) else Color(0x66FFFFFF),
+                        color = if (useLineBadgeColors) Color(0xFF0A0A0E) else Color(0x66FFFFFF),
                         shape = CircleShape,
                     )
-                    .padding(horizontal = if (badgeCount > 9) 4.dp else 5.dp, vertical = 1.dp),
+                    .padding(horizontal = if (displayedBadgeCount > 9) 4.dp else 5.dp, vertical = 1.dp)
+                    .testTag("gtt_alerts_unread_badge"),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (badgeCount > 9) "9+" else "$badgeCount",
+                    text = if (displayedBadgeCount > 9) "9+" else "$displayedBadgeCount",
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeTextColor,
                 )

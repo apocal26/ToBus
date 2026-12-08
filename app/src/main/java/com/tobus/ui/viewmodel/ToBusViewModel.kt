@@ -54,6 +54,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         ToBusUiState(
             settings = initialSettings,
             camera = initialSettings.fixedCamera,
+            readAlertFingerprints = preferences.getReadAlertFingerprints().keys,
             recentSearchedStops = initialRecentSearchedStops,
             favoriteStops = initialFavoriteStops,
             favoriteStopIds = initialFavoriteStops.map { it.stopId }.toSet(),

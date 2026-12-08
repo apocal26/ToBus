@@ -131,7 +131,7 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(showAlertsDialog) {
+    LaunchedEffect(showAlertsDialog, uiState.allAlerts, uiState.lineAlerts) {
         if (showAlertsDialog) {
             onAlertsDialogOpened()
         }

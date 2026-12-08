@@ -706,6 +706,53 @@ class ToBusPreferences private constructor(context: Context) {
         }
     }
 
+    fun getReadAlertFingerprints(nowMillis: Long = System.currentTimeMillis()): MutableMap<String, Long> {
+        val raw = prefs.getString(KEY_READ_ALERT_FINGERPRINTS, null) ?: return LinkedHashMap()
+        val cutoff = nowMillis - SEEN_ALERT_RETENTION_MS
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, Long>(obj.length())
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val ts = obj.optLong(key, 0L)
+                if (key.isNotBlank() && ts >= cutoff) {
+                    result[key] = ts
+                }
+            }
+            result
+        }.getOrDefault(LinkedHashMap())
+    }
+
+    fun markAlertFingerprintsRead(
+        fingerprints: Collection<String>,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
+        if (fingerprints.isEmpty()) return
+        synchronized(seenAlertsLock) {
+            val map = getReadAlertFingerprints(nowMillis)
+            for (fp in fingerprints) {
+                val clean = fp.trim()
+                if (clean.isNotEmpty()) {
+                    map[clean] = nowMillis
+                }
+            }
+            val pruned = if (map.size > MAX_SEEN_ALERT_FINGERPRINTS) {
+                map.entries
+                    .sortedByDescending { it.value }
+                    .take(MAX_SEEN_ALERT_FINGERPRINTS)
+                    .associateTo(LinkedHashMap()) { it.key to it.value }
+            } else {
+                map
+            }
+            val obj = JSONObject()
+            for ((k, v) in pruned) {
+                obj.put(k, v)
+            }
+            prefs.edit().putString(KEY_READ_ALERT_FINGERPRINTS, obj.toString()).apply()
+        }
+    }
+
     fun getLastFavoriteAlertCheckMillis(): Long =
         prefs.getLong(KEY_LAST_FAV_ALERT_CHECK_MS, 0L)
 
@@ -1008,6 +1055,7 @@ class ToBusPreferences private constructor(context: Context) {
         internal const val KEY_NOTIFY_FAVORITE_ALERTS = "notify_favorite_line_alerts"
         internal const val KEY_NOTIFY_ALERT_CATEGORIES = "notify_alert_categories_v1"
         private const val KEY_SEEN_ALERT_FINGERPRINTS = "seen_alert_fingerprints_v1"
+        private const val KEY_READ_ALERT_FINGERPRINTS = "read_alert_fingerprints_v1"
         private const val KEY_ALERT_BASELINE_SEEDED = "alert_baseline_seeded_v1"
         private const val KEY_LAST_FAV_ALERT_CHECK_MS = "last_favorite_alert_check_ms"
         internal const val KEY_HIDE_INACTIVE_MAP = "hide_inactive_map"

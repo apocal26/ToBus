@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -66,10 +68,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import com.tobus.R
 import com.tobus.data.model.FavoriteStop
+import com.tobus.data.model.ServiceAlertCategory
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.highestAlertCategory
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.ui.glass.HeroEntranceText
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.MapOverlayGlassPill
@@ -149,6 +154,47 @@ internal fun computeFavoritePillDots(
             .coerceIn(0, count - 1)
     }
     return count to mappedIdx
+}
+
+internal data class AlertsBellUiState(
+    val lineAlertCategory: ServiceAlertCategory?,
+    val unreadLineAlertCount: Int,
+    val unreadGeneralAlertCount: Int,
+    val badgeCount: Int,
+    val isLineAlertBadge: Boolean,
+)
+
+/**
+ * Resolves the top-bar GTT alerts bell visual state:
+ * - Numeric badge reflects strictly UNREAD alerts (disappears once the user opens the Alerts sheet).
+ * - [lineAlertCategory] remains active whenever alerts affect the selected line so the bell stays
+ *   colored even after the user has read them.
+ */
+internal fun computeAlertsBellUiState(
+    lineAlerts: List<ServiceAlertInfo>,
+    allAlerts: List<ServiceAlertInfo>,
+    readAlertFingerprints: Set<String>,
+): AlertsBellUiState {
+    fun isUnread(alert: ServiceAlertInfo): Boolean {
+        if (readAlertFingerprints.isEmpty()) return true
+        val fps = FavoriteAlertNotifier.computeAlertFingerprints(alert)
+        return fps.none { it in readAlertFingerprints }
+    }
+    val lineAlertCategory = lineAlerts.highestAlertCategory()
+    val unreadLine = lineAlerts.count(::isUnread)
+    val unreadAll = allAlerts.count(::isUnread)
+    val badgeCount = when {
+        unreadLine > 0 -> unreadLine
+        unreadAll > 0 -> unreadAll
+        else -> 0
+    }
+    return AlertsBellUiState(
+        lineAlertCategory = lineAlertCategory,
+        unreadLineAlertCount = unreadLine,
+        unreadGeneralAlertCount = unreadAll,
+        badgeCount = badgeCount,
+        isLineAlertBadge = unreadLine > 0,
+    )
 }
 
 @Composable
@@ -476,17 +522,18 @@ Column(
         ) {
             // Glowing Glass GTT Alerts Button (optional via Settings)
             if (uiState.settings.showServiceAlerts) {
-                val highestLineAlertCategory = remember(uiState.lineAlerts) {
-                    uiState.lineAlerts.highestAlertCategory()
+                val bellState = remember(uiState.lineAlerts, uiState.allAlerts, uiState.readAlertFingerprints) {
+                    computeAlertsBellUiState(
+                        lineAlerts = uiState.lineAlerts,
+                        allAlerts = uiState.allAlerts,
+                        readAlertFingerprints = uiState.readAlertFingerprints,
+                    )
                 }
                 GttAlertsGlassButton(
-                    lineAlertCategory = highestLineAlertCategory,
-                    hasGeneralAlerts = uiState.allAlerts.isNotEmpty(),
-                    badgeCount = if (uiState.lineAlerts.isNotEmpty()) {
-                        uiState.lineAlerts.size
-                    } else {
-                        uiState.allAlerts.size
-                    },
+                    lineAlertCategory = bellState.lineAlertCategory,
+                    hasUnreadGeneralAlerts = bellState.unreadGeneralAlertCount > 0,
+                    badgeCount = bellState.badgeCount,
+                    isLineAlertBadge = bellState.isLineAlertBadge,
                     isLightBasemap = isLightBasemap,
                     onClick = {
                         performLightHaptic(view, LightHapticKind.SHEET_OPEN)
@@ -524,6 +571,23 @@ Column(
     // Unobtrusive Direction Filter + Favorite Stops micro-pills bar
     val hasTwoDirections = directionTermini.size >= 2 && uiState.settings.showRouteLine
     if (hasTwoDirections || uiState.favoriteStops.isNotEmpty()) {
+        val chipBarListState = rememberLazyListState()
+        // When route patterns finish loading after startup, direction_filter_chip is prepended at
+        // index 0 ahead of favorite stops; keep scroll anchored at index 0 unless the user scrolled right.
+        LaunchedEffect(hasTwoDirections, uiState.settings.selectedLine) {
+            if (hasTwoDirections &&
+                chipBarListState.firstVisibleItemIndex <= 1 &&
+                chipBarListState.firstVisibleItemScrollOffset == 0
+            ) {
+                chipBarListState.scrollToItem(0)
+                androidx.compose.runtime.withFrameNanos {}
+                if (chipBarListState.firstVisibleItemIndex == 1 &&
+                    chipBarListState.firstVisibleItemScrollOffset == 0
+                ) {
+                    chipBarListState.scrollToItem(0)
+                }
+            }
+        }
         val neutralPillRim = remember {
             liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.14f, bottomAlpha = 0.24f)
         }
@@ -531,11 +595,13 @@ Column(
             Brush.verticalGradient(listOf(Color(0x16FFFFFF), Color.Transparent))
         }
         LazyRow(
+            state = chipBarListState,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("favorite_stops_bar"),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             if (hasTwoDirections) {
                 item(key = "direction_filter_chip") {
@@ -574,6 +640,7 @@ Column(
                     }
                     Surface(
                         modifier = Modifier
+                            .height(32.dp)
                             .glassInteractive(
                                 interactionSource = dirInteraction,
                                 hapticKind = LightHapticKind.TAP_SOFT,
@@ -588,7 +655,10 @@ Column(
                             brush = dirBorderBrush,
                         ),
                     ) {
-                        Box(modifier = Modifier.background(dirFillBrush)) {
+                        Box(
+                            modifier = Modifier.background(dirFillBrush),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             AnimatedContent(
                                 targetState = focusedDirectionFilter,
                                 transitionSpec = {
@@ -599,7 +669,7 @@ Column(
                                 label = "direction_chip_transition",
                             ) { dirFilter ->
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
@@ -678,6 +748,7 @@ Column(
                 Surface(
                     modifier = Modifier
                         .animateItem()
+                        .height(32.dp)
                         .glassInteractive(favInteraction) { onOpenFavoriteStop(fav) }
                         .testTag("favorite_stop_chip_${fav.stopId}"),
                     shape = RoundedCornerShape(999.dp),
@@ -687,9 +758,12 @@ Column(
                         brush = favBorderBrush,
                     ),
                 ) {
-                    Box(modifier = Modifier.background(favFillBrush)) {
+                    Box(
+                        modifier = Modifier.background(favFillBrush),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {

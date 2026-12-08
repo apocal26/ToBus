@@ -335,10 +335,26 @@ internal class AlertNotificationsCoordinator(
     }
 
     fun markVisibleAlertsAsSeen() {
-        val alerts = uiState.value.allAlerts
+        val state = uiState.value
+        val alerts = if (state.allAlerts.isNotEmpty()) state.allAlerts else state.lineAlerts
         if (alerts.isEmpty()) return
-        val favorites = uiState.value.favoriteLines
+        val readFps = HashSet<String>(alerts.size * 2)
+        for (alert in alerts) {
+            readFps.addAll(FavoriteAlertNotifier.computeAlertFingerprints(alert))
+        }
+        for (alert in state.lineAlerts) {
+            readFps.addAll(FavoriteAlertNotifier.computeAlertFingerprints(alert))
+        }
+        if (readFps.isNotEmpty() && !state.readAlertFingerprints.containsAll(readFps)) {
+            uiState.update { current ->
+                current.copy(readAlertFingerprints = current.readAlertFingerprints + readFps)
+            }
+        }
+        val favorites = state.favoriteLines
         scope.launch(Dispatchers.IO) {
+            if (readFps.isNotEmpty()) {
+                preferences.markAlertFingerprintsRead(readFps)
+            }
             FavoriteAlertNotifier.markAlertsSeen(
                 context = appContext,
                 alerts = alerts,
