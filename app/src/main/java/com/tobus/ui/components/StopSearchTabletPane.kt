@@ -1,9 +1,18 @@
 package com.tobus.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +62,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.StopSearchEntry
@@ -118,37 +128,51 @@ internal fun StopSearchTabletMasterDetailContent(
         }
     }
 
+    val bottomInsetPad by animateDpAsState(
+        targetValue = if (isImeVisible) 10.dp else 22.dp,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+        label = "tablet_stops_bottom_pad",
+    )
+    val showTopDiscovery = showDiscoverySections && !isImeVisible &&
+        (recentSearchedStops.isNotEmpty() || favoriteStops.isNotEmpty())
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp),
     ) {
-        // Full-width discovery strips above both columns (hidden while typing with keyboard open
-        // so landscape tablet typing keeps maximum height for live search results)
-        if (showDiscoverySections && !isImeVisible) {
-            if (recentSearchedStops.isNotEmpty()) {
-                RecentSearchedStopsSection(
-                    recentStops = recentSearchedStops,
-                    onSelectStop = onSelectStop,
-                    onClear = {
-                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                        onClearRecentStops()
-                    },
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-            if (favoriteStops.isNotEmpty()) {
-                FavoriteStopsHorizontalSection(
-                    favoriteStops = favoriteStops,
-                    userLat = userLocation?.lat,
-                    userLon = userLocation?.lon,
-                    starPath = starPath,
-                    starOutlineStroke = starOutlineStroke,
-                    cardWidthDp = 248.dp,
-                    onSelectStop = onSelectStop,
-                    onToggleFavoriteStop = onToggleFavoriteStop,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+        // Full-width discovery strips above both columns — fold smoothly with spring physics
+        // when the software keyboard opens so landscape tablet typing keeps spacious results.
+        AnimatedVisibility(
+            visible = showTopDiscovery,
+            enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
+            exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (recentSearchedStops.isNotEmpty()) {
+                    RecentSearchedStopsSection(
+                        recentStops = recentSearchedStops,
+                        onSelectStop = onSelectStop,
+                        onClear = {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            onClearRecentStops()
+                        },
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+                if (favoriteStops.isNotEmpty()) {
+                    FavoriteStopsHorizontalSection(
+                        favoriteStops = favoriteStops,
+                        userLat = userLocation?.lat,
+                        userLon = userLocation?.lon,
+                        starPath = starPath,
+                        starOutlineStroke = starOutlineStroke,
+                        cardWidthDp = 248.dp,
+                        onSelectStop = onSelectStop,
+                        onToggleFavoriteStop = onToggleFavoriteStop,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
             }
         }
 
@@ -175,7 +199,11 @@ internal fun StopSearchTabletMasterDetailContent(
                 else -> secondaryAccent
             }
 
-            if (!isImeVisible) {
+            AnimatedVisibility(
+                visible = !isImeVisible,
+                enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
+                exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -228,7 +256,7 @@ internal fun StopSearchTabletMasterDetailContent(
                         .fillMaxHeight()
                         .testTag("stop_search_results_list"),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
-                    contentPadding = PaddingValues(top = 1.dp, bottom = if (isImeVisible) 10.dp else 22.dp),
+                    contentPadding = PaddingValues(top = 1.dp, bottom = bottomInsetPad),
                 ) {
                     items(
                         count = hubs.size,
@@ -237,12 +265,22 @@ internal fun StopSearchTabletMasterDetailContent(
                     ) { idx ->
                         val hub = hubs[idx]
                         val isSelected = hub.groupKey == activeHub?.groupKey
+                        val itemAnimModifier = Modifier.animateItem(
+                            fadeInSpec = tween(140),
+                            fadeOutSpec = tween(100),
+                            placementSpec = spring(
+                                dampingRatio = 0.88f,
+                                stiffness = 440f,
+                                visibilityThreshold = IntOffset.VisibilityThreshold,
+                            ),
+                        )
                         if (hub.isMultiPole) {
                             StopHubTabletMasterRow(
                                 hub = hub,
                                 isSelected = isSelected,
                                 highlightTokens = highlightTokens,
                                 onSelectHub = { selectedHubKey = hub.groupKey },
+                                modifier = itemAnimModifier,
                             )
                         } else {
                             SingleStopGlassCard(
@@ -253,17 +291,18 @@ internal fun StopSearchTabletMasterDetailContent(
                                 isHighlightedSelection = isSelected,
                                 onSelect = onSelectStop,
                                 onToggleFavoriteStop = onToggleFavoriteStop,
+                                modifier = itemAnimModifier,
                             )
                         }
                     }
                 }
 
-                // Right Detail Inspector Pane (~54%): hugs content height cleanly (zero wasted empty box!)
+                // Right Detail Inspector Pane (~54%): hugs content height cleanly with smooth size morphing!
                 Box(
                     modifier = Modifier
                         .weight(0.54f)
                         .fillMaxHeight()
-                        .padding(top = 1.dp, bottom = if (isImeVisible) 10.dp else 22.dp),
+                        .padding(top = 1.dp, bottom = bottomInsetPad),
                     contentAlignment = Alignment.TopStart,
                 ) {
                     if (activeHub != null) {
@@ -271,7 +310,16 @@ internal fun StopSearchTabletMasterDetailContent(
                             targetState = activeHub,
                             modifier = Modifier.fillMaxWidth(),
                             transitionSpec = {
-                                fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(110))
+                                (fadeIn(animationSpec = tween(165)) +
+                                    slideInVertically(
+                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                                    ) { it / 28 })
+                                    .togetherWith(fadeOut(animationSpec = tween(105)))
+                                    .using(
+                                        SizeTransform(clip = false) { _, _ ->
+                                            spring(dampingRatio = 0.86f, stiffness = 420f)
+                                        },
+                                    )
                             },
                             contentKey = { it.groupKey },
                             label = "tablet_hub_inspector_swap",
@@ -326,6 +374,7 @@ private fun StopHubTabletInspectorPanel(
 
     Column(
         modifier = modifier
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f))
             .liquidGlassCardSurface(
                 shape = InspectorPaneShape,
                 baseFill = InspectorPaneFill,
@@ -460,6 +509,15 @@ private fun StopHubTabletInspectorPanel(
                         starOutlineStroke = starOutlineStroke,
                         onSelect = { onSelectStop(pole.entry) },
                         onToggleFavorite = { onToggleFavoriteStop(pole.entry.toTransitStop()) },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(140),
+                            fadeOutSpec = tween(100),
+                            placementSpec = spring(
+                                dampingRatio = 0.88f,
+                                stiffness = 440f,
+                                visibilityThreshold = IntOffset.VisibilityThreshold,
+                            ),
+                        ),
                     )
                 }
             }

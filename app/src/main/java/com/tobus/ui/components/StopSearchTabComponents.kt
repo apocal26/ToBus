@@ -1,6 +1,9 @@
 package com.tobus.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -58,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.GttFleetAnalyzer
@@ -173,6 +177,16 @@ internal fun StopSearchTabContent(
     }
 
     val horizontalPad = if (isTabletWide) 24.dp else 20.dp
+    val filterBottomSpacer by animateDpAsState(
+        targetValue = if (isImeVisible) 6.dp else if (isTabletWide) 12.dp else 8.dp,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+        label = "stops_filter_spacer",
+    )
+    val phoneListBottomPad by animateDpAsState(
+        targetValue = if (isImeVisible) 10.dp else 22.dp,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+        label = "phone_stops_bottom_pad",
+    )
 
     Column(modifier = modifier) {
         // 1. Sleek Quick-Filter Chip Rail (including 1-tap GPS activation when location is off)
@@ -194,7 +208,7 @@ internal fun StopSearchTabContent(
             },
         )
 
-        Spacer(modifier = Modifier.height(if (isImeVisible) 6.dp else if (isTabletWide) 12.dp else 8.dp))
+        Spacer(modifier = Modifier.height(filterBottomSpacer))
 
         // 2. Main adaptive body (Tablet 2-Pane Master-Detail vs Phone single column)
         when {
@@ -290,7 +304,7 @@ internal fun StopSearchTabContent(
                         start = horizontalPad,
                         end = horizontalPad,
                         top = 2.dp,
-                        bottom = if (isImeVisible) 10.dp else 22.dp,
+                        bottom = phoneListBottomPad,
                     ),
                 ) {
                     // Discovery Home: Recent searched stops strip
@@ -303,12 +317,21 @@ internal fun StopSearchTabContent(
                                     performLightHaptic(view, LightHapticKind.TAP_SOFT)
                                     onClearRecentStops()
                                 },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(140),
+                                    fadeOutSpec = tween(100),
+                                    placementSpec = spring(
+                                        dampingRatio = 0.88f,
+                                        stiffness = 440f,
+                                        visibilityThreshold = IntOffset.VisibilityThreshold,
+                                    ),
+                                ),
                             )
                         }
                     }
 
                     // Discovery Home: Compact Horizontal Favorite Stops Carousel
-                    // (tucks away while keyboard is open so nearby stops stay visible above the keyboard)
+                    // (smoothly tucks away while keyboard is open so nearby stops stay visible above the keyboard)
                     if (showDiscoverySections && !isImeVisible && favoriteStops.isNotEmpty()) {
                         item(key = "stop_fav_carousel", contentType = "fav_carousel") {
                             FavoriteStopsHorizontalSection(
@@ -320,7 +343,17 @@ internal fun StopSearchTabContent(
                                 cardWidthDp = 240.dp,
                                 onSelectStop = selectStopAndDismiss,
                                 onToggleFavoriteStop = latestOnToggleFavoriteStop,
-                                modifier = Modifier.padding(top = if (recentSearchedStops.isNotEmpty()) 4.dp else 0.dp),
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = tween(150),
+                                        fadeOutSpec = tween(100),
+                                        placementSpec = spring(
+                                            dampingRatio = 0.88f,
+                                            stiffness = 440f,
+                                            visibilityThreshold = IntOffset.VisibilityThreshold,
+                                        ),
+                                    )
+                                    .padding(top = if (recentSearchedStops.isNotEmpty()) 4.dp else 0.dp),
                             )
                         }
                     }
@@ -362,13 +395,23 @@ internal fun StopSearchTabContent(
                                     performLightHaptic(view, LightHapticKind.TAP_SOFT)
                                     onSelectFilter(StopSearchFilterMode.ALL)
                                 },
-                                modifier = Modifier.padding(
-                                    top = if (showDiscoverySections && (recentSearchedStops.isNotEmpty() || favoriteStops.isNotEmpty())) {
-                                        4.dp
-                                    } else {
-                                        0.dp
-                                    },
-                                ),
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = tween(140),
+                                        fadeOutSpec = tween(100),
+                                        placementSpec = spring(
+                                            dampingRatio = 0.88f,
+                                            stiffness = 440f,
+                                            visibilityThreshold = IntOffset.VisibilityThreshold,
+                                        ),
+                                    )
+                                    .padding(
+                                        top = if (showDiscoverySections && (recentSearchedStops.isNotEmpty() || favoriteStops.isNotEmpty())) {
+                                            4.dp
+                                        } else {
+                                            0.dp
+                                        },
+                                    ),
                             )
                         }
 
@@ -377,6 +420,15 @@ internal fun StopSearchTabContent(
                             key = { it.groupKey },
                             contentType = { if (it.isMultiPole) "stop_hub_card" else "single_stop_card" },
                         ) { hub ->
+                            val itemAnimModifier = Modifier.animateItem(
+                                fadeInSpec = tween(140),
+                                fadeOutSpec = tween(100),
+                                placementSpec = spring(
+                                    dampingRatio = 0.88f,
+                                    stiffness = 440f,
+                                    visibilityThreshold = IntOffset.VisibilityThreshold,
+                                ),
+                            )
                             if (hub.isMultiPole) {
                                 val isExpanded = expandedByHubKey[hub.groupKey]
                                     ?: (hub.groupKey == autoExpandedTopKey)
@@ -393,6 +445,7 @@ internal fun StopSearchTabContent(
                                     },
                                     onSelectStop = selectStopAndDismiss,
                                     onToggleFavoriteStop = latestOnToggleFavoriteStop,
+                                    modifier = itemAnimModifier,
                                 )
                             } else {
                                 SingleStopGlassCard(
@@ -402,6 +455,7 @@ internal fun StopSearchTabContent(
                                     starOutlineStroke = starOutlineStroke,
                                     onSelect = selectStopAndDismiss,
                                     onToggleFavoriteStop = latestOnToggleFavoriteStop,
+                                    modifier = itemAnimModifier,
                                 )
                             }
                         }
@@ -593,10 +647,11 @@ internal fun RecentSearchedStopsSection(
     recentStops: List<StopSearchEntry>,
     onSelectStop: (StopSearchEntry) -> Unit,
     onClear: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(

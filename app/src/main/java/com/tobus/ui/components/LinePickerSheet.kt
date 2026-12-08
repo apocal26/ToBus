@@ -1,13 +1,22 @@
 package com.tobus.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,6 +65,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -330,7 +340,12 @@ fun LinePickerSheet(
     BackHandler(enabled = !isInitialSetup, onBack = latestOnDismiss)
     BackHandler(enabled = reorderingLineCode != null) { reorderingLineCode = null }
 
-    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+    // Observe IME visibility via derivedStateOf so per-frame keyboard height changes
+    // never recompose the whole sheet while .imePadding() slides smoothly in layout phase.
+    val imeInsets = WindowInsets.ime
+    val isImeVisible by remember(density) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -341,6 +356,27 @@ fun LinePickerSheet(
         val horizontalPad = if (isTabletWide) 24.dp else 20.dp
         val isCompactStopsHeader = activeTab == PickerTab.STOPS && !isInitialSetup
         val isCompactTypingMode = activeTab == PickerTab.STOPS && (isImeVisible || isTightHeight) && !isInitialSetup
+
+        val sheetTopPadding by animateDpAsState(
+            targetValue = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp,
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+            label = "sheet_top_padding",
+        )
+        val sheetHeightFraction by animateFloatAsState(
+            targetValue = if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f,
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+            label = "sheet_height_fraction",
+        )
+        val typingTopSpacer by animateDpAsState(
+            targetValue = if (isCompactTypingMode) 10.dp else 0.dp,
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+            label = "typing_top_spacer",
+        )
+        val postSearchSpacer by animateDpAsState(
+            targetValue = if (activeTab == PickerTab.STOPS) 8.dp else 12.dp,
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+            label = "post_search_spacer",
+        )
 
         // Clickable scrim behind sheet (absorbs map touches; non-dismissible during initial line choice)
         Box(
@@ -357,14 +393,14 @@ fun LinePickerSheet(
 
         // Opaque dark-glass sheet body — NO outer .clip(SheetTopShape) so the GPU never
         // evaluates a rounded-rect path clip over the scrolling list every frame.
-        // Expands to full height when keyboard is open so landscape tablets & phones keep spacious results.
+        // Smoothly expands to full height when keyboard opens so landscape tablets & phones keep spacious results.
         Column(
             modifier = Modifier
                 .statusBarsPadding()
-                .padding(top = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp)
+                .padding(top = sheetTopPadding)
                 .widthIn(max = if (isTabletWide) 940.dp else 580.dp)
                 .fillMaxWidth()
-                .fillMaxHeight(if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f)
+                .fillMaxHeight(sheetHeightFraction)
                 .graphicsLayer { translationY = headerDragOffsetY.value }
                 .background(SheetOpaqueContainerColor, SheetTopShape)
                 .border(width = 1.dp, brush = SheetTopRimBrush, shape = SheetTopShape)
@@ -376,12 +412,12 @@ fun LinePickerSheet(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            // Dedicated top grab handle & header — collapses smoothly while typing in Stops tab
-            // so the search bar & results get maximum vertical room above the keyboard.
+            // Dedicated top grab handle & header — collapses smoothly with spring physics while typing
+            // in Stops tab so the search bar & results get maximum vertical room above the keyboard.
             AnimatedVisibility(
                 visible = !isCompactTypingMode,
-                enter = expandVertically(animationSpec = tween(160)) + fadeIn(tween(140)),
-                exit = shrinkVertically(animationSpec = tween(130)) + fadeOut(tween(100)),
+                enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
+                exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
             ) {
                 Column(
                     modifier = Modifier
@@ -439,92 +475,101 @@ fun LinePickerSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (activeTab == PickerTab.STOPS) {
-                        val secondaryAccent = ToBusThemeTokens.secondaryAccent
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                text = tr("Fermate", "Stops"),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = TextHero,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    AnimatedContent(
+                        targetState = activeTab,
+                        modifier = Modifier.weight(1f),
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(100))
+                        },
+                        label = "picker_header_tab_swap",
+                    ) { headerTab ->
+                        if (headerTab == PickerTab.STOPS) {
+                            val secondaryAccent = ToBusThemeTokens.secondaryAccent
                             Row(
-                                modifier = Modifier
-                                    .background(
-                                        if (userLocation != null) secondaryAccent.copy(alpha = 0.14f) else Color(0x14FFFFFF),
-                                        PillShape,
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (userLocation != null) secondaryAccent.copy(alpha = 0.34f) else Color(0x20FFFFFF),
-                                        PillShape,
-                                    )
-                                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .background(
-                                            if (userLocation != null) secondaryAccent else TextTertiary,
-                                            CircleShape,
-                                        ),
-                                )
                                 Text(
-                                    text = if (userLocation != null) {
-                                        tr("Vicino a te", "Near you")
+                                    text = tr("Fermate", "Stops"),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = TextHero,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .background(
+                                            if (userLocation != null) secondaryAccent.copy(alpha = 0.14f) else Color(0x14FFFFFF),
+                                            PillShape,
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (userLocation != null) secondaryAccent.copy(alpha = 0.34f) else Color(0x20FFFFFF),
+                                            PillShape,
+                                        )
+                                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .background(
+                                                if (userLocation != null) secondaryAccent else TextTertiary,
+                                                CircleShape,
+                                            ),
+                                    )
+                                    Text(
+                                        text = if (userLocation != null) {
+                                            tr("Vicino a te", "Near you")
+                                        } else {
+                                            tr("Torino", "Turin")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (userLocation != null) secondaryAccent else TextSubtitle,
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = if (isInitialSetup) {
+                                        tr("Scegli la tua linea", "Choose your line")
                                     } else {
-                                        tr("Torino", "Turin")
+                                        tr("Linea GTT", "GTT Line")
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (userLocation != null) secondaryAccent else TextSubtitle,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = TextHero,
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = when {
+                                        isInitialSetup && !isGlobalLineCountsUpstreamEmpty && activeNowCount > 0 ->
+                                            tr(
+                                                "$activeNowCount linee attive ora · usata su mappa e widget",
+                                                "$activeNowCount active lines now · used on map & widgets",
+                                            )
+                                        isInitialSetup && stableActiveLines.isNotEmpty() ->
+                                            tr(
+                                                "${stableActiveLines.size} linee GTT disponibili · usata su mappa e widget",
+                                                "${stableActiveLines.size} GTT lines available · used on map & widgets",
+                                            )
+                                        isInitialSetup ->
+                                            tr("Seleziona la linea da seguire su mappa e widget", "Select the line to track on map and widgets")
+                                        !isGlobalLineCountsUpstreamEmpty && activeNowCount > 0 ->
+                                            tr("$activeNowCount linee attive ora su Torino", "$activeNowCount active lines in Turin now")
+                                        stableActiveLines.isNotEmpty() ->
+                                            tr("${stableActiveLines.size} linee GTT disponibili · tocca o cerca", "${stableActiveLines.size} GTT lines available · tap or search")
+                                        else ->
+                                            tr("Cerca o inserisci il numero della linea", "Search or enter the line number")
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSubtitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                        }
-                    } else {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isInitialSetup) {
-                                    tr("Scegli la tua linea", "Choose your line")
-                                } else {
-                                    tr("Linea GTT", "GTT Line")
-                                },
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = TextHero,
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = when {
-                                    isInitialSetup && !isGlobalLineCountsUpstreamEmpty && activeNowCount > 0 ->
-                                        tr(
-                                            "$activeNowCount linee attive ora · usata su mappa e widget",
-                                            "$activeNowCount active lines now · used on map & widgets",
-                                        )
-                                    isInitialSetup && stableActiveLines.isNotEmpty() ->
-                                        tr(
-                                            "${stableActiveLines.size} linee GTT disponibili · usata su mappa e widget",
-                                            "${stableActiveLines.size} GTT lines available · used on map & widgets",
-                                        )
-                                    isInitialSetup ->
-                                        tr("Seleziona la linea da seguire su mappa e widget", "Select the line to track on map and widgets")
-                                    !isGlobalLineCountsUpstreamEmpty && activeNowCount > 0 ->
-                                        tr("$activeNowCount linee attive ora su Torino", "$activeNowCount active lines in Turin now")
-                                    stableActiveLines.isNotEmpty() ->
-                                        tr("${stableActiveLines.size} linee GTT disponibili · tocca o cerca", "${stableActiveLines.size} GTT lines available · tap or search")
-                                    else ->
-                                        tr("Cerca o inserisci il numero della linea", "Search or enter the line number")
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSubtitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                         }
                     }
                     if (!isInitialSetup) {
@@ -539,8 +584,8 @@ fun LinePickerSheet(
                 }
             }
 
-            if (isCompactTypingMode) {
-                Spacer(modifier = Modifier.height(10.dp))
+            if (typingTopSpacer > 0.dp) {
+                Spacer(modifier = Modifier.height(typingTopSpacer))
             }
 
             // Segmented switcher & search input: side-by-side command bar on tablet, compact stack on phone
@@ -670,7 +715,6 @@ fun LinePickerSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         PickerSegmentedToggle(
                             selected = activeTab,
@@ -679,21 +723,35 @@ fun LinePickerSheet(
                                 .weight(0.36f)
                                 .testTag("picker_mode_segmented_toggle"),
                         )
+                        Spacer(modifier = Modifier.width(12.dp))
                         searchFieldContent(Modifier.weight(0.64f))
-                        if (isCompactTypingMode) {
-                            GlassCircleIconButton(
-                                icon = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.cd_close),
-                                onClick = latestOnDismiss,
-                                modifier = Modifier.testTag("close_line_picker_button"),
-                            )
+                        AnimatedVisibility(
+                            visible = isCompactTypingMode,
+                            enter = expandHorizontally(
+                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                                expandFrom = Alignment.End,
+                            ) + fadeIn(tween(140)),
+                            exit = shrinkHorizontally(
+                                animationSpec = spring(dampingRatio = 0.90f, stiffness = 520f),
+                                shrinkTowards = Alignment.End,
+                            ) + fadeOut(tween(100)),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                GlassCircleIconButton(
+                                    icon = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.cd_close),
+                                    onClick = latestOnDismiss,
+                                    modifier = Modifier.testTag("close_line_picker_button"),
+                                )
+                            }
                         }
                     }
                 } else {
                     AnimatedVisibility(
                         visible = !isCompactTypingMode,
-                        enter = expandVertically(animationSpec = tween(160)) + fadeIn(tween(140)),
-                        exit = shrinkVertically(animationSpec = tween(130)) + fadeOut(tween(100)),
+                        enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
+                        exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             PickerSegmentedToggle(
@@ -710,66 +768,100 @@ fun LinePickerSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         searchFieldContent(Modifier.weight(1f))
-                        if (isCompactTypingMode) {
-                            GlassCircleIconButton(
-                                icon = Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.cd_close),
-                                onClick = latestOnDismiss,
-                                modifier = Modifier.testTag("close_line_picker_button"),
-                            )
+                        AnimatedVisibility(
+                            visible = isCompactTypingMode,
+                            enter = expandHorizontally(
+                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                                expandFrom = Alignment.End,
+                            ) + fadeIn(tween(140)),
+                            exit = shrinkHorizontally(
+                                animationSpec = spring(dampingRatio = 0.90f, stiffness = 520f),
+                                shrinkTowards = Alignment.End,
+                            ) + fadeOut(tween(100)),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                GlassCircleIconButton(
+                                    icon = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.cd_close),
+                                    onClick = latestOnDismiss,
+                                    modifier = Modifier.testTag("close_line_picker_button"),
+                                )
+                            }
                         }
                     }
                 }
 
-                if (activeTab == PickerTab.LINES && cleanedLineQuery.isNotEmpty() && !exactMatchExists) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val customInteraction = remember { MutableInteractionSource() }
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .glassInteractive(customInteraction) {
-                                latestOnSelectLine(normalizedLineQuery.ifEmpty { cleanedLineQuery })
-                                latestOnDismiss()
-                            }
-                            .testTag("select_custom_line_button"),
-                        shape = PillShape,
-                        color = primaryAccent,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
+                AnimatedVisibility(
+                    visible = activeTab == PickerTab.LINES && cleanedLineQuery.isNotEmpty() && !exactMatchExists,
+                    enter = expandVertically(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f)) + fadeIn(tween(140)),
+                    exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 520f)) + fadeOut(tween(100)),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val customInteraction = remember { MutableInteractionSource() }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .glassInteractive(customInteraction) {
+                                    latestOnSelectLine(normalizedLineQuery.ifEmpty { cleanedLineQuery })
+                                    latestOnDismiss()
+                                }
+                                .testTag("select_custom_line_button"),
+                            shape = PillShape,
+                            color = primaryAccent,
                         ) {
-                            Icon(
-                                imageVector = ToBusIcons.vehicleForLine(normalizedLineQuery.ifEmpty { cleanedLineQuery }),
-                                contentDescription = null,
-                                tint = onPrimaryAccent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = tr("Monitora linea $cleanedLineQuery", "Track line $cleanedLineQuery"),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = onPrimaryAccent,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = ToBusIcons.vehicleForLine(normalizedLineQuery.ifEmpty { cleanedLineQuery }),
+                                    contentDescription = null,
+                                    tint = onPrimaryAccent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = tr("Monitora linea $cleanedLineQuery", "Track line $cleanedLineQuery"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = onPrimaryAccent,
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (activeTab == PickerTab.STOPS) 8.dp else 12.dp))
+            Spacer(modifier = Modifier.height(postSearchSpacer))
 
-            // Scrollable content owns 100% of remaining vertical space with zero gesture wrappers.
-            if (activeTab == PickerTab.LINES) {
+            // Scrollable content owns 100% of remaining vertical space with smooth directional tab cross-slide.
+            AnimatedContent(
+                targetState = activeTab,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                transitionSpec = {
+                    val toStops = targetState == PickerTab.STOPS
+                    val enterSlide = slideInHorizontally(
+                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+                    ) { width -> if (toStops) width / 18 else -width / 18 }
+                    val exitSlide = slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 120),
+                    ) { width -> if (toStops) -width / 18 else width / 18 }
+                    (enterSlide + fadeIn(tween(165))).togetherWith(exitSlide + fadeOut(tween(105)))
+                },
+                label = "picker_body_tab_swap",
+            ) { bodyTab ->
+            if (bodyTab == PickerTab.LINES) {
                 if (favoriteSummaries.isEmpty() && regularLines.isEmpty()) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
+                            .fillMaxSize()
                             .padding(horizontal = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -865,9 +957,7 @@ fun LinePickerSheet(
                     }
                 } else {
                     BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
                         val columnCount = remember(maxWidth, isTabletWide) {
                             ((maxWidth - (horizontalPad * 2) + 10.dp) / 104.dp).toInt().coerceIn(3, if (isTabletWide) 7 else 5)
@@ -1112,10 +1202,9 @@ fun LinePickerSheet(
                     isTabletWide = isTabletWide,
                     isImeVisible = isImeVisible || isTightHeight,
                     onRequestUserLocation = onRequestUserLocation,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                 )
+            }
             }
         }
     }

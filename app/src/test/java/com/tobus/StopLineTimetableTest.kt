@@ -265,4 +265,89 @@ class StopLineTimetableTest {
         )
         assertEquals(listOf("08:16"), result.departures.map { it.clockTime })
     }
+
+    @Test
+    fun sharedTerminusExcludesIncomingFinalStopArrivalsEvenWhenPickupTypeIsBlank() {
+        // Mirrors real GTT Line 12 at Vittorio Emanuele II Cap (#3588):
+        // Incoming trips end at #3588 (last stop_sequence) with blank pickup_type 3 min before
+        // the outgoing trip departs from #3588 (stop_sequence = 1).
+        val zip = createSyntheticGtfsZip(
+            mapOf(
+                "stops.txt" to """
+                    stop_id,stop_code,stop_name,stop_lat,stop_lon
+                    3588,3588,VITTORIO EMANUELE II CAP,45.0630,7.6780
+                    1001,1001,POLITECNICO,45.0620,7.6600
+                    3428,3428,ALLASON CAP,45.0270,7.6200
+                """.trimIndent(),
+                "routes.txt" to "route_id,route_short_name\n12U,12\n",
+                "calendar.txt" to "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nFER,1,1,1,1,1,1,1,20261201,20261231\n",
+                "trips.txt" to """
+                    route_id,service_id,trip_id,trip_headsign
+                    12U,FER,IN_1,VITTORIO EMANUELE II CAP
+                    12U,FER,OUT_1,MIRAFIORI NORD VIA ALLASON
+                    12U,FER,IN_2,VITTORIO EMANUELE II CAP
+                    12U,FER,OUT_2,MIRAFIORI NORD VIA ALLASON
+                    12U,FER,IN_3,VITTORIO EMANUELE II CAP
+                    12U,FER,OUT_3,MIRAFIORI NORD VIA ALLASON
+                    12U,FER,LOOP_1,CIRCOLARE CENTRO
+                """.trimIndent(),
+                // Intentionally mix row order to verify order-independence
+                "stop_times.txt" to """
+                    trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type
+                    IN_1,08:35:00,08:35:00,3428,1,
+                    IN_1,08:50:00,08:50:00,1001,2,
+                    IN_1,09:02:00,09:02:00,3588,3,
+                    OUT_1,09:05:00,09:05:00,3588,1,
+                    OUT_1,09:18:00,09:18:00,1001,2,
+                    OUT_1,09:33:00,09:33:00,3428,3,
+                    IN_2,09:25:00,09:25:00,3588,3,
+                    IN_2,09:00:00,09:00:00,3428,1,
+                    OUT_2,09:28:00,09:28:00,3588,1,
+                    OUT_2,09:55:00,09:55:00,3428,2,
+                    IN_3,09:20:00,09:20:00,3428,1,
+                    IN_3,09:48:00,09:48:00,3588,2,
+                    OUT_3,09:53:00,09:53:00,3588,1,
+                    OUT_3,10:20:00,10:20:00,3428,2,
+                    LOOP_1,10:18:00,10:18:00,3588,1,
+                    LOOP_1,10:30:00,10:30:00,1001,2,
+                    LOOP_1,10:42:00,10:42:00,3588,3,
+                """.trimIndent(),
+            ),
+        )
+
+        val tuesdayMorning = romeEpochMillis(2026, 12, 8, 8, 58)
+        val terminusStop = TransitStop("3588", "3588", "VITTORIO EMANUELE II CAP", 45.063, 7.678, directionId = 0)
+
+        val timetable = GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+            zipFile = zip,
+            stop = terminusStop,
+            lineCode = "12",
+            dayOffset = 0,
+            nowMillis = tuesdayMorning,
+        )
+
+        // Incoming drop-offs (09:02, 09:25, 09:48) and LOOP_1 returning arrival (10:42) MUST be excluded;
+        // outgoing departures (09:05, 09:28, 09:53) and LOOP_1 departure (10:18) MUST remain.
+        assertEquals(listOf("09:05", "09:28", "09:53", "10:18"), timetable.departures.map { it.clockTime })
+        assertEquals("MIRAFIORI NORD VIA ALLASON", timetable.primaryHeadsign)
+        // Headway reflects the true ~25 min interval, never the bogus 3 min layover gap
+        val headway = com.tobus.ui.screens.computeTypicalHeadwayMinutes(
+            departures = timetable.departures,
+            fromEpochSec = tuesdayMorning / 1000L,
+        )
+        assertEquals(25, headway)
+
+        // Static fallback stop arrivals must also exclude the 09:02 / 09:25 incoming terminal arrivals
+        val fallbackArrivals = com.tobus.data.network.GtfsStaticScheduleAndSearch.extractScheduledArrivalsFromZip(
+            zipFile = zip,
+            stopId = "3588",
+            preferredLine = "12",
+            nowMillis = tuesdayMorning,
+        )
+        val fallbackTripIds = fallbackArrivals.map { it.tripId }
+        assertTrue(fallbackTripIds.contains("OUT_1"))
+        assertTrue(fallbackTripIds.contains("OUT_2"))
+        assertFalse(fallbackTripIds.contains("IN_1"))
+        assertFalse(fallbackTripIds.contains("IN_2"))
+    }
 }

@@ -2,6 +2,7 @@ package com.tobus.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -356,11 +357,11 @@ internal fun StopHubAccordionCard(
                 }
             }
 
-            // Collapsed compact line preview (smoothly folds away when individual poles expand)
+            // Collapsed compact line preview (smoothly folds away with matching spring when individual poles expand)
             AnimatedVisibility(
                 visible = !isExpanded && hub.previewLines.isNotEmpty(),
-                enter = expandVertically(animationSpec = tween(160)) + fadeIn(tween(150)),
-                exit = shrinkVertically(animationSpec = tween(130)) + fadeOut(tween(100)),
+                enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 440f)) + fadeIn(tween(150)),
+                exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 540f)) + fadeOut(tween(100)),
             ) {
                 FlowRow(
                     modifier = Modifier
@@ -402,6 +403,7 @@ internal fun StopHubAccordionCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f))
                     .padding(bottom = 8.dp),
             ) {
                 Box(
@@ -496,21 +498,29 @@ internal fun HubInCardLineFilterRow(
         item(key = "hub_line_all") {
             val isAll = selectedLine == null
             val interaction = remember { MutableInteractionSource() }
+            val allFill by animateColorAsState(
+                targetValue = if (isAll) secondaryAccent.copy(alpha = 0.22f) else Color(0x14FFFFFF),
+                animationSpec = tween(150),
+                label = "hub_line_all_fill",
+            )
+            val allBorder by animateColorAsState(
+                targetValue = if (isAll) secondaryAccent.copy(alpha = 0.65f) else Color(0x1EFFFFFF),
+                animationSpec = tween(150),
+                label = "hub_line_all_border",
+            )
+            val allText by animateColorAsState(
+                targetValue = if (isAll) secondaryAccent else TextSubtitle,
+                animationSpec = tween(150),
+                label = "hub_line_all_text",
+            )
             Box(
                 modifier = Modifier
                     .heightIn(min = 32.dp)
                     .glassInteractive(interactionSource = interaction, hapticKind = null) {
                         onSelectLine(null)
                     }
-                    .background(
-                        if (isAll) secondaryAccent.copy(alpha = 0.22f) else Color(0x14FFFFFF),
-                        RoundedCornerShape(999.dp),
-                    )
-                    .border(
-                        1.dp,
-                        if (isAll) secondaryAccent.copy(alpha = 0.65f) else Color(0x1EFFFFFF),
-                        RoundedCornerShape(999.dp),
-                    )
+                    .background(allFill, RoundedCornerShape(999.dp))
+                    .border(1.dp, allBorder, RoundedCornerShape(999.dp))
                     .padding(horizontal = 10.dp, vertical = 5.dp)
                     .testTag("hub_line_filter_${hubGroupKey}_all"),
                 contentAlignment = Alignment.Center,
@@ -519,7 +529,7 @@ internal fun HubInCardLineFilterRow(
                     text = tr("Tutte", "All"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (isAll) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (isAll) secondaryAccent else TextSubtitle,
+                    color = allText,
                 )
             }
         }
@@ -529,23 +539,35 @@ internal fun HubInCardLineFilterRow(
         ) { chip ->
             val isSelected = selectedLine != null && selectedLine.equals(chip.code, ignoreCase = true)
             val interaction = remember { MutableInteractionSource() }
-            val pillFill = when {
-                isSelected -> secondaryAccent
-                chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.20f)
-                chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.13f)
-                else -> Color(0x14FFFFFF)
-            }
-            val pillBorder = when {
-                isSelected -> secondaryAccent
-                chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.62f)
-                chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.42f)
-                else -> Color(0x20FFFFFF)
-            }
-            val pillTextColor = when {
-                isSelected -> onSecondaryAccent
-                chip.tier == StopLineChipTier.ACTIVE -> primaryAccent
-                else -> TextPrimary
-            }
+            val pillFill by animateColorAsState(
+                targetValue = when {
+                    isSelected -> secondaryAccent
+                    chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.20f)
+                    chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.13f)
+                    else -> Color(0x14FFFFFF)
+                },
+                animationSpec = tween(150),
+                label = "hub_line_pill_fill",
+            )
+            val pillBorder by animateColorAsState(
+                targetValue = when {
+                    isSelected -> secondaryAccent
+                    chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.62f)
+                    chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.42f)
+                    else -> Color(0x20FFFFFF)
+                },
+                animationSpec = tween(150),
+                label = "hub_line_pill_border",
+            )
+            val pillTextColor by animateColorAsState(
+                targetValue = when {
+                    isSelected -> onSecondaryAccent
+                    chip.tier == StopLineChipTier.ACTIVE -> primaryAccent
+                    else -> TextPrimary
+                },
+                animationSpec = tween(150),
+                label = "hub_line_pill_text",
+            )
             Box(
                 modifier = Modifier
                     .heightIn(min = 32.dp)
@@ -733,6 +755,7 @@ internal fun HubPoleSubRow(
     starOutlineStroke: Stroke,
     onSelect: () -> Unit,
     onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val primaryAccent = ToBusThemeTokens.primaryAccent
@@ -748,7 +771,7 @@ internal fun HubPoleSubRow(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .clickable { onSelect() }
@@ -895,17 +918,25 @@ internal fun SingleStopGlassCard(
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val accentTint = if (pole.hasActiveLine) primaryAccent else secondaryAccent
-    val cardFill = when {
-        isHighlightedSelection -> Color(0xFF1D273B)
-        pole.hasActiveLine || pole.hasQueryLineMatch -> HubCardHighlightFill
-        else -> HubCardFill
-    }
-    val cardBorder = when {
-        isHighlightedSelection -> accentTint.copy(alpha = 0.62f)
-        pole.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.44f)
-        pole.hasActiveLine -> primaryAccent.copy(alpha = 0.36f)
-        else -> HubCardBorderIdle
-    }
+    val cardFill by animateColorAsState(
+        targetValue = when {
+            isHighlightedSelection -> Color(0xFF1D273B)
+            pole.hasActiveLine || pole.hasQueryLineMatch -> HubCardHighlightFill
+            else -> HubCardFill
+        },
+        animationSpec = tween(160),
+        label = "single_stop_fill",
+    )
+    val cardBorder by animateColorAsState(
+        targetValue = when {
+            isHighlightedSelection -> accentTint.copy(alpha = 0.62f)
+            pole.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.44f)
+            pole.hasActiveLine -> primaryAccent.copy(alpha = 0.36f)
+            else -> HubCardBorderIdle
+        },
+        animationSpec = tween(160),
+        label = "single_stop_border",
+    )
     val titleAnnotated = remember(pole.entry.displayName, highlightTokens, secondaryAccent) {
         buildHighlightedStopTitle(pole.entry.displayName, highlightTokens, secondaryAccent)
     }

@@ -243,8 +243,17 @@ internal object GtfsStaticStopTimetableExtractor {
                 return emptyResult()
             }
 
-            // 4. Single streaming pass over stop_times.txt rejecting >99% of rows on trip_id before CSV splitting
-            val rawDepartures = ArrayList<ScheduledStopDeparture>(96)
+            // 4. Single streaming pass over stop_times.txt rejecting >99% of rows on trip_id before CSV splitting.
+            // Also track each active trip's (maxStopSequence, stopCount) in the same pass so end-of-trip
+            // drop-off arrivals at a shared terminus pole (where GTT leaves pickup_type blank/0) are
+            // strictly excluded from boarding departures, regardless of row order in stop_times.txt.
+            data class CandidateDeparture(
+                val departure: ScheduledStopDeparture,
+                val stopSequence: Int?,
+            )
+            val candidates = ArrayList<CandidateDeparture>(96)
+            val maxSeqByTrip = HashMap<String, Int>(activeTripsTarget.size + activeTripsYesterday.size)
+            val stopCountByTrip = HashMap<String, Int>(activeTripsTarget.size + activeTripsYesterday.size)
             zip.getInputStream(stopTimesEntry).use { stream ->
                 BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 128 * 1024).use { reader ->
                     val header = reader.readLine() ?: return emptyResult(sourceAvailable = false)
@@ -253,6 +262,7 @@ internal object GtfsStaticStopTimetableExtractor {
                     val idxStop = cols["stop_id"] ?: return emptyResult(sourceAvailable = false)
                     val idxDep = cols["departure_time"] ?: cols["arrival_time"] ?: return emptyResult(sourceAvailable = false)
                     val idxArr = cols["arrival_time"] ?: idxDep
+                    val idxSeq = cols["stop_sequence"] ?: -1
                     val idxPickup = cols["pickup_type"] ?: -1
 
                     var line = reader.readLine()
@@ -282,6 +292,14 @@ internal object GtfsStaticStopTimetableExtractor {
 
                             if (targetHeadsign != null || yestHeadsign != null) {
                                 val fields = GtfsStaticCsvAndCalendar.parseCsvLine(line)
+                                val seq = if (idxSeq >= 0) fields.getOrNull(idxSeq)?.trim()?.toIntOrNull() else null
+                                if (seq != null) {
+                                    val prevMax = maxSeqByTrip[tid]
+                                    if (prevMax == null || seq > prevMax) {
+                                        maxSeqByTrip[tid] = seq
+                                    }
+                                    stopCountByTrip[tid] = (stopCountByTrip[tid] ?: 0) + 1
+                                }
                                 val sid = fields.getOrNull(idxStop)?.trim().orEmpty()
                                 if (sid in resolvedStopIds) {
                                     val pickupType = if (idxPickup >= 0) fields.getOrNull(idxPickup)?.trim() else null
@@ -294,14 +312,17 @@ internal object GtfsStaticStopTimetableExtractor {
                                                 val totalMin = sec / 60
                                                 val hour = (totalMin / 60) % 24
                                                 val minute = totalMin % 60
-                                                rawDepartures.add(
-                                                    ScheduledStopDeparture(
-                                                        epochSeconds = targetBaseSec + sec.toLong(),
-                                                        hourOfDay = hour,
-                                                        minuteOfHour = minute,
-                                                        isPostMidnight = sec >= 86_400,
-                                                        headsign = targetHeadsign.takeIf { it.isNotBlank() },
-                                                        tripId = tid,
+                                                candidates.add(
+                                                    CandidateDeparture(
+                                                        departure = ScheduledStopDeparture(
+                                                            epochSeconds = targetBaseSec + sec.toLong(),
+                                                            hourOfDay = hour,
+                                                            minuteOfHour = minute,
+                                                            isPostMidnight = sec >= 86_400,
+                                                            headsign = targetHeadsign.takeIf { it.isNotBlank() },
+                                                            tripId = tid,
+                                                        ),
+                                                        stopSequence = seq,
                                                     ),
                                                 )
                                             }
@@ -310,14 +331,17 @@ internal object GtfsStaticStopTimetableExtractor {
                                                 val adjustedSec = sec - 86_400
                                                 if (adjustedSec in 0 until 4 * 3600) {
                                                     val totalMin = adjustedSec / 60
-                                                    rawDepartures.add(
-                                                        ScheduledStopDeparture(
-                                                            epochSeconds = yesterdayBaseSec + sec.toLong(),
-                                                            hourOfDay = (totalMin / 60) % 24,
-                                                            minuteOfHour = totalMin % 60,
-                                                            isPostMidnight = false,
-                                                            headsign = yestHeadsign.takeIf { it.isNotBlank() },
-                                                            tripId = tid,
+                                                    candidates.add(
+                                                        CandidateDeparture(
+                                                            departure = ScheduledStopDeparture(
+                                                                epochSeconds = yesterdayBaseSec + sec.toLong(),
+                                                                hourOfDay = (totalMin / 60) % 24,
+                                                                minuteOfHour = totalMin % 60,
+                                                                isPostMidnight = false,
+                                                                headsign = yestHeadsign.takeIf { it.isNotBlank() },
+                                                                tripId = tid,
+                                                            ),
+                                                            stopSequence = seq,
                                                         ),
                                                     )
                                                 }
@@ -332,6 +356,14 @@ internal object GtfsStaticStopTimetableExtractor {
                 }
             }
 
+            val rawDepartures = candidates.mapNotNull { cand ->
+                val tid = cand.departure.tripId
+                val seq = cand.stopSequence
+                val maxSeq = maxSeqByTrip[tid]
+                val tripStopCount = stopCountByTrip[tid] ?: 0
+                val isTerminalDropOff = seq != null && maxSeq != null && tripStopCount >= 2 && seq >= maxSeq
+                if (isTerminalDropOff) null else cand.departure
+            }
             if (rawDepartures.isEmpty()) return emptyResult()
 
             // Deduplicate exact same-minute departures (preferring non-blank headsign), sort chronologically

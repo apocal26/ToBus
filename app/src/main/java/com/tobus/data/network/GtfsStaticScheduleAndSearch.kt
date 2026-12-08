@@ -122,7 +122,11 @@ object GtfsStaticScheduleAndSearch {
             }
 
             // 1. Scan stop_times.txt for rows matching targetStop within [-1m, +50m] (skip drop-off only!)
-            data class RawStopTime(val secOfDay: Int, val isFromYesterday: Boolean)
+            data class RawStopTime(
+                val secOfDay: Int,
+                val isFromYesterday: Boolean,
+                val stopSequence: Int?,
+            )
             val upcomingByTrip = HashMap<String, RawStopTime>()
             zip.getInputStream(stopTimesEntry).use { stream ->
                 BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 64 * 1024).use { reader ->
@@ -130,7 +134,9 @@ object GtfsStaticScheduleAndSearch {
                     val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(header)
                     val idxTrip = cols["trip_id"] ?: return emptyList()
                     val idxStop = cols["stop_id"] ?: return emptyList()
-                    val idxArr = cols["arrival_time"] ?: cols["departure_time"] ?: return emptyList()
+                    val idxDep = cols["departure_time"] ?: cols["arrival_time"] ?: return emptyList()
+                    val idxArr = cols["arrival_time"] ?: idxDep
+                    val idxSeq = cols["stop_sequence"] ?: -1
                     val idxPickup = cols["pickup_type"] ?: -1
 
                     var line = reader.readLine()
@@ -142,14 +148,26 @@ object GtfsStaticScheduleAndSearch {
                                 // pickup_type == 1 means no passenger boarding allowed (terminus drop-off only)
                                 val pickupType = if (idxPickup >= 0) fields.getOrNull(idxPickup)?.trim() else null
                                 if (pickupType != "1") {
-                                    val arrStr = fields.getOrNull(idxArr)?.trim().orEmpty()
-                                    val sec = GtfsStaticCsvAndCalendar.parseGtfsTimeSeconds(arrStr)
+                                    val timeStr = fields.getOrNull(idxDep)?.trim().orEmpty()
+                                        .ifBlank { fields.getOrNull(idxArr)?.trim().orEmpty() }
+                                    val sec = GtfsStaticCsvAndCalendar.parseGtfsTimeSeconds(timeStr)
                                     val tid = fields.getOrNull(idxTrip)?.trim().orEmpty()
+                                    val seq = if (idxSeq >= 0) fields.getOrNull(idxSeq)?.trim()?.toIntOrNull() else null
                                     if (sec != null && tid.isNotEmpty()) {
-                                        when {
-                                            sec in minSec..maxSec -> upcomingByTrip[tid] = RawStopTime(sec, false)
+                                        val candidate = when {
+                                            sec in minSec..maxSec -> RawStopTime(sec, false, seq)
                                             includeYesterdayOvernight && sec in yestMinSec..yestMaxSec ->
-                                                upcomingByTrip[tid] = RawStopTime(sec, true)
+                                                RawStopTime(sec, true, seq)
+                                            else -> null
+                                        }
+                                        if (candidate != null) {
+                                            // On circular trips that start & end at the same stop, prefer the earlier departure sequence.
+                                            val existing = upcomingByTrip[tid]
+                                            if (existing == null ||
+                                                (candidate.stopSequence != null && (existing.stopSequence == null || candidate.stopSequence < existing.stopSequence))
+                                            ) {
+                                                upcomingByTrip[tid] = candidate
+                                            }
                                         }
                                     }
                                 }
@@ -201,6 +219,81 @@ object GtfsStaticScheduleAndSearch {
             }
 
             if (tripMeta.isEmpty()) return emptyList()
+
+            // 2b. Exclude end-of-trip terminal drop-off arrivals (stop_sequence == maxSeq on multi-stop trips)
+            // even when GTT omits pickup_type=1 on the last stop of incoming trips at a shared terminus pole.
+            val tripsToVerifyTerminal = tripMeta.keys.filterTo(HashSet()) { tid ->
+                val seq = upcomingByTrip[tid]?.stopSequence
+                seq != null && seq > 1
+            }
+            if (tripsToVerifyTerminal.isNotEmpty()) {
+                val maxSeqByTrip = HashMap<String, Int>(tripsToVerifyTerminal.size)
+                val stopCountByTrip = HashMap<String, Int>(tripsToVerifyTerminal.size)
+                zip.getInputStream(stopTimesEntry).use { stream ->
+                    BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 128 * 1024).use { reader ->
+                        val header = reader.readLine() ?: return@use
+                        val cols = GtfsStaticCsvAndCalendar.parseCsvHeader(header)
+                        val idxTrip = cols["trip_id"] ?: return@use
+                        val idxSeq = cols["stop_sequence"] ?: return@use
+
+                        var line = reader.readLine()
+                        while (line != null) {
+                            if (line.isNotEmpty()) {
+                                val tid = if (idxTrip == 0) {
+                                    val c0 = line.indexOf(',')
+                                    if (c0 <= 0) {
+                                        line = reader.readLine()
+                                        continue
+                                    }
+                                    if (line[0] == '"' && c0 >= 2 && line[c0 - 1] == '"') {
+                                        line.substring(1, c0 - 1).trim()
+                                    } else {
+                                        line.substring(0, c0).trim()
+                                    }
+                                } else {
+                                    extractCsvFieldAt(line, idxTrip).orEmpty()
+                                }
+                                if (tid.isNotEmpty() && tid in tripsToVerifyTerminal) {
+                                    val seq = extractCsvFieldAt(line, idxSeq)?.toIntOrNull()
+                                    if (seq != null) {
+                                        val prevMax = maxSeqByTrip[tid]
+                                        if (prevMax == null || seq > prevMax) {
+                                            maxSeqByTrip[tid] = seq
+                                        }
+                                        stopCountByTrip[tid] = (stopCountByTrip[tid] ?: 0) + 1
+                                    }
+                                }
+                            }
+                            line = reader.readLine()
+                        }
+                    }
+                }
+                val terminalTripIds = HashSet<String>()
+                for (tid in tripsToVerifyTerminal) {
+                    val seq = upcomingByTrip[tid]?.stopSequence ?: continue
+                    val maxSeq = maxSeqByTrip[tid] ?: continue
+                    val count = stopCountByTrip[tid] ?: 0
+                    if (count >= 2 && seq >= maxSeq) {
+                        terminalTripIds.add(tid)
+                    }
+                }
+                if (terminalTripIds.isNotEmpty()) {
+                    // For any route that has genuine boarding trips at this stop (shared terminus pole
+                    // or intermediate stop with pull-ins), exclude all terminal drop-off arrivals.
+                    val routesWithBoardingTrips = tripMeta.entries
+                        .asSequence()
+                        .filter { (tid, _) -> tid !in terminalTripIds }
+                        .map { (_, meta) -> meta.routeId }
+                        .toHashSet()
+                    for (tid in terminalTripIds) {
+                        val routeId = tripMeta[tid]?.routeId
+                        if (routeId != null && routeId in routesWithBoardingTrips) {
+                            tripMeta.remove(tid)
+                        }
+                    }
+                    if (tripMeta.isEmpty()) return emptyList()
+                }
+            }
 
             // 3. Resolve route_short_name for those route_ids
             val neededRoutes = tripMeta.values.map { it.routeId }.toHashSet()
