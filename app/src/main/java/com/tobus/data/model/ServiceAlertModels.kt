@@ -357,7 +357,7 @@ data class ServiceAlertInfo(
                 val numericVal = canonical.toIntOrNull()
                 if (canonical.length in 3..5 &&
                     canonical.all { it.isDigit() } &&
-                    numericVal !in 2020..2035
+                    (numericVal == null || numericVal !in 2020..2035)
                 ) {
                     ids.add(canonical)
                 }

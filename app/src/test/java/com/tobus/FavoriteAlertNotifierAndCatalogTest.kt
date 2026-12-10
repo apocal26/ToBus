@@ -730,6 +730,15 @@ class FavoriteAlertNotifierAndCatalogTest {
             gtfsCause = 2,
             gtfsEffect = 2,
         )
+        val detourOnLine55 = ServiceAlertInfo(
+            id = "detour_55",
+            headerText = "Deviazione linea 55",
+            descriptionText = "Lavori in corso Francia.",
+            affectedLines = setOf("55"),
+            activePeriods = activePeriod,
+            gtfsCause = 10,
+            gtfsEffect = 4,
+        )
 
         assertTrue(gttCapacityCause3OnLine55.isSingleVehicleCapacityNotice())
         assertEquals(setOf("2430"), gttCapacityCause3OnLine55.extractSingleVehicleCapacityIds())
@@ -751,18 +760,19 @@ class FavoriteAlertNotifierAndCatalogTest {
         assertTrue(stationCrowdingNoVehicle.extractSingleVehicleCapacityIds().isEmpty())
 
         val cleaned = com.tobus.data.model.ServiceAlertOrganizer.cleanAndDeduplicate(
-            rawAlerts = listOf(gttCapacityCause3OnLine55, realStrikeCause4, stationCrowdingNoVehicle),
+            rawAlerts = listOf(gttCapacityCause3OnLine55, realStrikeCause4, stationCrowdingNoVehicle, detourOnLine55),
             nowEpochSeconds = now,
         )
         val general = com.tobus.data.model.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(cleaned)
-        assertEquals(setOf("strike_4", "station_crowd_2026"), general.map { it.id }.toSet())
+        assertEquals(setOf("strike_4", "station_crowd_2026", "detour_55"), general.map { it.id }.toSet())
 
         val widgetRows = FavoriteAlertsWidgetProvider.buildAlertRows(
             alerts = cleaned,
             favoriteLines = listOf("55"),
             nowEpochSeconds = now,
         )
-        assertEquals(listOf("strike_4"), widgetRows.map { it.alertId })
+        assertEquals(listOf("Deviazione linea 55"), widgetRows.map { it.title })
+        assertEquals(listOf("55"), widgetRows.map { it.primaryLine })
 
         val pushMatches = FavoriteAlertNotifier.findNewFavoriteLineAlerts(
             alerts = cleaned,
@@ -771,7 +781,7 @@ class FavoriteAlertNotifierAndCatalogTest {
             nowEpochSeconds = now,
             allowedCategories = com.tobus.data.model.ServiceAlertCategory.entries.toSet(),
         )
-        assertEquals(listOf("strike_4"), pushMatches.map { it.alert.id })
+        assertEquals(setOf("strike_4", "detour_55"), pushMatches.map { it.alert.id }.toSet())
 
         val crowdedMap = com.tobus.data.model.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
             alerts = cleaned,
