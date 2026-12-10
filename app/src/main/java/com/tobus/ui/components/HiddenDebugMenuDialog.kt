@@ -136,6 +136,7 @@ fun HiddenDebugMenuDialog(
                 favoriteLines = prefs.currentFavoriteLines(),
                 runtime = repo.getDebugRuntimeTelemetry(),
                 simulatedOutageEnabled = repo.isSimulatedOutageEnabled(),
+                simulatedCrowdingEnabled = repo.isSimulatedVehicleCrowdingEnabled(),
                 includeBetaUpdates = prefs.isIncludeBetaUpdatesEnabled(),
             )
         }
@@ -304,6 +305,7 @@ fun HiddenDebugMenuDialog(
                         targetTestLine = targetTestLine,
                         isRunningAction = isRunningAction,
                         isSimulatedOutageEnabled = snapshot.simulatedOutageEnabled,
+                        isSimulatedCrowdingEnabled = snapshot.simulatedCrowdingEnabled,
                         localeOverrideMode = localeOverrideMode,
                         onSelectLocaleOverride = { mode ->
                             AppLocale.setOverrideMode(mode)
@@ -353,6 +355,24 @@ fun HiddenDebugMenuDialog(
                                     "Simulazione disservizio GTT ATTIVA: chiudi il menu e torna in Mappa per vedere il banner."
                                 } else {
                                     "Simulazione disservizio GTT disattivata."
+                                },
+                            )
+                            refreshTick++
+                        },
+                        onToggleSimulatedCrowding = {
+                            val enabled = GttRealtimeRepository.getInstance(context).toggleSimulatedVehicleCrowding()
+                            onDebugStateChanged(false)
+                            val targetBus = uiState.lineVehicles.firstOrNull { it.bearing != null }
+                                ?: uiState.lineVehicles.firstOrNull()
+                            recordConsoleOutput(
+                                if (enabled) {
+                                    if (targetBus != null) {
+                                        "Simulazione mezzo pieno ATTIVA su #${targetBus.label} (L.${targetBus.lineCode}): torna in Mappa."
+                                    } else {
+                                        "Simulazione mezzo pieno ATTIVA: seleziona una linea con bus attivi in Mappa."
+                                    }
+                                } else {
+                                    "Simulazione mezzo pieno disattivata."
                                 },
                             )
                             refreshTick++

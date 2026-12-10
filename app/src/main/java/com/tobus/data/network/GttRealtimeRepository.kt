@@ -330,6 +330,9 @@ class GttRealtimeRepository private constructor(context: Context) {
         val kinematicTrackedCount: Int = 0,
     )
 
+    @Volatile
+    private var simulatedVehicleCrowdingEnabled: Boolean = false
+
     fun getCurrentOutageReport(): GttDataOutageReport? = outageDetector.currentActiveOutage()
 
     fun isSimulatedOutageEnabled(): Boolean = outageDetector.isSimulatedOutageEnabled()
@@ -337,6 +340,42 @@ class GttRealtimeRepository private constructor(context: Context) {
     fun toggleSimulatedOutage(): GttDataOutageReport? {
         val next = !outageDetector.isSimulatedOutageEnabled()
         return outageDetector.setSimulatedOutage(next)
+    }
+
+    fun isSimulatedVehicleCrowdingEnabled(): Boolean = simulatedVehicleCrowdingEnabled
+
+    fun toggleSimulatedVehicleCrowding(): Boolean {
+        val next = !simulatedVehicleCrowdingEnabled
+        simulatedVehicleCrowdingEnabled = next
+        return next
+    }
+
+    internal fun applySimulatedVehicleCrowdingIfEnabled(
+        vehicles: List<BusVehicle>,
+        baseCrowded: Map<String, ServiceAlertInfo>,
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
+    ): Map<String, ServiceAlertInfo> {
+        val cleaned = baseCrowded.filterValues { it.id != SIMULATED_CROWDING_ALERT_ID }
+        if (!simulatedVehicleCrowdingEnabled || vehicles.isEmpty()) return cleaned
+        val targetBus = vehicles.firstOrNull { it.bearing != null } ?: vehicles.first()
+        val fleetKey = GtfsRtProtobufParser.canonicalFleetId(targetBus.vehicleId)
+            .ifBlank { GtfsRtProtobufParser.canonicalFleetId(targetBus.label) }
+            .ifBlank { return cleaned }
+        val synthetic = ServiceAlertInfo(
+            id = SIMULATED_CROWDING_ALERT_ID,
+            headerText = "Capacità posti disponibili non garantita sul mezzo $fleetKey",
+            descriptionText = "Simulazione debug: capacità massima dei posti raggiunta.",
+            affectedLines = setOf(targetBus.lineCode),
+            activePeriods = listOf(
+                com.tobus.data.model.AlertTimeRange(
+                    startEpochSeconds = nowEpochSeconds - 60L,
+                    endEpochSeconds = nowEpochSeconds + 3_600L,
+                ),
+            ),
+            gtfsCause = 3,
+            gtfsEffect = 2,
+        )
+        return LinkedHashMap(cleaned).apply { put(fleetKey, synthetic) }
     }
 
     fun forceReconnectMatoMqtt(lineCode: String? = null): String {
@@ -691,6 +730,7 @@ class GttRealtimeRepository private constructor(context: Context) {
 
     companion object {
         private const val USER_AGENT = "ToBusTorino/2.0 (Android Transit Widget)"
+        private const val SIMULATED_CROWDING_ALERT_ID = "debug_sim_crowding"
         internal const val ALERTS_TTL_MS = 35_000L
         private const val TRIP_UPDATES_CACHE_TTL_MS = 4L * 60L * 1000L
         internal const val OVERLAY_HTTP_CACHE_TTL_MS = GttVehicleMergeEngine.OVERLAY_HTTP_CACHE_TTL_MS

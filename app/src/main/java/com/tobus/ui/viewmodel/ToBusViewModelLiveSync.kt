@@ -80,8 +80,13 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                         )
                     }
 
-                    val crowdedVehicleAlerts = ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
+                    val rawCrowdedVehicleAlerts = ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
                         alerts = snapshot.alerts,
+                        nowEpochSeconds = evalNowMillis / 1000L,
+                    )
+                    val crowdedVehicleAlerts = repository.applySimulatedVehicleCrowdingIfEnabled(
+                        vehicles = filtered,
+                        baseCrowded = rawCrowdedVehicleAlerts,
                         nowEpochSeconds = evalNowMillis / 1000L,
                     )
                     val generalAlerts = ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(snapshot.alerts)
@@ -438,7 +443,7 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     } else {
         emptySet()
     }
-    val crowdedOnSelect = if (rawCachedAlerts.isNotEmpty()) {
+    val rawCrowdedOnSelect = if (rawCachedAlerts.isNotEmpty()) {
         ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
             alerts = rawCachedAlerts,
             nowEpochSeconds = selectNowMillis / 1000L,
@@ -446,6 +451,11 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     } else {
         previousState.crowdedVehicleAlerts
     }
+    val crowdedOnSelect = repository.applySimulatedVehicleCrowdingIfEnabled(
+        vehicles = filtered,
+        baseCrowded = rawCrowdedOnSelect,
+        nowEpochSeconds = selectNowMillis / 1000L,
+    )
     _uiState.update {
         it.copy(
             settings = updated,

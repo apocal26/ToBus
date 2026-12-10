@@ -82,6 +82,7 @@ internal data class DebugDiagnosticSnapshot(
     val favoriteLines: List<String> = emptyList(),
     val runtime: GttRealtimeRepository.DebugRuntimeTelemetry? = null,
     val simulatedOutageEnabled: Boolean = false,
+    val simulatedCrowdingEnabled: Boolean = false,
     val includeBetaUpdates: Boolean = false,
 )
 
@@ -336,11 +337,13 @@ internal fun DebugTestsTab(
     targetTestLine: String,
     isRunningAction: Boolean,
     isSimulatedOutageEnabled: Boolean,
+    isSimulatedCrowdingEnabled: Boolean = false,
     localeOverrideMode: DebugLocaleMode = AppLocale.currentOverrideMode(),
     onSelectLocaleOverride: (DebugLocaleMode) -> Unit = {},
     onRunFullSourcesProbe: () -> Unit,
     onReconnectMqtt: () -> Unit,
     onToggleSimulatedOutage: () -> Unit,
+    onToggleSimulatedCrowding: () -> Unit = {},
     onResetTrackers: () -> Unit,
     onDiagnoseRouteFetch: () -> Unit,
     onRunLineNormalizationAudit: () -> Unit,
@@ -461,6 +464,15 @@ internal fun DebugTestsTab(
             enabled = !isRunningAction,
             testTag = "debug_force_alerts_check",
             onClick = onForceAlertsCheck,
+        )
+        DebugActionButton(
+            title = if (isSimulatedCrowdingEnabled) "Disattiva simulazione mezzo pieno" else "Simula mezzo pieno su mappa",
+            subtitle = if (isSimulatedCrowdingEnabled) "Rimuove subito il badge capienza simulato dal bus" else "Mostra badge arancione e pillola capienza sul primo bus attivo",
+            icon = ToBusIcons.Groups,
+            accent = if (isSimulatedCrowdingEnabled) orangeInk else amberInk,
+            enabled = !isRunningAction,
+            testTag = "debug_toggle_simulated_crowding",
+            onClick = onToggleSimulatedCrowding,
         )
         DebugActionButton(
             title = "Azzera impronte avvisi già visti",

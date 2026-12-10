@@ -483,6 +483,11 @@ internal fun ToBusViewModel.syncOutageStateFromRepositoryImpl(resetDismissal: Bo
         it.copy(
             gttDataOutage = report,
             isGttOutageDismissed = report != null && report.stableKey == dismissedOutageStableKey,
+            crowdedVehicleAlerts = repository.applySimulatedVehicleCrowdingIfEnabled(
+                vehicles = it.lineVehicles,
+                baseCrowded = it.crowdedVehicleAlerts,
+                nowEpochSeconds = it.nowMillis / 1000L,
+            ),
         )
     }
 }
