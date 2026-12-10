@@ -434,6 +434,7 @@ object GtfsRtProtobufParser {
         var stopId: String? = null
         var vehicleId = ""
         var vehicleLabel = ""
+        var occupancyStatus: Int? = null
 
         while (reader.hasRemaining()) {
             val tag = reader.readVarint32()
@@ -492,6 +493,7 @@ object GtfsRtProtobufParser {
                         }
                     }
                 }
+                fieldNumber == 9 && wireType == WIRE_VARINT -> occupancyStatus = reader.readVarint32()
                 else -> reader.skipField(wireType)
             }
         }
@@ -544,6 +546,7 @@ object GtfsRtProtobufParser {
             sourceName = sourceName,
             contributingSources = setOf(sourceName),
             fetchedAtMillis = fetchedAtMillis,
+            occupancyStatus = occupancyStatus,
         )
     }
 

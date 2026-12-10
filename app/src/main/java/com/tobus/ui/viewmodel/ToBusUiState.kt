@@ -146,6 +146,9 @@ data class ToBusUiState(
             nowEpochSeconds = nowMillis / 1000L,
         )
 
+    fun isVehicleCrowded(bus: BusVehicle, nowMillis: Long = this.nowMillis): Boolean =
+        bus.isOccupancyCrowded || crowdingAlertFor(bus, nowMillis) != null
+
     fun isFavoriteStop(stopId: String): Boolean =
         favoriteStops.any { it.stopId.equals(stopId, ignoreCase = true) }
 

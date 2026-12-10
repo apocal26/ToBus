@@ -98,6 +98,7 @@ internal fun SelectedBusInspectorCard(
     currentStopName: String?,
     terminusDeparture: TerminusDepartureInfo? = null,
     crowdingAlert: ServiceAlertInfo? = null,
+    isCrowded: Boolean = crowdingAlert != null || bus.isOccupancyCrowded,
     nowMillis: Long,
     colorByDirection: Boolean,
     routeColorPalette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
@@ -703,8 +704,8 @@ internal fun SelectedBusInspectorCard(
                     }
                 }
 
-                // Compact single-line crowding pill when GTT reports active capacity saturation on this vehicle
-                if (crowdingAlert != null) {
+                // Compact single-line crowding pill when GTT reports active capacity saturation or FULL occupancy
+                if (isCrowded) {
                     val crowdLabel = tr("Mezzo pieno · posti non garantiti", "Crowded · seats not guaranteed")
                     val crowdAccent = ToBusThemeTokens.orangeInk
                     Row(

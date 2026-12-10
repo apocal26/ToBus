@@ -812,4 +812,112 @@ class FavoriteAlertNotifierAndCatalogTest {
             com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430OnWrongLine, crowdedMap, now) == null,
         )
     }
+
+    @Test
+    fun multiSourceMerge_preservesFreshGttOccupancyWithoutResurrectingStaleBusOne() {
+        val nowSec = 1_796_922_600L
+        val nowMillis = nowSec * 1000L
+        val base = com.tobus.data.model.BusVehicle(
+            entityId = "5026",
+            vehicleId = "5026",
+            label = "5026",
+            lineCode = "15",
+            rawRouteId = "15U",
+            tripId = "t15",
+            directionId = 0,
+            latitude = 45.062,
+            longitude = 7.678,
+            bearing = 90f,
+            speedKmh = 20f,
+            timestampSeconds = nowSec - 2L,
+            stopId = "317",
+            status = com.tobus.data.model.VehicleStopStatus.IN_TRANSIT_TO,
+        )
+
+        val mato = base.copy(
+            sourceName = "MaTO Live",
+            contributingSources = setOf("MaTO Live"),
+            timestampSeconds = nowSec - 2L,
+            occupancyStatus = null,
+        )
+        val gttFull = base.copy(
+            sourceName = "GTT Ufficiale",
+            contributingSources = setOf("GTT Ufficiale"),
+            timestampSeconds = nowSec - 25L,
+            occupancyStatus = 5,
+        )
+        val gttCleared = gttFull.copy(occupancyStatus = null)
+        val busOneLagged = base.copy(
+            sourceName = "BusOne Proxy",
+            contributingSources = setOf("BusOne Proxy"),
+            timestampSeconds = nowSec - 90L,
+            occupancyStatus = 5,
+        )
+        val busOneVeryStale = busOneLagged.copy(timestampSeconds = nowSec - 150L)
+        val busOneFreshFallback = busOneLagged.copy(timestampSeconds = nowSec - 40L)
+
+        // 1. Fresh GTT FULL (5) enriches fresher MaTO Live GPS winner
+        val mergedWithGttFull = GttRealtimeRepository.mergeMultiSourceVehicles(
+            matoVehicles = listOf(mato),
+            gttVehicles = listOf(gttFull),
+            busOneVehicles = emptyList(),
+            nowMillis = nowMillis,
+        ).single()
+        assertEquals(5, mergedWithGttFull.occupancyStatus)
+        assertTrue(mergedWithGttFull.isOccupancyCrowded)
+
+        // 2. When GTT Ufficiale already cleared occupancy to null, lagged BusOne FULL must NOT resurrect it
+        val mergedClearedByGtt = GttRealtimeRepository.mergeMultiSourceVehicles(
+            matoVehicles = listOf(mato),
+            gttVehicles = listOf(gttCleared),
+            busOneVehicles = listOf(busOneLagged),
+            nowMillis = nowMillis,
+        ).single()
+        assertTrue(mergedClearedByGtt.occupancyStatus == null)
+        assertFalse(mergedClearedByGtt.isOccupancyCrowded)
+
+        // 3. Very stale BusOne (>120s) never borrows crowding even without GTT Ufficiale
+        val mergedStaleBusOne = GttRealtimeRepository.mergeMultiSourceVehicles(
+            matoVehicles = listOf(mato),
+            gttVehicles = emptyList(),
+            busOneVehicles = listOf(busOneVeryStale),
+            nowMillis = nowMillis,
+        ).single()
+        assertTrue(mergedStaleBusOne.occupancyStatus == null)
+        assertFalse(mergedStaleBusOne.isOccupancyCrowded)
+
+        // 4. Fresh BusOne (<120s) works as fallback when GTT Ufficiale is absent
+        val mergedFreshBusOne = GttRealtimeRepository.mergeMultiSourceVehicles(
+            matoVehicles = listOf(mato),
+            gttVehicles = emptyList(),
+            busOneVehicles = listOf(busOneFreshFallback),
+            nowMillis = nowMillis,
+        ).single()
+        assertEquals(5, mergedFreshBusOne.occupancyStatus)
+        assertTrue(mergedFreshBusOne.isOccupancyCrowded)
+
+        // 5. ToBusUiState.isVehicleCrowded combines occupancy_status OR alert without failing when either is missing
+        val activeAlert = ServiceAlertInfo(
+            id = "155008701",
+            headerText = "Capacità posti disponibili non garantita sul mezzo 5026",
+            descriptionText = "Posti non garantiti.",
+            affectedLines = setOf("15"),
+            activePeriods = listOf(AlertTimeRange(nowSec - 60L, nowSec + 540L)),
+            gtfsCause = 3,
+            gtfsEffect = 2,
+        )
+        val stateOccOnly = com.tobus.ui.viewmodel.ToBusUiState(
+            nowMillis = nowMillis,
+            crowdedVehicleAlerts = emptyMap(),
+        )
+        assertTrue(stateOccOnly.isVehicleCrowded(gttFull))
+        assertFalse(stateOccOnly.isVehicleCrowded(gttCleared))
+
+        val stateAlertOnly = com.tobus.ui.viewmodel.ToBusUiState(
+            nowMillis = nowMillis,
+            crowdedVehicleAlerts = mapOf("5026" to activeAlert),
+        )
+        assertTrue(stateAlertOnly.isVehicleCrowded(gttCleared))
+        assertTrue(stateAlertOnly.isVehicleCrowded(gttFull))
+    }
 }

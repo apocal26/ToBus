@@ -8,6 +8,7 @@ import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.map.WebMercator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -257,6 +258,57 @@ class GtfsRtProtobufParserTest {
         )
     }
 
+    @Test
+    fun parsesVehiclePositionOccupancyStatus_andFlagsOnlySevereCrowdingOrFull() {
+        val nowSec = 1_796_922_600L
+        fun singleVehicleMsg(id: String, occ: Int?): ByteArray {
+            val vp = buildVehiclePosition(
+                tripId = "trip_15_$id",
+                routeId = "15U",
+                directionId = 0,
+                lat = 45.062f,
+                lon = 7.678f,
+                bearing = 90f,
+                speedMs = 6.0f,
+                status = 2,
+                timestamp = nowSec - 4L,
+                vehicleId = id,
+                label = id,
+                occupancyStatus = occ,
+            )
+            val entity = buildFeedEntity(id, 4, vp)
+            val out = ByteArrayOutputStream()
+            writeLengthDelimited(out, 1, buildFeedHeader(nowSec))
+            writeLengthDelimited(out, 2, entity)
+            return out.toByteArray()
+        }
+
+        val full = GtfsRtProtobufParser.parseFeedMessage(singleVehicleMsg("5026", 5), "GTT Ufficiale", nowSec * 1000L)
+            .allVehicles.single()
+        assertEquals(5, full.occupancyStatus)
+        assertTrue(full.isOccupancyCrowded)
+
+        val crushed = GtfsRtProtobufParser.parseFeedMessage(singleVehicleMsg("5027", 4), "GTT Ufficiale", nowSec * 1000L)
+            .allVehicles.single()
+        assertEquals(4, crushed.occupancyStatus)
+        assertTrue(crushed.isOccupancyCrowded)
+
+        val standing = GtfsRtProtobufParser.parseFeedMessage(singleVehicleMsg("5028", 3), "GTT Ufficiale", nowSec * 1000L)
+            .allVehicles.single()
+        assertEquals(3, standing.occupancyStatus)
+        assertFalse(standing.isOccupancyCrowded)
+
+        val noData = GtfsRtProtobufParser.parseFeedMessage(singleVehicleMsg("5029", 7), "GTT Ufficiale", nowSec * 1000L)
+            .allVehicles.single()
+        assertEquals(7, noData.occupancyStatus)
+        assertFalse(noData.isOccupancyCrowded)
+
+        val omitted = GtfsRtProtobufParser.parseFeedMessage(singleVehicleMsg("5030", null), "GTT Ufficiale", nowSec * 1000L)
+            .allVehicles.single()
+        assertNull(omitted.occupancyStatus)
+        assertFalse(omitted.isOccupancyCrowded)
+    }
+
     private fun buildServiceAlertPayload(
         startSec: Long,
         endSec: Long,
@@ -344,6 +396,7 @@ class GtfsRtProtobufParserTest {
         timestamp: Long,
         vehicleId: String,
         label: String,
+        occupancyStatus: Int? = null,
     ): ByteArray {
         val tripOut = ByteArrayOutputStream()
         writeString(tripOut, 1, tripId)
@@ -366,6 +419,9 @@ class GtfsRtProtobufParserTest {
         writeVarintField(out, 4, status.toLong())
         writeVarintField(out, 5, timestamp)
         writeLengthDelimited(out, 8, vehOut.toByteArray())
+        if (occupancyStatus != null) {
+            writeVarintField(out, 9, occupancyStatus.toLong())
+        }
         return out.toByteArray()
     }
 

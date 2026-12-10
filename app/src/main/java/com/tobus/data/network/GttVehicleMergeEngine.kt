@@ -923,6 +923,13 @@ internal object GttVehicleMergeEngine {
                             distMeters > maxExpectedSameTripDriftMeters ||
                             ageDeltaSec >= 180L
                         )
+                    val allowOccupancyBorrow = allowMetadataBorrow &&
+                        !loserFromRetained &&
+                        winner.occupancyStatus == null &&
+                        loser.occupancyStatus != null &&
+                        winner.sourceName != "GTT Ufficiale" &&
+                        "GTT Ufficiale" !in winner.contributingSources &&
+                        (loser.timestampSeconds <= 0L || (nowSec - loser.timestampSeconds) <= 120L)
                     val keepCorroboration = loserCanCorroborateSameLine
                     winner.copy(
                         vehicleId = preferredPhysicalId,
@@ -939,6 +946,7 @@ internal object GttVehicleMergeEngine {
                         nextStopId = winner.nextStopId ?: if (allowMetadataBorrow) loser.nextStopId else null,
                         tripId = winner.tripId ?: if (allowMetadataBorrow) loser.tripId else null,
                         delaySeconds = winner.delaySeconds ?: loser.delaySeconds,
+                        occupancyStatus = winner.occupancyStatus ?: if (allowOccupancyBorrow) loser.occupancyStatus else null,
                     )
                 }
             } else {

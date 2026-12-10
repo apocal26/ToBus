@@ -95,7 +95,15 @@ data class BusVehicle(
     val isMqttRetained: Boolean = false,
     val hasExplicitTimestamp: Boolean = true,
     val isHoldover: Boolean = false,
+    val occupancyStatus: Int? = null,
 ) {
+    /**
+     * True when GTFS-RT `VehiclePosition.occupancy_status` explicitly reports severe crowding or full:
+     * 4 = CRUSHED_STANDING_ROOM_ONLY, 5 = FULL, 6 = NOT_ACCEPTING_PASSENGERS, 8 = NOT_BOARDABLE.
+     * Explicitly excludes 0..3 and 7 = NO_DATA_AVAILABLE.
+     */
+    val isOccupancyCrowded: Boolean
+        get() = occupancyStatus == 4 || occupancyStatus == 5 || occupancyStatus == 6 || occupancyStatus == 8
     /**
      * Exact age in seconds since the bus's onboard GPS last emitted this position.
      * Falls back to null if GPS timestamp is missing (0).

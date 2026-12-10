@@ -370,22 +370,18 @@ fun MapScreen(
         uiState.crowdedVehicleAlerts,
         uiState.nowMillis / 15_000L,
     ) {
-        if (uiState.crowdedVehicleAlerts.isEmpty()) {
-            emptySet()
-        } else {
-            val out = HashSet<String>(4)
-            for (bus in visibleMapVehicles) {
-                if (uiState.crowdingAlertFor(bus) != null) {
-                    out.add(bus.vehicleId)
-                }
+        var out: HashSet<String>? = null
+        for (bus in visibleMapVehicles) {
+            if (uiState.isVehicleCrowded(bus)) {
+                (out ?: HashSet<String>(4).also { out = it }).add(bus.vehicleId)
             }
-            uiState.focusedExternalVehicle?.let { ext ->
-                if (uiState.crowdingAlertFor(ext) != null) {
-                    out.add(ext.vehicleId)
-                }
-            }
-            out
         }
+        uiState.focusedExternalVehicle?.let { ext ->
+            if (uiState.isVehicleCrowded(ext)) {
+                (out ?: HashSet<String>(4).also { out = it }).add(ext.vehicleId)
+            }
+        }
+        out ?: emptySet()
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -570,6 +566,7 @@ fun MapScreen(
                     } else {
                         uiState.terminusForDirection(resolvedDirectionId)
                     }
+                    val hideCrowding = health.isInDepot || health.isOffRoute
                     MapInspectorTarget.Bus(
                         vehicle = selBus,
                         isExternal = isExternal,
@@ -579,11 +576,12 @@ fun MapScreen(
                         currentStopName = currentStop?.name,
                         terminusDeparture = uiState.selectedBusTerminusDeparture
                             ?.takeIf { it.vehicleId == selBus.vehicleId },
-                        crowdingAlert = if (health.isInDepot || health.isOffRoute) {
+                        crowdingAlert = if (hideCrowding) {
                             null
                         } else {
                             uiState.crowdingAlertFor(selBus)
                         },
+                        isCrowded = !hideCrowding && uiState.isVehicleCrowded(selBus),
                     )
                 }
 

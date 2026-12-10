@@ -61,6 +61,7 @@ internal sealed interface MapInspectorTarget {
         val currentStopName: String?,
         val terminusDeparture: TerminusDepartureInfo? = null,
         val crowdingAlert: ServiceAlertInfo? = null,
+        val isCrowded: Boolean = crowdingAlert != null,
     ) : MapInspectorTarget
 
     data class Stop(
@@ -201,6 +202,7 @@ fun CompactDynamicIslandDockAndInspector(
             } else {
                 uiState.terminusForDirection(resolvedDirectionId)
             }
+            val hideCrowding = health.isInDepot || health.isOffRoute
             MapInspectorTarget.Bus(
                 vehicle = selBus,
                 isExternal = isExternal,
@@ -210,11 +212,12 @@ fun CompactDynamicIslandDockAndInspector(
                 currentStopName = currentStop?.name,
                 terminusDeparture = uiState.selectedBusTerminusDeparture
                     ?.takeIf { it.vehicleId == selBus.vehicleId },
-                crowdingAlert = if (health.isInDepot || health.isOffRoute) {
+                crowdingAlert = if (hideCrowding) {
                     null
                 } else {
                     uiState.crowdingAlertFor(selBus)
                 },
+                isCrowded = !hideCrowding && uiState.isVehicleCrowded(selBus),
             )
         }
 
@@ -351,6 +354,7 @@ fun CompactDynamicIslandDockAndInspector(
                             currentStopName = target.currentStopName,
                             terminusDeparture = target.terminusDeparture,
                             crowdingAlert = target.crowdingAlert,
+                            isCrowded = target.isCrowded,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,
                             routeColorPalette = palette,

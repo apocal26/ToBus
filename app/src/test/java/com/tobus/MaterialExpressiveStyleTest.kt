@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -1895,6 +1897,82 @@ class MaterialExpressiveStyleTest {
         crowdAlertState = null
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("bus_crowding_badge").assertDoesNotExist()
+    }
+
+    @Test
+    fun selectedBusInspectorCard_deduplicatesCrowdingBadgeWhenBothOccupancyAndAlertActive() {
+        val nowSec = 1_796_922_600L
+        val nowMillis = nowSec * 1000L
+        val baseBus = BusVehicle(
+            entityId = "5026",
+            vehicleId = "5026",
+            label = "5026",
+            lineCode = "15",
+            rawRouteId = "15U",
+            tripId = "trip_15",
+            directionId = 0,
+            latitude = 45.062,
+            longitude = 7.678,
+            bearing = 90f,
+            speedKmh = 20f,
+            timestampSeconds = nowSec - 3L,
+            stopId = "317",
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            occupancyStatus = 5,
+        )
+        val health = com.tobus.data.model.GttFleetAnalyzer.assess(
+            bus = baseBus,
+            routePatterns = emptyList(),
+            nowMillis = nowMillis,
+        )
+        val activeCrowdAlert = com.tobus.data.model.ServiceAlertInfo(
+            id = "crowd_5026",
+            headerText = "Capacità posti disponibili non garantita sul mezzo 5026",
+            descriptionText = "La capacità massima dei posti disponibili è stata raggiunta.",
+            affectedLines = setOf("15"),
+            activePeriods = listOf(com.tobus.data.model.AlertTimeRange(nowSec - 60L, nowSec + 540L)),
+            gtfsCause = 3,
+            gtfsEffect = 2,
+        )
+
+        var busState by mutableStateOf(baseBus)
+        var crowdAlertState by mutableStateOf<com.tobus.data.model.ServiceAlertInfo?>(activeCrowdAlert)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    SelectedBusInspectorCard(
+                        bus = busState,
+                        isExternal = false,
+                        isLightBasemap = false,
+                        resolvedDirectionId = 0,
+                        health = health,
+                        terminusName = "Via Brissogne",
+                        currentStopName = "Castello",
+                        crowdingAlert = crowdAlertState,
+                        nowMillis = nowMillis,
+                        colorByDirection = true,
+                        onSwitchToLine = null,
+                        onRecenterBus = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        // Both occupancyStatus=5 AND crowdingAlert active -> strictly 1 badge, never duplicated
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("bus_crowding_badge").assertCountEquals(1)
+
+        // Alert clears while occupancyStatus=5 stays -> still 1 badge
+        crowdAlertState = null
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("bus_crowding_badge").assertCountEquals(1)
+
+        // Both clear -> 0 badges
+        busState = baseBus.copy(occupancyStatus = null)
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("bus_crowding_badge").assertCountEquals(0)
     }
 }
 
