@@ -177,10 +177,11 @@ internal class GttRealtimeHttpFeeds(
                         maxHorizonDays = 7,
                     )
                     val latency = SystemClock.elapsedRealtime() - start
+                    val capCount = list.count { it.isSingleVehicleCapacityNotice() }
                     ToBusDiagnosticsLog.record(
                         category = DiagCategory.ALERTS,
                         message = "Avvisi GTT scaricati: ${list.size} unici (su ${rawList.size} nel feed)",
-                        detail = "${latency}ms · ${url.substringAfter("://").substringBefore("/")}",
+                        detail = "${latency}ms · cap=$capCount · ${url.substringAfter("://").substringBefore("/")}",
                         severity = DiagSeverity.OK,
                     )
                     return AlertsSourceResult(

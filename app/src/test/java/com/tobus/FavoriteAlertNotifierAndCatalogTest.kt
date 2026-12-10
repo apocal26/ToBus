@@ -7,6 +7,7 @@ import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -690,6 +691,115 @@ class FavoriteAlertNotifierAndCatalogTest {
         // When time advances past activePeriod end, matching automatically clears
         assertTrue(
             com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430, activeCrowded, now + 1200L) == null,
+        )
+    }
+
+    @Test
+    fun realGttCapacityAlertWithCause3TechnicalProblem_isExcludedFromAlertsAndMatchedToVehicle() {
+        val now = 1_796_922_600L
+        val activePeriod = listOf(AlertTimeRange(startEpochSeconds = now - 120L, endEpochSeconds = now + 480L))
+
+        val gttCapacityCause3OnLine55 = ServiceAlertInfo(
+            id = "155008701",
+            headerText = "Capacità posti disponibili non garantita sul mezzo 2430",
+            descriptionText = "La capacità massima dei posti disponibili è stata raggiunta e potrebbe non essere garantita la salita a bordo.",
+            affectedLines = setOf("55"),
+            activePeriods = activePeriod,
+            gtfsCause = 3, // TECHNICAL_PROBLEM sent by real GTT alerts.aspx feed
+            gtfsEffect = 2, // REDUCED_SERVICE
+        )
+        val gttCapacityCause3NoLine = gttCapacityCause3OnLine55.copy(
+            id = "155008702",
+            affectedLines = emptySet(),
+        )
+        val realStrikeCause4 = ServiceAlertInfo(
+            id = "strike_4",
+            headerText = "Sciopero nazionale del personale GTT",
+            descriptionText = "Possibili riduzioni su tutte le linee.",
+            affectedLines = emptySet(),
+            activePeriods = activePeriod,
+            gtfsCause = 4, // STRIKE
+            gtfsEffect = 1,
+        )
+        val stationCrowdingNoVehicle = ServiceAlertInfo(
+            id = "station_crowd_2026",
+            headerText = "Forte affollamento in stazione Metro Porta Nuova",
+            descriptionText = "Domenica 13 dicembre 2026 accesso regolato ai tornelli.",
+            affectedLines = emptySet(),
+            activePeriods = activePeriod,
+            gtfsCause = 2,
+            gtfsEffect = 2,
+        )
+
+        assertTrue(gttCapacityCause3OnLine55.isSingleVehicleCapacityNotice())
+        assertEquals(setOf("2430"), gttCapacityCause3OnLine55.extractSingleVehicleCapacityIds())
+        assertEquals(
+            com.tobus.data.model.ServiceAlertCategory.INFO,
+            gttCapacityCause3OnLine55.classifyCategory(),
+        )
+        assertTrue(gttCapacityCause3NoLine.isSingleVehicleCapacityNotice())
+        assertEquals(setOf("2430"), gttCapacityCause3NoLine.extractSingleVehicleCapacityIds())
+
+        assertFalse(realStrikeCause4.isSingleVehicleCapacityNotice())
+        assertEquals(
+            com.tobus.data.model.ServiceAlertCategory.CRITICAL,
+            realStrikeCause4.classifyCategory(),
+        )
+
+        // Station crowding notice must NOT disappear or treat year "2026" as a vehicle ID
+        assertFalse(stationCrowdingNoVehicle.isSingleVehicleCapacityNotice())
+        assertTrue(stationCrowdingNoVehicle.extractSingleVehicleCapacityIds().isEmpty())
+
+        val cleaned = com.tobus.data.model.ServiceAlertOrganizer.cleanAndDeduplicate(
+            rawAlerts = listOf(gttCapacityCause3OnLine55, realStrikeCause4, stationCrowdingNoVehicle),
+            nowEpochSeconds = now,
+        )
+        val general = com.tobus.data.model.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(cleaned)
+        assertEquals(setOf("strike_4", "station_crowd_2026"), general.map { it.id }.toSet())
+
+        val widgetRows = FavoriteAlertsWidgetProvider.buildAlertRows(
+            alerts = cleaned,
+            favoriteLines = listOf("55"),
+            nowEpochSeconds = now,
+        )
+        assertEquals(listOf("strike_4"), widgetRows.map { it.alertId })
+
+        val pushMatches = FavoriteAlertNotifier.findNewFavoriteLineAlerts(
+            alerts = cleaned,
+            favoriteLines = listOf("55"),
+            seenFingerprints = emptySet(),
+            nowEpochSeconds = now,
+            allowedCategories = com.tobus.data.model.ServiceAlertCategory.entries.toSet(),
+        )
+        assertEquals(listOf("strike_4"), pushMatches.map { it.alert.id })
+
+        val crowdedMap = com.tobus.data.model.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
+            alerts = cleaned,
+            nowEpochSeconds = now,
+        )
+        val bus2430On55 = com.tobus.data.model.BusVehicle(
+            entityId = "e2430",
+            vehicleId = "2430",
+            label = "2430",
+            lineCode = "55",
+            rawRouteId = "55U",
+            tripId = "t1",
+            directionId = 0,
+            latitude = 45.05,
+            longitude = 7.66,
+            bearing = 90f,
+            speedKmh = 20f,
+            timestampSeconds = now,
+            stopId = null,
+            status = com.tobus.data.model.VehicleStopStatus.IN_TRANSIT_TO,
+        )
+        val bus2430OnWrongLine = bus2430On55.copy(lineCode = "4", rawRouteId = "4U")
+        assertEquals(
+            "155008701",
+            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430On55, crowdedMap, now)?.id,
+        )
+        assertTrue(
+            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430OnWrongLine, crowdedMap, now) == null,
         )
     }
 }

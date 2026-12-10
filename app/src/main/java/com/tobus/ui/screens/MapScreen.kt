@@ -579,7 +579,11 @@ fun MapScreen(
                         currentStopName = currentStop?.name,
                         terminusDeparture = uiState.selectedBusTerminusDeparture
                             ?.takeIf { it.vehicleId == selBus.vehicleId },
-                        crowdingAlert = uiState.crowdingAlertFor(selBus),
+                        crowdingAlert = if (health.isInDepot || health.isOffRoute) {
+                            null
+                        } else {
+                            uiState.crowdingAlertFor(selBus)
+                        },
                     )
                 }
 

@@ -125,11 +125,13 @@ internal class WidgetPreviewCoordinator(
                     scope.launch(Dispatchers.IO) {
                         val alerts = repository.fetchServiceAlertsNow().orEmpty()
                         if (alerts.isNotEmpty()) {
+                            val showAlerts = uiState.value.settings.showServiceAlerts
                             val general = com.tobus.data.model.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(alerts)
                             val crowded = com.tobus.data.model.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(alerts)
+                            val effectiveGeneral = if (showAlerts) general else emptyList()
                             val selected = uiState.value.settings.selectedLine
-                            val forLine = if (selected.isNotEmpty()) {
-                                general.filter { alert ->
+                            val forLine = if (showAlerts && selected.isNotEmpty()) {
+                                effectiveGeneral.filter { alert ->
                                     alert.isCurrentOrUpcoming() &&
                                         alert.affectedLines.any { it.equals(selected, ignoreCase = true) }
                                 }
@@ -138,7 +140,7 @@ internal class WidgetPreviewCoordinator(
                             }
                             uiState.update {
                                 it.copy(
-                                    allAlerts = general,
+                                    allAlerts = effectiveGeneral,
                                     lineAlerts = forLine,
                                     crowdedVehicleAlerts = crowded,
                                 )
@@ -164,11 +166,13 @@ internal class WidgetPreviewCoordinator(
                 scope.launch(Dispatchers.IO) {
                     val alerts = repository.fetchServiceAlertsNow()
                     if (alerts != null) {
+                        val showAlerts = uiState.value.settings.showServiceAlerts
                         val general = com.tobus.data.model.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(alerts)
                         val crowded = com.tobus.data.model.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(alerts)
+                        val effectiveGeneral = if (showAlerts) general else emptyList()
                         val selected = uiState.value.settings.selectedLine
-                        val forLine = if (selected.isNotEmpty()) {
-                            general.filter { alert ->
+                        val forLine = if (showAlerts && selected.isNotEmpty()) {
+                            effectiveGeneral.filter { alert ->
                                 alert.isCurrentOrUpcoming() &&
                                     alert.affectedLines.any { it.equals(selected, ignoreCase = true) }
                             }
@@ -177,7 +181,7 @@ internal class WidgetPreviewCoordinator(
                         }
                         uiState.update {
                             it.copy(
-                                allAlerts = general,
+                                allAlerts = effectiveGeneral,
                                 lineAlerts = forLine,
                                 crowdedVehicleAlerts = crowded,
                             )

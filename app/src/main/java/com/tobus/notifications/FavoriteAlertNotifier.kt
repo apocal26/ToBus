@@ -103,6 +103,7 @@ object FavoriteAlertNotifier {
     ): Boolean {
         val normText = normalizeTextForFingerprint("${alert.headerText} ${alert.descriptionText}")
         if (normText.contains("sciopero")) return false
+        if (alert.isSingleVehicleCapacityNotice()) return true
         if (SINGLE_VEHICLE_NOTICE_REGEX.containsMatchIn(normText)) {
             return true
         }
@@ -110,7 +111,7 @@ object FavoriteAlertNotifier {
     }
 
     private fun isGenuineCitywideCritical(alert: ServiceAlertInfo): Boolean {
-        if (alert.gtfsCause == 3) return true // GTFS-RT STRIKE
+        if (alert.gtfsCause == 4) return true // GTFS-RT STRIKE (3 = TECHNICAL_PROBLEM)
         val normText = normalizeTextForFingerprint("${alert.headerText} ${alert.descriptionText}")
         return HARD_STRIKE_OR_NETWORK_KEYWORDS.any { normText.contains(it) }
     }

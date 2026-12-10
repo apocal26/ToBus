@@ -1,11 +1,14 @@
 package com.tobus
 
 import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.ServiceAlertCategory
+import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.map.WebMercator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -200,6 +203,98 @@ class GtfsRtProtobufParserTest {
         assertEquals(45.07, cam.centerLat, 0.001)
         assertEquals(7.68, cam.centerLon, 0.001)
         assertTrue(cam.zoom in 11.3..15.6)
+    }
+
+    @Test
+    fun parsesRealGttCapacityAlertProtobuf_withCause3TechnicalProblemAndTripRouteId() {
+        val nowSec = 1_796_922_600L
+        val alertPayload = buildServiceAlertPayload(
+            startSec = nowSec - 120L,
+            endSec = nowSec + 480L,
+            tripId = "28564814U",
+            tripRouteId = "68U",
+            cause = 3, // GTFS-RT TECHNICAL_PROBLEM
+            effect = 2, // GTFS-RT REDUCED_SERVICE
+            headerIt = "Capacità posti disponibili non garantita sul mezzo 9499",
+            descriptionIt = "La capacità massima dei posti disponibili è stata raggiunta e potrebbe non essere garantita la salita a bordo.",
+        )
+        val entity = buildFeedEntity("155008701", 5, alertPayload)
+        val msgOut = ByteArrayOutputStream()
+        writeLengthDelimited(msgOut, 1, buildFeedHeader(nowSec))
+        writeLengthDelimited(msgOut, 2, entity)
+
+        val parsed = GtfsRtProtobufParser.parseServiceAlerts(msgOut.toByteArray())
+        assertEquals(1, parsed.size)
+
+        val alert = parsed.first()
+        assertEquals("155008701", alert.id)
+        assertEquals(3, alert.gtfsCause)
+        assertEquals(2, alert.gtfsEffect)
+        assertEquals(setOf("68"), alert.affectedLines)
+        assertEquals(ServiceAlertCategory.INFO, alert.classifyCategory())
+        assertTrue(alert.isSingleVehicleCapacityNotice())
+        assertEquals(setOf("9499"), alert.extractSingleVehicleCapacityIds())
+
+        val cleaned = ServiceAlertOrganizer.cleanAndDeduplicate(parsed, nowEpochSeconds = nowSec)
+        assertTrue(ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(cleaned).isEmpty())
+
+        val crowdedMap = ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(cleaned, nowEpochSeconds = nowSec)
+        val bus9499On68 = sampleBus(timestampSec = nowSec).copy(
+            entityId = "9499",
+            vehicleId = "9499",
+            label = "9499",
+            rawRouteId = "68U",
+            lineCode = "68",
+        )
+        val bus9499On12 = bus9499On68.copy(rawRouteId = "12U", lineCode = "12")
+
+        assertEquals(
+            "155008701",
+            ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus9499On68, crowdedMap, nowSec)?.id,
+        )
+        assertNull(
+            ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus9499On12, crowdedMap, nowSec),
+        )
+    }
+
+    private fun buildServiceAlertPayload(
+        startSec: Long,
+        endSec: Long,
+        tripId: String,
+        tripRouteId: String,
+        cause: Int,
+        effect: Int,
+        headerIt: String,
+        descriptionIt: String,
+    ): ByteArray {
+        val periodOut = ByteArrayOutputStream()
+        writeVarintField(periodOut, 1, startSec)
+        writeVarintField(periodOut, 2, endSec)
+
+        val tripOut = ByteArrayOutputStream()
+        writeString(tripOut, 1, tripId)
+        writeString(tripOut, 5, tripRouteId)
+
+        val informedOut = ByteArrayOutputStream()
+        writeLengthDelimited(informedOut, 4, tripOut.toByteArray())
+
+        fun translated(text: String): ByteArray {
+            val translationOut = ByteArrayOutputStream()
+            writeString(translationOut, 1, text)
+            writeString(translationOut, 2, "it")
+            val tsOut = ByteArrayOutputStream()
+            writeLengthDelimited(tsOut, 1, translationOut.toByteArray())
+            return tsOut.toByteArray()
+        }
+
+        val out = ByteArrayOutputStream()
+        writeLengthDelimited(out, 1, periodOut.toByteArray())
+        writeLengthDelimited(out, 5, informedOut.toByteArray())
+        writeVarintField(out, 6, cause.toLong())
+        writeVarintField(out, 7, effect.toLong())
+        writeLengthDelimited(out, 10, translated(headerIt))
+        writeLengthDelimited(out, 11, translated(descriptionIt))
+        return out.toByteArray()
     }
 
     private fun sampleBus(

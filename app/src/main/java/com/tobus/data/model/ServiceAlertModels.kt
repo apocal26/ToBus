@@ -349,12 +349,16 @@ data class ServiceAlertInfo(
                 ids.add(canonical)
             }
         }
-        if (ids.isEmpty() && affectedLines.isEmpty()) {
+        if (ids.isEmpty() && affectedLines.isEmpty() && STRONG_CAPACITY_PHRASES.any { text.contains(it) }) {
             // Fallback for capacity alerts that mention a bare 3..5 digit fleet number without "mezzo"
             for (match in STANDALONE_FLEET_ID_REGEX.findAll(text)) {
                 val rawId = match.groupValues.getOrNull(1)?.trim().orEmpty()
                 val canonical = com.tobus.data.network.GtfsRtProtobufParser.canonicalFleetId(rawId)
-                if (canonical.length in 3..5 && canonical.all { it.isDigit() }) {
+                val numericVal = canonical.toIntOrNull()
+                if (canonical.length in 3..5 &&
+                    canonical.all { it.isDigit() } &&
+                    numericVal !in 2020..2035
+                ) {
                     ids.add(canonical)
                 }
             }
@@ -371,14 +375,16 @@ data class ServiceAlertInfo(
         if (gtfsCause == GTFS_CAUSE_STRIKE || CRITICAL_KEYWORDS.any { text.contains(it) }) {
             return false
         }
-        if (CROWDING_CAPACITY_KEYWORDS.any { text.contains(it) }) {
+        if (extractSingleVehicleCapacityIds().isNotEmpty()) {
             return true
         }
-        return extractSingleVehicleCapacityIds().isNotEmpty()
+        return CROWDING_CAPACITY_KEYWORDS.any { text.contains(it) } &&
+            SINGLE_VEHICLE_NOUN_REGEX.containsMatchIn(text)
     }
 
     companion object {
-        private const val GTFS_CAUSE_STRIKE = 3
+        // GTFS-RT Alert.Cause enum: 3 = TECHNICAL_PROBLEM, 4 = STRIKE
+        private const val GTFS_CAUSE_STRIKE = 4
         private const val GTFS_EFFECT_NO_SERVICE = 1
         private const val GTFS_EFFECT_REDUCED_SERVICE = 2
         private const val GTFS_EFFECT_SIGNIFICANT_DELAYS = 3
@@ -396,6 +402,21 @@ data class ServiceAlertInfo(
         private val STANDALONE_FLEET_ID_REGEX = Regex(
             pattern = "\\b(\\d{3,5}[a-z]{0,2})\\b",
             option = RegexOption.IGNORE_CASE,
+        )
+
+        private val SINGLE_VEHICLE_NOUN_REGEX = Regex(
+            pattern = "\\b(?:sul|sulla|del|della)\\s+(?:mezzo|vettura|bus|autobus|tram|treno)\\b",
+            option = RegexOption.IGNORE_CASE,
+        )
+
+        private val STRONG_CAPACITY_PHRASES = listOf(
+            "capacità posti",
+            "capacita posti",
+            "posti disponibili",
+            "posti non garantit",
+            "salita a bordo",
+            "capienza massima",
+            "capienza raggiunta",
         )
 
         private val CROWDING_CAPACITY_KEYWORDS = listOf(

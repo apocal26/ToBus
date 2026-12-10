@@ -752,13 +752,32 @@ object GtfsRtProtobufParser {
                         val iTag = sub.readVarint32()
                         val iField = iTag ushr 3
                         val iWire = iTag and 0x07
-                        if (iField == 2 && iWire == WIRE_LENGTH_DELIMITED) {
-                            val norm = normalizeGttLineCode(sub.readString())
-                            if (norm.isNotBlank() && norm != "?") {
-                                lines.add(norm)
+                        when {
+                            iField == 2 && iWire == WIRE_LENGTH_DELIMITED -> {
+                                val norm = normalizeGttLineCode(sub.readString())
+                                if (norm.isNotBlank() && norm != "?") {
+                                    lines.add(norm)
+                                }
                             }
-                        } else {
-                            sub.skipField(iWire)
+                            iField == 4 && iWire == WIRE_LENGTH_DELIMITED -> {
+                                // EntitySelector.trip (TripDescriptor): extract field 5 (route_id)
+                                // when GTT populates TripDescriptor instead of EntitySelector.route_id.
+                                val tripSub = sub.readSubReader()
+                                while (tripSub.hasRemaining()) {
+                                    val tTag = tripSub.readVarint32()
+                                    val tField = tTag ushr 3
+                                    val tWire = tTag and 0x07
+                                    if (tField == 5 && tWire == WIRE_LENGTH_DELIMITED) {
+                                        val norm = normalizeGttLineCode(tripSub.readString())
+                                        if (norm.isNotBlank() && norm != "?") {
+                                            lines.add(norm)
+                                        }
+                                    } else {
+                                        tripSub.skipField(tWire)
+                                    }
+                                }
+                            }
+                            else -> sub.skipField(iWire)
                         }
                     }
                 }
