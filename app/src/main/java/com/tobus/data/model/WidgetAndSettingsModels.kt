@@ -466,6 +466,7 @@ enum class AppVisualStyle(
 data class UserWidgetSettings(
     val selectedLine: String = "",
     val mapStyle: MapStyle = MapStyle.DARK,
+    val autoMapStyle: Boolean = false,
     val appVisualStyle: AppVisualStyle = AppVisualStyle.LIQUID_GLASS,
     val cameraMode: WidgetCameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
     val fixedCamera: CameraState = CameraState(),
@@ -492,4 +493,16 @@ data class UserWidgetSettings(
 ) {
     val hasSelectedLine: Boolean
         get() = selectedLine.isNotBlank()
+
+    /**
+     * Effective basemap style considering [autoMapStyle] against the OS dark mode state.
+     * In Auto mode, follows Android's day/night setting using [MapStyle.VOYAGER] ("Classico")
+     * during the day and [MapStyle.DARK] ("Scuro") at night.
+     */
+    fun resolvedMapStyle(isSystemDark: Boolean): MapStyle =
+        if (autoMapStyle) {
+            if (isSystemDark) MapStyle.DARK else MapStyle.VOYAGER
+        } else {
+            mapStyle
+        }
 }

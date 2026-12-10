@@ -608,12 +608,14 @@ private fun ToBusApp(
         !overlayTimedOutForKey &&
         currentTab == AppDestination.MAP &&
         !showLinePicker
+    val systemDark = isSystemInDarkTheme()
+    val effectiveMapStyle = uiState.settings.resolvedMapStyle(systemDark)
     val isLightMapVisible = currentTab == AppDestination.MAP &&
-        !uiState.settings.mapStyle.isDark &&
+        !effectiveMapStyle.isDark &&
         !showLinePicker &&
         !showStartupGlassOverlay
     val isExpressiveLightUi = uiState.settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE &&
-        !isSystemInDarkTheme()
+        !systemDark
     val hasLightExpressiveFullOverlay = currentTab != AppDestination.MAP ||
         showStartupGlassOverlay ||
         showArrivalAlertsScreen ||
@@ -891,6 +893,7 @@ private fun ToBusApp(
                     onOpenLinePicker = openLinePicker,
                     onSelectAppVisualStyle = viewModel::setAppVisualStyle,
                     onSelectMapStyle = viewModel::setMapStyle,
+                    onToggleAutoMapStyle = viewModel::setAutoMapStyle,
                     onToggleVehicleLabels = viewModel::setShowVehicleLabels,
                     onToggleRouteLine = viewModel::setShowRouteLine,
                     onToggleStopsOnMap = viewModel::setShowStopsOnMap,

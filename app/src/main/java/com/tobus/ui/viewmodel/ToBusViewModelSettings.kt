@@ -285,7 +285,15 @@ internal fun ToBusViewModel.navigateBackFromInspectorImpl() {
 }
 
 internal fun ToBusViewModel.setMapStyleImpl(style: MapStyle) {
-    val updated = preferences.updateSettings { it.copy(mapStyle = style) }
+    val updated = preferences.updateSettings { it.copy(mapStyle = style, autoMapStyle = false) }
+    _uiState.update { it.copy(settings = updated) }
+    regenerateWidgetPreview()
+    requestWidgetUpdatesAsync(includeMap = true)
+}
+
+internal fun ToBusViewModel.setAutoMapStyleImpl(enabled: Boolean) {
+    if (_uiState.value.settings.autoMapStyle == enabled) return
+    val updated = preferences.updateSettings { it.copy(autoMapStyle = enabled) }
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true)
@@ -352,8 +360,17 @@ internal fun ToBusViewModel.setRouteColorPaletteImpl(palette: RouteColorPalette)
 }
 
 internal fun ToBusViewModel.setAppVisualStyleImpl(style: AppVisualStyle) {
-    if (_uiState.value.settings.appVisualStyle == style) return
-    val updated = preferences.updateSettings { it.copy(appVisualStyle = style) }
+    val current = _uiState.value.settings
+    if (current.appVisualStyle == style) return
+    val updated = preferences.updateSettings {
+        val shouldAutoMap = style == AppVisualStyle.MATERIAL_EXPRESSIVE &&
+            !it.autoMapStyle &&
+            it.mapStyle == MapStyle.DARK
+        it.copy(
+            appVisualStyle = style,
+            autoMapStyle = if (shouldAutoMap) true else it.autoMapStyle,
+        )
+    }
     _uiState.update {
         it.copy(
             settings = updated,
@@ -363,6 +380,10 @@ internal fun ToBusViewModel.setAppVisualStyleImpl(style: AppVisualStyle) {
                 tr("Stile Liquid Glass attivo", "Liquid Glass style enabled")
             },
         )
+    }
+    if (updated.autoMapStyle != current.autoMapStyle) {
+        regenerateWidgetPreview()
+        requestWidgetUpdatesAsync(includeMap = true)
     }
 }
 

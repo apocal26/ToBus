@@ -300,6 +300,7 @@ object ToBusConfigBackupCodec {
         return JSONObject()
             .put("selectedLine", s.selectedLine)
             .put("mapStyle", s.mapStyle.id)
+            .put("autoMapStyle", s.autoMapStyle)
             .put("appVisualStyle", s.appVisualStyle.id)
             .put("cameraMode", s.cameraMode.id)
             .put("fixedCamera", fixedCamObj)
@@ -375,6 +376,7 @@ object ToBusConfigBackupCodec {
         return UserWidgetSettings(
             selectedLine = selectedLine,
             mapStyle = MapStyle.fromId(optStringOrNull(obj, "mapStyle") ?: defaults.mapStyle.id),
+            autoMapStyle = obj.optBoolean("autoMapStyle", defaults.autoMapStyle),
             appVisualStyle = AppVisualStyle.fromId(
                 optStringOrNull(obj, "appVisualStyle") ?: defaults.appVisualStyle.id,
             ),

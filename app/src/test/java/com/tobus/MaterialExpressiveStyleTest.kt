@@ -21,14 +21,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.UserWidgetSettings
@@ -52,6 +57,7 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.screens.AppVisualStylePickerSection
 import com.tobus.ui.screens.GttAlertsGlassButton
+import com.tobus.ui.screens.WidgetStudioScreen
 import com.tobus.ui.theme.AccentAmberLightMode
 import com.tobus.ui.theme.AccentCyanLightMode
 import com.tobus.ui.theme.AccentEmerald
@@ -61,6 +67,7 @@ import com.tobus.ui.theme.AccentRedLightMode
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.buildFallbackExpressiveScheme
+import com.tobus.ui.viewmodel.ToBusUiState
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -534,5 +541,140 @@ class MaterialExpressiveStyleTest {
         composeRule.waitForIdle()
         assertTrue(checked)
         assertTrue(actionClicked)
+    }
+
+    @Test
+    fun userWidgetSettings_resolvedMapStyleFollowsSystemInAutoMode() {
+        val manualSatellite = UserWidgetSettings(
+            mapStyle = MapStyle.SATELLITE,
+            autoMapStyle = false,
+        )
+        assertEquals(MapStyle.SATELLITE, manualSatellite.resolvedMapStyle(isSystemDark = false))
+        assertEquals(MapStyle.SATELLITE, manualSatellite.resolvedMapStyle(isSystemDark = true))
+
+        val autoFromSatellite = UserWidgetSettings(
+            mapStyle = MapStyle.SATELLITE,
+            autoMapStyle = true,
+        )
+        assertEquals(MapStyle.VOYAGER, autoFromSatellite.resolvedMapStyle(isSystemDark = false))
+        assertEquals(MapStyle.DARK, autoFromSatellite.resolvedMapStyle(isSystemDark = true))
+    }
+
+    @Test
+    fun preferencesAndBackupCodec_roundTripAutoMapStyleAndHandleLegacyDefault() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = ToBusPreferences.getInstance(context)
+
+        assertFalse(prefs.currentSettings().autoMapStyle)
+        prefs.updateSettings { it.copy(autoMapStyle = true) }
+        assertTrue(prefs.currentSettings().autoMapStyle)
+        prefs.updateSettings { it.copy(autoMapStyle = false) }
+        assertFalse(prefs.currentSettings().autoMapStyle)
+
+        val nowMillis = 1_760_000_000_000L
+        val settings = UserWidgetSettings(
+            selectedLine = "4",
+            mapStyle = MapStyle.SATELLITE,
+            autoMapStyle = true,
+            appVisualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+        )
+        val encoded = ToBusConfigBackupCodec.encodeToJson(
+            settings = settings,
+            favoriteStops = emptyList(),
+            favoriteLines = listOf("4"),
+            stopArrivalAlertRules = emptyList(),
+            nowMillis = nowMillis,
+            appVersion = "test",
+        )
+        val parsed = ToBusConfigBackupCodec.parseFromJson(encoded, nowMillis = nowMillis).getOrNull()
+        assertNotNull(parsed)
+        assertTrue(parsed!!.settings.autoMapStyle)
+        assertEquals(MapStyle.SATELLITE, parsed.settings.mapStyle)
+
+        val legacyJson = JSONObject(encoded).apply {
+            getJSONObject("settings").remove("autoMapStyle")
+        }.toString()
+        val legacyParsed = ToBusConfigBackupCodec.parseFromJson(legacyJson, nowMillis = nowMillis).getOrNull()
+        assertNotNull(legacyParsed)
+        assertFalse(legacyParsed!!.settings.autoMapStyle)
+    }
+
+    @Test
+    fun widgetStudioScreen_autoMapStyleChipTogglesAndSelectsResolvedStyle() {
+        var uiState by mutableStateOf(
+            ToBusUiState(
+                settings = UserWidgetSettings(
+                    appVisualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+                    mapStyle = MapStyle.DARK,
+                    autoMapStyle = false,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    WidgetStudioScreen(
+                        uiState = uiState,
+                        bottomNavClearance = 86.dp,
+                        onOpenLinePicker = {},
+                        onSelectMapStyle = { style ->
+                            uiState = uiState.copy(
+                                settings = uiState.settings.copy(
+                                    mapStyle = style,
+                                    autoMapStyle = false,
+                                ),
+                            )
+                        },
+                        onToggleAutoMapStyle = { enabled ->
+                            uiState = uiState.copy(
+                                settings = uiState.settings.copy(autoMapStyle = enabled),
+                            )
+                        },
+                        onToggleVehicleLabels = {},
+                        onToggleRouteLine = {},
+                        onToggleColorByDirection = {},
+                        onToggleHideInactiveInWidget = {},
+                        onSelectRefreshInterval = {},
+                        onSelectPreviewSize = {},
+                        onSyncWidgetNow = {},
+                        onEnsurePreviewRendered = {},
+                        onOpenFavoriteStop = {},
+                        onRemoveFavoriteStop = {},
+                    )
+                }
+            }
+        }
+
+        val darkIdx = MapStyle.entries.indexOf(MapStyle.DARK)
+        val voyagerIdx = MapStyle.entries.indexOf(MapStyle.VOYAGER)
+        val satelliteIdx = MapStyle.entries.indexOf(MapStyle.SATELLITE)
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("map_style_auto_chip")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsOff()
+        composeRule.onNodeWithTag("map_style_$darkIdx")
+            .performScrollTo()
+            .assertIsSelected()
+
+        // Enabling Auto on default (day) Robolectric config resolves to Classico (VOYAGER)
+        composeRule.onNodeWithTag("map_style_auto_chip").performClick()
+        composeRule.waitForIdle()
+        assertTrue(uiState.settings.autoMapStyle)
+        composeRule.onNodeWithTag("map_style_auto_chip").assertIsOn()
+        composeRule.onNodeWithTag("map_style_$voyagerIdx")
+            .performScrollTo()
+            .assertIsSelected()
+
+        // Selecting a manual style locks it and disables Auto
+        composeRule.onNodeWithTag("map_style_$satelliteIdx")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertFalse(uiState.settings.autoMapStyle)
+        assertEquals(MapStyle.SATELLITE, uiState.settings.mapStyle)
+        composeRule.onNodeWithTag("map_style_auto_chip").assertIsOff()
     }
 }

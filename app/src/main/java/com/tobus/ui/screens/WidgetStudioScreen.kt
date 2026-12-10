@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -127,6 +128,7 @@ fun WidgetStudioScreen(
     onOpenLinePicker: () -> Unit,
     onSelectAppVisualStyle: (AppVisualStyle) -> Unit = {},
     onSelectMapStyle: (MapStyle) -> Unit,
+    onToggleAutoMapStyle: (Boolean) -> Unit = {},
     onToggleVehicleLabels: (Boolean) -> Unit,
     onToggleRouteLine: (Boolean) -> Unit,
     onToggleStopsOnMap: (Boolean) -> Unit = {},
@@ -242,8 +244,9 @@ fun WidgetStudioScreen(
         )
     }
 
-    LaunchedEffect(Unit) {
-        if (uiState.widgetPreviewBitmap == null) {
+    val systemDark = isSystemInDarkTheme()
+    LaunchedEffect(uiState.settings.autoMapStyle, systemDark) {
+        if (uiState.widgetPreviewBitmap == null || uiState.settings.autoMapStyle) {
             onEnsurePreviewRendered()
         }
     }
@@ -319,6 +322,7 @@ fun WidgetStudioScreen(
                             onOpenLinePicker = onOpenLinePicker,
                             onSelectAppVisualStyle = onSelectAppVisualStyle,
                             onSelectMapStyle = onSelectMapStyle,
+                            onToggleAutoMapStyle = onToggleAutoMapStyle,
                             onToggleVehicleLabels = onToggleVehicleLabels,
                             onToggleRouteLine = onToggleRouteLine,
                             onToggleStopsOnMap = onToggleStopsOnMap,
@@ -395,6 +399,7 @@ fun WidgetStudioScreen(
                         onOpenLinePicker = onOpenLinePicker,
                         onSelectAppVisualStyle = onSelectAppVisualStyle,
                         onSelectMapStyle = onSelectMapStyle,
+                        onToggleAutoMapStyle = onToggleAutoMapStyle,
                         onToggleVehicleLabels = onToggleVehicleLabels,
                         onToggleRouteLine = onToggleRouteLine,
                         onToggleStopsOnMap = onToggleStopsOnMap,

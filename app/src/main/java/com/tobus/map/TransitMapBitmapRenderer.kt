@@ -1,6 +1,7 @@
 package com.tobus.map
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorMatrixColorFilter
@@ -67,6 +68,9 @@ object TransitMapBitmapRenderer {
         val safeH = heightPx.coerceIn(220, 1080)
         val scale = density.coerceIn(1.5f, 3.0f)
         val nowMillis = System.currentTimeMillis()
+        val isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val effectiveMapStyle = settings.resolvedMapStyle(isSystemDark)
 
         val effectiveDirection = widgetConfig?.directionFilter ?: WidgetDirectionFilter.BOTH
         val effectiveCameraMode = widgetConfig?.cameraMode ?: WidgetCameraMode.AUTO_FIT_BUSES
@@ -194,10 +198,10 @@ object TransitMapBitmapRenderer {
         }
 
         // 1. Minimalist base background
-        drawBaseCanvas(canvas, safeW, safeH, settings.mapStyle)
+        drawBaseCanvas(canvas, safeW, safeH, effectiveMapStyle)
 
         // 2. Clean label-free architectural tiles
-        drawCleanMapTiles(context, canvas, safeW, safeH, camera, settings.mapStyle)
+        drawCleanMapTiles(context, canvas, safeW, safeH, camera, effectiveMapStyle)
 
         val palette = settings.routeColorPalette
 
@@ -209,7 +213,7 @@ object TransitMapBitmapRenderer {
                 heightPx = safeH,
                 camera = camera,
                 patterns = visiblePatterns,
-                isDark = settings.mapStyle.isDark,
+                isDark = effectiveMapStyle.isDark,
                 colorByDirection = settings.colorByDirection,
                 primaryArgb = palette.primaryArgb,
                 secondaryArgb = palette.secondaryArgb,
@@ -266,6 +270,7 @@ object TransitMapBitmapRenderer {
             projectedVehicles = projectedVehicles,
             routePatterns = routePatterns,
             settings = settings,
+            isMapDark = effectiveMapStyle.isDark,
             nowMillis = nowMillis,
             isCompactSquare = isCompactSquare,
             metrics = markerMetrics,
@@ -658,6 +663,7 @@ object TransitMapBitmapRenderer {
         projectedVehicles: List<Triple<BusVehicle, Float, Float>>,
         routePatterns: List<RoutePattern>,
         settings: UserWidgetSettings,
+        isMapDark: Boolean,
         nowMillis: Long,
         isCompactSquare: Boolean,
         metrics: WidgetMarkerVisualMetrics,
@@ -666,7 +672,7 @@ object TransitMapBitmapRenderer {
         val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = if (settings.mapStyle.isDark) COLOR_DARK_RING else COLOR_WHITE
+            color = if (isMapDark) COLOR_DARK_RING else COLOR_WHITE
         }
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }

@@ -95,6 +95,7 @@ internal fun ToBusPreferences.readSettings(): UserWidgetSettings {
     return UserWidgetSettings(
         selectedLine = migratedSelected,
         mapStyle = MapStyle.fromId(prefs.getString(ToBusPreferences.KEY_MAP_STYLE, MapStyle.DARK.id)),
+        autoMapStyle = prefs.getBoolean(ToBusPreferences.KEY_AUTO_MAP_STYLE, false),
         appVisualStyle = AppVisualStyle.fromId(
             prefs.getString(ToBusPreferences.KEY_APP_VISUAL_STYLE, AppVisualStyle.LIQUID_GLASS.id),
         ),
@@ -160,6 +161,7 @@ internal fun ToBusPreferences.saveSettings(s: UserWidgetSettings) {
     prefs.edit()
         .putString(ToBusPreferences.KEY_LINE, s.selectedLine.trim().uppercase())
         .putString(ToBusPreferences.KEY_MAP_STYLE, s.mapStyle.id)
+        .putBoolean(ToBusPreferences.KEY_AUTO_MAP_STYLE, s.autoMapStyle)
         .putString(ToBusPreferences.KEY_APP_VISUAL_STYLE, s.appVisualStyle.id)
         .putString(ToBusPreferences.KEY_CAMERA_MODE, s.cameraMode.id)
         .putLong(ToBusPreferences.KEY_FIXED_LAT, java.lang.Double.doubleToRawLongBits(s.fixedCamera.centerLat))

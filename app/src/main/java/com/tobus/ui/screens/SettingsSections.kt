@@ -1,9 +1,13 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -32,8 +37,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.AppVisualStyle
@@ -56,6 +68,8 @@ import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassCard
 import com.tobus.ui.glass.GlassCircleIconButton
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
@@ -77,6 +91,7 @@ internal fun WidgetControlsColumn(
     onOpenLinePicker: () -> Unit,
     onSelectAppVisualStyle: (AppVisualStyle) -> Unit = {},
     onSelectMapStyle: (MapStyle) -> Unit,
+    onToggleAutoMapStyle: (Boolean) -> Unit = {},
     onToggleVehicleLabels: (Boolean) -> Unit,
     onToggleRouteLine: (Boolean) -> Unit,
     onToggleStopsOnMap: (Boolean) -> Unit = {},
@@ -141,11 +156,101 @@ internal fun WidgetControlsColumn(
             HorizontalDivider(color = GlassBandBorder)
             Spacer(modifier = Modifier.height(12.dp))
 
-            Text(
-                text = tr("Stile mappa", "Map style"),
-                style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary,
+            val systemDark = isSystemInDarkTheme()
+            val effectiveMapStyle = settings.resolvedMapStyle(systemDark)
+            val autoInteraction = remember { MutableInteractionSource() }
+            val autoReducedMotion = LocalToBusReducedMotion.current
+            val autoActive = settings.autoMapStyle
+            val autoBg by animateColorAsState(
+                targetValue = when {
+                    isExpressive && autoActive -> colorScheme.primaryContainer
+                    isExpressive -> colorScheme.surfaceContainerHigh
+                    autoActive -> primaryAccent.copy(alpha = 0.20f)
+                    else -> GlassPillFill
+                },
+                animationSpec = if (autoReducedMotion) snap() else tween(180),
+                label = "auto_map_pill_bg",
             )
+            val autoBorder by animateColorAsState(
+                targetValue = when {
+                    isExpressive && autoActive -> colorScheme.primary.copy(alpha = 0.65f)
+                    isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    autoActive -> primaryAccent.copy(alpha = 0.72f)
+                    else -> GlassPillBorder
+                },
+                animationSpec = if (autoReducedMotion) snap() else tween(180),
+                label = "auto_map_pill_border",
+            )
+            val autoTextColor by animateColorAsState(
+                targetValue = when {
+                    isExpressive && autoActive -> colorScheme.onPrimaryContainer
+                    isExpressive -> colorScheme.onSurfaceVariant
+                    autoActive -> primaryAccent
+                    else -> TextSubtitle
+                },
+                animationSpec = if (autoReducedMotion) snap() else tween(180),
+                label = "auto_map_pill_text",
+            )
+            val autoDotColor by animateColorAsState(
+                targetValue = when {
+                    isExpressive && autoActive -> colorScheme.primary
+                    isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
+                    autoActive -> primaryAccent
+                    else -> TextSubtitle.copy(alpha = 0.45f)
+                },
+                animationSpec = if (autoReducedMotion) snap() else tween(180),
+                label = "auto_map_pill_dot",
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = tr("Stile mappa", "Map style"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(autoBg, CircleShape)
+                        .border(1.dp, autoBorder, CircleShape)
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Switch
+                            toggleableState = if (autoActive) ToggleableState.On else ToggleableState.Off
+                        }
+                        .glassInteractive(
+                            interactionSource = autoInteraction,
+                            enableHoverScale = false,
+                            hapticKind = if (!autoActive) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                            onClick = { onToggleAutoMapStyle(!autoActive) },
+                        )
+                        .testTag("map_style_auto_chip")
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(autoDotColor, CircleShape),
+                    )
+                    Text(
+                        text = tr("Auto", "Auto"),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (autoActive) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = autoTextColor,
+                        maxLines = 1,
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = tr("Tema grafico della mappa nell'app e nei widget.", "Map visual theme in the app and Home widgets."),
@@ -156,7 +261,7 @@ internal fun WidgetControlsColumn(
             val styles = MapStyle.entries
             SlidingGlassSegmentedControl(
                 items = styles,
-                selectedIndex = styles.indexOf(settings.mapStyle),
+                selectedIndex = styles.indexOf(effectiveMapStyle),
                 labelProvider = { it.labelIt },
                 onSelect = { _, item -> onSelectMapStyle(item) },
                 tagPrefix = "map_style",

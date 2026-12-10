@@ -1034,6 +1034,7 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_NEXT_WIDGET_PERIODIC_ALARM_AT_MS = "next_widget_periodic_alarm_at_ms"
         internal const val KEY_LINE = "selected_line"
         internal const val KEY_MAP_STYLE = "map_style"
+        internal const val KEY_AUTO_MAP_STYLE = "auto_map_style"
         internal const val KEY_APP_VISUAL_STYLE = "app_visual_style"
         internal const val KEY_CAMERA_MODE = "camera_mode"
         internal const val KEY_FIXED_LAT = "fixed_lat"

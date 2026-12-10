@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -360,11 +361,13 @@ fun MapScreen(
             )
     }
 
+    val effectiveMapStyle = uiState.settings.resolvedMapStyle(isSystemInDarkTheme())
+
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Full-bleed interactive Torino slippy map (clean street tiles, smooth bus motion & optional GPS dot)
         InteractiveTurinMap(
             camera = uiState.camera,
-            mapStyle = uiState.settings.mapStyle,
+            mapStyle = effectiveMapStyle,
             vehicles = visibleMapVehicles,
             focusedExternalVehicle = uiState.focusedExternalVehicle,
             focusedExternalRoutePatterns = uiState.focusedExternalRoutePatterns,
@@ -401,7 +404,7 @@ fun MapScreen(
             onStopTap = handleSelectStop,
         )
 
-        val isLightBasemap = !uiState.settings.mapStyle.isDark
+        val isLightBasemap = !effectiveMapStyle.isDark
 
         // 2. Calibrated Top & Bottom Scrims (lighter & airy on Positron/Voyager, deeper on Dark/Satellite)
         val topScrimBrush = remember(isLightBasemap) {
@@ -627,7 +630,7 @@ fun MapScreen(
                     .padding(start = 8.dp, bottom = 7.dp),
             ) {
                 MapAttributionBadge(
-                    mapStyle = uiState.settings.mapStyle,
+                    mapStyle = effectiveMapStyle,
                     onClick = { showCreditsDialog = true },
                 )
             }
@@ -724,7 +727,7 @@ fun MapScreen(
                     ),
             ) {
                 MapAttributionBadge(
-                    mapStyle = uiState.settings.mapStyle,
+                    mapStyle = effectiveMapStyle,
                     onClick = { showCreditsDialog = true },
                 )
             }

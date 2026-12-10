@@ -569,6 +569,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMapStyle(style: MapStyle) = setMapStyleImpl(style)
 
+    fun setAutoMapStyle(enabled: Boolean) = setAutoMapStyleImpl(enabled)
+
     fun setAppVisualStyle(style: AppVisualStyle) = setAppVisualStyleImpl(style)
 
     fun setShowVehicleLabels(show: Boolean) = setShowVehicleLabelsImpl(show)
