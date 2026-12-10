@@ -3,6 +3,8 @@ package com.tobus.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -97,6 +99,8 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.ui.expressive.ExpressiveMorphingLoader
+import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.glassInteractive
@@ -114,6 +118,7 @@ import com.tobus.ui.viewmodel.UserLocationState
 import kotlinx.coroutines.launch
 
 private val SheetTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+private val ExpressiveSheetTopShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 // Fully opaque obsidian-slate sheet surface avoids cross-window / SurfaceFlinger alpha-blending overhead
 // over the OpenGL MapView while keeping the crisp Liquid Glass top rim & frosted cards.
 private val SheetOpaqueContainerColor = Color(0xFF0E111A)
@@ -378,11 +383,15 @@ fun LinePickerSheet(
             label = "post_search_spacer",
         )
 
+        val isExpressive = ToBusThemeTokens.isExpressive
+        val colorScheme = MaterialTheme.colorScheme
+        val activeSheetShape = if (isExpressive) ExpressiveSheetTopShape else SheetTopShape
+
         // Clickable scrim behind sheet (absorbs map touches; non-dismissible during initial line choice)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xA6000000))
+                .background(if (isExpressive) colorScheme.scrim.copy(alpha = 0.48f) else Color(0xA6000000))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -402,8 +411,21 @@ fun LinePickerSheet(
                 .fillMaxWidth()
                 .fillMaxHeight(sheetHeightFraction)
                 .graphicsLayer { translationY = headerDragOffsetY.value }
-                .background(SheetOpaqueContainerColor, SheetTopShape)
-                .border(width = 1.dp, brush = SheetTopRimBrush, shape = SheetTopShape)
+                .background(
+                    if (isExpressive) colorScheme.surfaceContainerLow else SheetOpaqueContainerColor,
+                    activeSheetShape,
+                )
+                .then(
+                    if (isExpressive) {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = colorScheme.outlineVariant.copy(alpha = 0.32f),
+                            shape = activeSheetShape,
+                        )
+                    } else {
+                        Modifier.border(width = 1.dp, brush = SheetTopRimBrush, shape = activeSheetShape)
+                    },
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -412,20 +434,31 @@ fun LinePickerSheet(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
+            val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
             // Dedicated top grab handle & header — collapses smoothly with spring physics while typing
             // in Stops tab so the search bar & results get maximum vertical room above the keyboard.
             AnimatedVisibility(
                 visible = !isCompactTypingMode,
-                enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
-                exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
+                enter = if (isReducedMotion) {
+                    EnterTransition.None
+                } else {
+                    expandVertically(animationSpec = if (isExpressive) ExpressiveMotion.defaultSpatial() else spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150))
+                },
+                exit = if (isReducedMotion) {
+                    ExitTransition.None
+                } else {
+                    shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100))
+                },
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(SheetHeaderTopWash, SheetTopShape)
+                        .then(
+                            if (isExpressive) Modifier else Modifier.background(SheetHeaderTopWash, activeSheetShape),
+                        )
                         .then(
                             if (!isInitialSetup) {
-                                Modifier.pointerInput(dismissThresholdPx) {
+                                Modifier.pointerInput(dismissThresholdPx, isExpressive, isReducedMotion) {
                                     detectVerticalDragGestures(
                                         onVerticalDrag = { _, dragAmount ->
                                             val next = (headerDragOffsetY.value + dragAmount).coerceAtLeast(0f)
@@ -436,13 +469,27 @@ fun LinePickerSheet(
                                                 latestOnDismiss()
                                             } else {
                                                 sheetScope.launch {
-                                                    headerDragOffsetY.animateTo(0f, animationSpec = glassSpring())
+                                                    if (isReducedMotion) {
+                                                        headerDragOffsetY.snapTo(0f)
+                                                    } else {
+                                                        headerDragOffsetY.animateTo(
+                                                            0f,
+                                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else glassSpring(),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         },
                                         onDragCancel = {
                                             sheetScope.launch {
-                                                headerDragOffsetY.animateTo(0f, animationSpec = glassSpring())
+                                                if (isReducedMotion) {
+                                                    headerDragOffsetY.snapTo(0f)
+                                                } else {
+                                                    headerDragOffsetY.animateTo(
+                                                        0f,
+                                                        animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else glassSpring(),
+                                                    )
+                                                }
                                             }
                                         },
                                     )
@@ -463,9 +510,12 @@ fun LinePickerSheet(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
                             .padding(bottom = if (isCompactStopsHeader) 6.dp else 10.dp)
-                            .width(40.dp)
+                            .width(if (isExpressive) 38.dp else 40.dp)
                             .height(4.dp)
-                            .background(Color(0x45FFFFFF), CircleShape),
+                            .background(
+                                if (isExpressive) colorScheme.onSurfaceVariant.copy(alpha = 0.40f) else Color(0x45FFFFFF),
+                                CircleShape,
+                            ),
                     )
                 } else {
                     Spacer(modifier = Modifier.height(6.dp))
@@ -497,16 +547,32 @@ fun LinePickerSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val stopsPillFg = when {
+                                    isExpressive && userLocation != null -> colorScheme.onSecondaryContainer
+                                    isExpressive -> colorScheme.onSurfaceVariant
+                                    userLocation != null -> secondaryAccent
+                                    else -> TextSubtitle
+                                }
                                 Row(
                                     modifier = Modifier
                                         .background(
-                                            if (userLocation != null) secondaryAccent.copy(alpha = 0.14f) else Color(0x14FFFFFF),
+                                            if (userLocation != null) {
+                                                if (isExpressive) colorScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f)
+                                            } else {
+                                                if (isExpressive) colorScheme.surfaceContainerHigh else Color(0x14FFFFFF)
+                                            },
                                             PillShape,
                                         )
-                                        .border(
-                                            1.dp,
-                                            if (userLocation != null) secondaryAccent.copy(alpha = 0.34f) else Color(0x20FFFFFF),
-                                            PillShape,
+                                        .then(
+                                            if (isExpressive) {
+                                                Modifier
+                                            } else {
+                                                Modifier.border(
+                                                    1.dp,
+                                                    if (userLocation != null) secondaryAccent.copy(alpha = 0.34f) else Color(0x20FFFFFF),
+                                                    PillShape,
+                                                )
+                                            },
                                         )
                                         .padding(horizontal = 9.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -516,7 +582,11 @@ fun LinePickerSheet(
                                         modifier = Modifier
                                             .size(6.dp)
                                             .background(
-                                                if (userLocation != null) secondaryAccent else TextTertiary,
+                                                when {
+                                                    isExpressive && userLocation != null -> colorScheme.onSecondaryContainer
+                                                    userLocation != null -> secondaryAccent
+                                                    else -> TextTertiary
+                                                },
                                                 CircleShape,
                                             ),
                                     )
@@ -527,7 +597,7 @@ fun LinePickerSheet(
                                             tr("Torino", "Turin")
                                         },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (userLocation != null) secondaryAccent else TextSubtitle,
+                                        color = stopsPillFg,
                                     )
                                 }
                             }
@@ -875,11 +945,18 @@ fun LinePickerSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = ToBusThemeTokens.primaryAccent,
-                                        )
+                                        if (isExpressive) {
+                                            ExpressiveMorphingLoader(
+                                                size = 24.dp,
+                                                indicatorColor = colorScheme.primary,
+                                            )
+                                        } else {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = ToBusThemeTokens.primaryAccent,
+                                            )
+                                        }
                                         Text(
                                             text = tr("Caricamento linee GTT…", "Loading GTT lines…"),
                                             style = MaterialTheme.typography.bodyMedium,
@@ -919,14 +996,24 @@ fun LinePickerSheet(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     val retryInteraction = remember { MutableInteractionSource() }
+                                    val retryFg = if (isExpressive) colorScheme.onPrimaryContainer else primaryAccent
                                     Row(
                                         modifier = Modifier
                                             .heightIn(min = 48.dp)
                                             .glassInteractive(retryInteraction) {
                                                 latestOnRetryLoadLines()
                                             }
-                                            .background(RegularTileSelectedFill, PillShape)
-                                            .border(1.dp, primaryAccent.copy(alpha = 0.65f), PillShape)
+                                            .background(
+                                                if (isExpressive) colorScheme.primaryContainer else RegularTileSelectedFill,
+                                                PillShape,
+                                            )
+                                            .then(
+                                                if (isExpressive) {
+                                                    Modifier
+                                                } else {
+                                                    Modifier.border(1.dp, primaryAccent.copy(alpha = 0.65f), PillShape)
+                                                },
+                                            )
                                             .padding(horizontal = 20.dp, vertical = 12.dp)
                                             .testTag("retry_load_lines_button"),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -935,13 +1022,13 @@ fun LinePickerSheet(
                                         Icon(
                                             imageVector = Icons.Rounded.Refresh,
                                             contentDescription = null,
-                                            tint = primaryAccent,
+                                            tint = retryFg,
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
                                             text = tr("Riprova", "Retry"),
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = primaryAccent,
+                                            color = retryFg,
                                         )
                                     }
                                 }

@@ -82,12 +82,18 @@ fun UpdateAvailableDialog(
     onIgnoreVersion: () -> Unit,
 ) {
     val isDownloading = installState is UpdateInstallState.Downloading
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val scrollbarTrackColor = if (isExpressive) {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    } else {
+        Color.White.copy(alpha = 0.09f)
+    }
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
     val badgeAccent = when (installState) {
-        is UpdateInstallState.ReadyToInstall -> AccentEmerald
-        is UpdateInstallState.NeedsInstallPermission -> AccentGold
-        is UpdateInstallState.Error -> AccentRed
+        is UpdateInstallState.ReadyToInstall -> ToBusThemeTokens.liveEmerald
+        is UpdateInstallState.NeedsInstallPermission -> ToBusThemeTokens.amberInk
+        is UpdateInstallState.Error -> ToBusThemeTokens.redInk
         else -> secondaryAccent
     }
     GlassModalDialog(
@@ -177,7 +183,7 @@ fun UpdateAvailableDialog(
                                     val barX = size.width - barWidth - 4.dp.toPx()
                                     val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
                                     drawRoundRect(
-                                        color = Color.White.copy(alpha = 0.09f),
+                                        color = scrollbarTrackColor,
                                         topLeft = Offset(barX, vPad),
                                         size = Size(barWidth, trackHeight),
                                         cornerRadius = radius,
@@ -489,7 +495,7 @@ fun UpdateAvailableDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(GlassRowFill, RoundedCornerShape(14.dp))
-                                .border(1.dp, AccentRed.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .border(1.dp, ToBusThemeTokens.redInk.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                                 .padding(12.dp),
                         ) {
                             Text(
@@ -611,7 +617,7 @@ fun ConfigureGithubRepoDialog(
                         Text(
                             text = tr("Formato richiesto: utente/repository", "Expected format: owner/repo"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = AccentRed,
+                            color = ToBusThemeTokens.redInk,
                         )
                     }
                 } else {

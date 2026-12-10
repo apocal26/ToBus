@@ -167,8 +167,9 @@ fun StopArrivalAlertsScreen(
     }
     val sortedRules = remember(rules) { rules.sortedByDescending { it.isOneShot } }
 
+    val liveEmerald = ToBusThemeTokens.liveEmerald
     Box(modifier = Modifier.fillMaxSize()) {
-        AmbientGlowBackground(accentColor = if (activeLiveRuleIds.isNotEmpty()) AccentEmerald else primaryAccent)
+        AmbientGlowBackground(accentColor = if (activeLiveRuleIds.isNotEmpty()) liveEmerald else primaryAccent)
 
         Column(
             modifier = Modifier
@@ -215,7 +216,7 @@ fun StopArrivalAlertsScreen(
                             else -> tr("$enabledCount avvisi attivi", "$enabledCount active alerts")
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (activeLiveRuleIds.isNotEmpty()) AccentEmerald else TextSubtitle,
+                        color = if (activeLiveRuleIds.isNotEmpty()) liveEmerald else TextSubtitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -383,9 +384,10 @@ private fun DeleteArrivalRuleConfirmDialog(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val redInk = ToBusThemeTokens.redInk
     GlassModalDialog(
         onDismissRequest = onDismiss,
-        accentTint = AccentRed,
+        accentTint = redInk,
         maxWidth = 380.dp,
         modifier = Modifier.testTag("confirm_delete_arrival_rule_dialog"),
     ) {
@@ -396,7 +398,7 @@ private fun DeleteArrivalRuleConfirmDialog(
         ) {
             AccentIconBadge(
                 icon = Icons.Rounded.Delete,
-                accent = AccentRed,
+                accent = redInk,
                 size = 40.dp,
                 iconSize = 20.dp,
             )
@@ -462,7 +464,7 @@ private fun DeleteArrivalRuleConfirmDialog(
                     .glassInteractive(confirmInt, onClick = onConfirmDelete)
                     .testTag("confirm_delete_rule_confirm"),
                 shape = RoundedCornerShape(999.dp),
-                color = AccentRed,
+                color = redInk,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
@@ -480,6 +482,7 @@ private fun DeleteArrivalRuleConfirmDialog(
 private fun LiveUpdatesPromotionBanner(
     onOpenSystemSettings: () -> Unit,
 ) {
+    val orangeInk = ToBusThemeTokens.orangeInk
     GlassBand(contentPadding = 14.dp) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -487,7 +490,7 @@ private fun LiveUpdatesPromotionBanner(
         ) {
             AccentIconBadge(
                 icon = ToBusIcons.NotificationsActive,
-                accent = AccentOrange,
+                accent = orangeInk,
                 size = 38.dp,
                 iconSize = 20.dp,
             )
@@ -518,8 +521,8 @@ private fun LiveUpdatesPromotionBanner(
                 .glassInteractive(btnInt, onClick = onOpenSystemSettings)
                 .testTag("enable_promoted_live_updates_button"),
             shape = RoundedCornerShape(999.dp),
-            color = AccentOrange.copy(alpha = 0.22f),
-            border = BorderStroke(1.dp, AccentOrange.copy(alpha = 0.60f)),
+            color = orangeInk.copy(alpha = 0.22f),
+            border = BorderStroke(1.dp, orangeInk.copy(alpha = 0.60f)),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
@@ -725,9 +728,13 @@ private fun StopArrivalRuleCard(
 ) {
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val redInk = ToBusThemeTokens.redInk
     val cardInt = remember { MutableInteractionSource() }
+    val isExpressive = ToBusThemeTokens.isExpressive
     val borderColor = when {
-        isLiveActive -> AccentEmerald.copy(alpha = 0.65f)
+        isExpressive -> Color.Transparent
+        isLiveActive -> liveEmerald.copy(alpha = 0.65f)
         rule.enabled -> GlassBandBorder
         else -> GlassRowBorder
     }
@@ -789,13 +796,13 @@ private fun StopArrivalRuleCard(
                             Spacer(modifier = Modifier.width(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = AccentEmerald.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, AccentEmerald.copy(alpha = 0.7f)),
+                                color = liveEmerald.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, liveEmerald.copy(alpha = 0.7f)),
                             ) {
                                 Text(
                                     text = "LIVE",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = AccentEmerald,
+                                    color = liveEmerald,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                 )
                             }
@@ -830,7 +837,7 @@ private fun StopArrivalRuleCard(
                 LiquidGlassSwitch(
                     checked = rule.enabled,
                     onCheckedChange = onToggle,
-                    accentColor = if (isLiveActive) AccentEmerald else secondaryAccent,
+                    accentColor = if (isLiveActive) liveEmerald else secondaryAccent,
                     modifier = Modifier.testTag("arrival_rule_switch_${rule.id}"),
                 )
             }
@@ -906,8 +913,8 @@ private fun StopArrivalRuleCard(
                             .glassInteractive(stopInt, onClick = onStopLive)
                             .testTag("arrival_rule_live_action_${rule.id}"),
                         shape = RoundedCornerShape(999.dp),
-                        color = AccentRed.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, AccentRed.copy(alpha = 0.55f)),
+                        color = redInk.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, redInk.copy(alpha = 0.55f)),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -917,7 +924,7 @@ private fun StopArrivalRuleCard(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = null,
-                                tint = AccentRed,
+                                tint = redInk,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -977,7 +984,7 @@ private fun StopArrivalRuleCard(
                         .testTag("arrival_rule_delete_${rule.id}"),
                     shape = RoundedCornerShape(999.dp),
                     color = GlassPillFill,
-                    border = BorderStroke(1.dp, AccentRed.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, redInk.copy(alpha = 0.35f)),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -987,7 +994,7 @@ private fun StopArrivalRuleCard(
                         Icon(
                             imageVector = Icons.Rounded.Delete,
                             contentDescription = if (showExpandedCancel) null else tr("Elimina", "Delete"),
-                            tint = AccentRed,
+                            tint = redInk,
                             modifier = Modifier.size(16.dp),
                         )
                         if (showExpandedCancel) {

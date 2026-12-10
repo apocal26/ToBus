@@ -763,7 +763,7 @@ internal fun StopArrivalAlertEditorSheet(
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = AccentRed,
+                        color = ToBusThemeTokens.redInk,
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
                             .testTag("editor_validation_error"),

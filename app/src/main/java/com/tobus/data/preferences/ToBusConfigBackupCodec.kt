@@ -2,6 +2,7 @@ package com.tobus.data.preferences
 
 import androidx.compose.runtime.Immutable
 import com.tobus.BuildConfig
+import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.FavoriteStop
@@ -299,6 +300,7 @@ object ToBusConfigBackupCodec {
         return JSONObject()
             .put("selectedLine", s.selectedLine)
             .put("mapStyle", s.mapStyle.id)
+            .put("appVisualStyle", s.appVisualStyle.id)
             .put("cameraMode", s.cameraMode.id)
             .put("fixedCamera", fixedCamObj)
             .put("showVehicleLabels", s.showVehicleLabels)
@@ -373,6 +375,9 @@ object ToBusConfigBackupCodec {
         return UserWidgetSettings(
             selectedLine = selectedLine,
             mapStyle = MapStyle.fromId(optStringOrNull(obj, "mapStyle") ?: defaults.mapStyle.id),
+            appVisualStyle = AppVisualStyle.fromId(
+                optStringOrNull(obj, "appVisualStyle") ?: defaults.appVisualStyle.id,
+            ),
             cameraMode = WidgetCameraMode.fromId(optStringOrNull(obj, "cameraMode") ?: defaults.cameraMode.id),
             fixedCamera = fixedCamera,
             showVehicleLabels = obj.optBoolean("showVehicleLabels", defaults.showVehicleLabels),

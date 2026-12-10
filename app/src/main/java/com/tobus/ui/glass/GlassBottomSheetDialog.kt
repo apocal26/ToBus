@@ -66,13 +66,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.material3.MaterialTheme
 import androidx.core.view.WindowCompat
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 private val BottomSheetTopShape = RoundedCornerShape(
     topStart = 30.dp,
     topEnd = 30.dp,
+    bottomStart = 0.dp,
+    bottomEnd = 0.dp,
+)
+
+private val ExpressiveBottomSheetTopShape = RoundedCornerShape(
+    topStart = 32.dp,
+    topEnd = 32.dp,
     bottomStart = 0.dp,
     bottomEnd = 0.dp,
 )
@@ -86,15 +96,10 @@ private val BottomSheetGlassSurfaceBrush = Brush.verticalGradient(
 )
 
 /**
- * Full-bleed edge-to-edge Liquid Glass Bottom Sheet anchored to the bottom of the screen,
- * featuring:
- * - Spring slide-up entrance and synchronized translucent scrim fade;
- * - Tactile grabber pill and interactive drag-to-dismiss gesture with subtle upward rubber-banding;
- * - Top-arc specular glass rim (no bottom rectangular border artifacts);
- * - Automatic cutout & navigation-bar safety.
- *
- * Consumers receive a [dragDismissModifier] to attach to the sheet header so users can naturally
- * pull down from either the grabber pill or the header area without fighting inner list scroll.
+ * Full-bleed edge-to-edge Bottom Sheet anchored to the bottom of the screen.
+ * Renders as translucent Liquid Glass in [AppVisualStyle.LIQUID_GLASS] or as a
+ * Material You tonal 32dp sheet with bouncy expressive spatial springs in
+ * [AppVisualStyle.MATERIAL_EXPRESSIVE].
  */
 @Composable
 fun GlassBottomSheetDialog(
@@ -107,6 +112,9 @@ fun GlassBottomSheetDialog(
     dismissOnClickOutside: Boolean = true,
     content: @Composable ColumnScope.(dragDismissModifier: Modifier) -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val colorScheme = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val density = LocalDensity.current
@@ -189,8 +197,8 @@ fun GlassBottomSheetDialog(
     val dismissVelocityPxPerSec = remember(density) { with(density) { 780.dp.toPx() } }
     val maxUpwardStretchPx = remember(density) { with(density) { 14.dp.toPx() } }
 
-    val dragDismissModifier = remember(dismissDistancePx, dismissVelocityPxPerSec, maxUpwardStretchPx) {
-        Modifier.pointerInput(Unit) {
+    val dragDismissModifier = remember(dismissDistancePx, dismissVelocityPxPerSec, maxUpwardStretchPx, isExpressive, isReducedMotion) {
+        Modifier.pointerInput(isExpressive, isReducedMotion) {
             val velocityTracker = VelocityTracker()
             var accumulatedRawY = 0f
             detectVerticalDragGestures(
@@ -205,10 +213,14 @@ fun GlassBottomSheetDialog(
                     isDragging = false
                     if (!isDismissing) {
                         scope.launch {
-                            dragOffsetPx.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
-                            )
+                            if (isReducedMotion) {
+                                dragOffsetPx.snapTo(0f)
+                            } else {
+                                dragOffsetPx.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.78f, stiffness = 460f),
+                                )
+                            }
                         }
                     }
                 },
@@ -220,10 +232,14 @@ fun GlassBottomSheetDialog(
                             triggerDragDismiss()
                         } else {
                             scope.launch {
-                                dragOffsetPx.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 460f),
-                                )
+                                if (isReducedMotion) {
+                                    dragOffsetPx.snapTo(0f)
+                                } else {
+                                    dragOffsetPx.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.76f, stiffness = 460f),
+                                    )
+                                }
                             }
                         }
                     }
@@ -258,7 +274,7 @@ fun GlassBottomSheetDialog(
         ),
     ) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        DisposableEffect(dialogWindow) {
+        DisposableEffect(dialogWindow, isExpressive, isDarkSurface) {
             dialogWindow?.let { win ->
                 win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
                 win.decorView.setPadding(0, 0, 0, 0)
@@ -288,32 +304,46 @@ fun GlassBottomSheetDialog(
                 WindowCompat.setDecorFitsSystemWindows(win, false)
                 WindowCompat.getInsetsController(win, win.decorView).apply {
                     isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
+                    isAppearanceLightNavigationBars = isExpressive && !isDarkSurface
                 }
             }
             onDispose {}
         }
 
-        val accentWashBrush = remember(accentTint) {
-            accentTint?.let { tint ->
+        val accentWashBrush = remember(accentTint, isExpressive) {
+            if (isExpressive) {
+                null
+            } else {
+                accentTint?.let { tint ->
+                    Brush.verticalGradient(
+                        colors = listOf(tint.copy(alpha = 0.13f), Color.Transparent),
+                        endY = 240f,
+                    )
+                }
+            }
+        }
+        val topRimBrush = remember(accentTint, isExpressive, colorScheme.outlineVariant) {
+            if (isExpressive) {
                 Brush.verticalGradient(
-                    colors = listOf(tint.copy(alpha = 0.13f), Color.Transparent),
-                    endY = 240f,
+                    colors = listOf(
+                        colorScheme.outlineVariant.copy(alpha = 0.48f),
+                        colorScheme.outlineVariant.copy(alpha = 0.16f),
+                        Color.Transparent,
+                    ),
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        accentTint?.copy(alpha = 0.56f) ?: Color(0x52FFFFFF),
+                        Color(0x22FFFFFF),
+                        Color.Transparent,
+                    ),
                 )
             }
         }
-        val topRimBrush = remember(accentTint) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accentTint?.copy(alpha = 0.56f) ?: Color(0x52FFFFFF),
-                    Color(0x22FFFFFF),
-                    Color.Transparent,
-                ),
-            )
-        }
         val scrimInteraction = remember { MutableInteractionSource() }
 
-        LaunchedEffect(isReducedMotion) {
+        LaunchedEffect(isReducedMotion, isExpressive) {
             if (isReducedMotion) {
                 scrimAlpha.snapTo(1f)
                 entrance.snapTo(1f)
@@ -327,7 +357,11 @@ fun GlassBottomSheetDialog(
                 launch {
                     entrance.animateTo(
                         targetValue = 1f,
-                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 410f),
+                        animationSpec = if (isExpressive) {
+                            ExpressiveMotion.defaultSpatial()
+                        } else {
+                            spring(dampingRatio = 0.82f, stiffness = 410f)
+                        },
                     )
                 }
             }
@@ -338,6 +372,8 @@ fun GlassBottomSheetDialog(
         val topInset = barInsets.calculateTopPadding()
         val startInset = barInsets.calculateStartPadding(layoutDirection)
         val endInset = barInsets.calculateEndPadding(layoutDirection)
+        val scrimColor = if (isExpressive) colorScheme.scrim else Color.Black
+        val maxScrimAlpha = if (isExpressive && !isDarkSurface) 0.44f else 0.68f
 
         Box(modifier = Modifier.fillMaxSize()) {
             // Synchronized translucent scrim that lightens smoothly as the user drags down
@@ -350,8 +386,8 @@ fun GlassBottomSheetDialog(
                         } else {
                             0f
                         }
-                        val effectiveAlpha = (0.68f * scrimAlpha.value * (1f - dragFrac * 0.65f)).coerceIn(0f, 1f)
-                        drawRect(Color.Black.copy(alpha = effectiveAlpha))
+                        val effectiveAlpha = (maxScrimAlpha * scrimAlpha.value * (1f - dragFrac * 0.65f)).coerceIn(0f, 1f)
+                        drawRect(scrimColor.copy(alpha = effectiveAlpha))
                     }
                     .clickable(
                         interactionSource = scrimInteraction,
@@ -381,6 +417,8 @@ fun GlassBottomSheetDialog(
                     measuredSheetHeightPx = targetHeightPx
                 }
 
+                val activeSheetShape = if (isExpressive) ExpressiveBottomSheetTopShape else BottomSheetTopShape
+                val activeSheetCornerDp = if (isExpressive) 32.dp else 30.dp
                 CompositionLocalProvider(LocalGlassModalDismiss provides triggerAnimatedDismiss) {
                     Box(
                         modifier = modifier
@@ -393,20 +431,25 @@ fun GlassBottomSheetDialog(
                                 translationY = slideInOffset + dragOffsetPx.value
                                 alpha = (p * 1.15f).coerceIn(0f, 1f)
                             }
-                            .clip(BottomSheetTopShape)
-                            .background(BottomSheetGlassSurfaceBrush, BottomSheetTopShape)
+                            .clip(activeSheetShape)
+                            .then(
+                                if (isExpressive) {
+                                    Modifier.background(colorScheme.surfaceContainerLow, activeSheetShape)
+                                } else {
+                                    Modifier.background(BottomSheetGlassSurfaceBrush, activeSheetShape)
+                                },
+                            )
                             .then(
                                 if (accentWashBrush != null) {
-                                    Modifier.background(accentWashBrush, BottomSheetTopShape)
+                                    Modifier.background(accentWashBrush, activeSheetShape)
                                 } else {
                                     Modifier
                                 },
                             )
                             .drawWithContent {
                                 drawContent()
-                                // Specular glass rim only across top corners & upper sides (zero bottom line)
-                                val strokePx = 1.15.dp.toPx()
-                                val radiusPx = 30.dp.toPx()
+                                val strokePx = if (isExpressive) 1.dp.toPx() else 1.15.dp.toPx()
+                                val radiusPx = activeSheetCornerDp.toPx()
                                 drawRoundRect(
                                     brush = topRimBrush,
                                     topLeft = Offset(strokePx / 2f, strokePx / 2f),
@@ -425,21 +468,29 @@ fun GlassBottomSheetDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(dragDismissModifier)
-                                    .padding(top = 10.dp, bottom = 4.dp),
+                                    .padding(top = 12.dp, bottom = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
+                                val handleColor = if (isExpressive) {
+                                    colorScheme.onSurfaceVariant.copy(alpha = if (isDragging) 0.72f else 0.42f)
+                                } else if (isDragging) {
+                                    Color.White.copy(alpha = 0.44f)
+                                } else {
+                                    Color.White.copy(alpha = 0.24f)
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(
-                                            width = if (isDragging) 46.dp else 38.dp,
+                                            width = when {
+                                                isExpressive && isDragging -> 52.dp
+                                                isExpressive -> 40.dp
+                                                isDragging -> 46.dp
+                                                else -> 38.dp
+                                            },
                                             height = 4.dp,
                                         )
                                         .background(
-                                            color = if (isDragging) {
-                                                Color.White.copy(alpha = 0.44f)
-                                            } else {
-                                                Color.White.copy(alpha = 0.24f)
-                                            },
+                                            color = handleColor,
                                             shape = PillShape,
                                         ),
                                 )

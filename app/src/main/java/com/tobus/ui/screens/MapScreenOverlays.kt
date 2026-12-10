@@ -116,10 +116,13 @@ AnimatedVisibility(
     },
 ) {
     val report = visibleOutage ?: return@AnimatedVisibility
+    val redInk = ToBusThemeTokens.redInk
+    val orangeInk = ToBusThemeTokens.orangeInk
+    val amberInk = ToBusThemeTokens.amberInk
     val accent = when (report.kind) {
-        GttOutageKind.SERVERS_UNREACHABLE -> AccentRed
-        GttOutageKind.CITYWIDE_FROZEN_FLEET -> AccentOrange
-        GttOutageKind.CITYWIDE_STALE_FEED -> AccentGold
+        GttOutageKind.SERVERS_UNREACHABLE -> redInk
+        GttOutageKind.CITYWIDE_FROZEN_FLEET -> orangeInk
+        GttOutageKind.CITYWIDE_STALE_FEED -> amberInk
     }
     LiquidGlassOverlaySurface(
         isLightBasemap = isLightBasemap,
@@ -155,13 +158,13 @@ AnimatedVisibility(
                 if (report.isSimulated) {
                     Box(
                         modifier = Modifier
-                            .background(AccentGold.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                            .background(amberInk.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         Text(
                             text = "TEST",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AccentGold,
+                            color = amberInk,
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
@@ -232,9 +235,10 @@ AnimatedVisibility(
         fadeOut() + slideOutVertically { it / 2 }
     },
 ) {
+    val redInk = ToBusThemeTokens.redInk
     LiquidGlassOverlaySurface(
         isLightBasemap = isLightBasemap,
-        accentTint = AccentRed,
+        accentTint = redInk,
         shape = RoundedCornerShape(20.dp),
         modifier = modifier,
     ) {
@@ -245,7 +249,7 @@ AnimatedVisibility(
             Icon(
                 imageVector = ToBusIcons.WarningAmber,
                 contentDescription = null,
-                tint = AccentRed,
+                tint = redInk,
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(

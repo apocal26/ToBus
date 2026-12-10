@@ -48,18 +48,24 @@ import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.visualStyle
-import com.tobus.ui.theme.GlassRowBorder
-import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.OverlayPillBorder
 import com.tobus.ui.theme.OverlayPillFill
-import com.tobus.ui.theme.TextBody
-import com.tobus.ui.theme.TextPrimary
-import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+// Home Screen widgets always render on a fixed dark obsidian RemoteViews backdrop regardless of
+// the in-app Light/Dark Material Expressive theme; keep preview ink & chrome strictly fixed-dark.
+private val WidgetTextPrimary = Color.White
+private val WidgetTextBody = Color(0xEBFFFFFF)
+private val WidgetTextSubtitle = Color(0xC7FFFFFF)
+private val WidgetRowFill = Color(0x16FFFFFF)
+private val WidgetRowBorder = Color(0x26FFFFFF)
+private val WidgetDarkShimmer = Brush.linearGradient(
+    colors = listOf(Color(0x14FFFFFF), Color(0x28FFFFFF), Color(0x14FFFFFF)),
+)
 
 @Composable
 internal fun StopsLiveWidgetPreviewCard(
@@ -94,6 +100,10 @@ internal fun StopsLiveWidgetPreviewCard(
         }
     }
 
+    val widgetPalette = uiState.settings.routeColorPalette
+    val widgetPrimaryAccent = Color(widgetPalette.primaryArgb)
+    val widgetOnPrimaryAccent = Color(widgetPalette.onPrimaryArgb)
+
     Column(
         modifier = Modifier
             .fillMaxWidth(0.98f)
@@ -111,7 +121,7 @@ internal fun StopsLiveWidgetPreviewCard(
             Icon(
                 imageVector = Icons.Rounded.Star,
                 contentDescription = null,
-                tint = ToBusThemeTokens.primaryAccent,
+                tint = widgetPrimaryAccent,
                 modifier = Modifier.size(17.dp),
             )
             Spacer(modifier = Modifier.width(7.dp))
@@ -119,7 +129,7 @@ internal fun StopsLiveWidgetPreviewCard(
                 Text(
                     text = activeFav?.let { shortTurinPlaceName(it.name) } ?: tr("Fermate Live", "Live Stops"),
                     style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
+                    color = WidgetTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -135,7 +145,7 @@ internal fun StopsLiveWidgetPreviewCard(
                         tr("Nessuna fermata preferita", "No favorite stops")
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSubtitle,
+                    color = WidgetTextSubtitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -154,7 +164,7 @@ internal fun StopsLiveWidgetPreviewCard(
                     Text(
                         text = "${previewStopIdx + 1}/${favorites.size} ›",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextPrimary,
+                        color = WidgetTextPrimary,
                     )
                 }
             }
@@ -170,7 +180,7 @@ internal fun StopsLiveWidgetPreviewCard(
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.widget_tap_to_refresh),
-                    tint = TextPrimary,
+                    tint = WidgetTextPrimary,
                     modifier = Modifier.size(15.dp),
                 )
             }
@@ -180,8 +190,8 @@ internal fun StopsLiveWidgetPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(14.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                    .background(WidgetRowFill, RoundedCornerShape(14.dp))
+                    .border(1.dp, WidgetRowBorder, RoundedCornerShape(14.dp))
                     .padding(12.dp),
             ) {
                 Text(
@@ -190,18 +200,18 @@ internal fun StopsLiveWidgetPreviewCard(
                         "Tap a stop on the Map and press ★ to see all incoming lines here in real time.",
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
+                    color = WidgetTextSubtitle,
                 )
             }
         } else if (uiState.isLoadingStopWidgetPreview && groupedLines.isEmpty()) {
-            val shimmerBrush = rememberGlassShimmerBrush()
+            val shimmerBrush = if (ToBusThemeTokens.isDarkSurface) rememberGlassShimmerBrush() else WidgetDarkShimmer
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 repeat(2) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(GlassRowFill, RoundedCornerShape(14.dp))
-                            .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                            .background(WidgetRowFill, RoundedCornerShape(14.dp))
+                            .border(1.dp, WidgetRowBorder, RoundedCornerShape(14.dp))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -242,8 +252,8 @@ internal fun StopsLiveWidgetPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(14.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                    .background(WidgetRowFill, RoundedCornerShape(14.dp))
+                    .border(1.dp, WidgetRowBorder, RoundedCornerShape(14.dp))
                     .padding(12.dp),
             ) {
                 val placeName = shortTurinPlaceName(activeFav.name)
@@ -253,7 +263,7 @@ internal fun StopsLiveWidgetPreviewCard(
                         "No upcoming arrivals found for $placeName.",
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
+                    color = WidgetTextSubtitle,
                 )
             }
         } else {
@@ -291,16 +301,23 @@ internal fun StopsLiveWidgetPreviewCard(
                                 ?.headsign
                                 ?.let(::shortTurinPlaceName)
                             ?: ""
+                        val useSecondary = isPrimary && uiState.settings.colorByDirection && activeFav.directionId == 1
                         val badgeColor = when {
-                            isPrimary && uiState.settings.colorByDirection && activeFav.directionId == 1 ->
-                                Color(uiState.settings.routeColorPalette.secondaryArgb)
-                            isPrimary -> Color(uiState.settings.routeColorPalette.primaryArgb)
+                            useSecondary -> Color(widgetPalette.secondaryArgb)
+                            isPrimary -> widgetPrimaryAccent
                             else -> Color(0x2EFFFFFF)
+                        }
+                        val badgeInk = when {
+                            useSecondary -> Color(widgetPalette.onSecondaryArgb)
+                            isPrimary -> widgetOnPrimaryAccent
+                            else -> WidgetTextPrimary
                         }
                         PreviewStopCardRow(
                             lineCode = lineCode,
                             isPrimaryLine = isPrimary,
+                            primaryAccent = widgetPrimaryAccent,
                             badgeColor = badgeColor,
+                            badgeInk = badgeInk,
                             headsign = headsign,
                             arrivals = arrivals,
                             nowMillis = uiState.nowMillis,
@@ -379,21 +396,22 @@ private fun WidgetPreviewScrollCue(
 private fun PreviewStopCardRow(
     lineCode: String,
     isPrimaryLine: Boolean,
+    primaryAccent: Color,
     badgeColor: Color,
+    badgeInk: Color,
     headsign: String,
     arrivals: List<StopArrival>,
     nowMillis: Long,
     clockFormat: SimpleDateFormat,
 ) {
     val hasAnyLive = arrivals.any { it.isRealtime }
-    val primaryAccent = ToBusThemeTokens.primaryAccent
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isPrimaryLine) primaryAccent.copy(alpha = 0.14f) else GlassRowFill, RoundedCornerShape(14.dp))
+            .background(if (isPrimaryLine) primaryAccent.copy(alpha = 0.14f) else WidgetRowFill, RoundedCornerShape(14.dp))
             .border(
                 width = 1.dp,
-                color = if (isPrimaryLine) primaryAccent.copy(alpha = 0.45f) else GlassRowBorder,
+                color = if (isPrimaryLine) primaryAccent.copy(alpha = 0.45f) else WidgetRowBorder,
                 shape = RoundedCornerShape(14.dp),
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -412,13 +430,13 @@ private fun PreviewStopCardRow(
                 Text(
                     text = lineCode,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isPrimaryLine) ToBusThemeTokens.onPrimaryAccent else TextPrimary,
+                    color = badgeInk,
                 )
             }
             Text(
                 text = if (headsign.isNotBlank()) "→ $headsign" else tr("Linea $lineCode", "Line $lineCode"),
                 style = MaterialTheme.typography.labelMedium,
-                color = TextBody,
+                color = WidgetTextBody,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -426,7 +444,7 @@ private fun PreviewStopCardRow(
             Text(
                 text = if (hasAnyLive) tr("● Live", "● Live") else tr("○ Orario", "○ Sched."),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (hasAnyLive) AccentEmerald else TextSubtitle,
+                color = if (hasAnyLive) AccentEmerald else WidgetTextSubtitle,
                 maxLines = 1,
             )
         }
@@ -453,7 +471,7 @@ private fun PreviewStopCardRow(
                         )
                         .border(
                             1.dp,
-                            if (highlight) AccentEmerald.copy(alpha = 0.45f) else GlassRowBorder,
+                            if (highlight) AccentEmerald.copy(alpha = 0.45f) else WidgetRowBorder,
                             RoundedCornerShape(9.dp),
                         )
                         .padding(horizontal = 7.dp, vertical = 2.dp),
@@ -461,7 +479,7 @@ private fun PreviewStopCardRow(
                     Text(
                         text = text,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (highlight) AccentEmerald else if (arr.isRealtime) TextPrimary else TextSubtitle,
+                        color = if (highlight) AccentEmerald else if (arr.isRealtime) WidgetTextPrimary else WidgetTextSubtitle,
                         maxLines = 1,
                     )
                 }
@@ -502,7 +520,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Header mirroring widget_favorite_alerts.xml
-        val primaryAccent = ToBusThemeTokens.primaryAccent
+        val primaryAccent = Color(uiState.settings.routeColorPalette.primaryArgb)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -536,7 +554,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                 Text(
                     text = tr("Avvisi Preferite", "Favorite Alerts"),
                     style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
+                    color = WidgetTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -547,7 +565,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                         "$favPreview · $timeLabel"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSubtitle,
+                    color = WidgetTextSubtitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -579,7 +597,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.widget_tap_to_refresh),
-                    tint = TextPrimary,
+                    tint = WidgetTextPrimary,
                     modifier = Modifier.size(15.dp),
                 )
             }
@@ -590,7 +608,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0x16FFFFFF), RoundedCornerShape(14.dp))
+                        .background(WidgetRowFill, RoundedCornerShape(14.dp))
                         .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(14.dp))
                         .padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -607,7 +625,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                             "Tap ★ on the lines you use to see GTT diversions and alerts here.",
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextBody,
+                        color = WidgetTextBody,
                     )
                 }
             }
@@ -634,12 +652,12 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rows.take(3).forEach { row ->
-                            val style = row.category.visualStyle()
+                            val style = row.category.visualStyle(isDarkSurface = true)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(
-                                        if (row.isActiveNow) style.accent.copy(alpha = 0.14f) else Color(0x16FFFFFF),
+                                        if (row.isActiveNow) style.accent.copy(alpha = 0.14f) else WidgetRowFill,
                                         RoundedCornerShape(14.dp),
                                     )
                                     .border(
@@ -677,7 +695,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                                             Text(
                                                 text = "+${row.matchedLines.size - 3}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = TextPrimary,
+                                                color = WidgetTextPrimary,
                                             )
                                         }
                                     }
@@ -693,7 +711,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                                 Text(
                                     text = row.title,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = TextPrimary,
+                                    color = WidgetTextPrimary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -701,7 +719,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                                     Text(
                                         text = row.body,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextBody,
+                                        color = WidgetTextBody,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -738,7 +756,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                             "No active alerts or diversions on lines $favPreview.",
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextBody,
+                        color = WidgetTextBody,
                     )
                 }
             }

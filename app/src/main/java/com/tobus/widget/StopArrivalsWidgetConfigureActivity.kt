@@ -82,12 +82,20 @@ class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
             }
         }
 
+        val currentSettings = prefs.currentSettings()
+        val appVisualStyle = currentSettings.appVisualStyle
+        val isInitialDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val initialBarStyle = if (appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !isInitialDark) {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        }
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            statusBarStyle = initialBarStyle,
+            navigationBarStyle = initialBarStyle,
         )
 
-        val currentSettings = prefs.currentSettings()
         val activePalette = currentSettings.routeColorPalette
         val favoriteLines = prefs.currentFavoriteLines()
         val repo = GttRealtimeRepository.getInstance(applicationContext)
@@ -107,8 +115,21 @@ class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
         }
 
         setContent {
+            val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val useLightBars = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !isSystemDark
+            LaunchedEffect(useLightBars) {
+                val barStyle = if (useLightBars) {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle,
+                )
+            }
             CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
-                ToBusTheme(palette = activePalette) {
+                ToBusTheme(palette = activePalette, visualStyle = appVisualStyle) {
                     var favoriteStops by remember { mutableStateOf(prefs.currentFavoriteStops()) }
                     var stopSearchIndex by remember { mutableStateOf<List<StopSearchEntry>>(emptyList()) }
                     var availableLinesByStopId by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }

@@ -135,12 +135,20 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
             }
         }
 
+        val currentSettings = prefs.currentSettings()
+        val appVisualStyle = currentSettings.appVisualStyle
+        val isInitialDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val initialBarStyle = if (appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !isInitialDark) {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        }
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            statusBarStyle = initialBarStyle,
+            navigationBarStyle = initialBarStyle,
         )
 
-        val currentSettings = prefs.currentSettings()
         val appSelectedLine = currentSettings.selectedLine
         val activePalette = currentSettings.routeColorPalette
         val favoriteLines = prefs.currentFavoriteLines()
@@ -171,8 +179,21 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
         }
 
         setContent {
+            val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val useLightBars = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !isSystemDark
+            LaunchedEffect(useLightBars) {
+                val barStyle = if (useLightBars) {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle,
+                )
+            }
             CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
-            ToBusTheme(palette = activePalette) {
+            ToBusTheme(palette = activePalette, visualStyle = appVisualStyle) {
                 var lines by remember {
                     val snapshotLines = repo.getLastCachedSnapshot()?.availableLines.orEmpty()
                     val initial = if (snapshotLines.isNotEmpty()) {

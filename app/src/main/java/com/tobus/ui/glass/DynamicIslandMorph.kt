@@ -49,12 +49,15 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme
+import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.theme.OverlayCardDarkBottom
 import com.tobus.ui.theme.OverlayCardDarkTop
 import com.tobus.ui.theme.OverlayCardLightBottom
 import com.tobus.ui.theme.OverlayCardLightTop
 import com.tobus.ui.theme.OverlayPillLightMapFill
 import com.tobus.ui.theme.SmokedGlassFill
+import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -77,6 +80,9 @@ private data class DynamicIslandTargetSize(
 private val IslandOpenSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 410f)
 private val IslandCloseSpring = spring<Float>(dampingRatio = 0.74f, stiffness = 435f)
 private val IslandResizeSpring = spring<Float>(dampingRatio = 0.76f, stiffness = 400f)
+private val ExpressiveIslandOpenSpring = ExpressiveMotion.defaultSpatial<Float>()
+private val ExpressiveIslandCloseSpring = ExpressiveMotion.fastSpatial<Float>()
+private val ExpressiveIslandResizeSpring = ExpressiveMotion.defaultSpatial<Float>()
 
 /**
  * Apple Dynamic Island–style morphing Liquid Glass container.
@@ -109,6 +115,10 @@ fun DynamicIslandMorphContainer(
     val density = LocalDensity.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val colorScheme = MaterialTheme.colorScheme
+    val latestIsExpressive by rememberUpdatedState(isExpressive)
     val latestOnSwipeDismiss by rememberUpdatedState(onSwipeDismiss)
     val latestOnCollapseSettled by rememberUpdatedState(onCollapseSettled)
 
@@ -193,18 +203,19 @@ fun DynamicIslandMorphContainer(
                     initialized = true
                     wasExpanded = target.isExpanded
                     if (target.widthPx != latestDockWidthPx || target.heightPx != latestDockHeightPx) {
+                        val openSpec = if (latestIsExpressive) ExpressiveIslandOpenSpring else IslandOpenSpring
                         sizeAnimJob?.cancel()
                         sizeAnimJob = launch {
                             val wJob = launch {
                                 if (latestAnimateInitialExpand && target.isExpanded && !reduced) {
-                                    widthAnim.animateTo(desiredW, IslandOpenSpring)
+                                    widthAnim.animateTo(desiredW, openSpec)
                                 } else {
                                     widthAnim.snapTo(desiredW)
                                 }
                             }
                             val hJob = launch {
                                 if (latestAnimateInitialExpand && target.isExpanded && !reduced) {
-                                    heightAnim.animateTo(desiredH, IslandOpenSpring)
+                                    heightAnim.animateTo(desiredH, openSpec)
                                 } else {
                                     heightAnim.snapTo(desiredH)
                                 }
@@ -218,9 +229,9 @@ fun DynamicIslandMorphContainer(
                     }
                 } else {
                     val spec = when {
-                        !wasExpanded && target.isExpanded -> IslandOpenSpring
-                        !target.isExpanded -> IslandCloseSpring
-                        else -> IslandResizeSpring
+                        !wasExpanded && target.isExpanded -> if (latestIsExpressive) ExpressiveIslandOpenSpring else IslandOpenSpring
+                        !target.isExpanded -> if (latestIsExpressive) ExpressiveIslandCloseSpring else IslandCloseSpring
+                        else -> if (latestIsExpressive) ExpressiveIslandResizeSpring else IslandResizeSpring
                     }
                     wasExpanded = target.isExpanded
                     val needsWidth = widthAnim.targetValue != desiredW || abs(widthAnim.value - desiredW) > 0.5f
@@ -348,9 +359,15 @@ fun DynamicIslandMorphContainer(
             }
         }
 
+        val effectiveExpandedCorner = if (isExpressive) 28.dp else expandedCornerRadius
+        val effectiveDockCorner = if (isExpressive) 30.dp else dockCornerRadius
         val cornerRadius by animateDpAsState(
-            targetValue = if (isExpanded) expandedCornerRadius else dockCornerRadius,
-            animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 420f),
+            targetValue = if (isExpanded) effectiveExpandedCorner else effectiveDockCorner,
+            animationSpec = when {
+                isReducedMotion -> snap()
+                isExpressive -> ExpressiveMotion.defaultSpatial()
+                else -> spring(dampingRatio = 0.78f, stiffness = 420f)
+            },
             label = "dynamic_island_corner",
         )
         val quantizedCornerHalfDp = (cornerRadius.value.coerceAtLeast(16f) * 2f).roundToInt()
@@ -358,76 +375,97 @@ fun DynamicIslandMorphContainer(
             RoundedCornerShape((quantizedCornerHalfDp / 2f).dp)
         }
 
+        val colorAnimSpec = if (isReducedMotion) snap<Color>() else tween(durationMillis = 220)
+        val floatAnimSpec = if (isReducedMotion) snap<Float>() else tween(durationMillis = 200)
         val surfaceTopColor by animateColorAsState(
             targetValue = when {
+                isExpressive && isExpanded -> colorScheme.surfaceContainerLow
+                isExpressive -> colorScheme.primaryContainer
                 isExpanded && isLightBasemap -> OverlayCardLightTop
                 isExpanded -> OverlayCardDarkTop
                 isLightBasemap -> OverlayPillLightMapFill
                 else -> SmokedGlassFill
             },
-            animationSpec = tween(durationMillis = 220),
+            animationSpec = colorAnimSpec,
             label = "island_surface_top",
         )
-        val surfaceBottomColor by animateColorAsState(
-            targetValue = when {
-                isExpanded && isLightBasemap -> OverlayCardLightBottom
-                isExpanded -> OverlayCardDarkBottom
-                isLightBasemap -> OverlayPillLightMapFill
-                else -> SmokedGlassFill
-            },
-            animationSpec = tween(durationMillis = 220),
-            label = "island_surface_bottom",
-        )
         val sheenTintColor by animateColorAsState(
-            targetValue = if (isExpanded) (accentTint ?: Color.White) else Color.White,
-            animationSpec = tween(durationMillis = 220),
+            targetValue = when {
+                isExpressive -> accentTint ?: colorScheme.primary
+                isExpanded -> (accentTint ?: Color.White)
+                else -> Color.White
+            },
+            animationSpec = colorAnimSpec,
             label = "island_sheen_tint",
         )
         val sheenAlpha by animateFloatAsState(
-            targetValue = if (isExpanded) {
-                if (accentTint != null) {
-                    if (isLightBasemap) 0.16f else 0.12f
-                } else {
-                    if (isLightBasemap) 0.13f else 0.09f
+            targetValue = when {
+                isExpressive && isExpanded -> if (isDarkSurface) 0.08f else 0.05f
+                isExpressive -> 0f
+                isExpanded -> {
+                    if (accentTint != null) {
+                        if (isLightBasemap) 0.16f else 0.12f
+                    } else {
+                        if (isLightBasemap) 0.13f else 0.09f
+                    }
                 }
-            } else {
-                0f
+                else -> 0f
             },
-            animationSpec = tween(durationMillis = 200),
+            animationSpec = floatAnimSpec,
             label = "island_sheen_alpha",
         )
-        val rimTopColor by animateColorAsState(
-            targetValue = Color.White.copy(
-                alpha = if (isExpanded) (if (isLightBasemap) 0.66f else 0.56f) else 0.45f,
-            ),
-            animationSpec = tween(durationMillis = 220),
-            label = "island_rim_top",
-        )
-        val rimMidColor by animateColorAsState(
-            targetValue = if (isExpanded && accentTint != null) {
-                accentTint.copy(alpha = 0.44f)
-            } else {
-                Color.White.copy(alpha = if (isExpanded) 0.18f else 0.16f)
-            },
-            animationSpec = tween(durationMillis = 220),
-            label = "island_rim_mid",
-        )
-        val rimBottomColor by animateColorAsState(
-            targetValue = Color.White.copy(
-                alpha = if (isExpanded) (if (isLightBasemap) 0.24f else 0.28f) else 0.25f,
-            ),
-            animationSpec = tween(durationMillis = 220),
-            label = "island_rim_bottom",
-        )
+
+        val surfaceBrush: Brush?
+        val rimBrush: Brush?
+        if (isExpressive) {
+            surfaceBrush = null
+            rimBrush = null
+        } else {
+            val surfaceBottomColor by animateColorAsState(
+                targetValue = when {
+                    isExpanded && isLightBasemap -> OverlayCardLightBottom
+                    isExpanded -> OverlayCardDarkBottom
+                    isLightBasemap -> OverlayPillLightMapFill
+                    else -> SmokedGlassFill
+                },
+                animationSpec = colorAnimSpec,
+                label = "island_surface_bottom",
+            )
+            val rimTopColor by animateColorAsState(
+                targetValue = Color.White.copy(
+                    alpha = if (isExpanded) (if (isLightBasemap) 0.66f else 0.56f) else 0.45f,
+                ),
+                animationSpec = colorAnimSpec,
+                label = "island_rim_top",
+            )
+            val rimMidColor by animateColorAsState(
+                targetValue = when {
+                    isExpanded && accentTint != null -> accentTint.copy(alpha = 0.44f)
+                    else -> Color.White.copy(alpha = if (isExpanded) 0.18f else 0.16f)
+                },
+                animationSpec = colorAnimSpec,
+                label = "island_rim_mid",
+            )
+            val rimBottomColor by animateColorAsState(
+                targetValue = Color.White.copy(
+                    alpha = if (isExpanded) (if (isLightBasemap) 0.24f else 0.28f) else 0.25f,
+                ),
+                animationSpec = colorAnimSpec,
+                label = "island_rim_bottom",
+            )
+            surfaceBrush = remember(surfaceTopColor, surfaceBottomColor) {
+                Brush.verticalGradient(listOf(surfaceTopColor, surfaceBottomColor))
+            }
+            rimBrush = remember(rimTopColor, rimMidColor, rimBottomColor) {
+                Brush.verticalGradient(listOf(rimTopColor, rimMidColor, rimBottomColor))
+            }
+        }
 
         val shellInteraction = remember { MutableInteractionSource() }
         val minWidthFloor = (dockWidthPx * 0.88f).roundToInt().coerceAtLeast(1)
         val minHeightFloor = (dockHeightPx * 0.84f).roundToInt().coerceAtLeast(1)
         val isShellClickable = !hideShellWhenCollapsed || isExpanded
 
-        val surfaceBrush = remember(surfaceTopColor, surfaceBottomColor) {
-            Brush.verticalGradient(listOf(surfaceTopColor, surfaceBottomColor))
-        }
         val sheenBrush = remember(sheenTintColor, sheenAlpha) {
             if (sheenAlpha > 0.005f) {
                 Brush.verticalGradient(
@@ -437,9 +475,6 @@ fun DynamicIslandMorphContainer(
             } else {
                 null
             }
-        }
-        val rimBrush = remember(rimTopColor, rimMidColor, rimBottomColor) {
-            Brush.verticalGradient(listOf(rimTopColor, rimMidColor, rimBottomColor))
         }
 
         val swipeDragModifier = remember(
@@ -504,10 +539,16 @@ fun DynamicIslandMorphContainer(
             }
         }
 
+        val expressiveShadowPx = with(density) { (if (isExpanded) 16.dp else 11.dp).toPx() }
         Layout(
             modifier = Modifier
                 .graphicsLayer {
                     alpha = shellAlphaAnim.value.coerceIn(0f, 1f)
+                    if (isExpressive) {
+                        shadowElevation = expressiveShadowPx * alpha
+                        shape = shellShape
+                        clip = true
+                    }
                     val dragPx = dragOffsetY.value.coerceAtLeast(0f)
                     if (dragPx > 0.01f) {
                         val dragFrac = (dragPx / dismissThresholdPx).coerceIn(0f, 1f)
@@ -518,8 +559,15 @@ fun DynamicIslandMorphContainer(
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
                 }
-                .clip(shellShape)
-                .background(surfaceBrush)
+                .then(
+                    if (isExpressive) {
+                        Modifier.background(surfaceTopColor)
+                    } else {
+                        Modifier
+                            .clip(shellShape)
+                            .background(surfaceBrush!!)
+                    },
+                )
                 .then(
                     if (sheenBrush != null) {
                         Modifier.background(sheenBrush)
@@ -527,10 +575,16 @@ fun DynamicIslandMorphContainer(
                         Modifier
                     },
                 )
-                .border(
-                    width = 1.2.dp,
-                    brush = rimBrush,
-                    shape = shellShape,
+                .then(
+                    if (isExpressive || rimBrush == null) {
+                        Modifier
+                    } else {
+                        Modifier.border(
+                            width = 1.2.dp,
+                            brush = rimBrush,
+                            shape = shellShape,
+                        )
+                    },
                 )
                 .then(
                     if (isShellClickable) {
@@ -596,10 +650,14 @@ fun DynamicIslandMorphContainer(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .width(36.dp)
+                                                .width(if (isExpressive) 40.dp else 36.dp)
                                                 .height(4.dp)
                                                 .background(
-                                                    color = Color.White.copy(alpha = if (isLightBasemap) 0.44f else 0.32f),
+                                                    color = if (isExpressive) {
+                                                        colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                                                    } else {
+                                                        Color.White.copy(alpha = if (isLightBasemap) 0.44f else 0.32f)
+                                                    },
                                                     shape = CircleShape,
                                                 ),
                                         )

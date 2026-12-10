@@ -95,11 +95,17 @@ import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.icons.ToBusIcons
+import androidx.compose.animation.core.animateDpAsState
+import com.tobus.ui.expressive.ExpressiveCloverShape
+import com.tobus.ui.expressive.ExpressiveLoadingCard
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.ExpressiveOrganicBadge
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -170,7 +176,11 @@ internal fun SelectedStopArrivalsCard(
                 displayCode = stop.displayCode,
                 shortTerminus = shortTerminus,
                 badgeAccent = badgeAccent,
-                favoriteAccent = Color(routeColorPalette.primaryArgb),
+                favoriteAccent = if (ToBusThemeTokens.isExpressive) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    Color(routeColorPalette.primaryArgb)
+                },
                 isFavorite = isFavorite,
                 isLoading = isLoading,
                 canOpenInMaps = canOpenInMaps,
@@ -211,86 +221,102 @@ internal fun SelectedStopArrivalsCard(
             ) { bodyState ->
                 when (bodyState) {
                     "loading" -> {
-                        val shimmerBrush = rememberGlassShimmerBrush()
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            repeat(2) { rowIdx ->
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(GlassRowFill, RoundedCornerShape(14.dp))
-                                        .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        if (ToBusThemeTokens.isExpressive) {
+                            ExpressiveLoadingCard(
+                                message = tr("Caricamento arrivi…", "Loading arrivals…"),
+                            )
+                        } else {
+                            val shimmerBrush = rememberGlassShimmerBrush()
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                repeat(2) { rowIdx ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(GlassRowFill, RoundedCornerShape(14.dp))
+                                            .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        GlassShimmerBox(
-                                            modifier = Modifier
-                                                .width(34.dp)
-                                                .height(22.dp),
-                                            shape = RoundedCornerShape(8.dp),
-                                            brush = shimmerBrush,
-                                        )
-                                        GlassShimmerBox(
-                                            modifier = Modifier
-                                                .width(if (rowIdx == 0) 136.dp else 108.dp)
-                                                .height(14.dp),
-                                            shape = RoundedCornerShape(7.dp),
-                                            brush = shimmerBrush,
-                                        )
-                                    }
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        GlassShimmerBox(
-                                            modifier = Modifier
-                                                .width(64.dp)
-                                                .height(28.dp),
-                                            shape = RoundedCornerShape(10.dp),
-                                            brush = shimmerBrush,
-                                        )
-                                        GlassShimmerBox(
-                                            modifier = Modifier
-                                                .width(58.dp)
-                                                .height(28.dp),
-                                            shape = RoundedCornerShape(10.dp),
-                                            brush = shimmerBrush,
-                                        )
-                                        if (rowIdx == 0) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
                                             GlassShimmerBox(
                                                 modifier = Modifier
-                                                    .width(54.dp)
+                                                    .width(34.dp)
+                                                    .height(22.dp),
+                                                shape = RoundedCornerShape(8.dp),
+                                                brush = shimmerBrush,
+                                            )
+                                            GlassShimmerBox(
+                                                modifier = Modifier
+                                                    .width(if (rowIdx == 0) 136.dp else 108.dp)
+                                                    .height(14.dp),
+                                                shape = RoundedCornerShape(7.dp),
+                                                brush = shimmerBrush,
+                                            )
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            GlassShimmerBox(
+                                                modifier = Modifier
+                                                    .width(64.dp)
                                                     .height(28.dp),
                                                 shape = RoundedCornerShape(10.dp),
                                                 brush = shimmerBrush,
                                             )
+                                            GlassShimmerBox(
+                                                modifier = Modifier
+                                                    .width(58.dp)
+                                                    .height(28.dp),
+                                                shape = RoundedCornerShape(10.dp),
+                                                brush = shimmerBrush,
+                                            )
+                                            if (rowIdx == 0) {
+                                                GlassShimmerBox(
+                                                    modifier = Modifier
+                                                        .width(54.dp)
+                                                        .height(28.dp),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    brush = shimmerBrush,
+                                                )
+                                            }
                                         }
                                     }
                                 }
+                                Text(
+                                    text = tr("Caricamento arrivi…", "Loading arrivals…"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSubtitle,
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                )
                             }
-                            Text(
-                                text = tr("Caricamento arrivi…", "Loading arrivals…"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSubtitle,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            )
                         }
                     }
 
                     "empty" -> {
+                        val isExpressiveEmpty = ToBusThemeTokens.isExpressive
+                        val cs = MaterialTheme.colorScheme
+                        val emptyShape = RoundedCornerShape(if (isExpressiveEmpty) 22.dp else 14.dp)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(GlassRowFill, RoundedCornerShape(14.dp))
-                                .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .then(
+                                    if (isExpressiveEmpty) {
+                                        Modifier.background(cs.surfaceContainerHigh, emptyShape)
+                                    } else {
+                                        Modifier
+                                            .background(GlassRowFill, emptyShape)
+                                            .border(1.dp, GlassRowBorder, emptyShape)
+                                    },
+                                )
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
@@ -306,16 +332,24 @@ internal fun SelectedStopArrivalsCard(
                                 val emptyTimetableInt = remember(stop.stopId, fallbackLine) {
                                     MutableInteractionSource()
                                 }
+                                val btnShape = RoundedCornerShape(if (isExpressiveEmpty) 16.dp else 12.dp)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 44.dp)
+                                        .heightIn(min = 48.dp)
                                         .glassInteractive(emptyTimetableInt, hapticKind = LightHapticKind.TAP_SOFT) {
                                             onOpenLineTimetableClick(fallbackLine, shortTerminus, emptyList())
                                         }
-                                        .background(badgeAccent.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
-                                        .border(1.dp, badgeAccent.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                                        .then(
+                                            if (isExpressiveEmpty) {
+                                                Modifier.background(cs.primaryContainer, btnShape)
+                                            } else {
+                                                Modifier
+                                                    .background(badgeAccent.copy(alpha = 0.14f), btnShape)
+                                                    .border(1.dp, badgeAccent.copy(alpha = 0.42f), btnShape)
+                                            },
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = 10.dp)
                                         .testTag("empty_stop_open_timetable_button"),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -323,8 +357,8 @@ internal fun SelectedStopArrivalsCard(
                                     Icon(
                                         imageVector = ToBusIcons.Schedule,
                                         contentDescription = null,
-                                        tint = badgeAccent,
-                                        modifier = Modifier.size(16.dp),
+                                        tint = if (isExpressiveEmpty) cs.onPrimaryContainer else badgeAccent,
+                                        modifier = Modifier.size(17.dp),
                                     )
                                     Text(
                                         text = tr(
@@ -332,7 +366,7 @@ internal fun SelectedStopArrivalsCard(
                                             "Scheduled timetable · Line $fallbackLine",
                                         ),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = TextPrimary,
+                                        color = if (isExpressiveEmpty) cs.onPrimaryContainer else TextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
@@ -340,8 +374,8 @@ internal fun SelectedStopArrivalsCard(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                         contentDescription = null,
-                                        tint = badgeAccent,
-                                        modifier = Modifier.size(16.dp),
+                                        tint = if (isExpressiveEmpty) cs.onPrimaryContainer else badgeAccent,
+                                        modifier = Modifier.size(17.dp),
                                     )
                                 }
                             }
@@ -361,6 +395,17 @@ internal fun SelectedStopArrivalsCard(
                             derivedStateOf { scrollState.canScrollBackward }
                         }
 
+                        val isExpressiveScroll = ToBusThemeTokens.isExpressive
+                        val scrollTrackColor = if (isExpressiveScroll) {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        } else {
+                            Color.White.copy(alpha = 0.10f)
+                        }
+                        val scrollThumbColor = if (isExpressiveScroll) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+                        } else {
+                            badgeAccent.copy(alpha = 0.72f)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -382,13 +427,13 @@ internal fun SelectedStopArrivalsCard(
                                         val barX = size.width - barWidth
                                         val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
                                         drawRoundRect(
-                                            color = Color.White.copy(alpha = 0.10f),
+                                            color = scrollTrackColor,
                                             topLeft = Offset(barX, vPad),
                                             size = Size(barWidth, trackHeight),
                                             cornerRadius = radius,
                                         )
                                         drawRoundRect(
-                                            color = badgeAccent.copy(alpha = 0.72f),
+                                            color = scrollThumbColor,
                                             topLeft = Offset(barX, thumbY),
                                             size = Size(barWidth, thumbHeight),
                                             cornerRadius = radius,
@@ -434,9 +479,9 @@ internal fun SelectedStopArrivalsCard(
                                         end = 8.dp,
                                         bottom = if (groupedLines.size >= 2) 22.dp else 0.dp,
                                     ),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (isExpressiveScroll) 3.dp else 8.dp),
                             ) {
-                                groupedLines.forEach { (lineCode, lineArrivals) ->
+                                groupedLines.forEachIndexed { lineIdx, (lineCode, lineArrivals) ->
                                     key(lineCode) {
                                         StopArrivalLineCard(
                                             stop = stop,
@@ -453,6 +498,8 @@ internal fun SelectedStopArrivalsCard(
                                             onQuickAlertLineClick = onQuickAlertLineClick,
                                             onOpenTimetableClick = onOpenLineTimetableClick,
                                             onArrivalTap = onArrivalTap,
+                                            indexInList = lineIdx,
+                                            totalLineCount = groupedLines.size,
                                         )
                                     }
                                 }
@@ -499,17 +546,27 @@ internal fun SelectedStopArrivalsCard(
                                         .testTag("stop_arrivals_scroll_more_hint"),
                                     contentAlignment = Alignment.BottomCenter,
                                 ) {
+                                    val chevronAccent = if (isExpressiveScroll) MaterialTheme.colorScheme.primary else badgeAccent
                                     Box(
                                         modifier = Modifier
                                             .size(width = 32.dp, height = 17.dp)
-                                            .background(Color(0xD8141A26), CircleShape)
-                                            .border(1.dp, badgeAccent.copy(alpha = 0.45f), CircleShape),
+                                            .background(
+                                                color = if (isExpressiveScroll) MaterialTheme.colorScheme.primaryContainer else Color(0xD8141A26),
+                                                shape = CircleShape,
+                                            )
+                                            .then(
+                                                if (isExpressiveScroll) {
+                                                    Modifier
+                                                } else {
+                                                    Modifier.border(1.dp, chevronAccent.copy(alpha = 0.45f), CircleShape)
+                                                },
+                                            ),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.KeyboardArrowDown,
                                             contentDescription = stringResource(R.string.cd_scroll_more_lines),
-                                            tint = badgeAccent,
+                                            tint = if (isExpressiveScroll) MaterialTheme.colorScheme.onPrimaryContainer else chevronAccent,
                                             modifier = Modifier
                                                 .size(15.dp)
                                                 .graphicsLayer {
@@ -581,6 +638,8 @@ private fun StopArrivalsCardHeader(
         prevFavorite = isFavorite
     }
 
+    val isExpressiveHeader = ToBusThemeTokens.isExpressive
+    val headerColorScheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -588,12 +647,28 @@ private fun StopArrivalsCardHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.padding(bottom = if (canOpenInMaps) 4.dp else 0.dp)) {
-            AccentIconBadge(
-                icon = Icons.Rounded.Place,
-                accent = badgeAccent,
-                size = 38.dp,
-                iconSize = 19.dp,
-            )
+            if (isExpressiveHeader) {
+                ExpressiveOrganicBadge(
+                    shape = ExpressiveCloverShape,
+                    containerColor = headerColorScheme.tertiaryContainer,
+                    size = 42.dp,
+                    animateKey = displayCode,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Place,
+                        contentDescription = null,
+                        tint = headerColorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+            } else {
+                AccentIconBadge(
+                    icon = Icons.Rounded.Place,
+                    accent = badgeAccent,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                )
+            }
         }
         Spacer(modifier = Modifier.width(10.dp))
         Column(
@@ -609,7 +684,7 @@ private fun StopArrivalsCardHeader(
                     text = displayStopName,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
-                    maxLines = 1,
+                    maxLines = if (isExpressiveHeader) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
@@ -631,7 +706,11 @@ private fun StopArrivalsCardHeader(
                     StopHeaderGhostActionButton(
                         icon = Icons.Rounded.Refresh,
                         contentDescription = stringResource(R.string.cd_refresh_map),
-                        tint = if (isLoading) badgeAccent else TextSubtitle.copy(alpha = 0.78f),
+                        tint = if (isLoading) {
+                            if (isExpressiveHeader) headerColorScheme.primary else badgeAccent
+                        } else {
+                            TextSubtitle.copy(alpha = 0.78f)
+                        },
                         iconSize = 18.dp,
                         buttonSize = 40.dp,
                         spinning = isLoading,
@@ -695,10 +774,21 @@ private fun StopMapsPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val fill = if (pressed) Color(0x2CFFFFFF) else Color(0x16FFFFFF)
-    val border = if (pressed) Color(0x48FFFFFF) else Color(0x28FFFFFF)
+    val fill = when {
+        isExpressive && pressed -> colorScheme.primaryContainer
+        isExpressive -> colorScheme.secondaryContainer
+        pressed -> Color(0x2CFFFFFF)
+        else -> Color(0x16FFFFFF)
+    }
+    val border = when {
+        isExpressive -> Color.Transparent
+        pressed -> Color(0x48FFFFFF)
+        else -> Color(0x28FFFFFF)
+    }
 
     // Generous 44x38dp touch target around the compact 32x24dp visual pill (zero visual bloat)
     Box(
@@ -711,14 +801,16 @@ private fun StopMapsPillButton(
             modifier = Modifier
                 .padding(top = 3.dp)
                 .background(fill, RoundedCornerShape(999.dp))
-                .border(1.dp, border, RoundedCornerShape(999.dp))
+                .then(
+                    if (isExpressive) Modifier else Modifier.border(1.dp, border, RoundedCornerShape(999.dp)),
+                )
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = ToBusIcons.Directions,
                 contentDescription = stringResource(R.string.cd_open_stop_in_maps),
-                tint = TextPrimary.copy(alpha = 0.86f),
+                tint = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary.copy(alpha = 0.86f),
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -727,8 +819,6 @@ private fun StopMapsPillButton(
 
 /**
  * Low-profile, visually calm header icon button with a full 48dp accessibility touch target.
- * Keeps utility actions (Star, Refresh) borderless unless active/pressed, and renders the
- * Close button as a smaller, understated frosted disc so header titles keep maximum room.
  */
 @Composable
 internal fun StopHeaderGhostActionButton(
@@ -744,6 +834,8 @@ internal fun StopHeaderGhostActionButton(
     spinning: Boolean = false,
     iconScaleProvider: () -> Float = { 1f },
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val isReducedMotion = LocalToBusReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -766,21 +858,39 @@ internal fun StopHeaderGhostActionButton(
     val hasActiveHalo = activeHaloColor != Color.Unspecified
     val activeScaleState = animateFloatAsState(
         targetValue = if (hasActiveHalo) 1.08f else 1f,
-        animationSpec = if (isReducedMotion) snap() else glassSpring(),
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> ExpressiveMotion.fastSpatial()
+            else -> glassSpring()
+        },
         label = "stop_header_active_scale",
     )
+    val discShape = if (isExpressive) {
+        val expressiveCorner by animateDpAsState(
+            targetValue = if (pressed || hasActiveHalo) 9.dp else 15.dp,
+            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+            label = "stop_header_corner",
+        )
+        RoundedCornerShape(expressiveCorner)
+    } else {
+        CircleShape
+    }
     val animatedTint by animateColorAsState(
         targetValue = tint,
         animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180),
         label = "stop_header_tint",
     )
     val backdropFill = when {
+        isExpressive && pressed -> colorScheme.primaryContainer
+        isExpressive && hasActiveHalo -> activeHaloColor.copy(alpha = 0.16f)
+        isExpressive && showSubtleBackdrop -> colorScheme.surfaceContainerHighest
         pressed -> Color(0x26FFFFFF)
         hasActiveHalo -> activeHaloColor.copy(alpha = 0.16f)
         showSubtleBackdrop -> Color(0x14FFFFFF)
         else -> Color.Transparent
     }
     val backdropBorder = when {
+        isExpressive -> Color.Transparent
         pressed -> Color(0x38FFFFFF)
         hasActiveHalo -> activeHaloColor.copy(alpha = 0.34f)
         showSubtleBackdrop -> Color(0x1EFFFFFF)
@@ -801,8 +911,10 @@ internal fun StopHeaderGhostActionButton(
                     scaleX = activeScale
                     scaleY = activeScale
                 }
-                .background(backdropFill, CircleShape)
-                .border(0.75.dp, backdropBorder, CircleShape),
+                .background(backdropFill, discShape)
+                .then(
+                    if (isExpressive) Modifier else Modifier.border(0.75.dp, backdropBorder, discShape),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

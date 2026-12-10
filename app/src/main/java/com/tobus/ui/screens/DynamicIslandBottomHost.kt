@@ -21,9 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tobus.computeExpressiveBottomBarWidth
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.StopArrival
@@ -35,6 +37,7 @@ import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.AccentEmerald
+import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 
 data class QuickOneShotAlertRequest(
@@ -232,11 +235,17 @@ fun CompactDynamicIslandDockAndInspector(
         uiState.stopArrivalAlertRules.filter { it.isOneShot }
     }
 
+    val dockWidth = computeExpressiveBottomBarWidth(
+        isExpressive = ToBusThemeTokens.isExpressive,
+        fontScale = LocalDensity.current.fontScale,
+    )
+
     DynamicIslandMorphContainer(
         isExpanded = isExpanded,
         keepExpandedContentMounted = renderedTarget !is MapInspectorTarget.None,
         accentTint = activeAccent,
         isLightBasemap = isLightBasemap,
+        dockWidth = dockWidth,
         maxAvailableHeight = maxAvailableHeight,
         onCollapseSettled = {
             if (!isExpanded) {

@@ -9,6 +9,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -24,6 +25,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,10 +39,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -61,18 +68,24 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.ExpressiveSquircleShape
+import com.tobus.ui.expressive.ExpressiveWavyProgressBar
+import com.tobus.ui.expressive.expressiveDefaultEffects
+import com.tobus.ui.expressive.expressiveDefaultSpatial
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassBandFill
 import com.tobus.ui.theme.GlassCardBorder
 import com.tobus.ui.theme.GlassCardFill
-import com.tobus.ui.theme.GlassPillActiveBorder
-import com.tobus.ui.theme.GlassPillActiveFill
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassRootBlack
@@ -86,7 +99,6 @@ import com.tobus.ui.theme.OverlayPillPressedFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
-import androidx.compose.ui.platform.LocalView
 
 /**
  * Exact spring physics spec: stiffness = 380f, dampingRatio = 0.86f.
@@ -107,6 +119,7 @@ val LocalToBusReducedMotion = staticCompositionLocalOf { false }
 fun <T> glassTactileSpring() = spring<T>(dampingRatio = 0.64f, stiffness = 680f)
 
 private val BandShape = RoundedCornerShape(26.dp)
+private val ExpressiveBandShape = RoundedCornerShape(32.dp)
 private val CardDefaultShape = RoundedCornerShape(16.dp)
 private val BadgeDefaultShape = RoundedCornerShape(12.dp)
 internal val PillShape = RoundedCornerShape(999.dp)
@@ -133,22 +146,27 @@ fun normalizeAmbientGlowColor(color: Color): Color {
 }
 
 /**
- * Full-screen pure black (#FF000000) root with elliptical 4-stop RadialGradient Ambient Glow:
- * cx = width * 0.48, cy = height * 0.34, rx = width * 0.56, ry = height * 0.62,
- * alpha stops: 110/255 (0.0), 58/255 (0.42), 18/255 (0.76), 0 (1.0), 500ms ARGB interpolation.
- * Zero real-time blur.
+ * Ambient background canvas:
+ * - In LIQUID_GLASS: Pure black (#FF000000) root with elliptical 4-stop RadialGradient Ambient Glow.
+ * - In MATERIAL_EXPRESSIVE: Clean Material You surface with a calm subtle top tonal wash.
  */
 @Composable
 fun AmbientGlowBackground(
     accentColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    if (ToBusThemeTokens.isExpressive) {
+        ExpressiveAmbientCanvas(modifier = modifier)
+        return
+    }
+
     val normalizedTarget = remember(accentColor) { normalizeAmbientGlowColor(accentColor) }
     val animatedColor by animateColorAsState(
         targetValue = normalizedTarget,
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "ambient_glow_color",
     )
+    val rootBg = GlassRootBlack
 
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val matrix = remember { Matrix() }
@@ -161,7 +179,7 @@ fun AmbientGlowBackground(
     }
 
     Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(color = GlassRootBlack)
+        drawRect(color = rootBg)
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
@@ -194,8 +212,57 @@ fun AmbientGlowBackground(
     }
 }
 
+@Composable
+private fun ExpressiveAmbientCanvas(
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val surfaceColor by animateColorAsState(
+        targetValue = cs.surface,
+        animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
+        label = "expressive_bg",
+    )
+    if (isReducedMotion) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(surfaceColor),
+        )
+        return
+    }
+    val topWashColor by animateColorAsState(
+        targetValue = cs.primaryContainer.copy(alpha = 0.14f),
+        animationSpec = expressiveDefaultEffects(),
+        label = "expressive_top_wash",
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                if (w <= 0f || h <= 0f) {
+                    onDrawBehind { drawRect(color = surfaceColor) }
+                } else {
+                    val topWashBrush = Brush.verticalGradient(
+                        colors = listOf(topWashColor, Color.Transparent),
+                        startY = 0f,
+                        endY = h * 0.35f,
+                    )
+                    onDrawBehind {
+                        drawRect(color = surfaceColor)
+                        drawRect(brush = topWashBrush)
+                    }
+                }
+            },
+    )
+}
+
 /**
- * GPU-accelerated press (scale 0.95f) & hover (scale 1.03f) feedback modifier with elastic spring rebound.
+ * GPU-accelerated press & hover feedback modifier with elastic spring rebound.
+ * Uses bouncy M3 Expressive spatial physics when Expressive mode is active.
  */
 fun Modifier.glassInteractive(
     interactionSource: MutableInteractionSource,
@@ -204,19 +271,24 @@ fun Modifier.glassInteractive(
     onClick: () -> Unit,
 ): Modifier = composed {
     val view = LocalView.current
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
     val pressed by interactionSource.collectIsPressedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
 
+    val targetScale = when {
+        isReducedMotion -> 1f
+        pressed -> if (isExpressive) 0.935f else 0.95f
+        hovered && enableHoverScale -> if (isExpressive) 1.04f else 1.03f
+        else -> 1f
+    }
     val scale by animateFloatAsState(
-        targetValue = when {
-            pressed -> 0.95f
-            hovered && enableHoverScale -> 1.03f
-            else -> 1f
-        },
-        animationSpec = if (pressed) {
-            spring(dampingRatio = 0.82f, stiffness = 900f)
-        } else {
-            glassTactileSpring()
+        targetValue = targetScale,
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> ExpressiveMotion.fastSpatial()
+            pressed -> spring(dampingRatio = 0.82f, stiffness = 900f)
+            else -> glassTactileSpring()
         },
         label = "glass_touch_scale",
     )
@@ -240,7 +312,9 @@ fun Modifier.glassInteractive(
 }
 
 /**
- * Main section container (Glass Band): fill #14FFFFFF, border 1dp #22FFFFFF, radius 26dp.
+ * Main section container:
+ * - LIQUID_GLASS: translucent frosted band with subtle white border.
+ * - MATERIAL_EXPRESSIVE: tonal `surfaceContainerLow` 30dp expressive surface group.
  */
 @Composable
 fun GlassBand(
@@ -248,18 +322,32 @@ fun GlassBand(
     contentPadding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val shape = if (isExpressive) ExpressiveBandShape else BandShape
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(GlassBandFill, BandShape)
-            .border(1.dp, GlassBandBorder, BandShape)
-            .padding(contentPadding),
+            .background(
+                color = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else GlassBandFill,
+                shape = shape,
+            )
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(1.dp, GlassBandBorder, shape)
+                },
+            )
+            .padding(if (isExpressive) (contentPadding + 2.dp) else contentPadding),
         content = content,
     )
 }
 
 /**
- * Opaque dark content card (Tiles & Cards): fill #FF1C1C22, border 1dp #22FFFFFF, radius 16dp.
+ * Content card (Tiles & Cards):
+ * - LIQUID_GLASS: opaque dark card with thin border.
+ * - MATERIAL_EXPRESSIVE: borderless tonal `surfaceContainerLowest` / `surfaceContainerHighest`
+ *   block with generous 24dp rounding for crisp color-blocked contrast.
  */
 @Composable
 fun GlassCard(
@@ -268,19 +356,33 @@ fun GlassCard(
     borderColor: Color = GlassCardBorder,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val shape = remember(cornerRadius) {
-        if (cornerRadius == 16.dp) CardDefaultShape else RoundedCornerShape(cornerRadius)
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val effectiveRadius = if (isExpressive) (cornerRadius + 8.dp).coerceAtLeast(24.dp) else cornerRadius
+    val shape = remember(effectiveRadius) {
+        if (effectiveRadius == 16.dp) CardDefaultShape else RoundedCornerShape(effectiveRadius)
     }
+    val hasExplicitAccentBorder = isExpressive && borderColor != GlassCardBorder && borderColor.alpha > 0.01f
     Box(
         modifier = modifier
-            .background(GlassCardFill, shape)
-            .border(1.dp, borderColor, shape),
+            .background(
+                color = if (isExpressive) MaterialTheme.colorScheme.surfaceContainer else GlassCardFill,
+                shape = shape,
+            )
+            .then(
+                when {
+                    !isExpressive -> Modifier.border(1.dp, borderColor, shape)
+                    hasExplicitAccentBorder -> Modifier.border(1.5.dp, borderColor.copy(alpha = 0.65f), shape)
+                    else -> Modifier
+                },
+            ),
         content = content,
     )
 }
 
 /**
- * Rounded 12dp icon badge with 18% accent fill + 45% accent stroke for rich interactive cards.
+ * Icon badge:
+ * - LIQUID_GLASS: 12dp rounded square with 18% accent fill + 45% accent stroke.
+ * - MATERIAL_EXPRESSIVE: organic [ExpressiveSquircleShape] vibrant tonal container with crisp high-contrast icon.
  */
 @Composable
 fun AccentIconBadge(
@@ -290,24 +392,43 @@ fun AccentIconBadge(
     size: Dp = 40.dp,
     iconSize: Dp = 20.dp,
 ) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .background(accent.copy(alpha = 0.18f), BadgeDefaultShape)
-            .border(1.dp, accent.copy(alpha = 0.45f), BadgeDefaultShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = accent,
-            modifier = Modifier.size(iconSize),
-        )
+    val isExpressive = ToBusThemeTokens.isExpressive
+    if (isExpressive) {
+        val isDark = ToBusThemeTokens.isDarkSurface
+        val containerFill = accent.copy(alpha = if (isDark) 0.28f else 0.20f)
+        Box(
+            modifier = Modifier
+                .size(size)
+                .background(containerFill, ExpressiveSquircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = accent,
+                modifier = Modifier.size(iconSize + 1.dp),
+            )
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .background(accent.copy(alpha = 0.18f), BadgeDefaultShape)
+                .border(1.dp, accent.copy(alpha = 0.45f), BadgeDefaultShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = accent,
+                modifier = Modifier.size(iconSize),
+            )
+        }
     }
 }
 
 /**
- * Recessed metric mini-pill (#12FFFFFF) for dashboard / bus telemetry cards.
+ * Recessed metric mini-pill for dashboard / bus telemetry cards.
  */
 @Composable
 fun RecessedMetricPill(
@@ -316,16 +437,25 @@ fun RecessedMetricPill(
     valueColor: Color = TextPrimary,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val shape = if (isExpressive) RoundedCornerShape(18.dp) else BadgeDefaultShape
     Column(
         modifier = modifier
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0x8C141A26), Color(0x9E0B0E16)),
-                ),
-                BadgeDefaultShape,
+            .then(
+                if (isExpressive) {
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, shape)
+                } else {
+                    Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color(0x8C141A26), Color(0x9E0B0E16)),
+                            ),
+                            shape,
+                        )
+                        .border(1.dp, Color(0x26FFFFFF), shape)
+                },
             )
-            .border(1.dp, Color(0x26FFFFFF), BadgeDefaultShape)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 11.dp, vertical = 9.dp),
     ) {
         Text(
             text = label,
@@ -345,8 +475,9 @@ fun RecessedMetricPill(
 }
 
 /**
- * Circular vector-only glass icon button with a full 48dp touch target and a calm,
- * standardized 30dp frosted visual disc matching the bus/stop inspector close buttons.
+ * Circular vector-only icon button with a full 48dp touch target.
+ * In MATERIAL_EXPRESSIVE mode, dynamically morphs from Circle ↔ Squircle on press/active
+ * with bouncy M3 Expressive spatial physics!
  */
 @Composable
 fun GlassCircleIconButton(
@@ -356,30 +487,17 @@ fun GlassCircleIconButton(
     modifier: Modifier = Modifier,
     highContrastOverlay: Boolean = false,
     tint: Color = TextSubtitle.copy(alpha = 0.88f),
-    iconSize: androidx.compose.ui.unit.Dp = 16.dp,
-    visualSize: androidx.compose.ui.unit.Dp = 30.dp,
+    iconSize: Dp = 16.dp,
+    visualSize: Dp = 30.dp,
     spinning: Boolean = false,
     isActive: Boolean = false,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
-
-    val fillColor = when {
-        highContrastOverlay && pressed -> OverlayPillPressedFill
-        highContrastOverlay -> OverlayPillFill
-        isActive || pressed -> Color(0x26FFFFFF)
-        else -> Color(0x14FFFFFF)
-    }
-    val borderColor = when {
-        highContrastOverlay && (pressed || hovered) -> OverlayPillPressedBorder
-        highContrastOverlay -> OverlayPillBorder
-        isActive || pressed || hovered -> Color(0x38FFFFFF)
-        else -> Color(0x1EFFFFFF)
-    }
-    val borderWidth = if (pressed || isActive) 1.dp else 0.75.dp
-
     val isReducedMotion = LocalToBusReducedMotion.current
+
     val rotationState: State<Float>? = if (spinning && !isReducedMotion) {
         val transition = rememberInfiniteTransition(label = "icon_spin")
         transition.animateFloat(
@@ -394,6 +512,81 @@ fun GlassCircleIconButton(
     } else {
         null
     }
+
+    if (isExpressive) {
+        val cs = MaterialTheme.colorScheme
+        val effectiveSize = (visualSize + 6.dp).coerceAtMost(46.dp)
+        // Signature M3 Expressive corner morph: Circle (50%) -> Chunky Squircle (11dp) on press/active!
+        val cornerDp by animateDpAsState(
+            targetValue = when {
+                pressed -> 10.dp
+                isActive -> 12.dp
+                else -> effectiveSize / 2f
+            },
+            animationSpec = expressiveFastSpatial(),
+            label = "expressive_icon_btn_corner",
+        )
+        val containerColor by animateColorAsState(
+            targetValue = when {
+                isActive -> cs.primary
+                pressed -> cs.primaryContainer
+                highContrastOverlay -> cs.surfaceContainerHighest
+                else -> cs.secondaryContainer
+            },
+            animationSpec = expressiveDefaultEffects(),
+            label = "expressive_icon_btn_fill",
+        )
+        val resolvedTint = when {
+            isActive -> cs.onPrimary
+            pressed -> cs.onPrimaryContainer
+            !highContrastOverlay -> cs.onSecondaryContainer
+            else -> tint
+        }
+
+        Box(
+            modifier = modifier
+                .size(48.dp)
+                .glassInteractive(
+                    interactionSource = interactionSource,
+                    hapticKind = LightHapticKind.TAP_SOFT,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier.size(effectiveSize),
+                shape = RoundedCornerShape(cornerDp),
+                color = containerColor,
+                shadowElevation = if (highContrastOverlay) 6.dp else 0.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = contentDescription,
+                        tint = resolvedTint,
+                        modifier = Modifier
+                            .size(iconSize + 2.dp)
+                            .graphicsLayer { rotationZ = rotationState?.value ?: 0f },
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val fillColor = when {
+        highContrastOverlay && pressed -> OverlayPillPressedFill
+        highContrastOverlay -> OverlayPillFill
+        isActive || pressed -> Color(0x26FFFFFF)
+        else -> Color(0x14FFFFFF)
+    }
+    val borderColor = when {
+        highContrastOverlay && (pressed || hovered) -> OverlayPillPressedBorder
+        highContrastOverlay -> OverlayPillBorder
+        isActive || pressed || hovered -> Color(0x38FFFFFF)
+        else -> Color(0x1EFFFFFF)
+    }
+    val borderWidth = if (pressed || isActive) 1.dp else 0.75.dp
 
     Box(
         modifier = modifier
@@ -425,7 +618,11 @@ fun GlassCircleIconButton(
 }
 
 /**
- * Elastic Sliding Glass Pill Segmented Control with spring physics (stiffness = 380f, dampingRatio = 0.86f).
+ * Segmented Control:
+ * - LIQUID_GLASS: Elastic sliding translucent glass pill.
+ * - MATERIAL_EXPRESSIVE: Signature M3 Expressive Connected Button Group where unselected items
+ *   have snug inner corners (8dp) and the selected segment morphs into a full vibrant pill (24dp)
+ *   with bouncy width expansion & spring physics!
  */
 @Composable
 fun <T> SlidingGlassSegmentedControl(
@@ -440,6 +637,19 @@ fun <T> SlidingGlassSegmentedControl(
 ) {
     if (items.isEmpty()) return
     val clampedIndex = selectedIndex.coerceIn(0, items.lastIndex)
+
+    if (ToBusThemeTokens.isExpressive) {
+        ExpressiveConnectedButtonGroup(
+            items = items,
+            selectedIndex = clampedIndex,
+            labelProvider = labelProvider,
+            onSelect = onSelect,
+            modifier = modifier,
+            tagPrefix = tagPrefix,
+            height = height,
+        )
+        return
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -544,14 +754,143 @@ fun <T> SlidingGlassSegmentedControl(
     }
 }
 
+@Composable
+private fun <T> ExpressiveConnectedButtonGroup(
+    items: List<T>,
+    selectedIndex: Int,
+    labelProvider: (T) -> String,
+    onSelect: (Int, T) -> Unit,
+    modifier: Modifier = Modifier,
+    tagPrefix: String = "segment",
+    height: Dp = 48.dp,
+) {
+    val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val fontScale = LocalDensity.current.fontScale
+    val effectiveHeight = (height + 2.dp).coerceAtLeast(50.dp)
+    val outerRadius = effectiveHeight / 2f
+    val innerRestingRadius = 6.dp
+    val pressedInnerRadius = 4.dp
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(effectiveHeight),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEachIndexed { idx, item ->
+            val isSelected = idx == selectedIndex
+            val isFirst = idx == 0
+            val isLast = idx == items.lastIndex
+            val interactionSource = remember { MutableInteractionSource() }
+            val pressed by interactionSource.collectIsPressedAsState()
+
+            // M3 Expressive connected shape morph: selected segment blooms into a full pill,
+            // pressed segment squishes sharply, unselected segments nest tightly with 6dp inner corners!
+            val startCorner by animateDpAsState(
+                targetValue = when {
+                    isSelected || isFirst -> outerRadius
+                    pressed -> pressedInnerRadius
+                    else -> innerRestingRadius
+                },
+                animationSpec = expressiveFastSpatial(),
+                label = "exp_seg_start_corner_$idx",
+            )
+            val endCorner by animateDpAsState(
+                targetValue = when {
+                    isSelected || isLast -> outerRadius
+                    pressed -> pressedInnerRadius
+                    else -> innerRestingRadius
+                },
+                animationSpec = expressiveFastSpatial(),
+                label = "exp_seg_end_corner_$idx",
+            )
+            val segmentWeight by animateFloatAsState(
+                targetValue = when {
+                    isSelected && items.size <= 4 && !isReducedMotion && fontScale <= 1.15f -> 1.08f
+                    else -> 1f
+                },
+                animationSpec = if (isReducedMotion) snap() else expressiveDefaultSpatial(),
+                label = "exp_seg_weight_$idx",
+            )
+            val containerColor by animateColorAsState(
+                targetValue = when {
+                    isSelected -> cs.primary
+                    pressed -> cs.primaryContainer
+                    else -> cs.surfaceContainerLowest
+                },
+                animationSpec = expressiveDefaultEffects(),
+                label = "exp_seg_fill_$idx",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = when {
+                    isSelected -> cs.onPrimary
+                    pressed -> cs.onPrimaryContainer
+                    else -> cs.onSurfaceVariant
+                },
+                animationSpec = expressiveDefaultEffects(),
+                label = "exp_seg_content_$idx",
+            )
+            val shape = RoundedCornerShape(
+                topStart = startCorner,
+                bottomStart = startCorner,
+                topEnd = endCorner,
+                bottomEnd = endCorner,
+            )
+
+            Box(
+                modifier = Modifier
+                    .weight(segmentWeight)
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(containerColor, shape)
+                    .testTag("${tagPrefix}_$idx")
+                    .selectable(
+                        selected = isSelected,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Tab,
+                    ) {
+                        if (idx != selectedIndex) {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        }
+                        onSelect(idx, item)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = labelProvider(item),
+                    style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+            }
+        }
+    }
+}
+
 /**
- * GPU-only Glass Progress Bar (3.5dp, radius 99dp, track #26FFFFFF, fill #E6FFFFFF via scaleX).
+ * Progress bar:
+ * - LIQUID_GLASS: sleek 3.5dp GPU-scaled pill bar.
+ * - MATERIAL_EXPRESSIVE: signature animated sinusoidal [ExpressiveWavyProgressBar]!
  */
 @Composable
 fun GlassProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
 ) {
+    if (ToBusThemeTokens.isExpressive) {
+        ExpressiveWavyProgressBar(
+            progress = progress,
+            modifier = modifier,
+        )
+        return
+    }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val clamped = progress.coerceIn(0f, 1f)
     Box(
@@ -573,7 +912,7 @@ fun GlassProgressBar(
 }
 
 /**
- * Hero Entrance animated title (translationX +10dp -> 0dp, alpha 0 -> 1 in 260ms).
+ * Hero Entrance animated title (translation + scale bounce in Expressive mode).
  */
 @Composable
 fun HeroEntranceText(
@@ -585,18 +924,23 @@ fun HeroEntranceText(
     maxLines: Int = 1,
 ) {
     val density = LocalDensity.current
+    val isExpressive = ToBusThemeTokens.isExpressive
     val isReducedMotion = LocalToBusReducedMotion.current
-    val startPx = with(density) { 10.dp.toPx() }
+    val startPx = with(density) { if (isExpressive) 14.dp.toPx() else 10.dp.toPx() }
     val progress = remember { Animatable(1f) }
 
-    LaunchedEffect(key, isReducedMotion) {
+    LaunchedEffect(key, isReducedMotion, isExpressive) {
         if (isReducedMotion) {
             progress.snapTo(1f)
         } else {
             progress.snapTo(0f)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                animationSpec = if (isExpressive) {
+                    ExpressiveMotion.defaultSpatial()
+                } else {
+                    tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                },
             )
         }
     }
@@ -608,8 +952,17 @@ fun HeroEntranceText(
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier.graphicsLayer {
-            translationX = startPx * (1f - progress.value)
-            alpha = progress.value
+            val p = progress.value
+            if (isExpressive) {
+                translationY = startPx * (1f - p)
+                val s = 0.96f + 0.04f * p
+                scaleX = s
+                scaleY = s
+                alpha = p.coerceIn(0f, 1f)
+            } else {
+                translationX = startPx * (1f - p)
+                alpha = p.coerceIn(0f, 1f)
+            }
         },
     )
 }

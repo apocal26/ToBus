@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -38,7 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -74,18 +76,23 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.tr
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
@@ -126,10 +133,10 @@ internal fun LazyListScope.alertSectionBlock(
             topSpacing = if (isFirstSection) 2.dp else 10.dp,
         )
     }
-    items(
+    itemsIndexed(
         items = alerts,
-        key = { "${sectionKey}_${it.id}_${it.headerText.hashCode()}" },
-    ) { alert ->
+        key = { _, it -> "${sectionKey}_${it.id}_${it.headerText.hashCode()}" },
+    ) { idx, alert ->
         AlertItemCard(
             alert = alert,
             selectedLine = selectedLine,
@@ -137,6 +144,8 @@ internal fun LazyListScope.alertSectionBlock(
             nowSec = nowSec,
             highlightForLine = highlightForLine,
             showNetworkBadge = showNetworkBadgeOnCards,
+            indexInGroup = idx,
+            groupSize = alerts.size,
         )
     }
 }
@@ -189,10 +198,13 @@ internal fun AlertsSlidingScopeBar(
     modifier: Modifier = Modifier,
 ) {
     if (options.isEmpty()) return
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
+    val isReducedMotion = LocalToBusReducedMotion.current
     val selectedIndex = options.indexOfFirst { it.scope == selectedScope }.coerceAtLeast(0)
     val selectedAccent by animateColorAsState(
         targetValue = options[selectedIndex].accent,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220),
         label = "alerts_scope_accent",
     )
     val pillShape = RoundedCornerShape(999.dp)
@@ -202,46 +214,63 @@ internal fun AlertsSlidingScopeBar(
             .fillMaxWidth()
             .heightIn(min = 42.dp, max = 42.dp)
             .clip(pillShape)
-            .background(GlassPillFill, pillShape)
-            .border(1.dp, GlassPillBorder, pillShape)
+            .background(if (isExpressive) cs.surfaceContainerHighest else GlassPillFill, pillShape)
+            .then(
+                if (isExpressive) Modifier else Modifier.border(1.dp, GlassPillBorder, pillShape),
+            )
             .padding(3.5.dp),
     ) {
         val density = LocalDensity.current
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val slotWidth = maxWidth / options.size
         val slotWidthPx = with(density) { slotWidth.toPx() }
         val useCompactLabels = slotWidth < 86.dp
-        val indicatorOffsetPx by animateFloatAsState(
+        val indicatorOffsetState = animateFloatAsState(
             targetValue = slotWidthPx * selectedIndex,
-            animationSpec = glassSpring(),
+            animationSpec = when {
+                isReducedMotion -> snap()
+                isExpressive -> ExpressiveMotion.defaultSpatial()
+                else -> glassSpring()
+            },
             label = "alerts_scope_indicator_x",
         )
 
-        // Elastic sliding translucent glass capsule driven purely on GPU translationX
+        // Elastic sliding capsule driven purely on GPU translationX (RTL-aware)
         Box(
             modifier = Modifier
-                .graphicsLayer { translationX = indicatorOffsetPx }
+                .graphicsLayer {
+                    val offset = indicatorOffsetState.value
+                    translationX = if (isRtl) -offset else offset
+                }
                 .width(slotWidth)
                 .fillMaxHeight()
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            selectedAccent.copy(alpha = 0.24f),
-                            GlassSliderMid,
-                            GlassSliderBottom,
-                        ),
-                    ),
-                    shape = pillShape,
-                )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            selectedAccent.copy(alpha = 0.64f),
-                            Color.White.copy(alpha = 0.18f),
-                            selectedAccent.copy(alpha = 0.34f),
-                        ),
-                    ),
-                    shape = pillShape,
+                .then(
+                    if (isExpressive) {
+                        Modifier.background(cs.primaryContainer, pillShape)
+                    } else {
+                        Modifier
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        selectedAccent.copy(alpha = 0.24f),
+                                        GlassSliderMid,
+                                        GlassSliderBottom,
+                                    ),
+                                ),
+                                shape = pillShape,
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        selectedAccent.copy(alpha = 0.64f),
+                                        Color.White.copy(alpha = 0.18f),
+                                        selectedAccent.copy(alpha = 0.34f),
+                                    ),
+                                ),
+                                shape = pillShape,
+                            )
+                    },
                 ),
         )
 
@@ -250,23 +279,31 @@ internal fun AlertsSlidingScopeBar(
                 val isSelected = idx == selectedIndex
                 val interaction = remember(option.testTag) { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
-                val labelScale by animateFloatAsState(
+                val labelScaleState = animateFloatAsState(
                     targetValue = when {
                         pressed -> 0.94f
                         isSelected -> 1.02f
                         else -> 1f
                     },
-                    animationSpec = glassTactileSpring(),
+                    animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
                     label = "alerts_scope_label_scale",
                 )
                 val labelColor by animateColorAsState(
-                    targetValue = if (isSelected) TextPrimary else TextSubtitle.copy(alpha = 0.85f),
-                    animationSpec = tween(durationMillis = 160),
+                    targetValue = when {
+                        isSelected && isExpressive -> cs.onPrimaryContainer
+                        isSelected -> TextPrimary
+                        else -> TextSubtitle.copy(alpha = 0.85f)
+                    },
+                    animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 160),
                     label = "alerts_scope_label_color",
                 )
                 val countColor by animateColorAsState(
-                    targetValue = if (isSelected) option.accent else TextTertiary,
-                    animationSpec = tween(durationMillis = 160),
+                    targetValue = when {
+                        isSelected && isExpressive -> cs.onPrimaryContainer.copy(alpha = 0.85f)
+                        isSelected -> option.accent
+                        else -> TextTertiary
+                    },
+                    animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 160),
                     label = "alerts_scope_count_color",
                 )
 
@@ -275,15 +312,18 @@ internal fun AlertsSlidingScopeBar(
                         .weight(1f)
                         .fillMaxHeight()
                         .testTag(option.testTag)
-                        .clickable(
+                        .selectable(
+                            selected = isSelected,
                             interactionSource = interaction,
                             indication = null,
+                            role = Role.Tab,
                             onClick = { onSelect(option.scope) },
                         )
                         .padding(horizontal = 4.dp)
                         .graphicsLayer {
-                            scaleX = labelScale
-                            scaleY = labelScale
+                            val s = labelScaleState.value
+                            scaleX = s
+                            scaleY = s
                         },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
@@ -406,10 +446,13 @@ internal fun AlertsSearchBar(
             focusRequester.requestFocus()
         }
     }
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     val isFocused by focusInteraction.collectIsFocusedAsState()
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val unfocusedBorder = if (isExpressive) cs.outlineVariant.copy(alpha = 0.65f) else Color(0x1EFFFFFF)
     val borderColor by animateColorAsState(
-        targetValue = if (isFocused) secondaryAccent.copy(alpha = 0.62f) else Color(0x1EFFFFFF),
+        targetValue = if (isFocused) secondaryAccent.copy(alpha = 0.72f) else unfocusedBorder,
         animationSpec = tween(durationMillis = 180),
         label = "alerts_search_border",
     )
@@ -426,7 +469,7 @@ internal fun AlertsSearchBar(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(Color(0x12FFFFFF), shape)
+            .background(if (isExpressive) cs.surfaceContainerHighest else Color(0x12FFFFFF), shape)
             .border(0.9.dp, borderColor, shape)
             .clickable(
                 interactionSource = rowInteraction,
@@ -504,14 +547,30 @@ internal fun AlertItemCard(
     nowSec: Long,
     highlightForLine: Boolean,
     showNetworkBadge: Boolean = false,
+    indexInGroup: Int = 0,
+    groupSize: Int = 1,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val cs = MaterialTheme.colorScheme
     val category = remember(alert) { alert.classifyCategory() }
-    val style = remember(category) { category.visualStyle() }
-    val cardShape = remember { RoundedCornerShape(16.dp) }
-    val bgColor = if (highlightForLine) style.accent.copy(alpha = 0.13f) else Color(0x0EFFFFFF)
-    val borderColor = if (highlightForLine) style.accent.copy(alpha = 0.44f) else Color(0x18FFFFFF)
+    val style = remember(category, isDarkSurface) { category.visualStyle(isDarkSurface = isDarkSurface) }
+    val cardShape = if (isExpressive) {
+        expressiveGroupedShape(indexInGroup, groupSize, outerRadius = 24.dp, innerRadius = 6.dp)
+    } else {
+        RoundedCornerShape(16.dp)
+    }
+    val bgColor = when {
+        highlightForLine -> style.accent.copy(alpha = if (isExpressive && !isDarkSurface) 0.11f else 0.13f)
+        isExpressive -> cs.surfaceContainer
+        else -> Color(0x0EFFFFFF)
+    }
+    val borderColor = when {
+        highlightForLine -> style.accent.copy(alpha = 0.44f)
+        else -> Color(0x18FFFFFF)
+    }
     val isItalian = AppLocale.isItalian()
     val validity = remember(alert, nowSec, isItalian) { alert.validityLabel(nowSec) }
     val activeNow = remember(alert, nowSec) { alert.isActiveNow(nowSec) }
@@ -546,7 +605,9 @@ internal fun AlertItemCard(
                     cornerRadius = CornerRadius(barWidth, barWidth),
                 )
             }
-            .border(0.85.dp, borderColor, cardShape)
+            .then(
+                if (isExpressive) Modifier else Modifier.border(0.85.dp, borderColor, cardShape),
+            )
             .then(
                 if (canExpand) {
                     Modifier.clickable {
@@ -648,6 +709,7 @@ internal fun AlertItemCard(
                                 color = when {
                                     isSelectedLineChip -> style.accent
                                     isFavLine -> primaryAccent.copy(alpha = 0.16f)
+                                    isExpressive -> cs.surfaceContainerHighest
                                     else -> Color(0x16FFFFFF)
                                 },
                                 shape = RoundedCornerShape(7.dp),
@@ -670,7 +732,10 @@ internal fun AlertItemCard(
                 if (extraLinesCount > 0) {
                     Box(
                         modifier = Modifier
-                            .background(Color(0x12FFFFFF), RoundedCornerShape(7.dp))
+                            .background(
+                                if (isExpressive) cs.surfaceContainerHighest else Color(0x12FFFFFF),
+                                RoundedCornerShape(7.dp),
+                            )
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
                         Text(
@@ -726,17 +791,23 @@ internal fun AlertsHeaderGhostButton(
         null
     }
 
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     val animatedTint by animateColorAsState(
         targetValue = tint,
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "alerts_header_tint",
     )
     val backdropFill = when {
+        isExpressive && pressed -> cs.secondaryContainer
+        isExpressive && showSubtleBackdrop -> cs.surfaceContainerHighest
+        isExpressive -> Color.Transparent
         pressed -> Color(0x26FFFFFF)
         showSubtleBackdrop -> Color(0x14FFFFFF)
         else -> Color.Transparent
     }
     val backdropBorder = when {
+        isExpressive -> Color.Transparent
         pressed -> Color(0x36FFFFFF)
         showSubtleBackdrop -> Color(0x1EFFFFFF)
         else -> Color.Transparent
@@ -752,7 +823,13 @@ internal fun AlertsHeaderGhostButton(
             modifier = Modifier
                 .size(30.dp)
                 .background(backdropFill, CircleShape)
-                .border(0.75.dp, backdropBorder, CircleShape),
+                .then(
+                    if (backdropBorder != Color.Transparent) {
+                        Modifier.border(0.75.dp, backdropBorder, CircleShape)
+                    } else {
+                        Modifier
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

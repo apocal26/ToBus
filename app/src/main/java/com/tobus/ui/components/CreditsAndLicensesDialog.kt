@@ -213,6 +213,11 @@ fun CreditsAndLicensesDialog(
                     subtitle = "SIL Open Font License 1.1 (OFL-1.1)",
                 )
                 CreditsDivider()
+                CreditStaticItem(
+                    title = "Bricolage Grotesque",
+                    subtitle = "SIL Open Font License 1.1 (OFL-1.1) · © Mathieu Triay",
+                )
+                CreditsDivider()
                 CreditLinkItem(
                     title = tr("ToBus · Licenza MIT", "ToBus · MIT License"),
                     subtitle = "github.com/$normalizedSlug",

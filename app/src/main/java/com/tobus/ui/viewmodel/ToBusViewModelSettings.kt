@@ -2,6 +2,7 @@ package com.tobus.ui.viewmodel
 
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
+import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
@@ -348,6 +349,21 @@ internal fun ToBusViewModel.setRouteColorPaletteImpl(palette: RouteColorPalette)
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true)
+}
+
+internal fun ToBusViewModel.setAppVisualStyleImpl(style: AppVisualStyle) {
+    if (_uiState.value.settings.appVisualStyle == style) return
+    val updated = preferences.updateSettings { it.copy(appVisualStyle = style) }
+    _uiState.update {
+        it.copy(
+            settings = updated,
+            statusToast = if (style == AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                tr("Stile Material Expressive attivo", "Material Expressive style enabled")
+            } else {
+                tr("Stile Liquid Glass attivo", "Liquid Glass style enabled")
+            },
+        )
+    }
 }
 
 internal fun ToBusViewModel.setShowRouteInWidgetImpl(show: Boolean) {

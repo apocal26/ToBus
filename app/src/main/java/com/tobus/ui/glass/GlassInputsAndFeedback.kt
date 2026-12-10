@@ -6,6 +6,7 @@ import android.view.View
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -18,40 +19,46 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.Role
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.expressiveDefaultEffects
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.OverlayShimmerBase
 import com.tobus.ui.theme.OverlayShimmerHighlight
 import com.tobus.ui.theme.ToBusThemeTokens
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 
 private val SwitchThumbCheckedBrush = Brush.verticalGradient(
     colors = listOf(Color.White, Color(0xFFE6F6FF)),
@@ -61,8 +68,10 @@ private val SwitchThumbUncheckedBrush = Brush.verticalGradient(
 )
 
 /**
- * Elastic Liquid Glass Switch with spring thumb travel, translucent track refraction,
- * and specular white-glass orb (48dp minimum touch target, full Switch accessibility semantics).
+ * Dual-mode Switch:
+ * - LIQUID_GLASS: Elastic translucent refraction switch with specular glass orb.
+ * - MATERIAL_EXPRESSIVE: Signature M3 Expressive Switch (54x32dp pill track, thumb diameter
+ *   morphs 16dp -> 24dp -> 28dp on press with animated Check/Close icon inside thumb!).
  */
 @Composable
 fun LiquidGlassSwitch(
@@ -70,13 +79,24 @@ fun LiquidGlassSwitch(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     accentColor: Color = ToBusThemeTokens.secondaryAccent,
+    interactionSource: MutableInteractionSource? = null,
 ) {
+    if (ToBusThemeTokens.isExpressive) {
+        MaterialExpressiveSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            externalInteractionSource = interactionSource,
+        )
+        return
+    }
+
     val view = LocalView.current
     val density = LocalDensity.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val isReducedMotion = LocalToBusReducedMotion.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val pressed by resolvedInteractionSource.collectIsPressedAsState()
 
     val thumbTravelPx = remember(density) { with(density) { 22.dp.toPx() } }
     val thumbOffsetPxState = animateFloatAsState(
@@ -120,7 +140,7 @@ fun LiquidGlassSwitch(
             .defaultMinSize(minWidth = 52.dp, minHeight = 48.dp)
             .toggleable(
                 value = checked,
-                interactionSource = interactionSource,
+                interactionSource = resolvedInteractionSource,
                 indication = null,
                 role = Role.Switch,
                 onValueChange = { next ->
@@ -199,11 +219,138 @@ fun LiquidGlassSwitch(
     }
 }
 
+@Composable
+private fun MaterialExpressiveSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    externalInteractionSource: MutableInteractionSource? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val interactionSource = externalInteractionSource ?: remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val trackWidth = 54.dp
+    val trackHeight = 32.dp
+    val thumbDiameter by animateDpAsState(
+        targetValue = when {
+            pressed -> 27.dp
+            checked -> 24.dp
+            else -> 18.dp
+        },
+        animationSpec = expressiveFastSpatial(),
+        label = "expressive_switch_thumb_size",
+    )
+    // Center of thumb moves from 16dp (start) to 38dp (end) inside 54dp track
+    val thumbCenterXState = animateFloatAsState(
+        targetValue = with(density) { (if (checked) 38.dp else 16.dp).toPx() },
+        animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+        label = "expressive_switch_thumb_x",
+    )
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) cs.primary else cs.surfaceContainerHighest,
+        animationSpec = expressiveDefaultEffects(),
+        label = "expressive_switch_track",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) cs.primary else cs.outline,
+        animationSpec = expressiveDefaultEffects(),
+        label = "expressive_switch_border",
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) cs.onPrimary else cs.outline,
+        animationSpec = expressiveDefaultEffects(),
+        label = "expressive_switch_thumb",
+    )
+    val iconScaleState = animateFloatAsState(
+        targetValue = if (checked) 1f else 0.76f,
+        animationSpec = expressiveFastSpatial(),
+        label = "expressive_switch_icon_scale",
+    )
+
+    val containerMod = if (onCheckedChange != null) {
+        modifier
+            .defaultMinSize(minWidth = 54.dp, minHeight = 48.dp)
+            .toggleable(
+                value = checked,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Switch,
+                onValueChange = { next ->
+                    performLightHaptic(
+                        view,
+                        if (next) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                    )
+                    onCheckedChange(next)
+                },
+            )
+    } else {
+        modifier
+    }
+
+    Box(
+        modifier = containerMod,
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(trackWidth)
+                .height(trackHeight)
+                .clip(PillShape)
+                .background(trackColor, PillShape)
+                .then(
+                    if (checked) {
+                        Modifier
+                    } else {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = borderColor,
+                            shape = PillShape,
+                        )
+                    },
+                ),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val halfThumbPx = with(density) { (thumbDiameter / 2f).toPx() }
+            Box(
+                modifier = Modifier
+                    .size(thumbDiameter)
+                    .graphicsLayer {
+                        val x = thumbCenterXState.value - halfThumbPx
+                        // Alignment.CenterStart already anchors at the right edge in RTL,
+                        // so moving toward the end edge requires negating the offset.
+                        translationX = if (isRtl) -x else x
+                    }
+                    .background(thumbColor, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
+                    contentDescription = null,
+                    tint = if (checked) cs.primary else cs.surfaceContainerHighest,
+                    modifier = Modifier
+                        .size(if (checked) 15.dp else 11.dp)
+                        .graphicsLayer {
+                            val s = iconScaleState.value
+                            scaleX = s
+                            scaleY = s
+                        },
+                )
+            }
+        }
+    }
+}
+
 private val GlassCheckboxShape = RoundedCornerShape(8.dp)
 
 /**
- * Translucent Liquid Glass Checkbox matching [LiquidGlassSwitch] with vertical glass refraction,
- * specular white top rim, spring check reveal, and optional [indeterminate] dash state.
+ * Dual-mode Checkbox:
+ * - LIQUID_GLASS: Translucent glass checkbox with specular top rim.
+ * - MATERIAL_EXPRESSIVE: Bold M3 Expressive checkbox with bouncy shape-morph on press.
  */
 @Composable
 fun LiquidGlassCheckbox(
@@ -213,10 +360,108 @@ fun LiquidGlassCheckbox(
     accentColor: Color = ToBusThemeTokens.secondaryAccent,
     indeterminate: Boolean = false,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
     val view = LocalView.current
     val isActive = checked || indeterminate
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+
+    val interactiveModifier = if (onCheckedChange != null) {
+        modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .toggleable(
+                value = checked,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Checkbox,
+                onValueChange = { next ->
+                    performLightHaptic(
+                        view,
+                        if (next) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                    )
+                    onCheckedChange(next)
+                },
+            )
+    } else {
+        modifier.size(24.dp)
+    }
+
+    if (isExpressive) {
+        val cs = MaterialTheme.colorScheme
+        val boxScale by animateFloatAsState(
+            targetValue = if (pressed) 0.86f else 1f,
+            animationSpec = expressiveFastSpatial(),
+            label = "exp_checkbox_scale",
+        )
+        val cornerRadius by animateDpAsState(
+            targetValue = if (pressed) 12.dp else if (isActive) 8.dp else 6.dp,
+            animationSpec = expressiveFastSpatial(),
+            label = "exp_checkbox_corner",
+        )
+        val checkProgress by animateFloatAsState(
+            targetValue = if (isActive) 1f else 0f,
+            animationSpec = expressiveFastSpatial(),
+            label = "exp_checkbox_progress",
+        )
+        val bgColor by animateColorAsState(
+            targetValue = if (isActive) cs.primary else Color.Transparent,
+            animationSpec = expressiveDefaultEffects(),
+            label = "exp_checkbox_bg",
+        )
+        val borderColor by animateColorAsState(
+            targetValue = if (isActive) cs.primary else cs.outline,
+            animationSpec = expressiveDefaultEffects(),
+            label = "exp_checkbox_border",
+        )
+        val shape = RoundedCornerShape(cornerRadius)
+
+        Box(
+            modifier = interactiveModifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer {
+                        scaleX = boxScale
+                        scaleY = boxScale
+                    }
+                    .background(bgColor, shape)
+                    .border(2.dp, borderColor, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checkProgress > 0.05f) {
+                    if (indeterminate && !checked) {
+                        Box(
+                            modifier = Modifier
+                                .width(10.dp)
+                                .height(2.5.dp)
+                                .graphicsLayer {
+                                    alpha = checkProgress.coerceIn(0f, 1f)
+                                    scaleX = checkProgress.coerceIn(0f, 1.15f)
+                                }
+                                .background(cs.onPrimary, CircleShape),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = cs.onPrimary,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer {
+                                    alpha = checkProgress.coerceIn(0f, 1f)
+                                    val s = (0.5f + 0.5f * checkProgress).coerceIn(0f, 1.22f)
+                                    scaleX = s
+                                    scaleY = s
+                                },
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
 
     val boxScale by animateFloatAsState(
         targetValue = if (pressed) 0.88f else 1f,
@@ -243,26 +488,6 @@ fun LiquidGlassCheckbox(
         animationSpec = tween(durationMillis = 200),
         label = "liquid_checkbox_rim_bottom",
     )
-
-    val interactiveModifier = if (onCheckedChange != null) {
-        modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .toggleable(
-                value = checked,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Checkbox,
-                onValueChange = { next ->
-                    performLightHaptic(
-                        view,
-                        if (next) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
-                    )
-                    onCheckedChange(next)
-                },
-            )
-    } else {
-        modifier.size(24.dp)
-    }
 
     Box(
         modifier = interactiveModifier,
@@ -339,12 +564,19 @@ private val ShimmerGradientColors = listOf(
 )
 
 /**
- * Lightweight animated diagonal specular shimmer brush for loading widget previews.
+ * Lightweight animated diagonal shimmer brush that adapts to Liquid Glass and Material Expressive.
  */
 @Composable
 fun rememberGlassShimmerBrush(): Brush {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val base = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else OverlayShimmerBase
+    val highlight = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else OverlayShimmerHighlight
+
     if (LocalToBusReducedMotion.current) {
-        return remember { SolidColor(OverlayShimmerBase) }
+        return remember(base) { SolidColor(base) }
+    }
+    val colors = remember(base, highlight, isExpressive) {
+        if (isExpressive) listOf(base, highlight, base) else ShimmerGradientColors
     }
     val transition = rememberInfiniteTransition(label = "widget_glass_shimmer")
     val shift by transition.animateFloat(
@@ -357,7 +589,7 @@ fun rememberGlassShimmerBrush(): Brush {
         label = "widget_shimmer_shift",
     )
     return Brush.linearGradient(
-        colors = ShimmerGradientColors,
+        colors = colors,
         start = Offset(shift, shift * 0.45f),
         end = Offset(shift + 340f, shift * 0.45f + 220f),
     )
@@ -366,13 +598,20 @@ fun rememberGlassShimmerBrush(): Brush {
 @Composable
 fun GlassShimmerBox(
     modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp),
+    shape: Shape = RoundedCornerShape(14.dp),
     brush: Brush = rememberGlassShimmerBrush(),
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
     Box(
         modifier = modifier
             .background(brush, shape)
-            .border(1.dp, Color(0x18FFFFFF), shape),
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(1.dp, Color(0x18FFFFFF), shape)
+                },
+            ),
     )
 }
 
@@ -454,4 +693,3 @@ fun performLightHaptic(view: View, kind: LightHapticKind) {
     }
     view.performHapticFeedback(constant)
 }
-

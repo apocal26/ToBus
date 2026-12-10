@@ -49,8 +49,6 @@ import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.theme.AccentOrange
-import com.tobus.ui.theme.AccentRed
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
@@ -59,6 +57,7 @@ import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
+import com.tobus.ui.theme.ToBusThemeTokens
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -89,11 +88,12 @@ internal fun AlertLineSearchSection(
         when {
             isMetroQuery -> {
                 // Explicit warning card when user searches for Metro / M1
+                val orangeInk = ToBusThemeTokens.orangeInk
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(AccentOrange.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                        .border(1.dp, AccentOrange.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .background(orangeInk.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                        .border(1.dp, orangeInk.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                         .padding(12.dp)
                         .testTag("editor_metro_not_tracked_warning"),
                     verticalAlignment = Alignment.Top,
@@ -101,7 +101,7 @@ internal fun AlertLineSearchSection(
                     Icon(
                         imageVector = ToBusIcons.WarningAmber,
                         contentDescription = null,
-                        tint = AccentOrange,
+                        tint = orangeInk,
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(20.dp),
@@ -114,7 +114,7 @@ internal fun AlertLineSearchSection(
                                 "Metro line not supported",
                             ),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = AccentOrange,
+                            color = orangeInk,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -424,6 +424,7 @@ internal fun TimeWindowRangeRow(
             }
         }
 
+        val redInk = ToBusThemeTokens.redInk
         Surface(
             modifier = Modifier
                 .weight(1f)
@@ -432,7 +433,7 @@ internal fun TimeWindowRangeRow(
                 .testTag("${tagPrefix}_end"),
             shape = RoundedCornerShape(14.dp),
             color = GlassPillFill,
-            border = BorderStroke(1.dp, if (isValid) GlassPillBorder else AccentRed.copy(alpha = 0.7f)),
+            border = BorderStroke(1.dp, if (isValid) GlassPillBorder else redInk.copy(alpha = 0.7f)),
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -446,7 +447,7 @@ internal fun TimeWindowRangeRow(
                 Text(
                     text = window.formatEnd(),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (isValid) accentColor else AccentRed,
+                    color = if (isValid) accentColor else redInk,
                 )
             }
         }

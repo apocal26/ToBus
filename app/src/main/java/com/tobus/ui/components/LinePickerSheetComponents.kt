@@ -2,6 +2,7 @@ package com.tobus.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -64,10 +65,14 @@ import com.tobus.data.model.LineSummary
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.glassTactileSpring
 import com.tobus.ui.glass.liquidGlassRimBrush
+import androidx.compose.runtime.ReadOnlyComposable
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.GlassSliderBottom
 import com.tobus.ui.theme.GlassSliderMid
@@ -80,11 +85,32 @@ import com.tobus.ui.theme.ToBusThemeTokens
 
 internal val PillShape = RoundedCornerShape(999.dp)
 private val LineTileShape = RoundedCornerShape(14.dp)
-internal val RegularTileFill = Color(0xFF171C28)
-internal val RegularTileSelectedFill = Color(0xFF23293A)
-private val InactiveTileFill = Color(0xFF121620)
-private val RegularTileBorder = Color(0x22FFFFFF)
-private val InactiveTileBorder = Color(0x16FFFFFF)
+private val RawRegularTileFill = Color(0xFF171C28)
+private val RawRegularTileSelectedFill = Color(0xFF23293A)
+private val RawInactiveTileFill = Color(0xFF121620)
+private val RawRegularTileBorder = Color(0x22FFFFFF)
+private val RawInactiveTileBorder = Color(0x16FFFFFF)
+
+internal val RegularTileFill: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else RawRegularTileFill
+
+internal val RegularTileSelectedFill: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.primaryContainer else RawRegularTileSelectedFill
+
+private val InactiveTileFill: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else RawInactiveTileFill
+
+private val RegularTileBorder: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f) else RawRegularTileBorder
+
+private val InactiveTileBorder: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f) else RawInactiveTileBorder
+
 private val PickerSliderBrush = Brush.verticalGradient(
     colors = listOf(GlassSliderTop, GlassSliderMid, GlassSliderBottom),
 )
@@ -134,13 +160,16 @@ internal fun PickerSegmentedToggle(
     onSelect: (PickerTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val colorScheme = MaterialTheme.colorScheme
     val tabs = PickerTab.entries
     val selectedIdx = tabs.indexOf(selected).coerceAtLeast(0)
     Surface(
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(if (isExpressive) 52.dp else 48.dp),
         shape = PillShape,
-        color = RegularTileFill,
-        border = BorderStroke(1.dp, RegularTileBorder),
+        color = if (isExpressive) colorScheme.primaryContainer else RegularTileFill,
+        border = if (isExpressive) null else BorderStroke(1.dp, RegularTileBorder),
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -150,7 +179,11 @@ internal fun PickerSegmentedToggle(
             val slotW = maxWidth / tabs.size
             val indicatorX by animateDpAsState(
                 targetValue = slotW * selectedIdx,
-                animationSpec = glassSpring(),
+                animationSpec = when {
+                    isReducedMotion -> snap()
+                    isExpressive -> ExpressiveMotion.fastSpatial()
+                    else -> glassSpring()
+                },
                 label = "picker_tab_slider_x",
             )
             Box(
@@ -158,20 +191,40 @@ internal fun PickerSegmentedToggle(
                     .offset(x = indicatorX)
                     .width(slotW)
                     .fillMaxHeight()
-                    .background(
-                        brush = PickerSliderBrush,
-                        shape = PillShape,
-                    )
-                    .border(
-                        width = 1.dp,
-                        brush = PickerSliderRimBrush,
-                        shape = PillShape,
+                    .then(
+                        if (isExpressive) {
+                            Modifier.background(
+                                color = colorScheme.primary,
+                                shape = PillShape,
+                            )
+                        } else {
+                            Modifier
+                                .background(
+                                    brush = PickerSliderBrush,
+                                    shape = PillShape,
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    brush = PickerSliderRimBrush,
+                                    shape = PillShape,
+                                )
+                        },
                     ),
             )
             Row(modifier = Modifier.fillMaxSize()) {
                 tabs.forEach { tab ->
                     val isSelected = tab == selected
                     val interaction = remember { MutableInteractionSource() }
+                    val activeTint = if (isExpressive) {
+                        colorScheme.onPrimary
+                    } else {
+                        if (tab == PickerTab.LINES) ToBusThemeTokens.primaryAccent else ToBusThemeTokens.secondaryAccent
+                    }
+                    val inactiveTint = if (isExpressive) {
+                        colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                    } else {
+                        TextSubtitle
+                    }
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -191,18 +244,18 @@ internal fun PickerSegmentedToggle(
                                 Icons.Rounded.Place
                             },
                             contentDescription = null,
-                            tint = if (isSelected) {
-                                if (tab == PickerTab.LINES) ToBusThemeTokens.primaryAccent else ToBusThemeTokens.secondaryAccent
-                            } else {
-                                TextSubtitle
-                            },
-                            modifier = Modifier.size(16.dp),
+                            tint = if (isSelected) activeTint else inactiveTint,
+                            modifier = Modifier.size(if (isExpressive) 18.dp else 16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) TextPrimary else TextSubtitle,
+                            color = if (isSelected) {
+                                if (isExpressive) activeTint else TextPrimary
+                            } else {
+                                inactiveTint
+                            },
                         )
                     }
                 }
@@ -221,12 +274,14 @@ internal fun LineSectionHeader(
     onDoneReorder: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = if (isExpressive) 4.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -234,29 +289,53 @@ internal fun LineSectionHeader(
             Icon(
                 imageVector = Icons.Rounded.Star,
                 contentDescription = null,
-                tint = primaryAccent,
-                modifier = Modifier.size(15.dp),
+                tint = if (isExpressive) colorScheme.tertiary else primaryAccent,
+                modifier = Modifier.size(if (isExpressive) 17.dp else 15.dp),
             )
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (isFavoriteHeader) primaryAccent else TextSubtitle,
+            style = if (isExpressive) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
+            color = when {
+                isExpressive && isFavoriteHeader -> colorScheme.onSurface
+                isExpressive -> colorScheme.onSurfaceVariant
+                isFavoriteHeader -> primaryAccent
+                else -> TextSubtitle
+            },
         )
         Box(
             modifier = Modifier
-                .background(if (isFavoriteHeader) primaryAccent.copy(alpha = 0.14f) else Color(0x18FFFFFF), PillShape)
-                .border(
-                    width = 0.8.dp,
-                    color = if (isFavoriteHeader) primaryAccent.copy(alpha = 0.55f) else RegularTileBorder,
+                .background(
+                    color = when {
+                        isExpressive && isFavoriteHeader -> colorScheme.tertiaryContainer
+                        isExpressive -> colorScheme.surfaceContainerHighest
+                        isFavoriteHeader -> primaryAccent.copy(alpha = 0.14f)
+                        else -> Color(0x18FFFFFF)
+                    },
                     shape = PillShape,
                 )
-                .padding(horizontal = 7.dp, vertical = 1.dp),
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier.border(
+                            width = 0.8.dp,
+                            color = if (isFavoriteHeader) primaryAccent.copy(alpha = 0.55f) else RegularTileBorder,
+                            shape = PillShape,
+                        )
+                    },
+                )
+                .padding(horizontal = if (isExpressive) 9.dp else 7.dp, vertical = if (isExpressive) 2.dp else 1.dp),
         ) {
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isFavoriteHeader) primaryAccent else TextSubtitle,
+                color = when {
+                    isExpressive && isFavoriteHeader -> colorScheme.onTertiaryContainer
+                    isExpressive -> colorScheme.onSurfaceVariant
+                    isFavoriteHeader -> primaryAccent
+                    else -> TextSubtitle
+                },
             )
         }
         Spacer(modifier = Modifier.weight(1f))
@@ -304,29 +383,41 @@ internal fun FavoriteLineReorderBar(
     onMoveRight: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     val canMoveLeft = currentIndex > 0
     val canMoveRight = currentIndex in 0 until (totalCount - 1)
+    val barShape = if (isExpressive) RoundedCornerShape(22.dp) else LineTileShape
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(primaryAccent.copy(alpha = 0.10f), LineTileShape)
-            .border(1.dp, primaryAccent.copy(alpha = 0.36f), LineTileShape)
-            .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            .background(
+                color = if (isExpressive) colorScheme.primaryContainer else primaryAccent.copy(alpha = 0.10f),
+                shape = barShape,
+            )
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(1.dp, primaryAccent.copy(alpha = 0.36f), barShape)
+                },
+            )
+            .padding(start = 12.dp, end = 4.dp, top = if (isExpressive) 4.dp else 2.dp, bottom = if (isExpressive) 4.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .background(primaryAccent, PillShape)
-                .padding(horizontal = 9.dp, vertical = 3.dp),
+                .background(if (isExpressive) colorScheme.primary else primaryAccent, PillShape)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = lineCode,
                 style = MaterialTheme.typography.labelMedium,
-                color = onPrimaryAccent,
+                color = if (isExpressive) colorScheme.onPrimary else onPrimaryAccent,
                 maxLines = 1,
             )
         }
@@ -337,14 +428,14 @@ internal fun FavoriteLineReorderBar(
                     "Position ${currentIndex + 1} of $totalCount",
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = TextPrimary,
+                color = if (isExpressive) colorScheme.onPrimaryContainer else TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = tr("Tocca un'altra linea o usa le frecce", "Tap another line or use arrows"),
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSubtitle,
+                color = if (isExpressive) colorScheme.onPrimaryContainer.copy(alpha = 0.78f) else TextSubtitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -384,6 +475,8 @@ private fun ReorderStepCircleButton(
     } else {
         Modifier
     }
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .size(48.dp)
@@ -392,22 +485,36 @@ private fun ReorderStepCircleButton(
     ) {
         Box(
             modifier = Modifier
-                .size(30.dp)
+                .size(if (isExpressive) 34.dp else 30.dp)
                 .background(
-                    color = if (enabled) Color(0x1EFFFFFF) else Color(0x0AFFFFFF),
+                    color = if (isExpressive) {
+                        if (enabled) colorScheme.surfaceContainerLowest else colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
+                    } else {
+                        if (enabled) Color(0x1EFFFFFF) else Color(0x0AFFFFFF)
+                    },
                     shape = CircleShape,
                 )
-                .border(
-                    width = 0.75.dp,
-                    color = if (enabled) Color(0x30FFFFFF) else Color(0x12FFFFFF),
-                    shape = CircleShape,
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier.border(
+                            width = 0.75.dp,
+                            color = if (enabled) Color(0x30FFFFFF) else Color(0x12FFFFFF),
+                            shape = CircleShape,
+                        )
+                    },
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (enabled) TextPrimary else TextTertiary.copy(alpha = 0.45f),
+                tint = if (isExpressive) {
+                    if (enabled) colorScheme.onSurface else colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                } else {
+                    if (enabled) TextPrimary else TextTertiary.copy(alpha = 0.45f)
+                },
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -421,9 +528,18 @@ internal fun InactiveLinesSectionHeader(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val bgFill = InactiveTileFill
+    val bgBorder = InactiveTileBorder
+    val badgeBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else Color(0x14FFFFFF)
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = glassTactileSpring(),
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> ExpressiveMotion.fastSpatial()
+            else -> glassTactileSpring()
+        },
         label = "inactive_lines_chevron",
     )
     Row(
@@ -431,10 +547,12 @@ internal fun InactiveLinesSectionHeader(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .drawBehind {
-                val r = 14.dp.toPx()
+                val r = (if (isExpressive) 22.dp else 14.dp).toPx()
                 val cr = CornerRadius(r, r)
-                drawRoundRect(color = InactiveTileFill, cornerRadius = cr)
-                drawRoundRect(color = InactiveTileBorder, cornerRadius = cr, style = Stroke(width = 1.dp.toPx()))
+                drawRoundRect(color = bgFill, cornerRadius = cr)
+                if (!isExpressive) {
+                    drawRoundRect(color = bgBorder, cornerRadius = cr, style = Stroke(width = 1.dp.toPx()))
+                }
             }
             .clickable(
                 interactionSource = null,
@@ -454,9 +572,11 @@ internal fun InactiveLinesSectionHeader(
         )
         Box(
             modifier = Modifier
-                .background(Color(0x14FFFFFF), PillShape)
-                .border(0.8.dp, InactiveTileBorder, PillShape)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .background(badgeBg, PillShape)
+                .then(
+                    if (isExpressive) Modifier else Modifier.border(0.8.dp, bgBorder, PillShape),
+                )
+                .padding(horizontal = 9.dp, vertical = 2.dp),
         ) {
             Text(
                 text = count.toString(),
@@ -484,19 +604,27 @@ internal fun InactiveLinesSectionHeader(
 internal fun UpstreamGlobalCountsNoticeBanner(
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val bannerShape = if (isExpressive) RoundedCornerShape(22.dp) else LineTileShape
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(RegularTileFill, LineTileShape)
-            .border(1.dp, RegularTileBorder, LineTileShape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .background(
+                color = if (isExpressive) colorScheme.secondaryContainer else RegularTileFill,
+                shape = bannerShape,
+            )
+            .then(
+                if (isExpressive) Modifier else Modifier.border(1.dp, RegularTileBorder, bannerShape),
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
             imageVector = Icons.Rounded.Info,
             contentDescription = null,
-            tint = TextSubtitle,
+            tint = if (isExpressive) colorScheme.onSecondaryContainer else TextSubtitle,
             modifier = Modifier.size(16.dp),
         )
         Text(
@@ -505,7 +633,7 @@ internal fun UpstreamGlobalCountsNoticeBanner(
                 "Line vehicle counts are temporarily unavailable from GTT servers. Tap any line to view live vehicles on the map.",
             ),
             style = MaterialTheme.typography.bodySmall,
-            color = TextSubtitle,
+            color = if (isExpressive) colorScheme.onSecondaryContainer else TextSubtitle,
             modifier = Modifier.weight(1f),
         )
     }
@@ -608,51 +736,100 @@ private fun GlassLineTile(
         summary.activeVehicleCount == 1 -> tr("1 mezzo", "1 bus")
         else -> "${summary.activeVehicleCount} ${tr("mezzi", "buses")}"
     }
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    val fillColor = when {
-        isBeingReordered -> primaryAccent.copy(alpha = 0.28f)
-        isReorderMode -> primaryAccent.copy(alpha = 0.08f)
-        highlightedFavorite && isSelected -> primaryAccent.copy(alpha = 0.22f)
-        highlightedFavorite -> primaryAccent.copy(alpha = 0.12f)
-        isSelected -> RegularTileSelectedFill
-        isInactive -> InactiveTileFill
-        else -> RegularTileFill
+    val fillColor = if (isExpressive) {
+        when {
+            isBeingReordered || isSelected -> colorScheme.primary
+            isReorderMode -> colorScheme.secondaryContainer
+            highlightedFavorite -> colorScheme.tertiaryContainer
+            isInactive -> colorScheme.surfaceContainerLow
+            else -> colorScheme.surfaceContainerHigh
+        }
+    } else {
+        when {
+            isBeingReordered -> primaryAccent.copy(alpha = 0.28f)
+            isReorderMode -> primaryAccent.copy(alpha = 0.08f)
+            highlightedFavorite && isSelected -> primaryAccent.copy(alpha = 0.22f)
+            highlightedFavorite -> primaryAccent.copy(alpha = 0.12f)
+            isSelected -> RegularTileSelectedFill
+            isInactive -> InactiveTileFill
+            else -> RegularTileFill
+        }
     }
-    val borderColor = when {
-        isBeingReordered -> primaryAccent
-        isReorderMode -> primaryAccent.copy(alpha = 0.34f)
-        isSelected -> primaryAccent.copy(alpha = 0.72f)
-        highlightedFavorite -> primaryAccent.copy(alpha = 0.55f)
-        isInactive -> InactiveTileBorder
-        else -> RegularTileBorder
+    val drawExpressiveStroke = isExpressive && isBeingReordered
+    val borderColor = if (isExpressive) {
+        if (isBeingReordered) colorScheme.onPrimary.copy(alpha = 0.75f) else Color.Transparent
+    } else {
+        when {
+            isBeingReordered -> primaryAccent
+            isReorderMode -> primaryAccent.copy(alpha = 0.34f)
+            isSelected -> primaryAccent.copy(alpha = 0.72f)
+            highlightedFavorite -> primaryAccent.copy(alpha = 0.55f)
+            isInactive -> InactiveTileBorder
+            else -> RegularTileBorder
+        }
     }
     val borderWidthDp = when {
-        isBeingReordered -> 1.8.dp
+        isBeingReordered -> 2.dp
         isSelected || highlightedFavorite -> 1.2.dp
         else -> 1.dp
     }
+    val isBoldPrimaryExpressive = isExpressive && (isSelected || isBeingReordered)
     val dotColor = when {
-        summary.activeVehicleCount > 0 -> AccentEmerald
+        isBoldPrimaryExpressive && summary.activeVehicleCount > 0 -> colorScheme.onPrimary
+        isBoldPrimaryExpressive -> colorScheme.onPrimary.copy(alpha = 0.65f)
+        summary.activeVehicleCount > 0 -> ToBusThemeTokens.liveEmerald
         isNonLiveLine -> secondaryAccent
         else -> TextTertiary
     }
     val titleText = if (isSelected && !isReorderMode) "${summary.lineCode} ✓" else summary.lineCode
-    val titleColor = when {
-        isBeingReordered || isSelected || highlightedFavorite -> primaryAccent
-        isInactive -> TextBody
-        else -> TextPrimary
+    val titleColor = if (isExpressive) {
+        when {
+            isBeingReordered || isSelected -> colorScheme.onPrimary
+            highlightedFavorite -> colorScheme.onTertiaryContainer
+            isInactive -> TextBody
+            else -> colorScheme.onSurface
+        }
+    } else {
+        when {
+            isBeingReordered || isSelected || highlightedFavorite -> primaryAccent
+            isInactive -> TextBody
+            else -> TextPrimary
+        }
+    }
+    val starIdleColor = when {
+        isBoldPrimaryExpressive -> colorScheme.onPrimary.copy(alpha = 0.68f)
+        isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
+        else -> TextTertiary
+    }
+    val starActiveColor = when {
+        isBoldPrimaryExpressive -> colorScheme.onPrimary
+        isExpressive && highlightedFavorite -> colorScheme.tertiary
+        else -> primaryAccent
     }
     val starContentDesc = if (isFavorite) {
         tr("Rimuovi linea ${summary.lineCode} dalle preferite", "Remove line ${summary.lineCode} from favorites")
     } else {
         tr("Aggiungi linea ${summary.lineCode} alle preferite", "Add line ${summary.lineCode} to favorites")
     }
+    val isReducedMotion = LocalToBusReducedMotion.current
     val reorderScale by animateFloatAsState(
-        targetValue = if (isBeingReordered) 1.035f else 1f,
-        animationSpec = glassTactileSpring(),
+        targetValue = if (isBeingReordered) 1.045f else 1f,
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> ExpressiveMotion.fastSpatial()
+            else -> glassTactileSpring()
+        },
         label = "favorite_tile_reorder_scale_${summary.lineCode}",
     )
+    val tileCornerDp = if (isExpressive) {
+        if (isSelected || isBeingReordered) 24.dp else 20.dp
+    } else {
+        14.dp
+    }
     val tileInteractionModifier = if (onLongPressFavorite != null) {
         Modifier.combinedClickable(
             interactionSource = null,
@@ -678,19 +855,21 @@ private fun GlassLineTile(
 
     Box(
         modifier = modifier
-            .heightIn(min = 74.dp)
+            .heightIn(min = if (isExpressive) 82.dp else 74.dp)
             .graphicsLayer {
                 scaleX = reorderScale
                 scaleY = reorderScale
                 alpha = if (isReorderMode && !isBeingReordered) 0.76f else 1f
             }
             .drawWithCache {
-                val radiusPx = 14.dp.toPx()
+                val radiusPx = tileCornerDp.toPx()
                 val corner = CornerRadius(radiusPx, radiusPx)
                 val stroke = Stroke(width = borderWidthDp.toPx())
                 onDrawBehind {
                     drawRoundRect(color = fillColor, cornerRadius = corner)
-                    drawRoundRect(color = borderColor, cornerRadius = corner, style = stroke)
+                    if (!isExpressive || drawExpressiveStroke) {
+                        drawRoundRect(color = borderColor, cornerRadius = corner, style = stroke)
+                    }
                 }
             }
             .then(tileInteractionModifier)
@@ -716,7 +895,12 @@ private fun GlassLineTile(
             Text(
                 text = countLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (summary.activeVehicleCount > 0) TextSubtitle else TextTertiary,
+                color = when {
+                    isBoldPrimaryExpressive -> colorScheme.onPrimary.copy(alpha = 0.86f)
+                    isExpressive && highlightedFavorite -> colorScheme.onTertiaryContainer.copy(alpha = 0.82f)
+                    summary.activeVehicleCount > 0 -> TextSubtitle
+                    else -> TextTertiary
+                },
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -740,7 +924,9 @@ private fun GlassLineTile(
                     .align(Alignment.TopEnd)
                     .padding(top = 6.dp, end = 6.dp)
                     .background(
-                        color = if (isBeingReordered) primaryAccent else Color(0x22FFFFFF),
+                        color = if (isBeingReordered) primaryAccent
+                        else if (isExpressive) colorScheme.surfaceContainerHighest
+                        else Color(0x22FFFFFF),
                         shape = PillShape,
                     )
                     .padding(horizontal = 6.dp, vertical = 1.dp)
@@ -763,9 +949,9 @@ private fun GlassLineTile(
                     .semantics { contentDescription = starContentDesc }
                     .drawBehind {
                         if (isFavorite) {
-                            drawPath(path = starPath, color = primaryAccent)
+                            drawPath(path = starPath, color = starActiveColor)
                         } else {
-                            drawPath(path = starPath, color = TextTertiary, style = starOutlineStroke)
+                            drawPath(path = starPath, color = starIdleColor, style = starOutlineStroke)
                         }
                     }
                     .clickable(

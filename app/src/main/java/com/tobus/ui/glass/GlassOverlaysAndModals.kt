@@ -3,36 +3,17 @@ package com.tobus.ui.glass
 import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
-import androidx.core.view.WindowCompat
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.window.DialogWindowProvider
-import kotlinx.coroutines.launch
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -42,8 +23,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,27 +37,47 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.expressiveDefaultEffects
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.theme.OverlayCardDarkBottom
 import com.tobus.ui.theme.OverlayCardDarkTop
 import com.tobus.ui.theme.OverlayCardLightBottom
@@ -79,11 +85,12 @@ import com.tobus.ui.theme.OverlayCardLightTop
 import com.tobus.ui.theme.OverlayPillFill
 import com.tobus.ui.theme.OverlayPillPressedFill
 import com.tobus.ui.theme.TextPrimary
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.testTag
+import com.tobus.ui.theme.ToBusThemeTokens
+import kotlinx.coroutines.launch
 
 private val DirectionBadgeShape = RoundedCornerShape(10.dp)
 private val ModalDialogShape = RoundedCornerShape(28.dp)
+private val ExpressiveModalDialogShape = RoundedCornerShape(32.dp)
 
 private val PillTopSheenBrush = Brush.verticalGradient(
     colors = listOf(Color(0x16FFFFFF), Color.Transparent),
@@ -112,7 +119,9 @@ fun liquidGlassRimBrush(
 )
 
 /**
- * High-contrast Smoked / Liquid Glass pill surface for controls floating directly over the live map.
+ * Floating map control pill:
+ * - LIQUID_GLASS: High-contrast Smoked / Liquid Glass pill with specular border.
+ * - MATERIAL_EXPRESSIVE: Elevated Material You tonal container with subtle corner morph on press.
  */
 @Composable
 fun MapOverlayGlassPill(
@@ -121,9 +130,39 @@ fun MapOverlayGlassPill(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
+
+    val baseMod = if (onClick != null) {
+        modifier.glassInteractive(interactionSource = interactionSource, onClick = onClick)
+    } else {
+        modifier
+    }
+
+    if (isExpressive) {
+        val cs = MaterialTheme.colorScheme
+        val cornerDp by animateDpAsState(
+            targetValue = if (pressed) 16.dp else 30.dp,
+            animationSpec = expressiveFastSpatial(),
+            label = "exp_overlay_pill_corner",
+        )
+        val fill by animateColorAsState(
+            targetValue = if (pressed) cs.primaryContainer else cs.surfaceContainerHighest,
+            animationSpec = expressiveDefaultEffects(),
+            label = "exp_overlay_pill_fill",
+        )
+        Surface(
+            modifier = baseMod,
+            shape = RoundedCornerShape(cornerDp),
+            color = fill,
+            shadowElevation = if (pressed) 2.dp else 8.dp,
+        ) {
+            Box(content = content)
+        }
+        return
+    }
 
     val fill = when {
         pressed -> OverlayPillPressedFill
@@ -139,12 +178,6 @@ fun MapOverlayGlassPill(
     }
     val borderW = if (pressed) 1.5.dp else 1.dp
 
-    val baseMod = if (onClick != null) {
-        modifier.glassInteractive(interactionSource = interactionSource, onClick = onClick)
-    } else {
-        modifier
-    }
-
     Surface(
         modifier = baseMod,
         shape = PillShape,
@@ -159,8 +192,7 @@ fun MapOverlayGlassPill(
 }
 
 /**
- * Rounded tinted glass badge for Gold / Cyan route direction termini.
- * Keeps stop/terminus names crisp and scannable without ugly mid-sentence wrapping.
+ * Rounded tinted badge for route direction termini.
  */
 @Composable
 fun DirectionColorBadge(
@@ -169,18 +201,33 @@ fun DirectionColorBadge(
     modifier: Modifier = Modifier,
     prefix: String? = null,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val shape = if (isExpressive) PillShape else DirectionBadgeShape
     Row(
         modifier = modifier
-            .background(accent.copy(alpha = 0.16f), DirectionBadgeShape)
-            .border(1.dp, accent.copy(alpha = 0.50f), DirectionBadgeShape)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .background(accent.copy(alpha = if (isExpressive) 0.18f else 0.16f), shape)
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(1.dp, accent.copy(alpha = 0.50f), shape)
+                },
+            )
+            .padding(horizontal = if (isExpressive) 10.dp else 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(6.dp)
-                .background(accent, CircleShape),
+                .size(if (isExpressive) 7.dp else 6.dp)
+                .background(accent, CircleShape)
+                .then(
+                    if (isExpressive && !ToBusThemeTokens.isDarkSurface) {
+                        Modifier.border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), CircleShape)
+                    } else {
+                        Modifier
+                    },
+                ),
         )
         Text(
             text = if (prefix != null) "$prefix $label" else label,
@@ -198,9 +245,9 @@ fun DirectionColorBadge(
 val LocalGlassModalDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
- * True Dark Translucent Glass modal dialog with top specular border reflection,
- * optional ambient tint wash, edge-to-edge physical centering (including cutout displays),
- * and synchronized spring/scrim enter & exit animations.
+ * Dual-mode Modal Dialog:
+ * - LIQUID_GLASS: Dark Translucent Glass modal with top specular reflection.
+ * - MATERIAL_EXPRESSIVE: Material You `surfaceContainerHigh` 32dp modal with joyful spatial spring pop.
  */
 @Composable
 fun GlassModalDialog(
@@ -215,6 +262,8 @@ fun GlassModalDialog(
     dismissOnClickOutside: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val scope = rememberCoroutineScope()
     val isReducedMotion = LocalToBusReducedMotion.current
     val latestOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -265,7 +314,7 @@ fun GlassModalDialog(
         ),
     ) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        DisposableEffect(dialogWindow) {
+        DisposableEffect(dialogWindow, isDarkSurface) {
             dialogWindow?.let { win ->
                 win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
                 win.decorView.setPadding(0, 0, 0, 0)
@@ -310,17 +359,17 @@ fun GlassModalDialog(
                 ),
             )
         }
-        val accentWashBrush = remember(accentTint) {
+        val accentWashBrush = remember(accentTint, isExpressive) {
             accentTint?.let { tint ->
                 Brush.verticalGradient(
-                    colors = listOf(tint.copy(alpha = 0.14f), Color.Transparent),
+                    colors = listOf(tint.copy(alpha = if (isExpressive) 0.08f else 0.14f), Color.Transparent),
                     endY = 260f,
                 )
             }
         }
         val scrimInteraction = remember { MutableInteractionSource() }
 
-        LaunchedEffect(isReducedMotion) {
+        LaunchedEffect(isReducedMotion, isExpressive) {
             if (isReducedMotion) {
                 scrimAlpha.snapTo(1f)
                 entrance.snapTo(1f)
@@ -334,7 +383,11 @@ fun GlassModalDialog(
                 launch {
                     entrance.animateTo(
                         targetValue = 1f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 430f),
+                        animationSpec = if (isExpressive) {
+                            ExpressiveMotion.defaultSpatial()
+                        } else {
+                            spring(dampingRatio = 0.72f, stiffness = 430f)
+                        },
                     )
                 }
             }
@@ -342,9 +395,9 @@ fun GlassModalDialog(
 
         val density = LocalDensity.current
         val layoutDirection = LocalLayoutDirection.current
-        val slideOffsetPx = remember(density) { with(density) { 18.dp.toPx() } }
-        // Use permanent system bars + cutout (excluding IME) so vertical margins remain strictly symmetric
-        // and mathematically center the modal on physical screen height, while imePadding() lifts smoothly for keyboard.
+        val slideOffsetPx = remember(density, isExpressive) {
+            with(density) { (if (isExpressive) 26.dp else 18.dp).toPx() }
+        }
         val barInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
         val symmetricVerticalInset = maxOf(
             barInsets.calculateTopPadding(),
@@ -353,6 +406,9 @@ fun GlassModalDialog(
         val startInset = barInsets.calculateStartPadding(layoutDirection)
         val endInset = barInsets.calculateEndPadding(layoutDirection)
 
+        val expressiveBg = MaterialTheme.colorScheme.surfaceContainerHigh
+        val expressiveScrimMaxAlpha = if (isDarkSurface) 0.68f else 0.58f
+
         Box(
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -360,7 +416,8 @@ fun GlassModalDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind {
-                        drawRect(Color.Black.copy(alpha = (0.72f * scrimAlpha.value).coerceIn(0f, 1f)))
+                        val maxAlpha = if (isExpressive) expressiveScrimMaxAlpha else 0.72f
+                        drawRect(Color.Black.copy(alpha = (maxAlpha * scrimAlpha.value).coerceIn(0f, 1f)))
                     }
                     .clickable(
                         interactionSource = scrimInteraction,
@@ -387,44 +444,77 @@ fun GlassModalDialog(
                     .coerceAtMost(this.maxHeight)
 
                 CompositionLocalProvider(LocalGlassModalDismiss provides triggerAnimatedDismiss) {
-                    Box(
-                        modifier = modifier
-                            .widthIn(max = maxWidth)
-                            .fillMaxWidth()
-                            .then(
-                                if (fillMaxHeight) {
-                                    Modifier.height(cappedMaxHeight)
-                                } else {
-                                    Modifier.heightIn(max = cappedMaxHeight)
-                                },
-                            )
-                            .graphicsLayer {
-                                val p = entrance.value
-                                alpha = p.coerceIn(0f, 1f)
-                                val s = 0.94f + 0.06f * p
-                                scaleX = s
-                                scaleY = s
-                                translationY = slideOffsetPx * (1f - p)
-                            }
-                            .background(ModalGlassSurfaceBrush, ModalDialogShape)
-                            .then(
-                                if (accentWashBrush != null) {
-                                    Modifier.background(accentWashBrush, ModalDialogShape)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .border(1.2.dp, borderBrush, ModalDialogShape)
-                            .pointerInput(Unit) {
-                                detectTapGestures {}
+                    val dialogShape = if (isExpressive) ExpressiveModalDialogShape else ModalDialogShape
+                    val containerModifier = modifier
+                        .widthIn(max = maxWidth)
+                        .fillMaxWidth()
+                        .then(
+                            if (fillMaxHeight) {
+                                Modifier.height(cappedMaxHeight)
+                            } else {
+                                Modifier.heightIn(max = cappedMaxHeight)
                             },
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .then(if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                                .padding(contentPadding),
-                            content = content,
                         )
+                        .graphicsLayer {
+                            val p = entrance.value
+                            alpha = p.coerceIn(0f, 1f)
+                            val s = if (isExpressive) (0.88f + 0.12f * p) else (0.94f + 0.06f * p)
+                            scaleX = s
+                            scaleY = s
+                            translationY = slideOffsetPx * (1f - p)
+                        }
+
+                    if (isExpressive) {
+                        Surface(
+                            modifier = containerModifier.pointerInput(Unit) { detectTapGestures {} },
+                            shape = dialogShape,
+                            color = expressiveBg,
+                            shadowElevation = 12.dp,
+                            border = BorderStroke(
+                                0.75.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                            ),
+                        ) {
+                            Box(
+                                modifier = Modifier.then(
+                                    if (accentWashBrush != null) {
+                                        Modifier.background(accentWashBrush, dialogShape)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .then(if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                                        .padding(contentPadding),
+                                    content = content,
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = containerModifier
+                                .background(ModalGlassSurfaceBrush, dialogShape)
+                                .then(
+                                    if (accentWashBrush != null) {
+                                        Modifier.background(accentWashBrush, dialogShape)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .border(1.2.dp, borderBrush, dialogShape)
+                                .pointerInput(Unit) {
+                                    detectTapGestures {}
+                                },
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .then(if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                                    .padding(contentPadding),
+                                content = content,
+                            )
+                        }
                     }
                 }
             }
@@ -433,17 +523,43 @@ fun GlassModalDialog(
 }
 
 /**
- * Cohesive Liquid Glass pop-up / inspector container calibrated for both dark and light basemaps.
- * Shares the exact refractive specular rim and translucent smoked tint as the floating map pills.
+ * Pop-up / inspector overlay container:
+ * - LIQUID_GLASS: Smoked refractive glass surface calibrated for dark & light basemaps.
+ * - MATERIAL_EXPRESSIVE: Elevated Material You `surfaceContainerHigh` card with soft accent wash.
  */
 @Composable
 fun LiquidGlassOverlaySurface(
     isLightBasemap: Boolean,
     accentTint: Color? = null,
     modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(24.dp),
     content: @Composable BoxScope.() -> Unit,
 ) {
+    if (ToBusThemeTokens.isExpressive) {
+        val cs = MaterialTheme.colorScheme
+        val topWash = remember(accentTint) {
+            accentTint?.let { tint ->
+                Brush.verticalGradient(
+                    colors = listOf(tint.copy(alpha = 0.10f), Color.Transparent),
+                    endY = 200f,
+                )
+            }
+        }
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = cs.surfaceContainerHigh,
+            shadowElevation = 8.dp,
+            border = BorderStroke(0.75.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        ) {
+            Box(
+                modifier = if (topWash != null) Modifier.background(topWash) else Modifier,
+                content = content,
+            )
+        }
+        return
+    }
+
     val baseTop = if (isLightBasemap) OverlayCardLightTop else OverlayCardDarkTop
     val baseBottom = if (isLightBasemap) OverlayCardLightBottom else OverlayCardDarkBottom
     val baseBrush = remember(isLightBasemap) {

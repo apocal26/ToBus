@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.FavoriteStop
@@ -49,6 +50,8 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.ui.components.CreditsAndLicensesDialog
+import com.tobus.ui.expressive.ExpressiveActionCard
+import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassCard
@@ -72,6 +75,7 @@ import com.tobus.ui.viewmodel.ToBusUiState
 internal fun WidgetControlsColumn(
     uiState: ToBusUiState,
     onOpenLinePicker: () -> Unit,
+    onSelectAppVisualStyle: (AppVisualStyle) -> Unit = {},
     onSelectMapStyle: (MapStyle) -> Unit,
     onToggleVehicleLabels: (Boolean) -> Unit,
     onToggleRouteLine: (Boolean) -> Unit,
@@ -103,6 +107,8 @@ internal fun WidgetControlsColumn(
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     val settings = uiState.settings
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     var showCreditsDialog by rememberSaveable { mutableStateOf(false) }
@@ -126,6 +132,15 @@ internal fun WidgetControlsColumn(
             icon = ToBusIcons.AutoAwesome,
             accent = primaryAccent,
         ) {
+            AppVisualStylePickerSection(
+                selected = settings.appVisualStyle,
+                onSelect = onSelectAppVisualStyle,
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(12.dp))
+
             Text(
                 text = tr("Stile mappa", "Map style"),
                 style = MaterialTheme.typography.titleSmall,
@@ -158,81 +173,93 @@ internal fun WidgetControlsColumn(
 
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider(color = GlassBandBorder)
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(if (isExpressive) 12.dp else 4.dp))
 
             val dir0Short = uiState.terminusForDirection(0)?.let(::shortTurinPlaceName)
             val dir1Short = uiState.terminusForDirection(1)?.let(::shortTurinPlaceName)
-            DirectionColorsToggleRow(
-                dir0Name = dir0Short,
-                dir1Name = dir1Short,
-                palette = settings.routeColorPalette,
-                checked = settings.colorByDirection,
-                onCheckedChange = onToggleColorByDirection,
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-            HorizontalDivider(color = GlassBandBorder)
-            Spacer(modifier = Modifier.height(4.dp))
-
-            GlassToggleRow(
-                title = tr("Percorso linea", "Route line"),
-                subtitle = tr("Mostra il tracciato sotto ai mezzi", "Show the route line under vehicles"),
-                icon = ToBusIcons.MapRounded,
-                iconAccent = secondaryAccent,
-                checked = settings.showRouteLine,
-                onCheckedChange = onToggleRouteLine,
-                testTag = "toggle_route_line",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Fermate sul percorso", "Stops along route"),
-                subtitle = tr("Mostra i punti fermata sulla mappa", "Show stop markers on the map"),
-                icon = Icons.Rounded.Place,
-                iconAccent = secondaryAccent,
-                checked = settings.showStopsOnMap,
-                onCheckedChange = onToggleStopsOnMap,
-                testTag = "toggle_stops_on_map",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Numero vettura sui mezzi", "Fleet numbers on vehicles"),
-                subtitle = tr("Mostra la matricola GTT sulla mappa", "Show GTT fleet ID on the map"),
-                icon = ToBusIcons.vehicleForLine(settings.selectedLine),
-                iconAccent = secondaryAccent,
-                checked = settings.showVehicleLabels,
-                onCheckedChange = onToggleVehicleLabels,
-                testTag = "toggle_vehicle_labels",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Nascondi mezzi fermi", "Hide inactive vehicles"),
-                subtitle = tr("Esclude dalla mappa mezzi fermi o in deposito", "Hide stopped or depot vehicles from the map"),
-                icon = ToBusIcons.MyLocation,
-                iconAccent = secondaryAccent,
-                checked = settings.hideInactiveOnMap,
-                onCheckedChange = onToggleHideInactiveOnMap,
-                testTag = "toggle_hide_inactive_map",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Depositi GTT sulla mappa", "GTT depots on map"),
-                subtitle = tr("Evidenzia i piazzali e depositi di Torino", "Highlight Turin GTT yards and depots"),
-                icon = ToBusIcons.DirectionsBus,
-                iconAccent = primaryAccent,
-                checked = settings.showDepotsOnMap,
-                onCheckedChange = onToggleDepotsOnMap,
-                testTag = "toggle_depots_on_map",
-            )
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Schermo sempre acceso", "Keep screen on"),
-                subtitle = tr("Evita lo spegnimento mentre aspetti il mezzo", "Prevent screen timeout while waiting"),
-                icon = ToBusIcons.AutoAwesome,
-                iconAccent = secondaryAccent,
-                checked = settings.keepScreenOn,
-                onCheckedChange = onToggleKeepScreenOn,
-                testTag = "toggle_keep_screen_on",
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 0.dp),
+            ) {
+                DirectionColorsToggleRow(
+                    dir0Name = dir0Short,
+                    dir1Name = dir1Short,
+                    palette = settings.routeColorPalette,
+                    checked = settings.colorByDirection,
+                    onCheckedChange = onToggleColorByDirection,
+                    restingShape = expressiveGroupedShape(0, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+                if (!isExpressive) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    HorizontalDivider(color = GlassBandBorder)
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                GlassToggleRow(
+                    title = tr("Percorso linea", "Route line"),
+                    subtitle = tr("Mostra il tracciato sotto ai mezzi", "Show the route line under vehicles"),
+                    icon = ToBusIcons.MapRounded,
+                    iconAccent = secondaryAccent,
+                    checked = settings.showRouteLine,
+                    onCheckedChange = onToggleRouteLine,
+                    testTag = "toggle_route_line",
+                    restingShape = expressiveGroupedShape(1, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+                if (!isExpressive) SettingsRowDivider()
+                GlassToggleRow(
+                    title = tr("Fermate sul percorso", "Stops along route"),
+                    subtitle = tr("Mostra i punti fermata sulla mappa", "Show stop markers on the map"),
+                    icon = Icons.Rounded.Place,
+                    iconAccent = secondaryAccent,
+                    checked = settings.showStopsOnMap,
+                    onCheckedChange = onToggleStopsOnMap,
+                    testTag = "toggle_stops_on_map",
+                    restingShape = expressiveGroupedShape(2, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+                if (!isExpressive) SettingsRowDivider()
+                GlassToggleRow(
+                    title = tr("Numero vettura sui mezzi", "Fleet numbers on vehicles"),
+                    subtitle = tr("Mostra la matricola GTT sulla mappa", "Show GTT fleet ID on the map"),
+                    icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+                    iconAccent = secondaryAccent,
+                    checked = settings.showVehicleLabels,
+                    onCheckedChange = onToggleVehicleLabels,
+                    testTag = "toggle_vehicle_labels",
+                    restingShape = expressiveGroupedShape(3, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+                if (!isExpressive) SettingsRowDivider()
+                GlassToggleRow(
+                    title = tr("Nascondi mezzi fermi", "Hide inactive vehicles"),
+                    subtitle = tr("Esclude dalla mappa mezzi fermi o in deposito", "Hide stopped or depot vehicles from the map"),
+                    icon = ToBusIcons.MyLocation,
+                    iconAccent = secondaryAccent,
+                    checked = settings.hideInactiveOnMap,
+                    onCheckedChange = onToggleHideInactiveOnMap,
+                    testTag = "toggle_hide_inactive_map",
+                    restingShape = expressiveGroupedShape(4, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+                if (!isExpressive) SettingsRowDivider()
+                GlassToggleRow(
+                    title = tr("Depositi GTT sulla mappa", "GTT depots on map"),
+                    subtitle = tr("Evidenzia i piazzali e depositi di Torino", "Highlight Turin GTT yards and depots"),
+                    icon = ToBusIcons.DirectionsBus,
+                    iconAccent = primaryAccent,
+                    checked = settings.showDepotsOnMap,
+                    onCheckedChange = onToggleDepotsOnMap,
+                    testTag = "toggle_depots_on_map",
+                    restingShape = expressiveGroupedShape(5, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+                if (!isExpressive) SettingsRowDivider()
+                GlassToggleRow(
+                    title = tr("Schermo sempre acceso", "Keep screen on"),
+                    subtitle = tr("Evita lo spegnimento mentre aspetti il mezzo", "Prevent screen timeout while waiting"),
+                    icon = ToBusIcons.AutoAwesome,
+                    iconAccent = secondaryAccent,
+                    checked = settings.keepScreenOn,
+                    onCheckedChange = onToggleKeepScreenOn,
+                    testTag = "toggle_keep_screen_on",
+                    restingShape = expressiveGroupedShape(6, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+            }
         }
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -242,10 +269,12 @@ internal fun WidgetControlsColumn(
         val activeCategoriesCount = settings.notifyAlertCategories.size
         val enabledArrivalRules = uiState.stopArrivalAlertRules.count { it.enabled }
         val hasLiveTracking = uiState.activeLiveAlertRuleIds.isNotEmpty()
+        val orangeInk = ToBusThemeTokens.orangeInk
+        val liveEmerald = ToBusThemeTokens.liveEmerald
         SettingsSection(
             title = tr("NOTIFICHE E AVVISI", "NOTIFICATIONS & ALERTS"),
             icon = ToBusIcons.NotificationsActive,
-            accent = AccentOrange,
+            accent = orangeInk,
             trailingBadge = when {
                 enabledArrivalRules == 1 -> tr("1 attivo", "1 active")
                 enabledArrivalRules > 1 -> tr("$enabledArrivalRules attivi", "$enabledArrivalRules active")
@@ -282,80 +311,101 @@ internal fun WidgetControlsColumn(
                     "$enabledArrivalRules active rules",
                 )
             }
-            val arrivalAlertsInt = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .glassInteractive(arrivalAlertsInt, onClick = onOpenArrivalAlerts)
-                    .padding(vertical = 8.dp)
-                    .testTag("settings_open_arrival_alerts_row"),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 0.dp),
             ) {
-                AccentIconBadge(
-                    icon = ToBusIcons.vehicleForLine(settings.selectedLine),
-                    accent = if (hasLiveTracking) AccentEmerald else secondaryAccent,
-                    size = 38.dp,
-                    iconSize = 19.dp,
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr("Avvisi di arrivo alla fermata", "Stop arrival alerts"),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (isExpressive) {
+                    ExpressiveActionCard(
+                        title = tr("Avvisi di arrivo alla fermata", "Stop arrival alerts"),
+                        subtitle = arrivalAlertsSubtitle,
+                        icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+                        usePrimaryMedallion = hasLiveTracking,
+                        subtitleColor = if (hasLiveTracking) liveEmerald else null,
+                        trailingContentDescription = tr("Apri avvisi di arrivo alla fermata", "Open stop arrival alerts"),
+                        restingShape = expressiveGroupedShape(0, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+                        testTag = "settings_open_arrival_alerts_row",
+                        onClick = onOpenArrivalAlerts,
                     )
-                    Text(
-                        text = arrivalAlertsSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (hasLiveTracking) AccentEmerald else TextSubtitle,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                } else {
+                    val arrivalAlertsInt = remember { MutableInteractionSource() }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .glassInteractive(arrivalAlertsInt, onClick = onOpenArrivalAlerts)
+                            .padding(vertical = 8.dp)
+                            .testTag("settings_open_arrival_alerts_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AccentIconBadge(
+                            icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+                            accent = if (hasLiveTracking) liveEmerald else secondaryAccent,
+                            size = 38.dp,
+                            iconSize = 19.dp,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr("Avvisi di arrivo alla fermata", "Stop arrival alerts"),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = arrivalAlertsSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (hasLiveTracking) liveEmerald else TextSubtitle,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = tr("Apri avvisi di arrivo alla fermata", "Open stop arrival alerts"),
+                            tint = TextSubtitle,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    SettingsRowDivider()
+                }
+                GlassToggleRow(
+                    title = tr("Avvisi e deviazioni GTT", "GTT alerts & diversions"),
+                    subtitle = tr("Mostra gli avvisi sulla mappa e controlla le deviazioni", "Show alerts on the map and monitor diversions"),
+                    icon = ToBusIcons.WarningAmber,
+                    iconAccent = orangeInk,
+                    checked = settings.showServiceAlerts,
+                    onCheckedChange = onToggleShowServiceAlerts,
+                    testTag = "toggle_service_alerts",
+                    restingShape = expressiveGroupedShape(1, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+                if (!isExpressive) SettingsRowDivider()
+                val favLinesPreview = if (uiState.favoriteLines.isEmpty()) {
+                    tr(
+                        "Aggiungi almeno una linea ai preferiti (★) per ricevere notifiche",
+                        "Add at least one favorite line (★) to receive notifications",
+                    )
+                } else {
+                    val head = uiState.favoriteLines.take(5).joinToString(", ")
+                    val suffix = if (uiState.favoriteLines.size > 5) "…" else ""
+                    tr(
+                        "Solo nuovi avvisi per $head$suffix (senza ripetizioni)",
+                        "Only new alerts for $head$suffix (no duplicates)",
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = tr("Apri avvisi di arrivo alla fermata", "Open stop arrival alerts"),
-                    tint = TextSubtitle,
-                    modifier = Modifier.size(22.dp),
+                GlassToggleRow(
+                    title = tr("Notifiche linee preferite", "Favorite line notifications"),
+                    subtitle = favLinesPreview,
+                    icon = ToBusIcons.NotificationsActive,
+                    iconAccent = primaryAccent,
+                    checked = settings.notifyFavoriteLineAlerts,
+                    onCheckedChange = onToggleNotifyFavoriteLineAlerts,
+                    testTag = "toggle_notify_favorite_alerts",
+                    restingShape = expressiveGroupedShape(2, 3, outerRadius = 24.dp, innerRadius = 6.dp),
                 )
             }
-            SettingsRowDivider()
-            GlassToggleRow(
-                title = tr("Avvisi e deviazioni GTT", "GTT alerts & diversions"),
-                subtitle = tr("Mostra gli avvisi sulla mappa e controlla le deviazioni", "Show alerts on the map and monitor diversions"),
-                icon = ToBusIcons.WarningAmber,
-                iconAccent = AccentOrange,
-                checked = settings.showServiceAlerts,
-                onCheckedChange = onToggleShowServiceAlerts,
-                testTag = "toggle_service_alerts",
-            )
-            SettingsRowDivider()
-            val favLinesPreview = if (uiState.favoriteLines.isEmpty()) {
-                tr(
-                    "Aggiungi almeno una linea ai preferiti (★) per ricevere notifiche",
-                    "Add at least one favorite line (★) to receive notifications",
-                )
-            } else {
-                val head = uiState.favoriteLines.take(5).joinToString(", ")
-                val suffix = if (uiState.favoriteLines.size > 5) "…" else ""
-                tr(
-                    "Solo nuovi avvisi per $head$suffix (senza ripetizioni)",
-                    "Only new alerts for $head$suffix (no duplicates)",
-                )
-            }
-            GlassToggleRow(
-                title = tr("Notifiche linee preferite", "Favorite line notifications"),
-                subtitle = favLinesPreview,
-                icon = ToBusIcons.NotificationsActive,
-                iconAccent = primaryAccent,
-                checked = settings.notifyFavoriteLineAlerts,
-                onCheckedChange = onToggleNotifyFavoriteLineAlerts,
-                testTag = "toggle_notify_favorite_alerts",
-            )
             AnimatedVisibility(visible = settings.notifyFavoriteLineAlerts) {
                 NotifyAlertCategoriesChecklist(
                     selectedCategories = settings.notifyAlertCategories,
@@ -445,14 +495,23 @@ internal fun WidgetControlsColumn(
                     }
                     Box(
                         modifier = Modifier
-                            .background(GlassPillFill, RoundedCornerShape(999.dp))
-                            .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                            .background(
+                                color = if (isExpressive) colorScheme.secondaryContainer else GlassPillFill,
+                                shape = RoundedCornerShape(999.dp),
+                            )
+                            .then(
+                                if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                                },
+                            )
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         Text(
                             text = if (settings.hasSelectedLine) tr("Cambia", "Change") else tr("Scegli", "Choose"),
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimary,
+                            color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                         )
                     }
                 }
@@ -491,16 +550,25 @@ internal fun WidgetControlsColumn(
                     color = TextSubtitle,
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    uiState.favoriteStops.forEach { fav ->
+                Column(verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 8.dp)) {
+                    uiState.favoriteStops.forEachIndexed { favIdx, fav ->
                         val openInt = remember(fav.stopId) { MutableInteractionSource() }
-                        val shape = RoundedCornerShape(14.dp)
+                        val shape = if (isExpressive) {
+                            expressiveGroupedShape(favIdx, uiState.favoriteStops.size, outerRadius = 24.dp, innerRadius = 6.dp)
+                        } else {
+                            RoundedCornerShape(14.dp)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .glassInteractive(openInt, enableHoverScale = false) { onOpenFavoriteStop(fav) }
-                                .background(GlassRowFill, shape)
-                                .border(1.dp, GlassRowBorder, shape)
+                                .background(
+                                    color = if (isExpressive) colorScheme.surfaceContainerLowest else GlassRowFill,
+                                    shape = shape,
+                                )
+                                .then(
+                                    if (isExpressive) Modifier else Modifier.border(1.dp, GlassRowBorder, shape),
+                                )
                                 .padding(start = 10.dp, top = 8.dp, end = 6.dp, bottom = 8.dp)
                                 .testTag("studio_fav_stop_${fav.stopId}"),
                             verticalAlignment = Alignment.CenterVertically,

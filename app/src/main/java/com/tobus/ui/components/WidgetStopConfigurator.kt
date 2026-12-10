@@ -534,6 +534,7 @@ fun WidgetStopConfigurator(
                                     ) {
                                         if (favoriteLinesAtStop.isNotEmpty()) {
                                             val favBtnInt = remember { MutableInteractionSource() }
+                                            val amberInk = ToBusThemeTokens.amberInk
                                             Surface(
                                                 modifier = Modifier
                                                     .heightIn(min = 36.dp)
@@ -542,8 +543,8 @@ fun WidgetStopConfigurator(
                                                     }
                                                     .testTag("widget_stop_select_favorites_btn"),
                                                 shape = RoundedCornerShape(999.dp),
-                                                color = AccentGold.copy(alpha = 0.14f),
-                                                border = BorderStroke(0.75.dp, AccentGold.copy(alpha = 0.40f)),
+                                                color = amberInk.copy(alpha = 0.14f),
+                                                border = BorderStroke(0.75.dp, amberInk.copy(alpha = 0.40f)),
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -553,7 +554,7 @@ fun WidgetStopConfigurator(
                                                     Icon(
                                                         imageVector = Icons.Rounded.Star,
                                                         contentDescription = null,
-                                                        tint = AccentGold,
+                                                        tint = amberInk,
                                                         modifier = Modifier.size(13.dp),
                                                     )
                                                     Text(
@@ -641,7 +642,7 @@ fun WidgetStopConfigurator(
                                                     Icon(
                                                         imageVector = Icons.Rounded.Star,
                                                         contentDescription = null,
-                                                        tint = AccentGold,
+                                                        tint = ToBusThemeTokens.amberInk,
                                                         modifier = Modifier.size(14.dp),
                                                     )
                                                 }
@@ -670,7 +671,7 @@ fun WidgetStopConfigurator(
                                             "Select at least one line or switch back to \"All lines\".",
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = AccentGold,
+                                        color = ToBusThemeTokens.amberInk,
                                         modifier = Modifier.testTag("widget_stop_empty_selection_warning"),
                                     )
                                 }

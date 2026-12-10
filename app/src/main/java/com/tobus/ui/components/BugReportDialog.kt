@@ -301,7 +301,7 @@ fun BugReportDialog(
                 Text(
                     text = feedbackMessage.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = AccentEmerald,
+                    color = ToBusThemeTokens.liveEmerald,
                 )
             }
 

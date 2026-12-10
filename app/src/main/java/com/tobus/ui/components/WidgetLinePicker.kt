@@ -86,6 +86,7 @@ import com.tobus.data.model.tr
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
+import androidx.compose.runtime.ReadOnlyComposable
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
@@ -98,14 +99,26 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 
-private val WidgetPickerSurfaceColor = Color(0xFF0E111A)
-private val WidgetPickerTileShape = RoundedCornerShape(14.dp)
+private val WidgetPickerSurfaceColor: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFF0E111A)
+private val WidgetPickerTileShape = RoundedCornerShape(16.dp)
 private val WidgetPickerSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-private val RegularFill = Color(0xFF171C28)
-private val RegularSelectedFill = Color(0xFF1A2938)
-private val InactiveFill = Color(0xFF121620)
-private val RegularBorder = Color(0x24FFFFFF)
-private val InactiveBorder = Color(0x16FFFFFF)
+private val RegularFill: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF171C28)
+private val RegularSelectedFill: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.secondaryContainer else Color(0xFF1A2938)
+private val InactiveFill: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFF121620)
+private val RegularBorder: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f) else Color(0x24FFFFFF)
+private val InactiveBorder: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f) else Color(0x16FFFFFF)
 
 /**
  * In-app modal sheet wrapper used by WidgetStudioScreen when pinning a Map widget:
@@ -142,10 +155,11 @@ fun WidgetLinePickerSheet(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        val isExpressive = ToBusThemeTokens.isExpressive
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xB805070C))
+                .background(if (isExpressive) MaterialTheme.colorScheme.scrim.copy(alpha = 0.48f) else Color(0xB805070C))
                 .clickable(
                     interactionSource = scrimInteraction,
                     indication = null,
@@ -162,7 +176,10 @@ fun WidgetLinePickerSheet(
                 .testTag("widget_line_picker_sheet"),
             shape = WidgetPickerSheetShape,
             color = WidgetPickerSurfaceColor,
-            border = BorderStroke(1.dp, Color(0x2EFFFFFF)),
+            border = BorderStroke(
+                1.dp,
+                if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f) else Color(0x2EFFFFFF),
+            ),
         ) {
             AnimatedContent(
                 targetState = chosenLine,
@@ -412,10 +429,10 @@ fun WidgetLinePickerContent(
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color(0xFF141926),
-                unfocusedContainerColor = Color(0xFF141926),
+                focusedContainerColor = RegularFill,
+                unfocusedContainerColor = RegularFill,
                 focusedBorderColor = secondaryAccent.copy(alpha = 0.65f),
-                unfocusedBorderColor = Color(0x28FFFFFF),
+                unfocusedBorderColor = RegularBorder,
                 focusedTextColor = TextPrimary,
                 unfocusedTextColor = TextPrimary,
                 cursorColor = secondaryAccent,
@@ -553,7 +570,7 @@ fun WidgetLinePickerContent(
                         item(key = "hdr_active") {
                             SectionCaptionRow(
                                 label = tr("LINEE ATTIVE ORA (${nonFavActive.size})", "ACTIVE LINES NOW (${nonFavActive.size})"),
-                                accent = AccentEmerald,
+                                accent = ToBusThemeTokens.liveEmerald,
                                 showStar = false,
                             )
                         }
@@ -750,7 +767,7 @@ private fun WidgetLineTileRow(
                                 Box(
                                     modifier = Modifier
                                         .size(5.dp)
-                                        .background(AccentEmerald, CircleShape),
+                                        .background(ToBusThemeTokens.liveEmerald, CircleShape),
                                 )
                                 Text(
                                     text = "${item.activeVehicleCount}",

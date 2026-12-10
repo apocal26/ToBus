@@ -65,6 +65,7 @@ import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.util.CrashDiagnosticsStore
 import java.text.SimpleDateFormat
@@ -111,6 +112,11 @@ internal fun DebugStatusAndSourcesTab(
     val conn = outageSnap?.connectivity
     val probe = outageSnap?.lastNeutralProbe
     val mqtt = runtime?.mqtt
+    val okInk = ToBusThemeTokens.liveEmerald
+    val amberInk = ToBusThemeTokens.amberInk
+    val orangeInk = ToBusThemeTokens.orangeInk
+    val cyanInk = ToBusThemeTokens.cyanInk
+    val redInk = ToBusThemeTokens.redInk
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // 1. Network & Outage Detector
@@ -122,15 +128,15 @@ internal fun DebugStatusAndSourcesTab(
                 } else {
                     "Lettura…"
                 },
-                accent = if (conn?.isHealthyForOutageCheck == true) AccentEmerald else AccentOrange,
+                accent = if (conn?.isHealthyForOutageCheck == true) okInk else orangeInk,
             )
             DebugStatusRow(
                 label = "Probe internet neutrale",
                 value = probe?.let { "${if (it.reachable) "OK" else "FAIL"} (${it.detail})" } ?: "Non ancora eseguito",
                 accent = when {
                     probe == null -> TextSubtitle
-                    probe.reachable -> AccentEmerald
-                    else -> AccentRed
+                    probe.reachable -> okInk
+                    else -> redInk
                 },
             )
             val activeOutage = outageSnap?.activeOutage
@@ -142,9 +148,9 @@ internal fun DebugStatusAndSourcesTab(
                     else -> "ATTIVO · ${activeOutage.kind.labelIt}"
                 },
                 accent = when {
-                    activeOutage == null -> AccentEmerald
-                    activeOutage.isSimulated -> AccentGold
-                    else -> AccentRed
+                    activeOutage == null -> okInk
+                    activeOutage.isSimulated -> amberInk
+                    else -> redInk
                 },
             )
             if (outageSnap != null) {
@@ -162,7 +168,7 @@ internal fun DebugStatusAndSourcesTab(
             DebugStatusRow(
                 label = "Modalità / Polling",
                 value = "${uiState.settings.dataSourceMode.labelIt} · ogni ${uiState.settings.livePollInterval.labelIt}",
-                accent = AccentCyan,
+                accent = cyanInk,
             )
             DebugStatusRow(
                 label = "Flotta / Linea",
@@ -176,7 +182,7 @@ internal fun DebugStatusAndSourcesTab(
                     DebugStatusRow(
                         label = src.name,
                         value = src.detail,
-                        accent = if (src.isOnline) AccentEmerald else AccentRed,
+                        accent = if (src.isOnline) okInk else redInk,
                     )
                 }
             }
@@ -199,17 +205,17 @@ internal fun DebugStatusAndSourcesTab(
                 DebugStatusRow(
                     label = "Stato linea (tenuti / UI / scarti)",
                     value = "$keptCount tenuti · $shownCount in mappa · ${activeTraces.size - keptCount} esclusi",
-                    accent = AccentCyan,
+                    accent = cyanInk,
                 )
                 DebugStatusRow(
                     label = "Depositi OSM / Grace / Kin",
                     value = "OSM ${runtime.depotPolygonsLoaded}/${runtime.depotTotalCount} · grace=${runtime.verifiedGraceCount} · kin=${runtime.kinematicTrackedCount}",
-                    accent = if (runtime.depotPolygonsLoaded > 0) AccentEmerald else AccentGold,
+                    accent = if (runtime.depotPolygonsLoaded > 0) okInk else amberInk,
                 )
                 if (runtime.lastDepotLoadSummary.isNotBlank()) {
                     DebugDetailNote(
                         text = "Depositi OSM: ${runtime.lastDepotLoadSummary}",
-                        color = if (runtime.depotPolygonsLoaded > 0) AccentEmerald else AccentOrange,
+                        color = if (runtime.depotPolygonsLoaded > 0) okInk else orangeInk,
                     )
                 }
                 DebugDetailNote(
@@ -220,11 +226,11 @@ internal fun DebugStatusAndSourcesTab(
                 } else {
                     activeTraces.take(18).forEach { trace ->
                         val color = when {
-                            !trace.isKeptByPipeline && trace.verdictCode == "STAGED_RETAINED" -> AccentGold
-                            !trace.isKeptByPipeline -> AccentRed
-                            trace.showBlockedWarningOnMap || trace.isHoldover -> AccentGold
-                            trace.depotName != null || trace.isOffRoute -> AccentOrange
-                            else -> AccentEmerald
+                            !trace.isKeptByPipeline && trace.verdictCode == "STAGED_RETAINED" -> amberInk
+                            !trace.isKeptByPipeline -> redInk
+                            trace.showBlockedWarningOnMap || trace.isHoldover -> amberInk
+                            trace.depotName != null || trace.isOffRoute -> orangeInk
+                            else -> okInk
                         }
                         DebugDetailNote(
                             text = trace.formatForensicLine(hideInactiveOnMap = hideMap),
@@ -238,12 +244,12 @@ internal fun DebugStatusAndSourcesTab(
                 if (recentDrops.isNotEmpty()) {
                     DebugDetailNote(
                         text = "— Ultimi scarti/rimozioni (${recentDrops.size}) —",
-                        color = AccentGold,
+                        color = amberInk,
                     )
                     recentDrops.take(6).forEach { drop ->
                         DebugDetailNote(
                             text = drop.formatLine(dropTimeFmt),
-                            color = AccentOrange,
+                            color = orangeInk,
                         )
                     }
                 }
@@ -258,7 +264,7 @@ internal fun DebugStatusAndSourcesTab(
                 DebugStatusRow(
                     label = "Stato WS / Profilo",
                     value = "${if (mqtt.isConnected) "CONNESSO" else if (mqtt.isActiveDesired) "IN CONN." else "SPENTO"} · ${mqtt.profileLabel}",
-                    accent = if (mqtt.isConnected) AccentEmerald else if (mqtt.isActiveDesired) AccentGold else TextSubtitle,
+                    accent = if (mqtt.isConnected) okInk else if (mqtt.isActiveDesired) amberInk else TextSubtitle,
                 )
                 DebugStatusRow(
                     label = "Messaggi / Parse / Cache",
@@ -268,7 +274,7 @@ internal fun DebugStatusAndSourcesTab(
                 DebugStatusRow(
                     label = "SUBACK / Riconnessioni",
                     value = "ok=${mqtt.subAckAccepted} · rej=${mqtt.subAckRejected} · retry=${mqtt.reconnectAttempts}",
-                    accent = if (mqtt.subAckRejected > 0 && mqtt.subAckAccepted == 0) AccentRed else TextBody,
+                    accent = if (mqtt.subAckRejected > 0 && mqtt.subAckAccepted == 0) redInk else TextBody,
                 )
                 DebugStatusRow(
                     label = "MaTO GraphQL ep/query",
@@ -279,7 +285,7 @@ internal fun DebugStatusAndSourcesTab(
                     DebugDetailNote(text = "Ultimo topic: $topic")
                 }
                 mqtt.lastError?.let { err ->
-                    DebugDetailNote(text = "Ultimo errore MQTT: $err", color = AccentOrange)
+                    DebugDetailNote(text = "Ultimo errore MQTT: $err", color = orangeInk)
                 }
             }
         }
@@ -299,7 +305,7 @@ internal fun DebugStatusAndSourcesTab(
             DebugStatusRow(
                 label = "Catalogo linee",
                 value = "$activeLinesCount attive · $inactiveLinesCount a 0 mezzi",
-                accent = AccentCyan,
+                accent = cyanInk,
             )
             val lastCheckLabel = if (snapshot.lastAlertCheckMillis > 0L) {
                 " · ultimo ${SimpleDateFormat("HH:mm", Locale.ITALY).format(java.util.Date(snapshot.lastAlertCheckMillis))}"
@@ -309,7 +315,7 @@ internal fun DebugStatusAndSourcesTab(
             DebugStatusRow(
                 label = "Notifiche preferite",
                 value = "${if (snapshot.permissionGranted) "Permesso OK" else "No perm."} · ${if (snapshot.notifyEnabled) "ON" else "OFF"} · Alarm ${if (snapshot.alarmScheduled) "OK" else "no"} · Job ${if (snapshot.jobScheduled) "#${FavoriteAlertsScheduler.JOB_ID}" else "no"}$lastCheckLabel",
-                accent = if (snapshot.permissionGranted && snapshot.notifyEnabled) AccentEmerald else TextSubtitle,
+                accent = if (snapshot.permissionGranted && snapshot.notifyEnabled) okInk else TextSubtitle,
             )
             DebugStatusRow(
                 label = "Anti-ripetizione",
@@ -319,7 +325,7 @@ internal fun DebugStatusAndSourcesTab(
             DebugStatusRow(
                 label = "Preferite (★)",
                 value = if (snapshot.favoriteLines.isEmpty()) "Nessuna" else snapshot.favoriteLines.joinToString(", "),
-                accent = if (snapshot.favoriteLines.isEmpty()) AccentGold else TextPrimary,
+                accent = if (snapshot.favoriteLines.isEmpty()) amberInk else TextPrimary,
             )
         }
     }
@@ -349,6 +355,11 @@ internal fun DebugTestsTab(
     onToggleIncludeBetaUpdates: (Boolean) -> Unit = {},
     onGenerateTestCrash: () -> Unit = {},
 ) {
+    val cyanInk = ToBusThemeTokens.cyanInk
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val orangeInk = ToBusThemeTokens.orangeInk
+    val amberInk = ToBusThemeTokens.amberInk
+    val redInk = ToBusThemeTokens.redInk
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DebugGroupHeader("LINGUA INTERFACCIA (TEST LOCALIZZAZIONE)")
         DebugLanguageOverrideSelector(
@@ -361,7 +372,7 @@ internal fun DebugTestsTab(
             title = "Test completo fonti + probe internet",
             subtitle = "Interroga in parallelo rete neutrale, GTT, BusOne, TripUpdates, Avvisi e MaTO",
             icon = ToBusIcons.Sensors,
-            accent = AccentCyan,
+            accent = cyanInk,
             enabled = !isRunningAction,
             testTag = "debug_full_sources_probe",
             onClick = onRunFullSourcesProbe,
@@ -370,7 +381,7 @@ internal fun DebugTestsTab(
             title = "Riconnetti stream MaTO MQTT",
             subtitle = "Azzera il backoff e riapre il WebSocket 5T /scre sulla linea corrente",
             icon = Icons.Rounded.Refresh,
-            accent = AccentEmerald,
+            accent = liveEmerald,
             enabled = !isRunningAction,
             testTag = "debug_reconnect_mqtt",
             onClick = onReconnectMqtt,
@@ -379,7 +390,7 @@ internal fun DebugTestsTab(
             title = if (isSimulatedOutageEnabled) "Disattiva simulazione disservizio GTT" else "Simula avviso disservizio GTT",
             subtitle = if (isSimulatedOutageEnabled) "Rimuove subito il banner di test dalla mappa" else "Mostra il banner di disservizio GTT sulla mappa per testarne la grafica",
             icon = ToBusIcons.WarningAmber,
-            accent = if (isSimulatedOutageEnabled) AccentOrange else AccentGold,
+            accent = if (isSimulatedOutageEnabled) orangeInk else amberInk,
             enabled = !isRunningAction,
             testTag = "debug_toggle_simulated_outage",
             onClick = onToggleSimulatedOutage,
@@ -388,7 +399,7 @@ internal fun DebugTestsTab(
             title = "Reset stato GPS fermi e disservizi",
             subtitle = "Azzera SourceHealthTracker, cronologia movimento e contatori outage",
             icon = Icons.Rounded.Delete,
-            accent = AccentOrange,
+            accent = orangeInk,
             enabled = !isRunningAction,
             testTag = "debug_reset_trackers",
             onClick = onResetTrackers,
@@ -399,7 +410,7 @@ internal fun DebugTestsTab(
             title = "Forza ricarica percorso (Linea $targetTestLine)",
             subtitle = "Salta RAM/disco e registra provider, fallback, direzioni e fermate",
             icon = ToBusIcons.MapRounded,
-            accent = AccentCyan,
+            accent = cyanInk,
             enabled = !isRunningAction,
             testTag = "debug_diagnose_route",
             onClick = onDiagnoseRouteFetch,
@@ -408,7 +419,7 @@ internal fun DebugTestsTab(
             title = "Verifica normalizzazione & duplicati linee",
             subtitle = "Controlla 17/ vs 17B, +, M1/METRO e scansiona il catalogo attivo",
             icon = Icons.Rounded.CheckCircle,
-            accent = AccentEmerald,
+            accent = liveEmerald,
             enabled = !isRunningAction,
             testTag = "debug_audit_line_duplicates",
             onClick = onRunLineNormalizationAudit,
@@ -417,7 +428,7 @@ internal fun DebugTestsTab(
             title = "Aggiorna tutti i widget Home ora",
             subtitle = "Forza il refresh di Mappa, Fermate e Avvisi preferite",
             icon = ToBusIcons.Widgets,
-            accent = AccentGold,
+            accent = amberInk,
             enabled = !isRunningAction,
             testTag = "debug_refresh_widgets",
             onClick = onRefreshAllWidgets,
@@ -428,7 +439,7 @@ internal fun DebugTestsTab(
             title = "Invia notifica di test (Linea $targetTestLine)",
             subtitle = "Usa il canale reale e apre gli avvisi al tocco",
             icon = Icons.Rounded.Notifications,
-            accent = AccentGold,
+            accent = amberInk,
             enabled = !isRunningAction,
             testTag = "debug_send_test_notification",
             onClick = onSendTestNotification,
@@ -437,7 +448,7 @@ internal fun DebugTestsTab(
             title = "Test anti-ripetizione (ID rigenerato)",
             subtitle = "Simula 3 giorni: nuovo → stesso testo con nuovo ID → ritocco",
             icon = Icons.Rounded.CheckCircle,
-            accent = AccentEmerald,
+            accent = liveEmerald,
             enabled = !isRunningAction,
             testTag = "debug_test_antirepeat",
             onClick = onRunAntiRepeatSelfTest,
@@ -446,7 +457,7 @@ internal fun DebugTestsTab(
             title = "Forza controllo avvisi GTT ora",
             subtitle = "Scarica feed GTFS-RT, classifica le 5 categorie e avvia notifiche",
             icon = Icons.Rounded.Refresh,
-            accent = AccentCyan,
+            accent = cyanInk,
             enabled = !isRunningAction,
             testTag = "debug_force_alerts_check",
             onClick = onForceAlertsCheck,
@@ -455,7 +466,7 @@ internal fun DebugTestsTab(
             title = "Azzera impronte avvisi già visti",
             subtitle = "Permette di ricevere di nuovo gli avvisi reali al prossimo controllo",
             icon = Icons.Rounded.Delete,
-            accent = AccentRed,
+            accent = redInk,
             enabled = !isRunningAction,
             testTag = "debug_reset_seen_alerts",
             onClick = onClearSeenAlerts,
@@ -467,12 +478,12 @@ internal fun DebugTestsTab(
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .background(
-                    if (includeBetaUpdates) AccentGold.copy(alpha = 0.14f) else GlassRowFill,
+                    if (includeBetaUpdates) amberInk.copy(alpha = 0.14f) else GlassRowFill,
                     RoundedCornerShape(14.dp),
                 )
                 .border(
                     1.dp,
-                    if (includeBetaUpdates) AccentGold.copy(alpha = 0.45f) else GlassRowBorder,
+                    if (includeBetaUpdates) amberInk.copy(alpha = 0.45f) else GlassRowBorder,
                     RoundedCornerShape(14.dp),
                 )
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -505,7 +516,7 @@ internal fun DebugTestsTab(
             LiquidGlassSwitch(
                 checked = includeBetaUpdates,
                 onCheckedChange = onToggleIncludeBetaUpdates,
-                accentColor = AccentGold,
+                accentColor = amberInk,
                 modifier = Modifier.testTag("debug_toggle_beta_updates"),
             )
         }
@@ -513,7 +524,7 @@ internal fun DebugTestsTab(
             title = "Cambia repository GitHub",
             subtitle = "Attuale: ${currentGithubRepo.ifBlank { BuildConfig.GITHUB_REPO }}",
             icon = ToBusIcons.SystemUpdate,
-            accent = AccentCyan,
+            accent = cyanInk,
             enabled = !isRunningAction,
             testTag = "debug_edit_github_repo",
             onClick = onEditGithubRepo,
@@ -524,7 +535,7 @@ internal fun DebugTestsTab(
             title = "Genera crash di test (sicuro, senza chiudere)",
             subtitle = "Salva un finto report [TEST] su disco per verificare copia, visualizzazione e file .txt",
             icon = ToBusIcons.WarningAmber,
-            accent = AccentRed,
+            accent = redInk,
             enabled = !isRunningAction,
             testTag = "debug_generate_test_crash",
             onClick = onGenerateTestCrash,
@@ -542,6 +553,13 @@ internal fun DebugLogViewerTab(
     onClearLogs: () -> Unit,
 ) {
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.ITALY) }
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val okInk = ToBusThemeTokens.liveEmerald
+    val amberInk = ToBusThemeTokens.amberInk
+    val cyanInk = ToBusThemeTokens.cyanInk
+    val redInk = ToBusThemeTokens.redInk
+    val logBoxBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xD6080C15)
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Filter chips row
         Row(
@@ -560,12 +578,12 @@ internal fun DebugLogViewerTab(
                             onSelectFilter(filter)
                         }
                         .background(
-                            if (selected) AccentCyan.copy(alpha = 0.22f) else GlassPillFill,
+                            if (selected) cyanInk.copy(alpha = 0.22f) else GlassPillFill,
                             RoundedCornerShape(999.dp),
                         )
                         .border(
                             1.dp,
-                            if (selected) AccentCyan.copy(alpha = 0.65f) else GlassPillBorder,
+                            if (selected) cyanInk.copy(alpha = 0.65f) else GlassPillBorder,
                             RoundedCornerShape(999.dp),
                         )
                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -574,7 +592,7 @@ internal fun DebugLogViewerTab(
                     Text(
                         text = filter.labelIt,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) AccentCyan else TextBody,
+                        color = if (selected) cyanInk else TextBody,
                     )
                 }
             }
@@ -588,7 +606,7 @@ internal fun DebugLogViewerTab(
             DebugSmallActionPill(
                 label = "Copia report",
                 icon = ToBusIcons.ContentCopy,
-                accent = AccentGold,
+                accent = amberInk,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("debug_copy_report_button"),
@@ -597,14 +615,14 @@ internal fun DebugLogViewerTab(
             DebugSmallActionPill(
                 label = "Aggiorna",
                 icon = Icons.Rounded.Refresh,
-                accent = AccentCyan,
+                accent = cyanInk,
                 modifier = Modifier.testTag("debug_refresh_logs_button"),
                 onClick = onRefreshLogs,
             )
             DebugSmallActionPill(
                 label = "Pulisci",
                 icon = Icons.Rounded.Delete,
-                accent = AccentRed,
+                accent = redInk,
                 modifier = Modifier.testTag("debug_clear_logs_button"),
                 onClick = onClearLogs,
             )
@@ -614,7 +632,7 @@ internal fun DebugLogViewerTab(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xD6080C15), RoundedCornerShape(14.dp))
+                .background(logBoxBg, RoundedCornerShape(14.dp))
                 .border(1.dp, GlassPillBorder, RoundedCornerShape(14.dp))
                 .padding(10.dp)
                 .testTag("debug_event_log_list"),
@@ -632,10 +650,10 @@ internal fun DebugLogViewerTab(
             } else {
                 entries.take(160).forEach { entry ->
                     val severityColor = when (entry.severity) {
-                        DiagSeverity.OK -> AccentEmerald
-                        DiagSeverity.WARN -> AccentGold
-                        DiagSeverity.ERROR -> AccentRed
-                        DiagSeverity.INFO -> AccentCyan
+                        DiagSeverity.OK -> okInk
+                        DiagSeverity.WARN -> amberInk
+                        DiagSeverity.ERROR -> redInk
+                        DiagSeverity.INFO -> cyanInk
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
@@ -680,7 +698,7 @@ internal fun buildFullDiagnosticReportText(
     val header = buildList {
         add("App: ToBus v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}")
         add("Linea attiva: ${s.selectedLine.ifBlank { "-" }} (${uiState.lineVehicles.size} mezzi UI) · Flotta rete: ${uiState.totalCityVehicles} · Modalità: ${s.dataSourceMode.id} · Poll: ${s.livePollInterval.seconds}s")
-        add("Impostazioni: hideInactiveMap=${s.hideInactiveOnMap} hideInactiveWidget=${s.hideInactiveInWidget} showDepots=${s.showDepotsOnMap} showStops=${s.showStopsOnMap} showRoute=${s.showRouteLine} widgetRoute=${s.showRouteInWidget} widgetFavStops=${s.showFavoriteStopsInWidget} mapStyle=${s.mapStyle.id} palette=${s.routeColorPalette.id} notifyFav=${s.notifyFavoriteLineAlerts} notifyCats=${s.notifyAlertCategories.joinToString(",") { it.id }}")
+        add("Impostazioni: hideInactiveMap=${s.hideInactiveOnMap} hideInactiveWidget=${s.hideInactiveInWidget} showDepots=${s.showDepotsOnMap} showStops=${s.showStopsOnMap} showRoute=${s.showRouteLine} widgetRoute=${s.showRouteInWidget} widgetFavStops=${s.showFavoriteStopsInWidget} mapStyle=${s.mapStyle.id} visualStyle=${s.appVisualStyle.id} palette=${s.routeColorPalette.id} notifyFav=${s.notifyFavoriteLineAlerts} notifyCats=${s.notifyAlertCategories.joinToString(",") { it.id }}")
         add("Catalogo: ${uiState.allActiveLines.count { it.activeVehicleCount > 0 }} attive, ${uiState.allActiveLines.count { it.activeVehicleCount == 0 }} inattive · Preferite: ${snapshot.favoriteLines.joinToString(",").ifBlank { "nessuna" }}")
         if (outage != null) {
             add("Rete: ${outage.connectivity.transportLabel} (conn=${outage.connectivity.isConnected}, valid=${outage.connectivity.isValidated}, captive=${outage.connectivity.isCaptivePortal})")
@@ -826,7 +844,7 @@ private fun DebugSectionCard(
         Text(
             text = title.uppercase(Locale.ITALY),
             style = MaterialTheme.typography.labelSmall,
-            color = AccentGold,
+            color = ToBusThemeTokens.amberInk,
         )
         content()
     }
@@ -976,11 +994,14 @@ private fun DebugLanguageOverrideSelector(
 ) {
     val activeLabel = if (AppLocale.isItalian()) "Italiano" else "English"
     val systemLabel = if (AppLocale.isSystemItalian()) "Italiano" else "English (${Locale.getDefault().language})"
+    val amberInk = ToBusThemeTokens.amberInk
+    val cyanInk = ToBusThemeTokens.cyanInk
+    val okInk = ToBusThemeTokens.liveEmerald
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(GlassPillFill, RoundedCornerShape(16.dp))
-            .border(1.dp, AccentGold.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
+            .border(1.dp, amberInk.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("debug_language_override_card"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -998,7 +1019,7 @@ private fun DebugLanguageOverrideSelector(
             Text(
                 text = "Attiva: $activeLabel",
                 style = MaterialTheme.typography.labelSmall,
-                color = AccentGold,
+                color = amberInk,
             )
         }
         Text(
@@ -1014,9 +1035,9 @@ private fun DebugLanguageOverrideSelector(
                 val isSelected = mode == selectedMode
                 val interaction = remember(mode.id) { MutableInteractionSource() }
                 val accent = when (mode) {
-                    DebugLocaleMode.AUTO -> AccentCyan
-                    DebugLocaleMode.ITALIAN -> AccentEmerald
-                    DebugLocaleMode.ENGLISH -> AccentGold
+                    DebugLocaleMode.AUTO -> cyanInk
+                    DebugLocaleMode.ITALIAN -> okInk
+                    DebugLocaleMode.ENGLISH -> amberInk
                 }
                 Box(
                     modifier = Modifier

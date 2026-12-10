@@ -1,5 +1,6 @@
 package com.tobus.data.preferences
 
+import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.FavoriteStop
@@ -94,6 +95,9 @@ internal fun ToBusPreferences.readSettings(): UserWidgetSettings {
     return UserWidgetSettings(
         selectedLine = migratedSelected,
         mapStyle = MapStyle.fromId(prefs.getString(ToBusPreferences.KEY_MAP_STYLE, MapStyle.DARK.id)),
+        appVisualStyle = AppVisualStyle.fromId(
+            prefs.getString(ToBusPreferences.KEY_APP_VISUAL_STYLE, AppVisualStyle.LIQUID_GLASS.id),
+        ),
         cameraMode = WidgetCameraMode.fromId(
             prefs.getString(ToBusPreferences.KEY_CAMERA_MODE, WidgetCameraMode.AUTO_FIT_BUSES.id),
         ),
@@ -156,6 +160,7 @@ internal fun ToBusPreferences.saveSettings(s: UserWidgetSettings) {
     prefs.edit()
         .putString(ToBusPreferences.KEY_LINE, s.selectedLine.trim().uppercase())
         .putString(ToBusPreferences.KEY_MAP_STYLE, s.mapStyle.id)
+        .putString(ToBusPreferences.KEY_APP_VISUAL_STYLE, s.appVisualStyle.id)
         .putString(ToBusPreferences.KEY_CAMERA_MODE, s.cameraMode.id)
         .putLong(ToBusPreferences.KEY_FIXED_LAT, java.lang.Double.doubleToRawLongBits(s.fixedCamera.centerLat))
         .putLong(ToBusPreferences.KEY_FIXED_LON, java.lang.Double.doubleToRawLongBits(s.fixedCamera.centerLon))

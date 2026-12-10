@@ -7,6 +7,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -71,7 +74,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tobus.data.network.AppUpdateChecker
@@ -80,11 +85,13 @@ import com.tobus.data.network.UpdateInstallState
 import com.tobus.ui.components.LinePickerSheet
 import com.tobus.ui.components.UpdateAvailableDialog
 import java.io.File
+import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.glassTactileSpring
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.theme.GlassRootBlack
 import com.tobus.ui.theme.GlassSliderBottom
 import com.tobus.ui.theme.GlassSliderMid
 import com.tobus.ui.theme.GlassSliderTop
@@ -154,14 +161,28 @@ internal fun ToBusAppOverlays(
     onCloseLinePicker: () -> Unit,
 ) {
     val appContext = LocalContext.current
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
+    val overlayScaleSpring = if (isExpressive) ExpressiveMotion.defaultSpatial<Float>() else spring(dampingRatio = 0.78f, stiffness = 430f)
+    val overlaySlideSpring = if (isExpressive) ExpressiveMotion.defaultSpatial<androidx.compose.ui.unit.IntOffset>() else spring(dampingRatio = 0.78f, stiffness = 430f)
+    val sheetEnter = if (isReducedMotion) {
+        EnterTransition.None
+    } else {
+        fadeIn(animationSpec = tween(durationMillis = 160)) +
+            scaleIn(initialScale = if (isExpressive) 0.93f else 0.96f, animationSpec = overlayScaleSpring) +
+            slideInVertically(animationSpec = overlaySlideSpring) { it / 4 }
+    }
+    val sheetExit = if (isReducedMotion) {
+        ExitTransition.None
+    } else {
+        fadeOut(animationSpec = tween(durationMillis = 135)) +
+            scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
+            slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 }
+    }
     AnimatedVisibility(
         visible = showLinePicker,
-        enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
-            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
-            slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 4 },
-        exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
-            scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
-            slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 },
+        enter = sheetEnter,
+        exit = sheetExit,
         modifier = Modifier.fillMaxSize(),
     ) {
         LinePickerHost(
@@ -174,12 +195,8 @@ internal fun ToBusAppOverlays(
 
     AnimatedVisibility(
         visible = pendingPinMapPreviewSize != null,
-        enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
-            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
-            slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 4 },
-        exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
-            scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
-            slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 },
+        enter = sheetEnter,
+        exit = sheetExit,
         modifier = Modifier.fillMaxSize(),
     ) {
         val pinSize = pendingPinMapPreviewSize
@@ -204,12 +221,8 @@ internal fun ToBusAppOverlays(
 
     AnimatedVisibility(
         visible = showPinStopWidgetConfigurator,
-        enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
-            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
-            slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 4 },
-        exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
-            scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
-            slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 },
+        enter = sheetEnter,
+        exit = sheetExit,
         modifier = Modifier.fillMaxSize(),
     ) {
         WidgetStopConfiguratorHost(
@@ -229,12 +242,20 @@ internal fun ToBusAppOverlays(
 
     AnimatedVisibility(
         visible = showArrivalAlertsScreen,
-        enter = fadeIn(animationSpec = tween(durationMillis = 160)) +
-            scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) +
-            slideInVertically(animationSpec = spring(dampingRatio = 0.78f, stiffness = 430f)) { it / 5 },
-        exit = fadeOut(animationSpec = tween(durationMillis = 135)) +
-            scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
-            slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 5 },
+        enter = if (isReducedMotion) {
+            EnterTransition.None
+        } else {
+            fadeIn(animationSpec = tween(durationMillis = 160)) +
+                scaleIn(initialScale = if (isExpressive) 0.93f else 0.96f, animationSpec = overlayScaleSpring) +
+                slideInVertically(animationSpec = overlaySlideSpring) { it / 5 }
+        },
+        exit = if (isReducedMotion) {
+            ExitTransition.None
+        } else {
+            fadeOut(animationSpec = tween(durationMillis = 135)) +
+                scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
+                slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 5 }
+        },
         modifier = Modifier.fillMaxSize(),
     ) {
         StopArrivalAlertsScreen(
@@ -566,7 +587,7 @@ private fun WidgetStopConfiguratorHost(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xF505070B)),
+            .background(if (ToBusThemeTokens.isExpressive) GlassRootBlack else Color(0xF505070B)),
         contentAlignment = Alignment.TopCenter,
     ) {
         AmbientGlowBackground(accentColor = ToBusThemeTokens.secondaryAccent)
@@ -601,6 +622,15 @@ private val NavGlassRimBrush = com.tobus.ui.glass.liquidGlassRimBrush(
     bottomAlpha = 0.25f,
 )
 
+internal fun computeExpressiveBottomBarWidth(
+    isExpressive: Boolean,
+    fontScale: Float,
+): Dp = if (isExpressive) {
+    (284f + ((fontScale - 1f).coerceIn(0f, 0.4f) * 130f)).dp.coerceIn(284.dp, 336.dp)
+} else {
+    284.dp
+}
+
 @Composable
 internal fun FloatingGlassBottomBarContent(
     selected: AppDestination,
@@ -610,23 +640,34 @@ internal fun FloatingGlassBottomBarContent(
 ) {
     val entries = AppDestination.entries
     val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
+
+    val density = LocalDensity.current
+    val targetWidth = computeExpressiveBottomBarWidth(
+        isExpressive = isExpressive,
+        fontScale = density.fontScale,
+    )
 
     BoxWithConstraints(
         modifier = modifier
-            .widthIn(min = 284.dp)
-            .width(284.dp)
+            .widthIn(min = 284.dp, max = if (isExpressive) 336.dp else 284.dp)
+            .width(targetWidth)
             .height(60.dp)
             .padding(5.dp),
     ) {
-        val density = LocalDensity.current
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val isReducedMotion = LocalToBusReducedMotion.current
         val slotW = maxWidth / entries.size
         val slotWidthPx = with(density) { slotW.toPx() }
         val indicatorOffsetState = animateFloatAsState(
             targetValue = slotWidthPx * selectedIdx,
-            animationSpec = if (isReducedMotion) snap() else glassSpring(),
+            animationSpec = when {
+                isReducedMotion -> snap()
+                isExpressive -> ExpressiveMotion.defaultSpatial()
+                else -> glassSpring()
+            },
             label = "bottom_nav_slider_x",
         )
         val sliderAccentBrush = remember(primaryAccent) {
@@ -639,7 +680,7 @@ internal fun FloatingGlassBottomBarContent(
             )
         }
 
-        // Sliding Glass Pill with vertical reflection & active theme accent border
+        // Sliding indicator: bold solid primary pill in Expressive (Vibrant Floating Toolbar), refracted glass pill in Glass
         Box(
             modifier = Modifier
                 .width(slotW)
@@ -648,8 +689,15 @@ internal fun FloatingGlassBottomBarContent(
                     val x = indicatorOffsetState.value
                     translationX = if (isRtl) -x else x
                 }
-                .background(sliderAccentBrush, NavSliderShape)
-                .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape),
+                .then(
+                    if (isExpressive) {
+                        Modifier.background(colorScheme.primary, NavSliderShape)
+                    } else {
+                        Modifier
+                            .background(sliderAccentBrush, NavSliderShape)
+                            .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape)
+                    },
+                ),
         )
 
         val view = LocalView.current
@@ -659,15 +707,38 @@ internal fun FloatingGlassBottomBarContent(
                 val label = dest.localizedLabel()
                 val interaction = remember { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
+                val iconWiggle = remember(dest) { Animatable(0f) }
+                LaunchedEffect(isSelected, isExpressive, isReducedMotion) {
+                    if (isSelected && isExpressive && !isReducedMotion) {
+                        iconWiggle.snapTo(-14f)
+                        iconWiggle.animateTo(0f, animationSpec = ExpressiveMotion.fastSpatial())
+                    } else {
+                        iconWiggle.snapTo(0f)
+                    }
+                }
                 val itemScaleState = animateFloatAsState(
                     targetValue = when {
-                        pressed -> 0.93f
-                        isSelected -> 1.03f
+                        pressed -> if (isExpressive) 0.88f else 0.93f
+                        isSelected -> if (isExpressive) 1.06f else 1.03f
                         else -> 1f
                     },
-                    animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> ExpressiveMotion.fastSpatial()
+                        else -> glassTactileSpring()
+                    },
                     label = "bottom_nav_item_scale",
                 )
+                val iconTint = if (isExpressive) {
+                    if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
+                } else {
+                    if (isSelected) primaryAccent else TextSubtitle
+                }
+                val labelColor = if (isExpressive) {
+                    if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
+                } else {
+                    if (isSelected) TextPrimary else TextSubtitle
+                }
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -696,14 +767,16 @@ internal fun FloatingGlassBottomBarContent(
                     Icon(
                         imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
                         contentDescription = null,
-                        tint = if (isSelected) primaryAccent else TextSubtitle,
-                        modifier = Modifier.size(19.dp),
+                        tint = iconTint,
+                        modifier = Modifier
+                            .size(if (isExpressive && isSelected) 22.dp else 19.dp)
+                            .graphicsLayer { rotationZ = iconWiggle.value },
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = label,
                         style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) TextPrimary else TextSubtitle,
+                        color = labelColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -723,6 +796,8 @@ internal fun GlassNavigationRail(
     val view = LocalView.current
     val density = LocalDensity.current
     val isReducedMotion = LocalToBusReducedMotion.current
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val entries = AppDestination.entries
     val selectedIdx = entries.indexOf(selected).coerceAtLeast(0)
     val itemHeight = 62.dp
@@ -731,7 +806,11 @@ internal fun GlassNavigationRail(
     val stepPx = remember(density) { with(density) { (itemHeight + itemSpacing).toPx() } }
     val indicatorOffsetYState = animateFloatAsState(
         targetValue = stepPx * selectedIdx,
-        animationSpec = if (isReducedMotion) snap() else glassSpring(),
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> ExpressiveMotion.defaultSpatial()
+            else -> glassSpring()
+        },
         label = "rail_slider_y",
     )
     val railSliderBrush = remember(primaryAccent) {
@@ -752,10 +831,19 @@ internal fun GlassNavigationRail(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.width(88.dp),
-            shape = NavRailShape,
-            color = if (isLightMapVisible) com.tobus.ui.theme.OverlayPillLightMapFill else SmokedGlassFill,
-            border = BorderStroke(1.2.dp, NavGlassRimBrush),
+            modifier = Modifier.width(if (isExpressive) 96.dp else 88.dp),
+            shape = if (isExpressive) RoundedCornerShape(36.dp) else NavRailShape,
+            color = when {
+                isExpressive -> colorScheme.primaryContainer
+                isLightMapVisible -> com.tobus.ui.theme.OverlayPillLightMapFill
+                else -> SmokedGlassFill
+            },
+            shadowElevation = if (isExpressive) 10.dp else 0.dp,
+            border = if (isExpressive) {
+                null
+            } else {
+                BorderStroke(1.2.dp, NavGlassRimBrush)
+            },
         ) {
             Box(modifier = Modifier.padding(8.dp)) {
                 Box(
@@ -763,8 +851,15 @@ internal fun GlassNavigationRail(
                         .fillMaxWidth()
                         .height(itemHeight)
                         .graphicsLayer { translationY = indicatorOffsetYState.value }
-                        .background(railSliderBrush, NavRailSliderShape)
-                        .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavRailSliderShape),
+                        .then(
+                            if (isExpressive) {
+                                Modifier.background(colorScheme.primary, RoundedCornerShape(24.dp))
+                            } else {
+                                Modifier
+                                    .background(railSliderBrush, NavRailSliderShape)
+                                    .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavRailSliderShape)
+                            },
+                        ),
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
@@ -775,13 +870,27 @@ internal fun GlassNavigationRail(
                         val pressed by interaction.collectIsPressedAsState()
                         val itemScaleState = animateFloatAsState(
                             targetValue = when {
-                                pressed -> 0.93f
-                                isSelected -> 1.03f
+                                pressed -> if (isExpressive) 0.88f else 0.93f
+                                isSelected -> if (isExpressive) 1.06f else 1.03f
                                 else -> 1f
                             },
-                            animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
+                            animationSpec = when {
+                                isReducedMotion -> snap()
+                                isExpressive -> ExpressiveMotion.fastSpatial()
+                                else -> glassTactileSpring()
+                            },
                             label = "rail_nav_item_scale",
                         )
+                        val iconTint = if (isExpressive) {
+                            if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
+                        } else {
+                            if (isSelected) primaryAccent else TextSubtitle
+                        }
+                        val labelColor = if (isExpressive) {
+                            if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
+                        } else {
+                            if (isSelected) TextPrimary else TextSubtitle
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -809,14 +918,18 @@ internal fun GlassNavigationRail(
                             Icon(
                                 imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
                                 contentDescription = null,
-                                tint = if (isSelected) primaryAccent else TextSubtitle,
+                                tint = iconTint,
                                 modifier = Modifier.size(22.dp),
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) TextPrimary else TextSubtitle,
+                                style = if (isExpressive) {
+                                    MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
+                                } else {
+                                    MaterialTheme.typography.labelSmall
+                                },
+                                color = labelColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 4.dp),

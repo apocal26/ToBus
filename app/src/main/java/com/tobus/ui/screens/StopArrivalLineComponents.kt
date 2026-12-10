@@ -70,6 +70,8 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.ui.expressive.ExpressiveCookie7Shape
+import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
@@ -104,7 +106,12 @@ internal fun StopArrivalLineCard(
     onQuickAlertLineClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit,
     onOpenTimetableClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit = { _, _, _ -> },
     onArrivalTap: (StopArrival, Int) -> Unit,
+    indexInList: Int = 0,
+    totalLineCount: Int = 1,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val liveEmerald = ToBusThemeTokens.liveEmerald
     val isTrackedLine = lineCode.equals(selectedLine, ignoreCase = true)
     val headsign = lineArrivals
         .firstOrNull { !isGenericDirectionLabel(it.headsign) }
@@ -135,25 +142,45 @@ internal fun StopArrivalLineCard(
             null
         }
     }
+    val cardShape = if (isExpressive) {
+        expressiveGroupedShape(
+            index = indexInList,
+            count = totalLineCount,
+            outerRadius = 24.dp,
+            innerRadius = 6.dp,
+        )
+    } else {
+        RoundedCornerShape(16.dp)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(lineCardBaseBrush, RoundedCornerShape(16.dp))
             .then(
-                if (lineCardTintBrush != null) {
-                    Modifier.background(lineCardTintBrush, RoundedCornerShape(16.dp))
+                if (isExpressive) {
+                    Modifier.background(
+                        color = if (isTrackedLine) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainerHigh,
+                        shape = cardShape,
+                    )
                 } else {
                     Modifier
+                        .background(lineCardBaseBrush, cardShape)
+                        .then(
+                            if (lineCardTintBrush != null) {
+                                Modifier.background(lineCardTintBrush, cardShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (isTrackedLine) badgeAccent.copy(alpha = 0.46f) else Color(0x28FFFFFF),
+                            shape = cardShape,
+                        )
                 },
             )
-            .border(
-                width = 1.dp,
-                color = if (isTrackedLine) badgeAccent.copy(alpha = 0.46f) else Color(0x28FFFFFF),
-                shape = RoundedCornerShape(16.dp),
-            )
-            .padding(start = 12.dp, end = 6.dp, top = 2.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .padding(start = 12.dp, end = 6.dp, top = if (isExpressive) 6.dp else 2.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isExpressive) 6.dp else 3.dp),
     ) {
         val supportsLiveQuickAlert = !GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
         val activeOneShot = if (supportsLiveQuickAlert) {
@@ -176,19 +203,41 @@ internal fun StopArrivalLineCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val useExpressiveCookieLine = isExpressive && lineCode.length <= 2
             Box(
-                modifier = Modifier
-                    .background(
-                        color = if (isTrackedLine) badgeAccent else Color(0x28FFFFFF),
-                        shape = RoundedCornerShape(999.dp),
-                    )
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                modifier = if (useExpressiveCookieLine) {
+                    Modifier
+                        .size(30.dp)
+                        .background(
+                            color = if (isTrackedLine) colorScheme.primary else colorScheme.secondaryContainer,
+                            shape = ExpressiveCookie7Shape,
+                        )
+                } else {
+                    Modifier
+                        .background(
+                            color = when {
+                                isExpressive && isTrackedLine -> colorScheme.primary
+                                isExpressive -> colorScheme.secondaryContainer
+                                isTrackedLine -> badgeAccent
+                                else -> Color(0x28FFFFFF)
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                        )
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = lineCode,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (isTrackedLine) onBadgeAccent else TextPrimary,
+                    color = when {
+                        isExpressive && isTrackedLine -> colorScheme.onPrimary
+                        isExpressive -> colorScheme.onSecondaryContainer
+                        isTrackedLine -> onBadgeAccent
+                        else -> TextPrimary
+                    },
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
             if (!headsign.isNullOrBlank()) {
@@ -208,7 +257,7 @@ internal fun StopArrivalLineCard(
                 val primaryAccent = ToBusThemeTokens.primaryAccent
                 val bellAccent by animateColorAsState(
                     targetValue = when {
-                        isOneShotLive -> AccentEmerald
+                        isOneShotLive -> liveEmerald
                         activeOneShot != null -> primaryAccent
                         else -> TextSubtitle
                     },
@@ -382,18 +431,35 @@ private fun StopLineTimetableEntryChip(
     isTrackedLine: Boolean,
     onClick: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember(lineCode) { MutableInteractionSource() }
-    val chipBg = if (isTrackedLine) accent.copy(alpha = 0.14f) else Color(0x9C151B28)
-    val chipBorder = if (isTrackedLine) accent.copy(alpha = 0.44f) else Color(0x32FFFFFF)
-    val tintColor = if (isTrackedLine) accent else TextPrimary.copy(alpha = 0.90f)
+    val chipBg = when {
+        isExpressive && isTrackedLine -> colorScheme.secondaryContainer
+        isExpressive -> colorScheme.surfaceContainerHighest
+        isTrackedLine -> accent.copy(alpha = 0.14f)
+        else -> Color(0x9C151B28)
+    }
+    val chipBorder = when {
+        isExpressive -> Color.Transparent
+        isTrackedLine -> accent.copy(alpha = 0.44f)
+        else -> Color(0x32FFFFFF)
+    }
+    val tintColor = when {
+        isExpressive && isTrackedLine -> colorScheme.onSecondaryContainer
+        isExpressive -> colorScheme.onSurfaceVariant
+        isTrackedLine -> accent
+        else -> TextPrimary.copy(alpha = 0.90f)
+    }
     val cdText = stringResource(R.string.cd_open_line_timetable)
+    val chipShape = RoundedCornerShape(if (isExpressive) 14.dp else 12.dp)
 
     Column(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .glassInteractive(interactionSource, hapticKind = LightHapticKind.TAP_SOFT, onClick = onClick)
-            .background(chipBg, RoundedCornerShape(12.dp))
-            .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
+            .background(chipBg, chipShape)
+            .then(if (isExpressive) Modifier else Modifier.border(1.dp, chipBorder, chipShape))
             .padding(horizontal = 10.dp, vertical = 7.dp)
             .semantics { contentDescription = "$cdText $lineCode" }
             .testTag("line_timetable_chip_$lineCode"),
@@ -412,7 +478,7 @@ private fun StopLineTimetableEntryChip(
             Text(
                 text = tr("Orari", "Schedule"),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = TextPrimary,
+                color = if (isExpressive && isTrackedLine) colorScheme.onSecondaryContainer else TextPrimary,
                 maxLines = 1,
             )
             Icon(
@@ -425,7 +491,7 @@ private fun StopLineTimetableEntryChip(
         Text(
             text = tr("Tabellone", "Timetable"),
             style = MaterialTheme.typography.labelSmall,
-            color = TextSubtitle,
+            color = if (isExpressive && isTrackedLine) colorScheme.onSecondaryContainer.copy(alpha = 0.78f) else TextSubtitle,
             maxLines = 1,
         )
     }
@@ -440,6 +506,9 @@ private fun StopArrivalChipItem(
     clockFormat: SimpleDateFormat,
     onClick: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val liveEmerald = ToBusThemeTokens.liveEmerald
     val mins = arrival.minutesUntil(nowMillis).coerceAtLeast(0)
     val countdownText = when {
         mins <= 0 -> tr("Ora", "Now")
@@ -449,30 +518,51 @@ private fun StopArrivalChipItem(
     val clockText = remember(arrival.arrivalEpochSeconds, clockFormat) {
         clockFormat.format(Date(arrival.arrivalEpochSeconds * 1000L))
     }
-    val chipBg = if (arrival.isRealtime) {
-        Color(0xB80E221E)
-    } else {
-        Color(0xA8141A26)
+    val isImminentExpressive = isExpressive && arrival.isRealtime && mins <= 2
+    val chipBg = when {
+        isImminentExpressive -> colorScheme.primary
+        isExpressive && arrival.isRealtime -> colorScheme.primaryContainer
+        isExpressive -> colorScheme.surfaceContainerLowest
+        arrival.isRealtime -> Color(0xB80E221E)
+        else -> Color(0xA8141A26)
     }
-    val chipBorder = if (arrival.isRealtime) {
-        AccentEmerald.copy(alpha = 0.54f)
-    } else {
-        Color(0x2CFFFFFF)
+    val chipBorder = when {
+        isExpressive -> Color.Transparent
+        arrival.isRealtime -> AccentEmerald.copy(alpha = 0.54f)
+        else -> Color(0x2CFFFFFF)
     }
     val countdownColor by animateColorAsState(
-        targetValue = if (mins <= 2) AccentEmerald else TextPrimary,
+        targetValue = when {
+            isImminentExpressive -> colorScheme.onPrimary
+            isExpressive && arrival.isRealtime -> colorScheme.onPrimaryContainer
+            isExpressive -> colorScheme.onSurface
+            mins <= 2 -> liveEmerald
+            else -> TextPrimary
+        },
         animationSpec = tween(durationMillis = 200),
         label = "arrival_countdown_color",
     )
+    val clockColor = when {
+        isImminentExpressive -> colorScheme.onPrimary.copy(alpha = 0.80f)
+        isExpressive && arrival.isRealtime -> colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+        else -> TextSubtitle
+    }
+    val liveStatusTint = when {
+        isImminentExpressive -> colorScheme.onPrimary
+        isExpressive && arrival.isRealtime -> colorScheme.onPrimaryContainer
+        arrival.isRealtime -> liveEmerald
+        else -> TextSubtitle
+    }
     val chipInteraction = remember { MutableInteractionSource() }
+    val chipShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
 
     Column(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .glassInteractive(chipInteraction, onClick = onClick)
-            .background(chipBg, RoundedCornerShape(12.dp))
-            .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .background(chipBg, chipShape)
+            .then(if (isExpressive) Modifier else Modifier.border(1.dp, chipBorder, chipShape))
+            .padding(horizontal = if (isExpressive) 12.dp else 10.dp, vertical = 7.dp)
             .testTag("arrival_chip_${lineCode}_$indexInLine"),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
@@ -491,14 +581,14 @@ private fun StopArrivalChipItem(
             ) { label ->
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = if (isExpressive) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
                     color = countdownColor,
                 )
             }
             Text(
                 text = clockText,
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSubtitle,
+                color = clockColor,
             )
         }
         val linkedVid = arrival.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
@@ -514,16 +604,16 @@ private fun StopArrivalChipItem(
         ) {
             Box(
                 modifier = Modifier
-                    .size(5.dp)
+                    .size(if (isImminentExpressive || (isExpressive && arrival.isRealtime)) 6.dp else 5.dp)
                     .background(
-                        color = if (arrival.isRealtime) AccentEmerald else TextSubtitle,
+                        color = liveStatusTint,
                         shape = CircleShape,
                     ),
             )
             Text(
                 text = statusLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (arrival.isRealtime) AccentEmerald else TextSubtitle,
+                color = liveStatusTint,
             )
             if (canLocateLive) {
                 val isTramLine = isTurinTramLine(lineCode)
@@ -534,7 +624,7 @@ private fun StopArrivalChipItem(
                     } else {
                         tr("Mostra bus sulla mappa", "Locate bus on map")
                     },
-                    tint = AccentEmerald.copy(alpha = 0.85f),
+                    tint = liveStatusTint.copy(alpha = 0.88f),
                     modifier = Modifier.size(11.dp),
                 )
             }

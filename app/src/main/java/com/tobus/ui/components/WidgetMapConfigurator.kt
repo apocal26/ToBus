@@ -342,6 +342,14 @@ fun WidgetDirectionFilterSelector(
             ),
         )
 
+        val isExpressive = ToBusThemeTokens.isExpressive
+        val colorScheme = MaterialTheme.colorScheme
+        val lightDotBorder = if (isExpressive && !ToBusThemeTokens.isDarkSurface) {
+            Modifier.border(0.75.dp, colorScheme.outline.copy(alpha = 0.55f), CircleShape)
+        } else {
+            Modifier
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             options.forEach { (filter, title, subtitle) ->
                 val isSelected = selectedFilter == filter
@@ -360,7 +368,11 @@ fun WidgetDirectionFilterSelector(
                         .background(if (isSelected) GlassRowActiveFill else GlassRowFill, shape)
                         .border(
                             width = if (isSelected) 1.3.dp else 1.dp,
-                            color = if (isSelected) activeAccent.copy(alpha = 0.58f) else GlassRowBorder,
+                            color = if (isSelected) {
+                                if (isExpressive) colorScheme.primary else activeAccent.copy(alpha = 0.58f)
+                            } else {
+                                GlassRowBorder
+                            },
                             shape = shape,
                         )
                         .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -378,12 +390,14 @@ fun WidgetDirectionFilterSelector(
                                 Box(
                                     modifier = Modifier
                                         .size(9.dp)
-                                        .background(primaryColor, CircleShape),
+                                        .background(primaryColor, CircleShape)
+                                        .then(lightDotBorder),
                                 )
                                 Box(
                                     modifier = Modifier
                                         .size(9.dp)
-                                        .background(secondaryColor, CircleShape),
+                                        .background(secondaryColor, CircleShape)
+                                        .then(lightDotBorder),
                                 )
                             }
                         }
@@ -395,7 +409,8 @@ fun WidgetDirectionFilterSelector(
                                 Box(
                                     modifier = Modifier
                                         .size(11.dp)
-                                        .background(primaryColor, CircleShape),
+                                        .background(primaryColor, CircleShape)
+                                        .then(lightDotBorder),
                                 )
                             }
                         }
@@ -407,7 +422,8 @@ fun WidgetDirectionFilterSelector(
                                 Box(
                                     modifier = Modifier
                                         .size(11.dp)
-                                        .background(secondaryColor, CircleShape),
+                                        .background(secondaryColor, CircleShape)
+                                        .then(lightDotBorder),
                                 )
                             }
                         }
@@ -434,7 +450,7 @@ fun WidgetDirectionFilterSelector(
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
-                            tint = activeAccent,
+                            tint = if (isExpressive) colorScheme.onSecondaryContainer else activeAccent,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -514,8 +530,8 @@ fun WidgetMapConfigStep(
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val useSecondaryBadge = colorByDirection && directionFilter == WidgetDirectionFilter.DIR_1
-    val badgeBg = if (useSecondaryBadge) secondaryAccent else primaryAccent
-    val badgeFg = if (useSecondaryBadge) ToBusThemeTokens.onSecondaryAccent else onPrimaryAccent
+    val badgeBg = Color(if (useSecondaryBadge) palette.secondaryArgb else palette.primaryArgb)
+    val badgeFg = Color(if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb)
 
     val selectableModes = remember(initialConfig.cameraMode) {
         if (initialConfig.cameraMode == WidgetCameraMode.FIXED_AREA) {

@@ -54,6 +54,9 @@ import com.tobus.data.model.LivePollInterval
 import com.tobus.data.model.RefreshInterval
 import com.tobus.data.model.tr
 import com.tobus.ui.components.ConfigBackupIcon
+import com.tobus.ui.expressive.ExpressiveActionCard
+import com.tobus.ui.expressive.ExpressiveSquircleShape
+import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
@@ -90,6 +93,8 @@ internal fun SettingsAdvancedSections(
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     val settings = uiState.settings
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
@@ -135,37 +140,45 @@ internal fun SettingsAdvancedSections(
 
         Spacer(modifier = Modifier.height(14.dp))
         HorizontalDivider(color = GlassBandBorder)
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(if (isExpressive) 12.dp else 4.dp))
 
-        GlassToggleRow(
-            title = tr("Percorso nel widget", "Route line in widget"),
-            subtitle = tr("Disegna il tracciato della linea nella mappa del widget", "Draw the route path inside the widget map"),
-            icon = ToBusIcons.MapRounded,
-            iconAccent = secondaryAccent,
-            checked = settings.showRouteInWidget,
-            onCheckedChange = onToggleRouteInWidget,
-            testTag = "toggle_route_in_widget",
-        )
-        SettingsRowDivider()
-        GlassToggleRow(
-            title = tr("Fermate preferite nel widget", "Favorite stops in widget"),
-            subtitle = tr("Mostra i segnaposto delle tue fermate ★ nel widget", "Show markers for your ★ favorite stops in the widget"),
-            icon = Icons.Rounded.Place,
-            iconAccent = primaryAccent,
-            checked = settings.showFavoriteStopsInWidget,
-            onCheckedChange = onToggleFavoriteStopsInWidget,
-            testTag = "toggle_fav_stops_widget",
-        )
-        SettingsRowDivider()
-        GlassToggleRow(
-            title = tr("Nascondi mezzi fermi nei widget", "Hide inactive vehicles in widgets"),
-            subtitle = tr("Esclude dal widget mezzi in deposito o fermi", "Hide vehicles in depot or stopped from the widget"),
-            icon = ToBusIcons.Widgets,
-            iconAccent = secondaryAccent,
-            checked = settings.hideInactiveInWidget,
-            onCheckedChange = onToggleHideInactiveInWidget,
-            testTag = "toggle_hide_inactive_widget",
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 0.dp),
+        ) {
+            GlassToggleRow(
+                title = tr("Percorso nel widget", "Route line in widget"),
+                subtitle = tr("Disegna il tracciato della linea nella mappa del widget", "Draw the route path inside the widget map"),
+                icon = ToBusIcons.MapRounded,
+                iconAccent = secondaryAccent,
+                checked = settings.showRouteInWidget,
+                onCheckedChange = onToggleRouteInWidget,
+                testTag = "toggle_route_in_widget",
+                restingShape = expressiveGroupedShape(0, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+            )
+            if (!isExpressive) SettingsRowDivider()
+            GlassToggleRow(
+                title = tr("Fermate preferite nel widget", "Favorite stops in widget"),
+                subtitle = tr("Mostra i segnaposto delle tue fermate ★ nel widget", "Show markers for your ★ favorite stops in the widget"),
+                icon = Icons.Rounded.Place,
+                iconAccent = primaryAccent,
+                checked = settings.showFavoriteStopsInWidget,
+                onCheckedChange = onToggleFavoriteStopsInWidget,
+                testTag = "toggle_fav_stops_widget",
+                restingShape = expressiveGroupedShape(1, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+            )
+            if (!isExpressive) SettingsRowDivider()
+            GlassToggleRow(
+                title = tr("Nascondi mezzi fermi nei widget", "Hide inactive vehicles in widgets"),
+                subtitle = tr("Esclude dal widget mezzi in deposito o fermi", "Hide vehicles in depot or stopped from the widget"),
+                icon = ToBusIcons.Widgets,
+                iconAccent = secondaryAccent,
+                checked = settings.hideInactiveInWidget,
+                onCheckedChange = onToggleHideInactiveInWidget,
+                testTag = "toggle_hide_inactive_widget",
+                restingShape = expressiveGroupedShape(2, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+            )
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
         HorizontalDivider(color = GlassBandBorder)
@@ -190,61 +203,81 @@ internal fun SettingsAdvancedSections(
     // ═══════════════════════════════════════════════════════════════════════
     // 5. IMPOSTAZIONI AVANZATE (card collassabile chiusa di default)
     // ═══════════════════════════════════════════════════════════════════════
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val redInk = ToBusThemeTokens.redInk
     SettingsSection(
         title = tr("AVANZATE", "ADVANCED"),
         icon = ToBusIcons.Sensors,
-        accent = AccentEmerald,
+        accent = liveEmerald,
         trailingBadge = if (settings.dataSourceMode.isFixed) tr("Fissa", "Fixed") else "Auto",
     ) {
-        val advancedInt = remember { MutableInteractionSource() }
         val chevronRotation by animateFloatAsState(
             targetValue = if (showAdvanced) 180f else 0f,
             animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
             label = "advanced_chevron_rotation",
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .glassInteractive(advancedInt, enableHoverScale = false) { showAdvanced = !showAdvanced }
-                .padding(vertical = 4.dp)
-                .testTag("settings_advanced_toggle"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AccentIconBadge(
+        if (isExpressive) {
+            ExpressiveActionCard(
+                title = tr("Impostazioni avanzate", "Advanced settings"),
+                subtitle = "${settings.dataSourceMode.shortLabelIt} · ${settings.livePollInterval.labelIt}",
                 icon = ToBusIcons.Sensors,
-                accent = AccentEmerald,
-                size = 38.dp,
-                iconSize = 19.dp,
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr("Impostazioni avanzate", "Advanced settings"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                )
-                Text(
-                    text = "${settings.dataSourceMode.shortLabelIt} · ${settings.livePollInterval.labelIt}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = if (showAdvanced) {
+                trailingIcon = Icons.Rounded.KeyboardArrowDown,
+                trailingIconRotation = chevronRotation,
+                trailingContentDescription = if (showAdvanced) {
                     tr("Comprimi impostazioni avanzate", "Collapse advanced settings")
                 } else {
                     tr("Espandi impostazioni avanzate", "Expand advanced settings")
                 },
-                tint = TextSubtitle,
-                modifier = Modifier
-                    .size(22.dp)
-                    .rotate(chevronRotation),
+                restingShape = RoundedCornerShape(24.dp),
+                testTag = "settings_advanced_toggle",
+                onClick = { showAdvanced = !showAdvanced },
             )
+        } else {
+            val advancedInt = remember { MutableInteractionSource() }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .glassInteractive(advancedInt, enableHoverScale = false) { showAdvanced = !showAdvanced }
+                    .padding(vertical = 4.dp)
+                    .testTag("settings_advanced_toggle"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AccentIconBadge(
+                    icon = ToBusIcons.Sensors,
+                    accent = liveEmerald,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Impostazioni avanzate", "Advanced settings"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = "${settings.dataSourceMode.shortLabelIt} · ${settings.livePollInterval.labelIt}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = if (showAdvanced) {
+                        tr("Comprimi impostazioni avanzate", "Collapse advanced settings")
+                    } else {
+                        tr("Espandi impostazioni avanzate", "Expand advanced settings")
+                    },
+                    tint = TextSubtitle,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .rotate(chevronRotation),
+                )
+            }
         }
 
         AnimatedVisibility(visible = showAdvanced) {
@@ -278,11 +311,12 @@ internal fun SettingsAdvancedSections(
                     tagPrefix = "data_source_mode",
                 )
                 Spacer(modifier = Modifier.height(10.dp))
+                val statusBoxShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(GlassRowFill, RoundedCornerShape(14.dp))
-                        .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                        .background(if (isExpressive) colorScheme.surfaceContainerLowest else GlassRowFill, statusBoxShape)
+                        .then(if (isExpressive) Modifier else Modifier.border(1.dp, GlassRowBorder, statusBoxShape))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -308,7 +342,7 @@ internal fun SettingsAdvancedSections(
                                     modifier = Modifier
                                         .size(7.dp)
                                         .background(
-                                            color = if (st.isOnline) AccentEmerald else AccentRed,
+                                            color = if (st.isOnline) liveEmerald else redInk,
                                             shape = CircleShape,
                                         ),
                                 )
@@ -340,7 +374,7 @@ internal fun SettingsAdvancedSections(
                 ) {
                     AccentIconBadge(
                         icon = ToBusIcons.BatterySaver,
-                        accent = AccentEmerald,
+                        accent = liveEmerald,
                         size = 34.dp,
                         iconSize = 17.dp,
                     )
@@ -371,46 +405,59 @@ internal fun SettingsAdvancedSections(
                 HorizontalDivider(color = GlassBandBorder)
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    AccentIconBadge(
+                if (isExpressive) {
+                    ExpressiveActionCard(
+                        title = tr("Cache percorsi e linee", "Routes & lines cache"),
+                        subtitle = tr("Ricarica tracciati e fermate GTT aggiornati", "Reload updated GTT routes and stops"),
                         icon = Icons.Rounded.Delete,
-                        accent = primaryAccent,
-                        size = 38.dp,
-                        iconSize = 19.dp,
+                        usePrimaryMedallion = true,
+                        trailingLabel = tr("Svuota", "Clear"),
+                        trailingTestTag = "clear_cache_button",
+                        restingShape = RoundedCornerShape(24.dp),
+                        onClick = onClearAppCaches,
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr("Cache percorsi e linee", "Routes & lines cache"),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
-                        )
-                        Text(
-                            text = tr("Ricarica tracciati e fermate GTT aggiornati", "Reload updated GTT routes and stops"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSubtitle,
-                        )
-                    }
-                    val clearInt = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .widthIn(min = 48.dp)
-                            .heightIn(min = 48.dp)
-                            .glassInteractive(clearInt, enableHoverScale = false, onClick = onClearAppCaches)
-                            .background(GlassPillFill, RoundedCornerShape(999.dp))
-                            .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .testTag("clear_cache_button"),
-                        contentAlignment = Alignment.Center,
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = tr("Svuota", "Clear"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimary,
+                        AccentIconBadge(
+                            icon = Icons.Rounded.Delete,
+                            accent = primaryAccent,
+                            size = 38.dp,
+                            iconSize = 19.dp,
                         )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr("Cache percorsi e linee", "Routes & lines cache"),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = tr("Ricarica tracciati e fermate GTT aggiornati", "Reload updated GTT routes and stops"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSubtitle,
+                            )
+                        }
+                        val clearInt = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .widthIn(min = 48.dp)
+                                .heightIn(min = 48.dp)
+                                .glassInteractive(clearInt, enableHoverScale = false, onClick = onClearAppCaches)
+                                .background(GlassPillFill, RoundedCornerShape(999.dp))
+                                .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("clear_cache_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tr("Svuota", "Clear"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextPrimary,
+                            )
+                        }
                     }
                 }
             }
@@ -426,103 +473,107 @@ internal fun SettingsAdvancedSections(
         accent = TextSubtitle,
         trailingBadge = "v${BuildConfig.VERSION_NAME}",
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AccentIconBadge(
-                    icon = ConfigBackupIcon,
-                    accent = secondaryAccent,
-                    size = 38.dp,
-                    iconSize = 19.dp,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr("Backup configurazione", "Configuration backup"),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
-                    )
-                    Text(
-                        text = tr(
-                            "Salva o ripristina preferiti, alert e impostazioni (.json)",
-                            "Save or restore favorites, alerts & settings (.json)",
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSubtitle,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val exportInt = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .glassInteractive(exportInt, enableHoverScale = false, onClick = onExportConfigBackup)
-                        .background(GlassPillFill, RoundedCornerShape(999.dp))
-                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .testTag("backup_export_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tr("Esporta", "Export"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                    )
-                }
-                val importInt = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .glassInteractive(importInt, enableHoverScale = false, onClick = onImportConfigBackup)
-                        .background(GlassPillFill, RoundedCornerShape(999.dp))
-                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .testTag("backup_import_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tr("Importa", "Import"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = GlassBandBorder)
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AccentIconBadge(
-                icon = ToBusIcons.SystemUpdate,
-                accent = secondaryAccent,
-                size = 38.dp,
-                iconSize = 19.dp,
-            )
+        if (isExpressive) {
             var versionTapCount by remember { mutableIntStateOf(0) }
             var lastVersionTapMillis by remember { mutableLongStateOf(0L) }
-            val silentVersionInteraction = remember { MutableInteractionSource() }
+            val isCheckingUpdate = uiState.isCheckingUpdate
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(
-                        interactionSource = silentVersionInteraction,
-                        indication = null,
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                val backupShape = expressiveGroupedShape(0, 4, outerRadius = 24.dp, innerRadius = 6.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(colorScheme.surfaceContainerLowest, backupShape)
+                        .padding(horizontal = 13.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(colorScheme.secondaryContainer, ExpressiveSquircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = ConfigBackupIcon,
+                                contentDescription = null,
+                                tint = colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr("Backup configurazione", "Configuration backup"),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = tr(
+                                    "Salva o ripristina preferiti, alert e impostazioni (.json)",
+                                    "Save or restore favorites, alerts & settings (.json)",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val exportInt = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .glassInteractive(exportInt, enableHoverScale = false, onClick = onExportConfigBackup)
+                                .background(colorScheme.secondaryContainer, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("backup_export_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tr("Esporta", "Export"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colorScheme.onSecondaryContainer,
+                            )
+                        }
+                        val importInt = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .glassInteractive(importInt, enableHoverScale = false, onClick = onImportConfigBackup)
+                                .background(colorScheme.secondaryContainer, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("backup_import_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tr("Importa", "Import"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                }
+
+                ExpressiveActionCard(
+                    title = tr("Aggiornamenti app", "App updates"),
+                    subtitle = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
+                    icon = ToBusIcons.SystemUpdate,
+                    enabled = !isCheckingUpdate,
+                    trailingLabel = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
+                    trailingTestTag = "check_updates_button",
+                    restingShape = expressiveGroupedShape(1, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                    onClick = onCheckUpdates,
+                    onTitleClick = {
                         val now = System.currentTimeMillis()
                         val nextCount = if (now - lastVersionTapMillis <= 1_800L) versionTapCount + 1 else 1
                         lastVersionTapMillis = now
@@ -533,122 +584,254 @@ internal fun SettingsAdvancedSections(
                             versionTapCount = nextCount
                         }
                     },
-            ) {
-                Text(
-                    text = tr("Aggiornamenti app", "App updates"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
                 )
-                Text(
-                    text = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+
+                ExpressiveActionCard(
+                    title = tr("Hai riscontrato un problema?", "Found a problem?"),
+                    subtitle = tr("Invia a tobus.support@gmail.com o GitHub", "Send to tobus.support@gmail.com or GitHub"),
+                    icon = ToBusIcons.WarningAmber,
+                    trailingLabel = tr("Segnala", "Report"),
+                    trailingTestTag = "report_bug_button",
+                    restingShape = expressiveGroupedShape(2, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                    onClick = onReportBug,
+                )
+
+                ExpressiveActionCard(
+                    title = tr("Crediti, fonti dati e licenze", "Credits, data sources & licenses"),
+                    subtitle = tr("GTT, MaTO, OpenStreetMap, MapLibre e font open source", "GTT, MaTO, OpenStreetMap, MapLibre & open-source fonts"),
+                    icon = Icons.Rounded.Info,
+                    restingShape = expressiveGroupedShape(3, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                    testTag = "settings_credits_button",
+                    onClick = onOpenCredits,
                 )
             }
-            val checkInt = remember { MutableInteractionSource() }
-            val isCheckingUpdate = uiState.isCheckingUpdate
-            Box(
-                modifier = Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .then(
-                        if (!isCheckingUpdate) {
-                            Modifier.glassInteractive(checkInt, enableHoverScale = false, onClick = onCheckUpdates)
-                        } else {
-                            Modifier.semantics { disabled() }
-                        },
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AccentIconBadge(
+                        icon = ConfigBackupIcon,
+                        accent = secondaryAccent,
+                        size = 38.dp,
+                        iconSize = 19.dp,
                     )
-                    .background(GlassPillFill, RoundedCornerShape(999.dp))
-                    .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("check_updates_button"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isCheckingUpdate) TextSubtitle else TextPrimary,
-                )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("Backup configurazione", "Configuration backup"),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = tr(
+                                "Salva o ripristina preferiti, alert e impostazioni (.json)",
+                                "Save or restore favorites, alerts & settings (.json)",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSubtitle,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val exportInt = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .glassInteractive(exportInt, enableHoverScale = false, onClick = onExportConfigBackup)
+                            .background(GlassPillFill, RoundedCornerShape(999.dp))
+                            .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("backup_export_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tr("Esporta", "Export"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary,
+                        )
+                    }
+                    val importInt = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .glassInteractive(importInt, enableHoverScale = false, onClick = onImportConfigBackup)
+                            .background(GlassPillFill, RoundedCornerShape(999.dp))
+                            .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("backup_import_button"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tr("Importa", "Import"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary,
+                        )
+                    }
+                }
             }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-        HorizontalDivider(color = GlassBandBorder)
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AccentIconBadge(
-                icon = ToBusIcons.WarningAmber,
-                accent = secondaryAccent,
-                size = 38.dp,
-                iconSize = 19.dp,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr("Hai riscontrato un problema?", "Found a problem?"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                )
-                Text(
-                    text = tr("Invia a tobus.support@gmail.com o GitHub", "Send to tobus.support@gmail.com or GitHub"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
-                )
-            }
-            val reportInt = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .glassInteractive(reportInt, enableHoverScale = false, onClick = onReportBug)
-                    .background(GlassPillFill, RoundedCornerShape(999.dp))
-                    .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("report_bug_button"),
-                contentAlignment = Alignment.Center,
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = tr("Segnala", "Report"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
+                AccentIconBadge(
+                    icon = ToBusIcons.SystemUpdate,
+                    accent = secondaryAccent,
+                    size = 38.dp,
+                    iconSize = 19.dp,
                 )
+                var versionTapCount by remember { mutableIntStateOf(0) }
+                var lastVersionTapMillis by remember { mutableLongStateOf(0L) }
+                val silentVersionInteraction = remember { MutableInteractionSource() }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = silentVersionInteraction,
+                            indication = null,
+                        ) {
+                            val now = System.currentTimeMillis()
+                            val nextCount = if (now - lastVersionTapMillis <= 1_800L) versionTapCount + 1 else 1
+                            lastVersionTapMillis = now
+                            if (nextCount >= 7) {
+                                versionTapCount = 0
+                                onOpenHiddenDebugMenu()
+                            } else {
+                                versionTapCount = nextCount
+                            }
+                        },
+                ) {
+                    Text(
+                        text = tr("Aggiornamenti app", "App updates"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val checkInt = remember { MutableInteractionSource() }
+                val isCheckingUpdate = uiState.isCheckingUpdate
+                Box(
+                    modifier = Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .then(
+                            if (!isCheckingUpdate) {
+                                Modifier.glassInteractive(checkInt, enableHoverScale = false, onClick = onCheckUpdates)
+                            } else {
+                                Modifier.semantics { disabled() }
+                            },
+                        )
+                        .background(GlassPillFill, RoundedCornerShape(999.dp))
+                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("check_updates_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isCheckingUpdate) TextSubtitle else TextPrimary,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AccentIconBadge(
+                    icon = ToBusIcons.WarningAmber,
+                    accent = secondaryAccent,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Hai riscontrato un problema?", "Found a problem?"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = tr("Invia a tobus.support@gmail.com o GitHub", "Send to tobus.support@gmail.com or GitHub"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                    )
+                }
+                val reportInt = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .glassInteractive(reportInt, enableHoverScale = false, onClick = onReportBug)
+                        .background(GlassPillFill, RoundedCornerShape(999.dp))
+                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("report_bug_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("Segnala", "Report"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                    )
+                }
             }
         }
     }
 
-    val creditsInt = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .glassInteractive(creditsInt, enableHoverScale = false, onClick = onOpenCredits)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .testTag("settings_credits_button"),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Info,
-            contentDescription = null,
-            tint = TextSubtitle,
-            modifier = Modifier.size(14.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = tr("Crediti, fonti dati e licenze", "Credits, data sources & licenses"),
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSubtitle,
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = TextSubtitle,
-            modifier = Modifier.size(14.dp),
-        )
+    if (!isExpressive) {
+        val creditsInt = remember { MutableInteractionSource() }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .glassInteractive(creditsInt, enableHoverScale = false, onClick = onOpenCredits)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .testTag("settings_credits_button"),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = TextSubtitle,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = tr("Crediti, fonti dati e licenze", "Credits, data sources & licenses"),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSubtitle,
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = TextSubtitle,
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }

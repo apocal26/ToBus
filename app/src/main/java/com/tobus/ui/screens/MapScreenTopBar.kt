@@ -1,6 +1,8 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -16,6 +18,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -75,8 +78,13 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.notifications.FavoriteAlertNotifier
+import com.tobus.ui.expressive.ExpressiveCookie9Shape
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.ExpressiveOrganicBadge
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.HeroEntranceText
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassRimBrush
@@ -322,8 +330,10 @@ Column(
                 .then(swipeModifier)
                 .testTag("open_line_picker_pill"),
         ) {
+            val isExpressive = ToBusThemeTokens.isExpressive
             val primaryAccent = ToBusThemeTokens.primaryAccent
             val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+            val liveEmerald = ToBusThemeTokens.liveEmerald
             Box {
                 Row(
                     modifier = Modifier.padding(
@@ -339,11 +349,11 @@ Column(
                     )
                     val animatedStatusDotColor by animateColorAsState(
                         targetValue = when {
-                            uiState.errorMessage != null -> AccentRed
+                            uiState.errorMessage != null -> ToBusThemeTokens.redInk
                             !uiState.settings.hasSelectedLine -> primaryAccent
                             isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() -> ToBusThemeTokens.secondaryAccent
-                            activeReliableCount == 0 -> AccentGold
-                            else -> AccentEmerald
+                            activeReliableCount == 0 -> ToBusThemeTokens.amberInk
+                            else -> liveEmerald
                         },
                         animationSpec = tween(durationMillis = 220),
                         label = "top_pill_status_dot",
@@ -358,44 +368,77 @@ Column(
                         animationSpec = tween(durationMillis = 240),
                         label = "top_pill_line_badge_fg",
                     )
-                    Box(
-                        modifier = Modifier
-                            .background(animatedLineBadgeBg, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    val lineBadgeText = uiState.settings.selectedLine.ifBlank { "—" }
+                    val useExpressiveCookieBadge = isExpressive && lineBadgeText.length <= 2
+                    val isReducedMotion = LocalToBusReducedMotion.current
+                    val lineLabelContent: @Composable () -> Unit = {
                         AnimatedContent(
-                            targetState = uiState.settings.selectedLine.ifBlank { "—" },
+                            targetState = lineBadgeText,
                             transitionSpec = {
-                                val isRecentSwipe = lastSwipeDirection != 0 &&
-                                    (System.currentTimeMillis() - lastSwipeAtMillis) in 0L..700L
-                                if (isRecentSwipe) {
-                                    val dir = lastSwipeDirection
-                                    (fadeIn(tween(150)) + slideInHorizontally(
-                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
-                                    ) { width -> (width * dir) / 2 })
-                                        .togetherWith(
-                                            fadeOut(tween(100)) + slideOutHorizontally(tween(110)) { width ->
-                                                -(width * dir) / 2
-                                            },
-                                        )
-                                        .using(SizeTransform(clip = false))
+                                if (isReducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
                                 } else {
-                                    (fadeIn(tween(150)) + scaleIn(
-                                        initialScale = 0.84f,
-                                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
-                                    ))
-                                        .togetherWith(fadeOut(tween(100)))
-                                        .using(SizeTransform(clip = false))
+                                    val isRecentSwipe = lastSwipeDirection != 0 &&
+                                        (System.currentTimeMillis() - lastSwipeAtMillis) in 0L..700L
+                                    if (isRecentSwipe) {
+                                        val dir = lastSwipeDirection
+                                        (fadeIn(tween(150)) + slideInHorizontally(
+                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.72f, stiffness = 520f),
+                                        ) { width -> (width * dir) / 2 })
+                                            .togetherWith(
+                                                fadeOut(tween(100)) + slideOutHorizontally(tween(110)) { width ->
+                                                    -(width * dir) / 2
+                                                },
+                                            )
+                                            .using(SizeTransform(clip = false))
+                                    } else {
+                                        (fadeIn(tween(150)) + scaleIn(
+                                            initialScale = if (isExpressive) 0.74f else 0.84f,
+                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.62f, stiffness = 520f),
+                                        ))
+                                            .togetherWith(fadeOut(tween(100)))
+                                            .using(SizeTransform(clip = false))
+                                    }
                                 }
                             },
                             label = "top_pill_line_code",
                         ) { lineLabel ->
                             Text(
                                 text = lineLabel,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = if (isExpressive && lineLabel.length <= 2) {
+                                    MaterialTheme.typography.titleMedium
+                                } else {
+                                    MaterialTheme.typography.labelLarge
+                                },
                                 color = animatedLineBadgeFg,
+                                maxLines = 1,
+                                softWrap = false,
                             )
+                        }
+                    }
+                    if (useExpressiveCookieBadge) {
+                        ExpressiveOrganicBadge(
+                            shape = ExpressiveCookie9Shape,
+                            containerColor = animatedLineBadgeBg,
+                            size = 40.dp,
+                            animateKey = lineBadgeText,
+                        ) {
+                            lineLabelContent()
+                        }
+                    } else {
+                        Box(
+                            modifier = if (isExpressive) {
+                                Modifier
+                                    .background(animatedLineBadgeBg, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 13.dp, vertical = 7.dp)
+                            } else {
+                                Modifier
+                                    .background(animatedLineBadgeBg, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            lineLabelContent()
                         }
                     }
                     Spacer(modifier = Modifier.width(10.dp))
@@ -403,7 +446,7 @@ Column(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(7.dp)
+                                    .size(if (isExpressive) 8.dp else 7.dp)
                                     .background(
                                         color = animatedStatusDotColor,
                                         shape = CircleShape,
@@ -468,13 +511,29 @@ Column(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.cd_select_line),
-                        tint = TextSubtitle,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    if (isExpressive) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.cd_select_line),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.cd_select_line),
+                            tint = TextSubtitle,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
 
                 if (showFavoriteDots) {
@@ -588,6 +647,8 @@ Column(
                 }
             }
         }
+        val isExpressiveChips = ToBusThemeTokens.isExpressive
+        val chipColorScheme = MaterialTheme.colorScheme
         val neutralPillRim = remember {
             liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.14f, bottomAlpha = 0.24f)
         }
@@ -616,31 +677,59 @@ Column(
                     }
                     val isFiltered = focusedDirectionFilter != null
                     val dirInteraction = remember { MutableInteractionSource() }
-                    val pillBaseFill = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
-                    val dirBorderBrush = remember(isFiltered, activeAccent) {
-                        if (isFiltered) {
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.56f),
-                                    activeAccent.copy(alpha = 0.80f),
-                                ),
-                            )
-                        } else {
-                            neutralPillRim
-                        }
+                    val chipShape = if (isExpressiveChips) {
+                        val expressiveDirCorner by animateDpAsState(
+                            targetValue = if (isFiltered) 11.dp else 20.dp,
+                            animationSpec = expressiveFastSpatial(),
+                            label = "exp_dir_chip_corner",
+                        )
+                        RoundedCornerShape(expressiveDirCorner)
+                    } else {
+                        RoundedCornerShape(999.dp)
                     }
-                    val dirFillBrush = remember(isFiltered, activeAccent) {
-                        if (isFiltered) {
-                            Brush.verticalGradient(
-                                listOf(activeAccent.copy(alpha = 0.22f), activeAccent.copy(alpha = 0.05f)),
-                            )
-                        } else {
-                            neutralPillFillBrush
+                    val pillBaseFill = when {
+                        isExpressiveChips && isFiltered -> chipColorScheme.tertiaryContainer
+                        isExpressiveChips -> chipColorScheme.surfaceContainerHighest
+                        isLightBasemap -> OverlayPillLightMapFill
+                        else -> OverlayPillFill
+                    }
+                    val dirBorderStroke = if (isExpressiveChips) {
+                        null
+                    } else {
+                        val dirBorderBrush = remember(isFiltered, activeAccent) {
+                            if (isFiltered) {
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.56f),
+                                        activeAccent.copy(alpha = 0.80f),
+                                    ),
+                                )
+                            } else {
+                                neutralPillRim
+                            }
                         }
+                        BorderStroke(
+                            width = if (isFiltered) 1.3.dp else 1.dp,
+                            brush = dirBorderBrush,
+                        )
+                    }
+                    val dirFillModifier = if (isExpressiveChips) {
+                        Modifier
+                    } else {
+                        val dirFillBrush = remember(isFiltered, activeAccent) {
+                            if (isFiltered) {
+                                Brush.verticalGradient(
+                                    listOf(activeAccent.copy(alpha = 0.22f), activeAccent.copy(alpha = 0.05f)),
+                                )
+                            } else {
+                                neutralPillFillBrush
+                            }
+                        }
+                        Modifier.background(dirFillBrush)
                     }
                     Surface(
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(if (isExpressiveChips) 36.dp else 32.dp)
                             .glassInteractive(
                                 interactionSource = dirInteraction,
                                 hapticKind = LightHapticKind.TAP_SOFT,
@@ -648,15 +737,13 @@ Column(
                                 onCycleDirectionFilter()
                             }
                             .testTag("direction_focus_chip"),
-                        shape = RoundedCornerShape(999.dp),
+                        shape = chipShape,
                         color = pillBaseFill,
-                        border = BorderStroke(
-                            width = if (isFiltered) 1.3.dp else 1.dp,
-                            brush = dirBorderBrush,
-                        ),
+                        shadowElevation = if (isExpressiveChips) 5.dp else 0.dp,
+                        border = dirBorderStroke,
                     ) {
                         Box(
-                            modifier = Modifier.background(dirFillBrush),
+                            modifier = dirFillModifier,
                             contentAlignment = Alignment.Center,
                         ) {
                             AnimatedContent(
@@ -669,21 +756,26 @@ Column(
                                 label = "direction_chip_transition",
                             ) { dirFilter ->
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    modifier = Modifier.padding(horizontal = if (isExpressiveChips) 12.dp else 11.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
+                                    val lightDotBorder = if (isExpressiveChips && !ToBusThemeTokens.isDarkSurface) {
+                                        Modifier.border(0.75.dp, chipColorScheme.outline.copy(alpha = 0.55f), CircleShape)
+                                    } else {
+                                        Modifier
+                                    }
                                     if (dirFilter == null) {
-                                        // Dual palette dots indicating both directions active
                                         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(7.dp)
-                                                    .background(palettePrimary, CircleShape),
+                                                    .size(if (isExpressiveChips) 7.5.dp else 7.dp)
+                                                    .background(palettePrimary, CircleShape)
+                                                    .then(lightDotBorder),
                                             )
                                             Box(
                                                 modifier = Modifier
-                                                    .size(7.dp)
+                                                    .size(if (isExpressiveChips) 7.5.dp else 7.dp)
                                                     .background(
                                                         color = if (uiState.settings.colorByDirection) {
                                                             paletteSecondary
@@ -691,25 +783,27 @@ Column(
                                                             palettePrimary
                                                         },
                                                         shape = CircleShape,
-                                                    ),
+                                                    )
+                                                    .then(lightDotBorder),
                                             )
                                         }
                                         Text(
                                             text = tr("2 direzioni", "2 directions"),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextPrimary,
+                                            color = if (isExpressiveChips) chipColorScheme.onSurface else TextPrimary,
                                             maxLines = 1,
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
-                                                .size(7.dp)
-                                                .background(activeAccent, CircleShape),
+                                                .size(if (isExpressiveChips) 8.dp else 7.dp)
+                                                .background(activeAccent, CircleShape)
+                                                .then(lightDotBorder),
                                         )
                                         Text(
                                             text = "→ ${if (dirFilter == 0) dir0Name else dir1Name}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = activeAccent,
+                                            color = if (isExpressiveChips) chipColorScheme.onTertiaryContainer else activeAccent,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.widthIn(max = 280.dp),
@@ -727,69 +821,106 @@ Column(
                 val isSelectedFav = uiState.selectedStop?.stopId.equals(fav.stopId, ignoreCase = true)
                 val favInteraction = remember { MutableInteractionSource() }
                 val favLabel = remember(fav.name) { shortTurinPlaceName(fav.name) }
-                val favBorderBrush = remember(isSelectedFav, favPrimary) {
-                    if (isSelectedFav) {
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.60f), favPrimary.copy(alpha = 0.85f)),
-                        )
-                    } else {
-                        neutralPillRim
-                    }
+                val favShape = if (isExpressiveChips) {
+                    val expressiveFavCorner by animateDpAsState(
+                        targetValue = if (isSelectedFav) 11.dp else 20.dp,
+                        animationSpec = expressiveFastSpatial(),
+                        label = "exp_fav_chip_corner_${fav.stopId}",
+                    )
+                    RoundedCornerShape(expressiveFavCorner)
+                } else {
+                    RoundedCornerShape(999.dp)
                 }
-                val favFillBrush = remember(isSelectedFav, favPrimary) {
-                    if (isSelectedFav) {
-                        Brush.verticalGradient(
-                            listOf(favPrimary.copy(alpha = 0.24f), favPrimary.copy(alpha = 0.06f)),
-                        )
-                    } else {
-                        neutralPillFillBrush
+                val favBorderStroke = if (isExpressiveChips) {
+                    null
+                } else {
+                    val favBorderBrush = remember(isSelectedFav, favPrimary) {
+                        if (isSelectedFav) {
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.60f), favPrimary.copy(alpha = 0.85f)),
+                            )
+                        } else {
+                            neutralPillRim
+                        }
                     }
+                    BorderStroke(
+                        width = if (isSelectedFav) 1.25.dp else 1.dp,
+                        brush = favBorderBrush,
+                    )
+                }
+                val favFillModifier = if (isExpressiveChips) {
+                    Modifier
+                } else {
+                    val favFillBrush = remember(isSelectedFav, favPrimary) {
+                        if (isSelectedFav) {
+                            Brush.verticalGradient(
+                                listOf(favPrimary.copy(alpha = 0.24f), favPrimary.copy(alpha = 0.06f)),
+                            )
+                        } else {
+                            neutralPillFillBrush
+                        }
+                    }
+                    Modifier.background(favFillBrush)
                 }
                 Surface(
                     modifier = Modifier
                         .animateItem()
-                        .height(32.dp)
+                        .height(if (isExpressiveChips) 36.dp else 32.dp)
                         .glassInteractive(favInteraction) { onOpenFavoriteStop(fav) }
                         .testTag("favorite_stop_chip_${fav.stopId}"),
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill,
-                    border = BorderStroke(
-                        width = if (isSelectedFav) 1.25.dp else 1.dp,
-                        brush = favBorderBrush,
-                    ),
+                    shape = favShape,
+                    color = when {
+                        isExpressiveChips && isSelectedFav -> chipColorScheme.primary
+                        isExpressiveChips -> chipColorScheme.surfaceContainerHighest
+                        isLightBasemap -> OverlayPillLightMapFill
+                        else -> OverlayPillFill
+                    },
+                    shadowElevation = if (isExpressiveChips) 5.dp else 0.dp,
+                    border = favBorderStroke,
                 ) {
                     Box(
-                        modifier = Modifier.background(favFillBrush),
+                        modifier = favFillModifier,
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = if (isExpressiveChips) 11.dp else 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Star,
                                 contentDescription = null,
-                                tint = favPrimary,
-                                modifier = Modifier.size(13.dp),
+                                tint = if (isExpressiveChips && isSelectedFav) chipColorScheme.onPrimary else favPrimary,
+                                modifier = Modifier.size(14.dp),
                             )
                             Text(
                                 text = favLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextPrimary,
+                                color = if (isExpressiveChips && isSelectedFav) chipColorScheme.onPrimary else TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.widthIn(max = 128.dp),
                             )
                             Box(
                                 modifier = Modifier
-                                    .background(favPrimary.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    .background(
+                                        color = if (isExpressiveChips) {
+                                            if (isSelectedFav) chipColorScheme.onPrimary.copy(alpha = 0.22f) else chipColorScheme.secondaryContainer
+                                        } else {
+                                            favPrimary.copy(alpha = 0.20f)
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 1.dp),
                             ) {
                                 Text(
                                     text = fav.lineCode,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = favPrimary,
+                                    color = if (isExpressiveChips) {
+                                        if (isSelectedFav) chipColorScheme.onPrimary else chipColorScheme.onSecondaryContainer
+                                    } else {
+                                        favPrimary
+                                    },
                                 )
                             }
                         }

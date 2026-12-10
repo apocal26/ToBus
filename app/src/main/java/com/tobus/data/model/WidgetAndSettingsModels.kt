@@ -435,10 +435,38 @@ enum class RouteColorPalette(
     }
 }
 
+enum class AppVisualStyle(
+    val id: String,
+    private val itLabel: String,
+    private val enLabel: String,
+) {
+    LIQUID_GLASS(
+        id = "liquid_glass",
+        itLabel = "Liquid Glass",
+        enLabel = "Liquid Glass",
+    ),
+    MATERIAL_EXPRESSIVE(
+        id = "material_expressive",
+        itLabel = "Material Expressive",
+        enLabel = "Material Expressive",
+    );
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
+
+    companion object {
+        fun fromId(id: String?): AppVisualStyle {
+            val normalized = id?.trim()
+            return entries.firstOrNull { it.id.equals(normalized, ignoreCase = true) } ?: LIQUID_GLASS
+        }
+    }
+}
+
 @Immutable
 data class UserWidgetSettings(
     val selectedLine: String = "",
     val mapStyle: MapStyle = MapStyle.DARK,
+    val appVisualStyle: AppVisualStyle = AppVisualStyle.LIQUID_GLASS,
     val cameraMode: WidgetCameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
     val fixedCamera: CameraState = CameraState(),
     val showVehicleLabels: Boolean = false,

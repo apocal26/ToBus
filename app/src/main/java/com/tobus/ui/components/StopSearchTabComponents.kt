@@ -70,6 +70,7 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
+import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.performLightHaptic
@@ -231,11 +232,18 @@ internal fun StopSearchTabContent(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = secondaryAccent,
-                        )
+                        if (ToBusThemeTokens.isExpressive) {
+                            ExpressiveMorphingLoader(
+                                size = 24.dp,
+                                indicatorColor = secondaryAccent,
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = secondaryAccent,
+                            )
+                        }
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = tr("Indicizzazione fermate GTT…", "Indexing GTT stops…"),
@@ -592,10 +600,12 @@ private fun StopFilterGlassChip(
         animationSpec = tween(160),
         label = "filter_chip_fill",
     )
+    val isExpressive = ToBusThemeTokens.isExpressive
     val borderColor by animateColorAsState(
         targetValue = when {
             selected -> accentColor.copy(alpha = 0.70f)
             subtleAccentOutline -> accentColor.copy(alpha = 0.42f)
+            isExpressive -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
             else -> Color(0x26FFFFFF)
         },
         animationSpec = tween(160),
@@ -683,13 +693,14 @@ internal fun RecentSearchedStopsSection(
                 items = recentStops,
                 key = { "recent_${it.stopId}" },
             ) { entry ->
+                val isExpressive = ToBusThemeTokens.isExpressive
                 Row(
                     modifier = Modifier
                         .heightIn(min = 40.dp)
                         .liquidGlassCardSurface(
                             shape = RecentChipShape,
-                            baseFill = Color(0xFF161C29),
-                            rimColor = Color(0x26FFFFFF),
+                            baseFill = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF161C29),
+                            rimColor = if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f) else Color(0x26FFFFFF),
                             topSheenAlpha = 0.07f,
                         )
                         .clickable { onSelectStop(entry) }
@@ -811,13 +822,14 @@ private fun FavoriteStopGlassCard(
     }
     val removeCd = tr("Rimuovi $displayName dai preferiti", "Remove $displayName from favorites")
 
+    val isExpressive = ToBusThemeTokens.isExpressive
     Column(
         modifier = Modifier
             .width(cardWidth)
             .heightIn(min = 82.dp)
             .liquidGlassCardSurface(
                 shape = FavoriteCardShape,
-                baseFill = Color(0xFF192030),
+                baseFill = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF192030),
                 rimColor = primaryAccent.copy(alpha = 0.36f),
                 topSheenAlpha = 0.10f,
             )
@@ -946,7 +958,10 @@ internal fun StopSectionHeaderRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSubtitle,
                 modifier = Modifier
-                    .background(Color(0x16FFFFFF), RoundedCornerShape(999.dp))
+                    .background(
+                        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else Color(0x16FFFFFF),
+                        RoundedCornerShape(999.dp),
+                    )
                     .padding(horizontal = 7.dp, vertical = 1.5.dp),
             )
         }

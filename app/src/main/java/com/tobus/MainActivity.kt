@@ -83,9 +83,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import com.tobus.data.model.AppLocale
+import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.VehicleFreshness
+import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
@@ -96,6 +101,7 @@ import com.tobus.ui.screens.WidgetStudioScreen
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
+import com.tobus.ui.theme.GlassRootBlack
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
@@ -606,15 +612,26 @@ private fun ToBusApp(
         !uiState.settings.mapStyle.isDark &&
         !showLinePicker &&
         !showStartupGlassOverlay
+    val isExpressiveLightUi = uiState.settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE &&
+        !isSystemInDarkTheme()
+    val hasLightExpressiveFullOverlay = currentTab != AppDestination.MAP ||
+        showStartupGlassOverlay ||
+        showArrivalAlertsScreen ||
+        pendingPinMapPreviewSize != null ||
+        showPinStopWidgetConfigurator
+    val useLightStatusBars = isLightMapVisible ||
+        (isExpressiveLightUi && hasLightExpressiveFullOverlay)
+    val useLightNavigationBars = isLightMapVisible ||
+        (isExpressiveLightUi && (hasLightExpressiveFullOverlay || showLinePicker))
     val activity = LocalActivity.current as? ComponentActivity
-    LaunchedEffect(activity, isLightMapVisible) {
+    LaunchedEffect(activity, useLightStatusBars, useLightNavigationBars) {
         activity?.enableEdgeToEdge(
-            statusBarStyle = if (isLightMapVisible) {
+            statusBarStyle = if (useLightStatusBars) {
                 SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
             } else {
                 SystemBarStyle.dark(AndroidColor.TRANSPARENT)
             },
-            navigationBarStyle = if (isLightMapVisible) {
+            navigationBarStyle = if (useLightNavigationBars) {
                 SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
             } else {
                 SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -663,11 +680,14 @@ private fun ToBusApp(
 
     CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
     key(debugLocaleMode) {
-    ToBusTheme(palette = uiState.settings.routeColorPalette) {
+    ToBusTheme(
+        palette = uiState.settings.routeColorPalette,
+        visualStyle = uiState.settings.appVisualStyle,
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(GlassRootBlack),
     ) {
         // On low-RAM devices (which unmount MapScreen when switching to Settings), keep the root ambient glow.
         // On normal/mid/high devices, the ambient glow lives inside the opaque Settings overlay above the kept MapScreen.
@@ -704,13 +724,23 @@ private fun ToBusApp(
 
             val toastAtTop = !useNavigationRail && isInspectingMapPopup
             val renderToastPill: @Composable (String) -> Unit = { message ->
-                val popAnim = remember(message) { Animatable(0f) }
-                LaunchedEffect(message) {
-                    popAnim.snapTo(0f)
-                    popAnim.animateTo(
-                        targetValue = 1f,
-                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 540f),
-                    )
+                val isExpressive = ToBusThemeTokens.isExpressive
+                val isReducedMotion = LocalToBusReducedMotion.current
+                val popAnim = remember(message) { Animatable(if (isReducedMotion) 1f else 0f) }
+                LaunchedEffect(message, isExpressive, isReducedMotion) {
+                    if (isReducedMotion) {
+                        popAnim.snapTo(1f)
+                    } else {
+                        popAnim.snapTo(0f)
+                        popAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = if (isExpressive) {
+                                ExpressiveMotion.fastSpatial()
+                            } else {
+                                spring(dampingRatio = 0.66f, stiffness = 540f)
+                            },
+                        )
+                    }
                 }
                 Box(
                     contentAlignment = Alignment.Center,
@@ -723,27 +753,55 @@ private fun ToBusApp(
                         translationY = (1f - p) * -10f
                     },
                 ) {
-                    MapOverlayGlassPill(
-                        isLightBasemap = isLightMapVisible,
-                        modifier = Modifier.widthIn(max = 320.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    if (isExpressive) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.inverseSurface,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.widthIn(max = 320.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .background(ToBusThemeTokens.primaryAccent, CircleShape),
-                            )
-                            Text(
-                                text = message,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .background(MaterialTheme.colorScheme.inversePrimary, CircleShape),
+                                )
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else {
+                        MapOverlayGlassPill(
+                            isLightBasemap = isLightMapVisible,
+                            modifier = Modifier.widthIn(max = 320.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(ToBusThemeTokens.primaryAccent, CircleShape),
+                                )
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
@@ -831,6 +889,7 @@ private fun ToBusApp(
                     bottomNavClearance = bottomClearance,
                     leftRailClearance = leftRailClearance,
                     onOpenLinePicker = openLinePicker,
+                    onSelectAppVisualStyle = viewModel::setAppVisualStyle,
                     onSelectMapStyle = viewModel::setMapStyle,
                     onToggleVehicleLabels = viewModel::setShowVehicleLabels,
                     onToggleRouteLine = viewModel::setShowRouteLine,
@@ -935,7 +994,7 @@ private fun ToBusApp(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black),
+                                .background(GlassRootBlack),
                         ) {
                             // Sibling touch-blocker behind Settings so stray touches never pass through
                             // to MapView underneath while Settings owns 100% of scroll & tap gestures.

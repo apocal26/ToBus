@@ -145,7 +145,13 @@ internal fun StopLineTimetableDialog(
     val view = LocalView.current
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    val lineAccent = if (request.stop.directionId == 1) secondaryAccent else primaryAccent
+    val lineAccent = if (ToBusThemeTokens.isExpressive) {
+        MaterialTheme.colorScheme.primary
+    } else if (request.stop.directionId == 1) {
+        secondaryAccent
+    } else {
+        primaryAccent
+    }
 
     GlassBottomSheetDialog(
         onDismissRequest = {
@@ -201,13 +207,31 @@ internal fun StopLineTimetableContent(
     val isReducedMotion = LocalToBusReducedMotion.current
     val ambientPulseState = rememberTimetableAmbientPulse()
     val ambientPulseProvider: () -> Float = remember(ambientPulseState) { { ambientPulseState.value } }
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
     val isSecondaryDir = request.stop.directionId == 1
-    val lineAccent = if (isSecondaryDir) secondaryAccent else primaryAccent
-    val onLineAccent = if (isSecondaryDir) onSecondaryAccent else onPrimaryAccent
+    val lineAccent = if (isExpressive) {
+        cs.primary
+    } else if (isSecondaryDir) {
+        secondaryAccent
+    } else {
+        primaryAccent
+    }
+    val onLineAccent = if (isExpressive) {
+        cs.onPrimary
+    } else if (isSecondaryDir) {
+        onSecondaryAccent
+    } else {
+        onPrimaryAccent
+    }
+    val activePalette = ToBusThemeTokens.palette
+    val semanticDirectionColor = Color(
+        if (isSecondaryDir) activePalette.secondaryArgb else activePalette.primaryArgb,
+    )
 
     val stopShort = remember(request.stop.name) { shortTurinPlaceName(request.stop.name) }
     val supportsQuickAlert = remember(request.lineCode) {
@@ -371,8 +395,15 @@ internal fun StopLineTimetableContent(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(lineAccent)
-                                .background(LinePillSpecularBrush)
-                                .border(0.8.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier
+                                            .background(LinePillSpecularBrush)
+                                            .border(0.8.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+                                    },
+                                )
                                 .padding(horizontal = 11.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -401,27 +432,48 @@ internal fun StopLineTimetableContent(
                         )
                     }
 
-                    val subtitleAnnotated = remember(request.stop.displayCode, resolvedHeadsign) {
+                    val headerTextPrimary = TextPrimary
+                    val headerTextSubtitle = TextSubtitle
+                    val subtitleAnnotated = remember(request.stop.displayCode, resolvedHeadsign, headerTextPrimary, headerTextSubtitle) {
                         buildAnnotatedString {
-                            withStyle(SpanStyle(color = TextSubtitle.copy(alpha = 0.85f), fontWeight = FontWeight.Medium)) {
+                            withStyle(SpanStyle(color = headerTextSubtitle.copy(alpha = 0.85f), fontWeight = FontWeight.Medium)) {
                                 append("#${request.stop.displayCode}")
                             }
                             if (!resolvedHeadsign.isNullOrBlank()) {
-                                withStyle(SpanStyle(color = TextSubtitle.copy(alpha = 0.65f))) {
+                                withStyle(SpanStyle(color = headerTextSubtitle.copy(alpha = 0.65f))) {
                                     append("  ·  → ")
                                 }
-                                withStyle(SpanStyle(color = TextPrimary.copy(alpha = 0.80f), fontWeight = FontWeight.Medium)) {
+                                withStyle(SpanStyle(color = headerTextPrimary.copy(alpha = 0.80f), fontWeight = FontWeight.Medium)) {
                                     append(resolvedHeadsign)
                                 }
                             }
                         }
                     }
-                    Text(
-                        text = subtitleAnnotated,
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (isExpressive) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(semanticDirectionColor, CircleShape)
+                                    .then(
+                                        if (!ToBusThemeTokens.isDarkSurface) {
+                                            Modifier.border(0.75.dp, cs.outline.copy(alpha = 0.55f), CircleShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            )
+                        }
+                        Text(
+                            text = subtitleAnnotated,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 StopHeaderGhostActionButton(
@@ -443,8 +495,17 @@ internal fun StopLineTimetableContent(
             Row(
                 modifier = Modifier
                     .padding(start = if (isInlineWidePanel) 10.dp else 0.dp, end = 10.dp)
-                    .background(Color(0x0EFFFFFF), RoundedCornerShape(999.dp))
-                    .border(0.65.dp, Color(0x18FFFFFF), RoundedCornerShape(999.dp))
+                    .background(
+                        if (isExpressive) cs.surfaceContainerHighest else Color(0x0EFFFFFF),
+                        RoundedCornerShape(999.dp),
+                    )
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier.border(0.65.dp, Color(0x18FFFFFF), RoundedCornerShape(999.dp))
+                        },
+                    )
                     .padding(horizontal = 9.dp, vertical = 4.dp)
                     .testTag("timetable_theoretical_notice"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -576,15 +637,17 @@ internal fun StopLineTimetableContent(
                                         .background(lineAccent, CircleShape),
                                 )
                             }
-                            val statusText = remember(nextUpcomingDeparture.clockTime, typicalHeadwayMin) {
+                            val statusTextPrimary = TextPrimary
+                            val statusTextSubtitle = TextSubtitle
+                            val statusText = remember(nextUpcomingDeparture.clockTime, typicalHeadwayMin, statusTextPrimary, statusTextSubtitle) {
                                 buildAnnotatedString {
-                                    withStyle(SpanStyle(color = TextPrimary, fontWeight = FontWeight.SemiBold)) {
+                                    withStyle(SpanStyle(color = statusTextPrimary, fontWeight = FontWeight.SemiBold)) {
                                         append(tr("Prossima", "Next"))
                                         append(" ")
                                         append(nextUpcomingDeparture.clockTime)
                                     }
                                     if (typicalHeadwayMin != null) {
-                                        withStyle(SpanStyle(color = TextSubtitle.copy(alpha = 0.90f), fontWeight = FontWeight.Normal)) {
+                                        withStyle(SpanStyle(color = statusTextSubtitle.copy(alpha = 0.90f), fontWeight = FontWeight.Normal)) {
                                             append(" · ")
                                             append(tr("ogni ~$typicalHeadwayMin min", "every ~$typicalHeadwayMin min"))
                                         }
@@ -640,8 +703,17 @@ internal fun StopLineTimetableContent(
                         Box(
                             modifier = Modifier
                                 .height(30.dp)
-                                .background(Color(0x13FFFFFF), RoundedCornerShape(999.dp))
-                                .border(0.65.dp, Color(0x1DFFFFFF), RoundedCornerShape(999.dp))
+                                .background(
+                                    if (isExpressive) cs.surfaceContainerHighest else Color(0x13FFFFFF),
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier.border(0.65.dp, Color(0x1DFFFFFF), RoundedCornerShape(999.dp))
+                                    },
+                                )
                                 .padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -663,8 +735,17 @@ internal fun StopLineTimetableContent(
                         Box(
                             modifier = Modifier
                                 .height(30.dp)
-                                .background(Color(0x13FFFFFF), RoundedCornerShape(999.dp))
-                                .border(0.65.dp, Color(0x1DFFFFFF), RoundedCornerShape(999.dp))
+                                .background(
+                                    if (isExpressive) cs.surfaceContainerHighest else Color(0x13FFFFFF),
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier.border(0.65.dp, Color(0x1DFFFFFF), RoundedCornerShape(999.dp))
+                                    },
+                                )
                                 .padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -680,7 +761,7 @@ internal fun StopLineTimetableContent(
                         }
                     }
                     if (existingOneShotRule != null && supportsQuickAlert) {
-                        val badgeColor = if (isExistingOneShotLive) AccentEmerald else lineAccent
+                        val badgeColor = if (isExistingOneShotLive) ToBusThemeTokens.liveEmerald else lineAccent
                         val activeInt = remember { MutableInteractionSource() }
                         Surface(
                             modifier = Modifier
@@ -717,30 +798,44 @@ internal fun StopLineTimetableContent(
             }
 
             // Crisp hairline separating sticky header chrome from the deeper timeline backdrop
+            val headerDividerColors = if (isExpressive) {
+                listOf(
+                    cs.outlineVariant.copy(alpha = 0.18f),
+                    cs.outlineVariant.copy(alpha = 0.60f),
+                    cs.outlineVariant.copy(alpha = 0.18f),
+                )
+            } else {
+                listOf(
+                    Color(0x0CFFFFFF),
+                    Color(0x26FFFFFF),
+                    Color(0x0CFFFFFF),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(0.6.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                Color(0x0CFFFFFF),
-                                Color(0x26FFFFFF),
-                                Color(0x0CFFFFFF),
-                            ),
-                        ),
-                    ),
+                    .background(Brush.horizontalGradient(colors = headerDividerColors)),
             )
         } else {
             Spacer(modifier = Modifier.height(10.dp))
         }
+
+        val isExpressiveTimetable = ToBusThemeTokens.isExpressive
+        val timetableSurface = MaterialTheme.colorScheme.surfaceContainerLow
 
         // Scrollable Editorial Timeline + Unified Dynamic-Island Floating Bottom Dock
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .background(TimelineBackingBrush),
+                .then(
+                    if (isExpressiveTimetable) {
+                        Modifier.background(timetableSurface)
+                    } else {
+                        Modifier.background(TimelineBackingBrush)
+                    },
+                ),
         ) {
             AnimatedContent(
                 targetState = bodyKey,
@@ -986,7 +1081,7 @@ internal fun StopLineTimetableContent(
                                         .background(
                                             Brush.verticalGradient(
                                                 colors = listOf(
-                                                    Color(0xD80A0F1A),
+                                                    if (isExpressiveTimetable) timetableSurface.copy(alpha = 0.90f) else Color(0xD80A0F1A),
                                                     Color.Transparent,
                                                 ),
                                             ),
@@ -1021,12 +1116,21 @@ internal fun StopLineTimetableContent(
                         .height((if (isInlineWidePanel) 74.dp else 94.dp) + dockSafeBottomPadding)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color(0xBC080B13),
-                                    Color(0xEE070A11),
-                                    Color(0xFC060910),
-                                ),
+                                colors = if (isExpressiveTimetable) {
+                                    listOf(
+                                        Color.Transparent,
+                                        timetableSurface.copy(alpha = 0.78f),
+                                        timetableSurface.copy(alpha = 0.94f),
+                                        timetableSurface,
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.Transparent,
+                                        Color(0xBC080B13),
+                                        Color(0xEE070A11),
+                                        Color(0xFC060910),
+                                    )
+                                },
                             ),
                         ),
                 )
@@ -1106,8 +1210,15 @@ internal fun StopLineTimetableContent(
                         } else {
                             Row(
                                 modifier = Modifier
-                                    .background(Color(0xD8151B2A), RoundedCornerShape(999.dp))
-                                    .border(0.8.dp, Color(0x2AFFFFFF), RoundedCornerShape(999.dp))
+                                    .background(
+                                        if (isExpressiveTimetable) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xD8151B2A),
+                                        RoundedCornerShape(999.dp),
+                                    )
+                                    .border(
+                                        0.8.dp,
+                                        if (isExpressiveTimetable) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f) else Color(0x2AFFFFFF),
+                                        RoundedCornerShape(999.dp),
+                                    )
                                     .padding(horizontal = 15.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),

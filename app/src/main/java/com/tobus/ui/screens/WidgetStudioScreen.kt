@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -71,6 +73,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.R
+import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LivePollInterval
@@ -88,10 +91,14 @@ import com.tobus.map.WidgetMapCameraAndScale
 import com.tobus.ui.components.BugReportDialog
 import com.tobus.ui.components.ConfigBackupImportDialog
 import com.tobus.ui.components.HiddenDebugMenuDialog
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.ExpressiveSettingsHeroHeader
+import com.tobus.ui.expressive.ExpressiveSettingsSectionHeader
 import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.HeroEntranceText
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.rememberGlassShimmerBrush
@@ -118,6 +125,7 @@ fun WidgetStudioScreen(
     bottomNavClearance: Dp,
     leftRailClearance: Dp = 0.dp,
     onOpenLinePicker: () -> Unit,
+    onSelectAppVisualStyle: (AppVisualStyle) -> Unit = {},
     onSelectMapStyle: (MapStyle) -> Unit,
     onToggleVehicleLabels: (Boolean) -> Unit,
     onToggleRouteLine: (Boolean) -> Unit,
@@ -309,6 +317,7 @@ fun WidgetStudioScreen(
                         WidgetControlsColumn(
                             uiState = uiState,
                             onOpenLinePicker = onOpenLinePicker,
+                            onSelectAppVisualStyle = onSelectAppVisualStyle,
                             onSelectMapStyle = onSelectMapStyle,
                             onToggleVehicleLabels = onToggleVehicleLabels,
                             onToggleRouteLine = onToggleRouteLine,
@@ -384,6 +393,7 @@ fun WidgetStudioScreen(
                     WidgetControlsColumn(
                         uiState = uiState,
                         onOpenLinePicker = onOpenLinePicker,
+                        onSelectAppVisualStyle = onSelectAppVisualStyle,
                         onSelectMapStyle = onSelectMapStyle,
                         onToggleVehicleLabels = onToggleVehicleLabels,
                         onToggleRouteLine = onToggleRouteLine,
@@ -439,16 +449,31 @@ fun WidgetStudioScreen(
 
 @Composable
 private fun StudioTopBar() {
-    HeroEntranceText(
-        text = tr("Impostazioni", "Settings"),
-        key = "studio_header",
-        style = MaterialTheme.typography.headlineLarge,
-        color = TextHero,
-    )
+    if (ToBusThemeTokens.isExpressive) {
+        ExpressiveSettingsHeroHeader(
+            title = tr("Impostazioni", "Settings"),
+            subtitle = null,
+            icon = ToBusIcons.DirectionsBus,
+        )
+    } else {
+        HeroEntranceText(
+            text = tr("Impostazioni", "Settings"),
+            key = "studio_header",
+            style = MaterialTheme.typography.headlineLarge,
+            color = TextHero,
+        )
+    }
 }
 
 @Composable
 private fun WidgetShowcasePaneHeader() {
+    if (ToBusThemeTokens.isExpressive) {
+        ExpressiveSettingsSectionHeader(
+            title = tr("Anteprima widget", "Widget preview"),
+            icon = ToBusIcons.Widgets,
+        )
+        return
+    }
     val accent = ToBusThemeTokens.secondaryAccent
     Row(
         modifier = Modifier
@@ -568,6 +593,20 @@ private fun LiveWidgetShowcaseBand(
                             ).size
                         }
 
+                        val widgetPalette = uiState.settings.routeColorPalette
+                        val widgetPrimaryColor = Color(widgetPalette.primaryArgb)
+                        val widgetOnPrimaryColor = Color(widgetPalette.onPrimaryArgb)
+                        val widgetTextPrimary = Color.White
+                        val widgetTextSubtitle = Color(0xC7FFFFFF)
+                        val widgetDarkShimmer = remember {
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0x14FFFFFF),
+                                    Color(0x28FFFFFF),
+                                    Color(0x14FFFFFF),
+                                ),
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.96f)
@@ -589,11 +628,11 @@ private fun LiveWidgetShowcaseBand(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(rememberGlassShimmerBrush()),
+                                            .background(if (ToBusThemeTokens.isDarkSurface) rememberGlassShimmerBrush() else widgetDarkShimmer),
                                     )
                                 }
                             } else {
-                                val shimmerBrush = rememberGlassShimmerBrush()
+                                val shimmerBrush = if (ToBusThemeTokens.isDarkSurface) rememberGlassShimmerBrush() else widgetDarkShimmer
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -642,7 +681,7 @@ private fun LiveWidgetShowcaseBand(
                                 Box(
                                     modifier = Modifier
                                         .background(
-                                            ToBusThemeTokens.primaryAccent,
+                                            widgetPrimaryColor,
                                             RoundedCornerShape(999.dp),
                                         )
                                         .padding(horizontal = if (isSquare) 6.dp else 8.dp, vertical = 2.dp),
@@ -651,7 +690,7 @@ private fun LiveWidgetShowcaseBand(
                                     Text(
                                         text = uiState.settings.selectedLine.ifBlank { "—" },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ToBusThemeTokens.onPrimaryAccent,
+                                        color = widgetOnPrimaryColor,
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(if (isSquare) 6.dp else 8.dp))
@@ -676,7 +715,7 @@ private fun LiveWidgetShowcaseBand(
                                 Text(
                                     text = basePreviewStatus,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextPrimary,
+                                    color = widgetTextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -697,7 +736,7 @@ private fun LiveWidgetShowcaseBand(
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = stringResource(R.string.widget_tap_to_refresh),
-                                    tint = TextPrimary,
+                                    tint = widgetTextPrimary,
                                     modifier = Modifier.size(if (isSquare) 15.dp else 17.dp),
                                 )
                             }
@@ -714,7 +753,7 @@ private fun LiveWidgetShowcaseBand(
                                 Text(
                                     text = timeLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSubtitle,
+                                    color = widgetTextSubtitle,
                                 )
                             }
                         }
@@ -757,29 +796,48 @@ private fun PinWidgetActionButton(
     previewSize: WidgetPreviewSize,
     onPin: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val isReducedMotion = LocalToBusReducedMotion.current
     val isMap = previewSize == WidgetPreviewSize.MAP_LIVE
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val accent = ToBusThemeTokens.primaryAccent
-    val pillShape = RoundedCornerShape(999.dp)
-
-    val glassSheenBrush = remember(accent, pressed) {
-        Brush.verticalGradient(
-            colors = listOf(
-                accent.copy(alpha = if (pressed) 0.34f else 0.24f),
-                accent.copy(alpha = if (pressed) 0.16f else 0.10f),
-                Color.Transparent,
-            ),
+    val buttonSurfaceModifier = if (isExpressive) {
+        val expressiveCorner by animateDpAsState(
+            targetValue = if (pressed) 14.dp else 28.dp,
+            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+            label = "expressive_cta_corner",
         )
-    }
-    val specularRimBrush = remember(accent, pressed) {
-        Brush.verticalGradient(
-            colors = listOf(
-                accent.copy(alpha = if (pressed) 0.86f else 0.68f),
-                Color.White.copy(alpha = if (pressed) 0.28f else 0.18f),
-                accent.copy(alpha = if (pressed) 0.50f else 0.34f),
-            ),
-        )
+        val expressiveShape = RoundedCornerShape(expressiveCorner)
+        Modifier
+            .clip(expressiveShape)
+            .background(colorScheme.primary, expressiveShape)
+    } else {
+        val pillShape = RoundedCornerShape(999.dp)
+        val glassSheenBrush = remember(accent, pressed) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    accent.copy(alpha = if (pressed) 0.34f else 0.24f),
+                    accent.copy(alpha = if (pressed) 0.16f else 0.10f),
+                    Color.Transparent,
+                ),
+            )
+        }
+        val specularRimBrush = remember(accent, pressed) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    accent.copy(alpha = if (pressed) 0.86f else 0.68f),
+                    Color.White.copy(alpha = if (pressed) 0.28f else 0.18f),
+                    accent.copy(alpha = if (pressed) 0.50f else 0.34f),
+                ),
+            )
+        }
+        Modifier
+            .clip(pillShape)
+            .background(Color(0xD9101520), pillShape)
+            .background(glassSheenBrush, pillShape)
+            .border(1.15.dp, specularRimBrush, pillShape)
     }
 
     Column(
@@ -790,16 +848,13 @@ private fun PinWidgetActionButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(if (isExpressive) 56.dp else 54.dp)
                 .glassInteractive(
                     interactionSource = interaction,
                     hapticKind = LightHapticKind.TAP_SOFT,
                     onClick = onPin,
                 )
-                .clip(pillShape)
-                .background(Color(0xD9101520), pillShape)
-                .background(glassSheenBrush, pillShape)
-                .border(1.15.dp, specularRimBrush, pillShape)
+                .then(buttonSurfaceModifier)
                 .testTag("pin_widget_button"),
             contentAlignment = Alignment.Center,
         ) {
@@ -825,8 +880,17 @@ private fun PinWidgetActionButton(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .background(accent.copy(alpha = 0.18f), CircleShape)
-                            .border(0.85.dp, accent.copy(alpha = 0.45f), CircleShape),
+                            .background(
+                                color = if (isExpressive) colorScheme.onPrimary.copy(alpha = 0.16f) else accent.copy(alpha = 0.18f),
+                                shape = CircleShape,
+                            )
+                            .then(
+                                if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(0.85.dp, accent.copy(alpha = 0.45f), CircleShape)
+                                },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -836,15 +900,17 @@ private fun PinWidgetActionButton(
                                 WidgetPreviewSize.MAP_LIVE -> ToBusIcons.Widgets
                             },
                             contentDescription = stringResource(R.string.cd_pin_widget),
-                            tint = accent,
+                            tint = if (isExpressive) colorScheme.onPrimary else accent,
                             modifier = Modifier.size(16.dp),
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = targetLabel,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (isExpressive) FontWeight.Bold else FontWeight.SemiBold,
+                        ),
+                        color = if (isExpressive) colorScheme.onPrimary else TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -58,12 +58,12 @@ import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tobus.ui.theme.AccentRed
 import com.tobus.util.CrashDiagnosticsStore
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
@@ -174,9 +174,14 @@ fun HiddenDebugMenuDialog(
         )
     }
 
+    val amberInk = ToBusThemeTokens.amberInk
+    val redInk = ToBusThemeTokens.redInk
+    val cyanInk = ToBusThemeTokens.cyanInk
+    val isExpressive = ToBusThemeTokens.isExpressive
+
     GlassModalDialog(
         onDismissRequest = onDismiss,
-        accentTint = AccentGold,
+        accentTint = amberInk,
         maxWidth = 560.dp,
     ) {
         Column(
@@ -200,7 +205,7 @@ fun HiddenDebugMenuDialog(
                     Text(
                         text = "v${BuildConfig.VERSION_NAME} · ${ToBusDiagnosticsLog.count()} eventi in memoria",
                         style = MaterialTheme.typography.labelSmall,
-                        color = AccentGold,
+                        color = amberInk,
                     )
                 }
                 val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
@@ -220,7 +225,7 @@ fun HiddenDebugMenuDialog(
                 DebugMenuTab.entries.forEach { tab ->
                     val selected = tab == selectedTab
                     val isCrashTabWithCrashes = tab == DebugMenuTab.CRASH && realCrashCount > 0
-                    val tabAccent = if (isCrashTabWithCrashes) AccentRed else AccentGold
+                    val tabAccent = if (isCrashTabWithCrashes) redInk else amberInk
                     val interaction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
@@ -233,7 +238,7 @@ fun HiddenDebugMenuDialog(
                             .background(
                                 when {
                                     selected -> tabAccent.copy(alpha = 0.22f)
-                                    isCrashTabWithCrashes -> AccentRed.copy(alpha = 0.12f)
+                                    isCrashTabWithCrashes -> redInk.copy(alpha = 0.12f)
                                     else -> GlassPillFill
                                 },
                                 RoundedCornerShape(12.dp),
@@ -242,7 +247,7 @@ fun HiddenDebugMenuDialog(
                                 1.dp,
                                 when {
                                     selected -> tabAccent.copy(alpha = 0.65f)
-                                    isCrashTabWithCrashes -> AccentRed.copy(alpha = 0.45f)
+                                    isCrashTabWithCrashes -> redInk.copy(alpha = 0.45f)
                                     else -> GlassPillBorder
                                 },
                                 RoundedCornerShape(12.dp),
@@ -261,7 +266,7 @@ fun HiddenDebugMenuDialog(
                             style = MaterialTheme.typography.labelSmall,
                             color = when {
                                 selected -> tabAccent
-                                isCrashTabWithCrashes -> AccentRed
+                                isCrashTabWithCrashes -> redInk
                                 else -> TextPrimary
                             },
                             maxLines = 1,
@@ -539,11 +544,12 @@ fun HiddenDebugMenuDialog(
             }
 
             // Compact live console output footer
+            val consoleBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xCC0A0E17)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xCC0A0E17), RoundedCornerShape(14.dp))
-                    .border(1.dp, AccentCyan.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                    .background(consoleBg, RoundedCornerShape(14.dp))
+                    .border(1.dp, cyanInk.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
                     .padding(10.dp)
                     .testTag("debug_console_output"),
             ) {

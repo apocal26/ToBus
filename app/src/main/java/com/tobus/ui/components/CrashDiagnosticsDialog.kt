@@ -81,6 +81,7 @@ import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.util.CrashDiagnosticsStore
 import com.tobus.util.CrashKind
 import com.tobus.util.CrashRecord
@@ -143,7 +144,7 @@ fun CrashDiagnosticsDialog(
                             )
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (realCount > 0) AccentRed else AccentEmerald,
+                        color = if (realCount > 0) ToBusThemeTokens.redInk else ToBusThemeTokens.liveEmerald,
                     )
                 }
                 val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
@@ -170,11 +171,13 @@ fun CrashDiagnosticsDialog(
             }
 
             if (!statusBanner.isNullOrBlank()) {
+                val isExpressive = ToBusThemeTokens.isExpressive
+                val bannerBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xCC0A0E17)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xCC0A0E17), RoundedCornerShape(12.dp))
-                        .border(1.dp, AccentCyan.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
+                        .background(bannerBg, RoundedCornerShape(12.dp))
+                        .border(1.dp, ToBusThemeTokens.cyanInk.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                         .testTag("crash_diagnostics_status"),
                 ) {
@@ -236,7 +239,7 @@ internal fun CrashDiagnosticsContent(
             CrashActionPill(
                 label = tr("Copia ultimo", "Copy latest"),
                 icon = ToBusIcons.ContentCopy,
-                accent = AccentGold,
+                accent = ToBusThemeTokens.amberInk,
                 enabled = records.isNotEmpty(),
                 modifier = Modifier
                     .weight(1f)
@@ -256,7 +259,7 @@ internal fun CrashDiagnosticsContent(
             CrashActionPill(
                 label = tr("Condividi .txt", "Share .txt"),
                 icon = Icons.Rounded.Share,
-                accent = AccentCyan,
+                accent = ToBusThemeTokens.cyanInk,
                 enabled = records.isNotEmpty() || osExits.isNotEmpty(),
                 modifier = Modifier
                     .weight(1f)
@@ -305,7 +308,7 @@ internal fun CrashDiagnosticsContent(
             CrashActionPill(
                 label = tr("Copia tutto", "Copy all"),
                 icon = ToBusIcons.ContentCopy,
-                accent = AccentEmerald,
+                accent = ToBusThemeTokens.liveEmerald,
                 enabled = records.isNotEmpty() || osExits.isNotEmpty(),
                 modifier = Modifier
                     .weight(1f)
@@ -328,7 +331,7 @@ internal fun CrashDiagnosticsContent(
             CrashActionPill(
                 label = tr("Aggiorna", "Refresh"),
                 icon = Icons.Rounded.Refresh,
-                accent = AccentCyan,
+                accent = ToBusThemeTokens.cyanInk,
                 enabled = true,
                 modifier = Modifier.testTag("crash_refresh_button"),
                 onClick = {
@@ -339,7 +342,7 @@ internal fun CrashDiagnosticsContent(
             CrashActionPill(
                 label = tr("Svuota", "Clear"),
                 icon = Icons.Rounded.Delete,
-                accent = AccentRed,
+                accent = ToBusThemeTokens.redInk,
                 enabled = records.isNotEmpty(),
                 modifier = Modifier.testTag("crash_clear_button"),
                 onClick = {
@@ -356,11 +359,12 @@ internal fun CrashDiagnosticsContent(
 
         // Crash cards or empty state
         if (records.isEmpty()) {
+            val okInk = ToBusThemeTokens.liveEmerald
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(GlassRowFill, RoundedCornerShape(16.dp))
-                    .border(1.dp, AccentEmerald.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                    .border(1.dp, okInk.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                     .padding(14.dp)
                     .testTag("crash_empty_state"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -372,7 +376,7 @@ internal fun CrashDiagnosticsContent(
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
-                        tint = AccentEmerald,
+                        tint = okInk,
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
@@ -442,7 +446,7 @@ internal fun CrashDiagnosticsContent(
                             "ANDROID PROCESS EXIT HISTORY (${osExits.size})",
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = AccentCyan,
+                        color = ToBusThemeTokens.cyanInk,
                     )
                     Text(
                         text = tr(
@@ -469,10 +473,17 @@ internal fun CrashDiagnosticsContent(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
+                val exitLogBg = if (ToBusThemeTokens.isExpressive) {
+                    MaterialTheme.colorScheme.surfaceContainerLowest
+                } else {
+                    Color(0xD6080C15)
+                }
+                val redInk = ToBusThemeTokens.redInk
+                val orangeInk = ToBusThemeTokens.orangeInk
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xD6080C15), RoundedCornerShape(12.dp))
+                        .background(exitLogBg, RoundedCornerShape(12.dp))
                         .border(1.dp, GlassPillBorder, RoundedCornerShape(12.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -496,9 +507,9 @@ internal fun CrashDiagnosticsContent(
                                     val color = when {
                                         exit.reasonLabel.contains("CRASH") ||
                                             exit.reasonLabel.contains("ANR") ||
-                                            exit.reasonLabel.contains("SIGNALED") -> AccentRed
+                                            exit.reasonLabel.contains("SIGNALED") -> redInk
                                         exit.reasonLabel.contains("LOW_MEMORY") ||
-                                            exit.reasonLabel.contains("EXCESSIVE") -> AccentOrange
+                                            exit.reasonLabel.contains("EXCESSIVE") -> orangeInk
                                         else -> TextBody
                                     }
                                     Text(
@@ -618,12 +629,17 @@ private fun CrashRecordCard(
                         fontSize = 10.sp,
                         lineHeight = 14.sp,
                     ),
-                    color = AccentCyan,
+                    color = ToBusThemeTokens.cyanInk,
                 )
+                val traceBg = if (ToBusThemeTokens.isExpressive) {
+                    MaterialTheme.colorScheme.surfaceContainerLowest
+                } else {
+                    Color(0xD9080C15)
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xD9080C15), RoundedCornerShape(12.dp))
+                        .background(traceBg, RoundedCornerShape(12.dp))
                         .border(1.dp, GlassPillBorder, RoundedCornerShape(12.dp))
                         .padding(10.dp),
                 ) {
@@ -688,11 +704,13 @@ fun PostCrashAlertBanner(
     val openInteraction = remember { MutableInteractionSource() }
     val dismissInteraction = remember { MutableInteractionSource() }
 
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val bannerBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xF0160B11)
     Column(
         modifier = modifier
             .widthIn(max = 560.dp)
             .fillMaxWidth()
-            .background(Color(0xF0160B11), RoundedCornerShape(20.dp))
+            .background(bannerBg, RoundedCornerShape(20.dp))
             .border(1.1.dp, accent.copy(alpha = 0.62f), RoundedCornerShape(20.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("post_crash_banner"),
@@ -845,14 +863,15 @@ private fun CrashActionPill(
     }
 }
 
+@Composable
 private fun crashKindAccent(kind: CrashKind): Color = when (kind) {
     CrashKind.JVM_UNCAUGHT,
     CrashKind.NATIVE_CRASH,
     CrashKind.SYSTEM_CRASH,
-    -> AccentRed
-    CrashKind.ANR -> AccentGold
-    CrashKind.LOW_MEMORY -> AccentOrange
-    CrashKind.TEST_SIMULATED -> AccentCyan
+    -> ToBusThemeTokens.redInk
+    CrashKind.ANR -> ToBusThemeTokens.amberInk
+    CrashKind.LOW_MEMORY -> ToBusThemeTokens.orangeInk
+    CrashKind.TEST_SIMULATED -> ToBusThemeTokens.cyanInk
 }
 
 private fun copyTextToClipboard(

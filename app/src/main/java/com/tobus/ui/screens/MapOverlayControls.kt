@@ -1,6 +1,8 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +73,16 @@ import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.data.model.VehicleHealthAssessment
 import com.tobus.data.model.tr
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.shadow
+import com.tobus.ui.expressive.ExpressiveCookie9Shape
+import com.tobus.ui.expressive.ExpressiveMorphingLoader
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.ExpressiveSoftBurstShape
+import com.tobus.ui.expressive.ExpressiveWavyRingProgress
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.GlassProgressBar
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
@@ -105,7 +119,9 @@ internal fun StartupGlassLoadingOverlay(
     isFeedReady: Boolean,
     isMapReady: Boolean = true,
 ) {
-    val shimmerBrush = rememberGlassShimmerBrush()
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val shimmerBrush = if (!isExpressive) rememberGlassShimmerBrush() else null
     val backdropBrush = remember {
         Brush.verticalGradient(
             colors = listOf(
@@ -128,7 +144,7 @@ internal fun StartupGlassLoadingOverlay(
         animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "startup_glass_progress",
     )
-    val cardShape = remember { RoundedCornerShape(28.dp) }
+    val cardShape = remember(isExpressive) { RoundedCornerShape(if (isExpressive) 32.dp else 28.dp) }
     val statusText = when {
         !isRouteReady && !isFeedReady -> tr("Caricamento percorso e fonti live…", "Loading route & live feeds…")
         !isRouteReady -> tr("Caricamento percorso e fermate…", "Loading route & stops…")
@@ -142,7 +158,13 @@ internal fun StartupGlassLoadingOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(backdropBrush)
+            .then(
+                if (isExpressive) {
+                    Modifier.background(colorScheme.background.copy(alpha = 0.86f))
+                } else {
+                    Modifier.background(backdropBrush)
+                },
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -164,7 +186,7 @@ internal fun StartupGlassLoadingOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(shimmerBrush),
+                    .then(if (shimmerBrush != null) Modifier.background(shimmerBrush) else Modifier),
             ) {
                 Column(
                     modifier = Modifier
@@ -173,21 +195,37 @@ internal fun StartupGlassLoadingOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    if (isExpressive) {
+                        // Flagship Material 3 Expressive morphing organic polygon loader!
+                        ExpressiveMorphingLoader(
+                            size = 64.dp,
+                            containerColor = colorScheme.primaryContainer,
+                            indicatorColor = colorScheme.primary,
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (selectedLine.isNotBlank()) {
                             Box(
-                                modifier = Modifier
-                                    .background(primaryAccent, RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                                modifier = if (isExpressive && selectedLine.length <= 2) {
+                                    Modifier
+                                        .size(34.dp)
+                                        .background(primaryAccent, ExpressiveCookie9Shape)
+                                } else {
+                                    Modifier
+                                        .background(primaryAccent, RoundedCornerShape(999.dp))
+                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = selectedLine,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = onPrimaryAccent,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -200,42 +238,44 @@ internal fun StartupGlassLoadingOverlay(
                         )
                     }
 
-                    // Widget-style frosted glass shimmer preview block
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
-                            .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(18.dp))
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                    if (!isExpressive && shimmerBrush != null) {
+                        // Widget-style frosted glass shimmer preview block
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
+                                .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(18.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                GlassShimmerBox(
+                                    modifier = Modifier
+                                        .width(120.dp)
+                                        .height(12.dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                    brush = shimmerBrush,
+                                )
+                                GlassShimmerBox(
+                                    modifier = Modifier
+                                        .width(42.dp)
+                                        .height(12.dp),
+                                    shape = RoundedCornerShape(999.dp),
+                                    brush = shimmerBrush,
+                                )
+                            }
                             GlassShimmerBox(
                                 modifier = Modifier
-                                    .width(120.dp)
-                                    .height(12.dp),
-                                shape = RoundedCornerShape(999.dp),
-                                brush = shimmerBrush,
-                            )
-                            GlassShimmerBox(
-                                modifier = Modifier
-                                    .width(42.dp)
-                                    .height(12.dp),
+                                    .fillMaxWidth(0.76f)
+                                    .height(10.dp),
                                 shape = RoundedCornerShape(999.dp),
                                 brush = shimmerBrush,
                             )
                         }
-                        GlassShimmerBox(
-                            modifier = Modifier
-                                .fillMaxWidth(0.76f)
-                                .height(10.dp),
-                            shape = RoundedCornerShape(999.dp),
-                            brush = shimmerBrush,
-                        )
                     }
 
                     GlassProgressBar(progress = animatedProgress)
@@ -280,17 +320,31 @@ private fun StartupStepChip(
     done: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val accent = if (done) AccentEmerald else ToBusThemeTokens.primaryAccent
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val accent = if (done) liveEmerald else ToBusThemeTokens.primaryAccent
     Row(
         modifier = modifier
             .background(
-                color = if (done) AccentEmerald.copy(alpha = 0.14f) else Color(0x14FFFFFF),
+                color = when {
+                    isExpressive && done -> colorScheme.primaryContainer
+                    isExpressive -> colorScheme.surfaceContainerHighest
+                    done -> AccentEmerald.copy(alpha = 0.14f)
+                    else -> Color(0x14FFFFFF)
+                },
                 shape = RoundedCornerShape(999.dp),
             )
-            .border(
-                width = 1.dp,
-                color = if (done) AccentEmerald.copy(alpha = 0.45f) else Color(0x22FFFFFF),
-                shape = RoundedCornerShape(999.dp),
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = if (done) AccentEmerald.copy(alpha = 0.45f) else Color(0x22FFFFFF),
+                        shape = RoundedCornerShape(999.dp),
+                    )
+                },
             )
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -300,7 +354,7 @@ private fun StartupStepChip(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = AccentEmerald,
+                tint = if (isExpressive) colorScheme.onPrimaryContainer else liveEmerald,
                 modifier = Modifier.size(14.dp),
             )
         } else {
@@ -314,7 +368,11 @@ private fun StartupStepChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (done) TextPrimary else TextSubtitle,
+            color = when {
+                isExpressive && done -> colorScheme.onPrimaryContainer
+                done -> TextPrimary
+                else -> TextSubtitle
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -332,14 +390,19 @@ internal fun ActiveBusDirectionGlassPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val redInk = ToBusThemeTokens.redInk
+    val amberInk = ToBusThemeTokens.amberInk
     val freshness = bus.freshness(nowMillis)
     val indicatorColor = when {
-        health.isInDepot -> Color(0xFFF59E0B)
-        health.isOffRoute -> Color(0xFFF59E0B)
-        health.showBlockedWarningOnMap -> AccentRed
+        health.isInDepot -> if (isExpressive) amberInk else Color(0xFFD97706)
+        health.isOffRoute -> if (isExpressive) amberInk else Color(0xFFD97706)
+        health.showBlockedWarningOnMap -> redInk
         health.isAtTerminus -> directionAccent ?: ToBusThemeTokens.secondaryAccent
-        freshness == VehicleFreshness.LIVE -> AccentEmerald
-        else -> AccentGold
+        freshness == VehicleFreshness.LIVE -> liveEmerald
+        else -> amberInk
     }
     val statusTag = when {
         health.isInDepot -> tr("Deposito", "Depot")
@@ -359,6 +422,70 @@ internal fun ActiveBusDirectionGlassPill(
     val isDimmed = health.isInDepot || health.showBlockedWarningOnMap || health.isOffRoute
     val pillShape = RoundedCornerShape(999.dp)
     val interaction = remember { MutableInteractionSource() }
+
+    if (isExpressive) {
+        val busCorner by animateDpAsState(
+            targetValue = if (isSelected) 12.dp else 22.dp,
+            animationSpec = expressiveFastSpatial(),
+            label = "exp_bus_chip_corner_${bus.vehicleId}",
+        )
+        val expShape = RoundedCornerShape(busCorner)
+        val bg = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerHighest
+        val labelColor = when {
+            isSelected -> colorScheme.onPrimary
+            health.isInDepot -> TextSubtitle
+            else -> colorScheme.onSurface
+        }
+        Box(
+            modifier = modifier
+                .graphicsLayer { alpha = if (isDimmed && !isSelected) 0.72f else 1f }
+                .shadow(elevation = if (isSelected) 8.dp else 5.dp, shape = expShape, clip = false)
+                .glassInteractive(interaction, onClick = onClick)
+                .background(bg, expShape)
+                .testTag("bus_chip_${bus.vehicleId}"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                val dotFill = directionAccent ?: indicatorColor
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .background(
+                            color = dotFill,
+                            shape = CircleShape,
+                        )
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(1.25.dp, colorScheme.onPrimary, CircleShape)
+                            } else if (!ToBusThemeTokens.isDarkSurface) {
+                                Modifier.border(0.75.dp, colorScheme.outline.copy(alpha = 0.55f), CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+                Text(
+                    text = "#${bus.label}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = labelColor,
+                )
+                val statusTextColor = when {
+                    isSelected -> colorScheme.onPrimary.copy(alpha = 0.88f)
+                    health.isAtTerminus -> colorScheme.onSurfaceVariant
+                    else -> indicatorColor
+                }
+                Text(
+                    text = "· $statusTag",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = statusTextColor,
+                )
+            }
+        }
+        return
+    }
 
     val smokedBaseBrush = remember(isSelected, isLightBasemap) {
         when {
@@ -474,26 +601,33 @@ internal fun GttAlertsGlassButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val hasLineAlert = lineAlertCategory != null
-    val lineStyle = remember(lineAlertCategory) { lineAlertCategory?.visualStyle() }
-    val interaction = remember { MutableInteractionSource() }
-    val bgBrush = remember(lineStyle, isLightBasemap) {
-        val neutralFill = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
-        if (lineStyle != null) {
-            Brush.verticalGradient(listOf(lineStyle.bellGradientTop, lineStyle.bellGradientBottom))
-        } else {
-            // Keep general (non-current-line) alerts calm smoked glass so active-line alerts stand out unmistakably.
-            Brush.verticalGradient(listOf(neutralFill, neutralFill))
-        }
+    val lineStyle = remember(lineAlertCategory, isDarkSurface) {
+        lineAlertCategory?.visualStyle(isDarkSurface = isDarkSurface)
     }
-    val borderBrush = remember(lineStyle, hasUnreadGeneralAlerts) {
-        when {
-            lineStyle != null -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), lineStyle.accent))
-            hasUnreadGeneralAlerts -> liquidGlassRimBrush(topAlpha = 0.56f, midAlpha = 0.22f, bottomAlpha = 0.36f)
-            else -> liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
-        }
+    val interaction = remember { MutableInteractionSource() }
+    val expressiveAlertContainer = when (lineAlertCategory) {
+        ServiceAlertCategory.CRITICAL,
+        ServiceAlertCategory.DISRUPTION -> colorScheme.errorContainer
+        ServiceAlertCategory.NOTICE -> colorScheme.tertiaryContainer
+        ServiceAlertCategory.POSITIVE,
+        ServiceAlertCategory.INFO -> colorScheme.secondaryContainer
+        null -> if (hasUnreadGeneralAlerts) colorScheme.tertiaryContainer else colorScheme.surfaceContainerHighest
+    }
+    val expressiveAlertOnContainer = when (lineAlertCategory) {
+        ServiceAlertCategory.CRITICAL,
+        ServiceAlertCategory.DISRUPTION -> colorScheme.onErrorContainer
+        ServiceAlertCategory.NOTICE -> colorScheme.onTertiaryContainer
+        ServiceAlertCategory.POSITIVE,
+        ServiceAlertCategory.INFO -> colorScheme.onSecondaryContainer
+        null -> if (hasUnreadGeneralAlerts) colorScheme.onTertiaryContainer else colorScheme.onSurfaceVariant
     }
     val iconTint = when {
+        isExpressive -> expressiveAlertOnContainer
         lineStyle != null -> lineStyle.softText
         hasUnreadGeneralAlerts -> TextPrimary.copy(alpha = 0.90f)
         else -> TextSubtitle
@@ -511,15 +645,48 @@ internal fun GttAlertsGlassButton(
             .testTag("gtt_alerts_button"),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
+        val buttonBoxModifier = if (isExpressive) {
+            val pressed by interaction.collectIsPressedAsState()
+            val expressiveCorner by animateDpAsState(
+                targetValue = if (pressed || hasLineAlert) 12.dp else 23.dp,
+                animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+                label = "alerts_btn_corner",
+            )
+            val expressiveShape = RoundedCornerShape(expressiveCorner)
+            Modifier
+                .size(46.dp)
+                .shadow(elevation = 6.dp, shape = expressiveShape, clip = false)
+                .background(
+                    color = expressiveAlertContainer,
+                    shape = expressiveShape,
+                )
+        } else {
+            val bgBrush = remember(lineStyle, isLightBasemap) {
+                val neutralFill = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
+                if (lineStyle != null) {
+                    Brush.verticalGradient(listOf(lineStyle.bellGradientTop, lineStyle.bellGradientBottom))
+                } else {
+                    Brush.verticalGradient(listOf(neutralFill, neutralFill))
+                }
+            }
+            val borderBrush = remember(lineStyle, hasUnreadGeneralAlerts) {
+                when {
+                    lineStyle != null -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), lineStyle.accent))
+                    hasUnreadGeneralAlerts -> liquidGlassRimBrush(topAlpha = 0.56f, midAlpha = 0.22f, bottomAlpha = 0.36f)
+                    else -> liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
+                }
+            }
+            Modifier
                 .size(44.dp)
                 .background(bgBrush, CircleShape)
                 .border(
                     width = if (hasLineAlert) 1.5.dp else 1.dp,
                     brush = borderBrush,
                     shape = CircleShape,
-                ),
+                )
+        }
+        Box(
+            modifier = buttonBoxModifier,
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -536,37 +703,88 @@ internal fun GttAlertsGlassButton(
 
         AnimatedVisibility(
             visible = badgeCount > 0,
-            enter = scaleIn(
-                initialScale = 0.6f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
-            ) + fadeIn(tween(140)),
-            exit = scaleOut(
-                targetScale = 0.6f,
-                animationSpec = tween(120),
-            ) + fadeOut(tween(110)),
+            enter = if (isReducedMotion) {
+                EnterTransition.None
+            } else {
+                scaleIn(
+                    initialScale = 0.6f,
+                    animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.72f, stiffness = 520f),
+                ) + fadeIn(tween(140))
+            },
+            exit = if (isReducedMotion) {
+                ExitTransition.None
+            } else {
+                scaleOut(
+                    targetScale = 0.6f,
+                    animationSpec = tween(120),
+                ) + fadeOut(tween(110))
+            },
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 2.dp, end = 2.dp),
         ) {
             val useLineBadgeColors = isLineAlertBadge && lineStyle != null
-            val dotColor = if (useLineBadgeColors) lineStyle.accent else Color(0xFF334155)
-            val badgeTextColor = if (useLineBadgeColors) lineStyle.onAccentInk else Color(0xFFE2E8F0)
+            val dotColor = when {
+                isExpressive && useLineBadgeColors -> when (lineAlertCategory) {
+                    ServiceAlertCategory.CRITICAL,
+                    ServiceAlertCategory.DISRUPTION -> colorScheme.error
+                    ServiceAlertCategory.NOTICE -> colorScheme.tertiary
+                    ServiceAlertCategory.POSITIVE,
+                    ServiceAlertCategory.INFO -> colorScheme.secondary
+                    null -> colorScheme.primary
+                }
+                useLineBadgeColors -> lineStyle.accent
+                isExpressive -> colorScheme.primary
+                else -> Color(0xFF334155)
+            }
+            val badgeTextColor = when {
+                isExpressive && useLineBadgeColors -> when (lineAlertCategory) {
+                    ServiceAlertCategory.CRITICAL,
+                    ServiceAlertCategory.DISRUPTION -> colorScheme.onError
+                    ServiceAlertCategory.NOTICE -> colorScheme.onTertiary
+                    ServiceAlertCategory.POSITIVE,
+                    ServiceAlertCategory.INFO -> colorScheme.onSecondary
+                    null -> colorScheme.onPrimary
+                }
+                useLineBadgeColors -> lineStyle.onAccentInk
+                isExpressive -> colorScheme.onPrimary
+                else -> Color(0xFFE2E8F0)
+            }
             Box(
-                modifier = Modifier
-                    .background(dotColor, CircleShape)
-                    .border(
-                        width = 1.dp,
-                        color = if (useLineBadgeColors) Color(0xFF0A0A0E) else Color(0x66FFFFFF),
-                        shape = CircleShape,
-                    )
-                    .padding(horizontal = if (displayedBadgeCount > 9) 4.dp else 5.dp, vertical = 1.dp)
-                    .testTag("gtt_alerts_unread_badge"),
+                modifier = when {
+                    isExpressive && displayedBadgeCount > 9 -> {
+                        Modifier
+                            .defaultMinSize(minWidth = 24.dp, minHeight = 20.dp)
+                            .background(dotColor, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .testTag("gtt_alerts_unread_badge")
+                    }
+                    isExpressive -> {
+                        Modifier
+                            .size(21.dp)
+                            .background(dotColor, ExpressiveSoftBurstShape)
+                            .testTag("gtt_alerts_unread_badge")
+                    }
+                    else -> {
+                        Modifier
+                            .background(dotColor, CircleShape)
+                            .border(
+                                width = 1.dp,
+                                color = if (useLineBadgeColors) Color(0xFF0A0A0E) else Color(0x66FFFFFF),
+                                shape = CircleShape,
+                            )
+                            .padding(horizontal = if (displayedBadgeCount > 9) 4.dp else 5.dp, vertical = 1.dp)
+                            .testTag("gtt_alerts_unread_badge")
+                    }
+                },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = if (displayedBadgeCount > 9) "9+" else "$displayedBadgeCount",
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeTextColor,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -581,50 +799,25 @@ internal fun UserLocationGlassButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val isReducedMotion = LocalToBusReducedMotion.current
     val interaction = remember { MutableInteractionSource() }
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    val activeAlpha by animateFloatAsState(
-        targetValue = if (isEnabled) 1f else 0f,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "gps_active_alpha",
-    )
     val iconTint by animateColorAsState(
-        targetValue = if (isEnabled) secondaryAccent else TextPrimary.copy(alpha = 0.88f),
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        targetValue = when {
+            isExpressive && isEnabled -> colorScheme.onPrimary
+            isExpressive -> colorScheme.onSecondaryContainer
+            isEnabled -> secondaryAccent
+            else -> TextPrimary.copy(alpha = 0.88f)
+        },
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "gps_icon_tint",
     )
-    // Always preserve the high-legibility smoked glass base matching neighboring map pills on both dark and light basemaps
-    val baseFill = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
-    val activeSheenBrush = remember(secondaryAccent, activeAlpha) {
-        if (activeAlpha > 0.01f) {
-            Brush.verticalGradient(
-                listOf(
-                    secondaryAccent.copy(alpha = 0.22f * activeAlpha),
-                    secondaryAccent.copy(alpha = 0.08f * activeAlpha),
-                    Color.Transparent,
-                ),
-            )
-        } else {
-            null
-        }
-    }
-    val inactiveRimBrush = remember {
-        liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
-    }
-    val activeRimBrush = remember(secondaryAccent) {
-        Brush.verticalGradient(
-            listOf(
-                secondaryAccent.copy(alpha = 0.78f),
-                Color.White.copy(alpha = 0.22f),
-                secondaryAccent.copy(alpha = 0.44f),
-            ),
-        )
-    }
 
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val locatingAlpha = if (isLocating && !isReducedMotion) {
+    val locatingAlphaState: State<Float>? = if (isLocating && !isReducedMotion) {
         val transition = rememberInfiniteTransition(label = "gps_locating_pulse")
-        val a by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0.42f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -633,11 +826,8 @@ internal fun UserLocationGlassButton(
             ),
             label = "gps_locating_alpha",
         )
-        a
-    } else if (isLocating) {
-        0.78f
     } else {
-        1f
+        null
     }
 
     Box(
@@ -647,8 +837,54 @@ internal fun UserLocationGlassButton(
             .testTag("user_location_button"),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
+        val locationBoxModifier = if (isExpressive) {
+            val pressed by interaction.collectIsPressedAsState()
+            val expressiveCorner by animateDpAsState(
+                targetValue = if (pressed || isEnabled) 12.dp else 23.dp,
+                animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+                label = "gps_btn_corner",
+            )
+            val expressiveShape = RoundedCornerShape(expressiveCorner)
+            Modifier
+                .size(46.dp)
+                .shadow(elevation = 6.dp, shape = expressiveShape, clip = false)
+                .background(
+                    color = if (isEnabled) colorScheme.primary else colorScheme.secondaryContainer,
+                    shape = expressiveShape,
+                )
+        } else {
+            val activeAlpha by animateFloatAsState(
+                targetValue = if (isEnabled) 1f else 0f,
+                animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                label = "gps_active_alpha",
+            )
+            val baseFill = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
+            val activeSheenBrush = remember(secondaryAccent, activeAlpha) {
+                if (activeAlpha > 0.01f) {
+                    Brush.verticalGradient(
+                        listOf(
+                            secondaryAccent.copy(alpha = 0.22f * activeAlpha),
+                            secondaryAccent.copy(alpha = 0.08f * activeAlpha),
+                            Color.Transparent,
+                        ),
+                    )
+                } else {
+                    null
+                }
+            }
+            val inactiveRimBrush = remember {
+                liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
+            }
+            val activeRimBrush = remember(secondaryAccent) {
+                Brush.verticalGradient(
+                    listOf(
+                        secondaryAccent.copy(alpha = 0.78f),
+                        Color.White.copy(alpha = 0.22f),
+                        secondaryAccent.copy(alpha = 0.44f),
+                    ),
+                )
+            }
+            Modifier
                 .size(44.dp)
                 .background(baseFill, CircleShape)
                 .then(
@@ -662,7 +898,10 @@ internal fun UserLocationGlassButton(
                     width = if (isEnabled) 1.35.dp else 1.dp,
                     brush = if (isEnabled) activeRimBrush else inactiveRimBrush,
                     shape = CircleShape,
-                ),
+                )
+        }
+        Box(
+            modifier = locationBoxModifier,
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -671,7 +910,9 @@ internal fun UserLocationGlassButton(
                 tint = iconTint,
                 modifier = Modifier
                     .size(19.dp)
-                    .graphicsLayer { alpha = locatingAlpha },
+                    .graphicsLayer {
+                        alpha = locatingAlphaState?.value ?: if (isLocating) 0.78f else 1f
+                    },
             )
         }
     }
@@ -686,11 +927,17 @@ internal fun RefreshProgressGlassButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val isReducedMotion = LocalToBusReducedMotion.current
     val progress by pollProgressFlow.collectAsStateWithLifecycle()
     val interaction = remember { MutableInteractionSource() }
     val clampedProgress = progress.coerceIn(0f, 1f)
-    val fillColor = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill
+    val fillColor = when {
+        isExpressive -> colorScheme.surfaceContainerHigh
+        isLightBasemap -> OverlayPillLightMapFill
+        else -> OverlayPillFill
+    }
     val smoothProgress = remember { Animatable(clampedProgress) }
 
     LaunchedEffect(clampedProgress, isForegroundActive, isReducedMotion) {
@@ -704,9 +951,62 @@ internal fun RefreshProgressGlassButton(
         }
     }
 
-    val rotation = if (isRefreshing && isForegroundActive && !isReducedMotion) {
+    if (isExpressive) {
+        val pressed by interaction.collectIsPressedAsState()
+        val refreshCorner by animateDpAsState(
+            targetValue = if (pressed || isRefreshing) 13.dp else 23.dp,
+            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+            label = "exp_refresh_corner",
+        )
+        val expShape = RoundedCornerShape(refreshCorner)
+        Box(
+            modifier = modifier
+                .size(48.dp)
+                .glassInteractive(interaction, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .shadow(elevation = 6.dp, shape = expShape, clip = false)
+                    .background(colorScheme.primaryContainer, expShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isRefreshing) {
+                    ExpressiveMorphingLoader(
+                        size = 32.dp,
+                        containerColor = Color.Transparent,
+                        indicatorColor = colorScheme.primary,
+                        showContainer = false,
+                    )
+                } else {
+                    ExpressiveWavyRingProgress(
+                        progressProvider = { smoothProgress.value.coerceAtLeast(0.18f) },
+                        activeColor = colorScheme.primary,
+                        trackColor = colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                        strokeWidth = 2.8.dp,
+                        amplitude = 1.4.dp,
+                        waveCycles = 9,
+                        animateWave = false,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(3.dp),
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.cd_refresh_map),
+                        tint = colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val rotationState: State<Float>? = if (isRefreshing && isForegroundActive && !isReducedMotion) {
         val transition = rememberInfiniteTransition(label = "refresh_icon_spin")
-        val angle by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -715,9 +1015,8 @@ internal fun RefreshProgressGlassButton(
             ),
             label = "refresh_spin_angle",
         )
-        angle
     } else {
-        0f
+        null
     }
 
     Box(
@@ -735,6 +1034,9 @@ internal fun RefreshProgressGlassButton(
             )
         }
         val secondaryAccent = ToBusThemeTokens.secondaryAccent
+        val trackRimColor = Color.White.copy(alpha = 0.16f)
+        val sweepColor = Color.White.copy(alpha = 0.86f)
+        val tipColor = Color.White.copy(alpha = 0.90f)
         Box(
             modifier = Modifier
                 .size(44.dp)
@@ -749,9 +1051,8 @@ internal fun RefreshProgressGlassButton(
                     width = size.width - strokePx,
                     height = size.height - strokePx,
                 )
-                // Subtle glass outer rim track
                 drawArc(
-                    color = Color.White.copy(alpha = 0.16f),
+                    color = trackRimColor,
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -760,7 +1061,7 @@ internal fun RefreshProgressGlassButton(
                     style = Stroke(width = 1.dp.toPx()),
                 )
                 if (isRefreshing) {
-                    // Fluid rotating accent/specular arc while live feeds are fetching
+                    val rotation = rotationState?.value ?: 0f
                     drawArc(
                         color = secondaryAccent.copy(alpha = 0.28f),
                         startAngle = 0f,
@@ -780,7 +1081,7 @@ internal fun RefreshProgressGlassButton(
                         style = Stroke(width = strokePx, cap = StrokeCap.Round),
                     )
                     drawArc(
-                        color = Color.White.copy(alpha = 0.90f),
+                        color = tipColor,
                         startAngle = -90f + rotation + 92f,
                         sweepAngle = 42f,
                         useCenter = false,
@@ -789,11 +1090,10 @@ internal fun RefreshProgressGlassButton(
                         style = Stroke(width = strokePx, cap = StrokeCap.Round),
                     )
                 } else {
-                    // Silky 60fps interpolated countdown sweep along the circular button rim
                     val sweep = smoothProgress.value * 360f
                     if (sweep > 0.5f) {
                         drawArc(
-                            color = Color.White.copy(alpha = 0.86f),
+                            color = sweepColor,
                             startAngle = -90f,
                             sweepAngle = sweep,
                             useCenter = false,
@@ -810,7 +1110,7 @@ internal fun RefreshProgressGlassButton(
                 tint = if (isRefreshing) secondaryAccent else TextPrimary,
                 modifier = Modifier
                     .size(20.dp)
-                    .graphicsLayer { rotationZ = rotation },
+                    .graphicsLayer { rotationZ = rotationState?.value ?: 0f },
             )
         }
     }

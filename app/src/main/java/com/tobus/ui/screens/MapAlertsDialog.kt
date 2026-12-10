@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -240,10 +241,13 @@ internal fun GttAlertsDialog(
         }
     }
 
-    val highestHeaderStyle = remember(organized.selectedLineAlerts, organized.networkWideAlerts) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val colorScheme = MaterialTheme.colorScheme
+    val highestHeaderStyle = remember(organized.selectedLineAlerts, organized.networkWideAlerts, isDarkSurface) {
         (organized.selectedLineAlerts.highestAlertCategory()
             ?: organized.networkWideAlerts.highestAlertCategory()?.takeIf { it == ServiceAlertCategory.CRITICAL })
-            ?.visualStyle()
+            ?.visualStyle(isDarkSurface = isDarkSurface)
     }
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
@@ -409,7 +413,9 @@ internal fun GttAlertsDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp)
                 .height(0.5.dp)
-                .background(Color(0x1AFFFFFF)),
+                .background(
+                    if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.55f) else Color(0x1AFFFFFF),
+                ),
         )
 
         val bodyState = when {
@@ -560,7 +566,7 @@ internal fun GttAlertsDialog(
                                             )
                                         }
                                         items(displayedCategoryCounts.entries.toList(), key = { it.key.id }) { (category, count) ->
-                                            val style = category.visualStyle()
+                                            val style = category.visualStyle(isDarkSurface = isDarkSurface)
                                             AlertCategoryDotFilter(
                                                 label = category.label,
                                                 count = count,
@@ -702,14 +708,26 @@ internal fun GttAlertsDialog(
                                     derivedStateOf { listState.canScrollForward }
                                 }
 
-                                val topFadeBrush = remember {
+                                val modalSurface = colorScheme.surfaceContainerHigh
+                                val scrollbarTrackColor = if (isExpressive) {
+                                    colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                } else {
+                                    Color.White.copy(alpha = 0.08f)
+                                }
+                                val topFadeBrush = remember(isExpressive, modalSurface) {
                                     Brush.verticalGradient(
-                                        colors = listOf(Color(0xF311141E), Color.Transparent),
+                                        colors = listOf(
+                                            if (isExpressive) modalSurface else Color(0xF311141E),
+                                            Color.Transparent,
+                                        ),
                                     )
                                 }
-                                val bottomFadeBrush = remember {
+                                val bottomFadeBrush = remember(isExpressive, modalSurface) {
                                     Brush.verticalGradient(
-                                        colors = listOf(Color.Transparent, Color(0xF50C0F17)),
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            if (isExpressive) modalSurface else Color(0xF50C0F17),
+                                        ),
                                     )
                                 }
 
@@ -736,7 +754,7 @@ internal fun GttAlertsDialog(
                                                 val barX = size.width - barWidth - 5.dp.toPx()
                                                 val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
                                                 drawRoundRect(
-                                                    color = Color.White.copy(alpha = 0.08f),
+                                                    color = scrollbarTrackColor,
                                                     topLeft = Offset(barX, vPad),
                                                     size = Size(barWidth, trackHeight),
                                                     cornerRadius = radius,
@@ -750,10 +768,11 @@ internal fun GttAlertsDialog(
                                             }
                                         },
                                 ) {
+                                    val otherSectionAccent = TextSubtitle
                                     LazyColumn(
                                         state = listState,
                                         modifier = Modifier.fillMaxSize(),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 10.dp),
                                         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
                                     ) {
                                         if (target.scope == AlertsScopeFilter.ALL) {
@@ -811,7 +830,7 @@ internal fun GttAlertsDialog(
                                                     sectionKey = "sec_other",
                                                     title = tr("Altre linee", "Other lines"),
                                                     countLabel = "${targetOther.size}",
-                                                    accent = TextSubtitle,
+                                                    accent = otherSectionAccent,
                                                     alerts = targetOther,
                                                     selectedLine = normalizedSelected,
                                                     favoriteSet = favoriteSet,
@@ -822,10 +841,10 @@ internal fun GttAlertsDialog(
                                                 )
                                             }
                                         } else {
-                                            items(
+                                            itemsIndexed(
                                                 items = targetScopedFlat,
-                                                key = { "flat_${it.id}_${it.headerText.hashCode()}" },
-                                            ) { alert ->
+                                                key = { _, it -> "flat_${it.id}_${it.headerText.hashCode()}" },
+                                            ) { idx, alert ->
                                                 AlertItemCard(
                                                     alert = alert,
                                                     selectedLine = normalizedSelected,
@@ -833,6 +852,8 @@ internal fun GttAlertsDialog(
                                                     nowSec = nowSec,
                                                     highlightForLine = target.scope == AlertsScopeFilter.ACTIVE_LINE,
                                                     showNetworkBadge = target.scope != AlertsScopeFilter.NETWORK_WIDE,
+                                                    indexInGroup = idx,
+                                                    groupSize = targetScopedFlat.size,
                                                 )
                                             }
                                         }

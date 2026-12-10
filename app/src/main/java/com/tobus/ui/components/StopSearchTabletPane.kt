@@ -72,6 +72,7 @@ import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.performLightHaptic
+import androidx.compose.runtime.ReadOnlyComposable
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
@@ -79,8 +80,12 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.UserLocationState
 
 private val InspectorPaneShape = RoundedCornerShape(22.dp)
-private val InspectorPaneFill = Color(0xFF151C2B)
-private val InspectorPaneRim = Color(0x34FFFFFF)
+private val InspectorPaneFill: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainer else Color(0xFF151C2B)
+private val InspectorPaneRim: Color
+    @Composable @ReadOnlyComposable get() =
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f) else Color(0x34FFFFFF)
 
 /**
  * Adaptive 2-pane Master-Detail layout for the Stops tab on tablets and foldables (>= 740dp).
@@ -523,13 +528,17 @@ private fun StopHubTabletInspectorPanel(
             }
 
             // Subtle closing micro-footer giving clear guidance without empty dead space
+            val isExpressive = ToBusThemeTokens.isExpressive
+            val footerDividerColor = HubDividerColor
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0x0AFFFFFF))
+                    .background(
+                        if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0x0AFFFFFF),
+                    )
                     .drawBehind {
                         drawLine(
-                            color = HubDividerColor,
+                            color = footerDividerColor,
                             start = Offset(0f, 0f),
                             end = Offset(size.width, 0f),
                             strokeWidth = 1.dp.toPx(),

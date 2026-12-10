@@ -196,10 +196,10 @@ internal fun parseMarkdownBlocks(rawMarkdown: String): List<MarkdownBlock> {
  */
 internal fun parseInlineMarkdown(
     text: String,
-    boldColor: Color = TextPrimary,
+    boldColor: Color = Color(0xF5FFFFFF),
     accentColor: Color = AccentCyan,
     codeBgColor: Color = Color(0x28FFFFFF),
-    strikeColor: Color = TextSubtitle,
+    strikeColor: Color = Color(0x9CFFFFFF),
 ): AnnotatedString = buildAnnotatedString {
     appendInlineMarkdown(
         text = text,
@@ -409,7 +409,7 @@ private fun findClosingSingleDelimiter(text: String, delim: Char, startIndex: In
 @Composable
 fun MarkdownChangelogContent(
     markdown: String,
-    accentColor: Color = AccentCyan,
+    accentColor: Color = com.tobus.ui.theme.ToBusThemeTokens.cyanInk,
     modifier: Modifier = Modifier,
 ) {
     val blocks = remember(markdown) { parseMarkdownBlocks(markdown) }
@@ -418,6 +418,23 @@ fun MarkdownChangelogContent(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        val mdBoldColor = TextPrimary
+        val mdStrikeColor = TextSubtitle
+        val mdCodeBgColor = if (com.tobus.ui.theme.ToBusThemeTokens.isExpressive) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            Color(0x28FFFFFF)
+        }
+        val mdQuoteBgColor = if (com.tobus.ui.theme.ToBusThemeTokens.isExpressive) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            Color(0x14FFFFFF)
+        }
+        val mdCodeBlockBgColor = if (com.tobus.ui.theme.ToBusThemeTokens.isExpressive) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            Color(0x30000000)
+        }
         blocks.forEachIndexed { index, block ->
             when (block) {
                 is MarkdownBlock.Heading -> {
@@ -427,11 +444,13 @@ fun MarkdownChangelogContent(
                         2 -> MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold) to accentColor
                         else -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold) to TextPrimary
                     }
-                    val annotated = remember(block.text, color, accentColor) {
+                    val annotated = remember(block.text, color, accentColor, mdCodeBgColor, mdStrikeColor) {
                         parseInlineMarkdown(
                             text = block.text,
                             boldColor = color,
                             accentColor = accentColor,
+                            codeBgColor = mdCodeBgColor,
+                            strikeColor = mdStrikeColor,
                         )
                     }
                     Text(
@@ -443,8 +462,14 @@ fun MarkdownChangelogContent(
                 }
 
                 is MarkdownBlock.BulletItem -> {
-                    val annotated = remember(block.text, accentColor) {
-                        parseInlineMarkdown(text = block.text, accentColor = accentColor)
+                    val annotated = remember(block.text, accentColor, mdBoldColor, mdCodeBgColor, mdStrikeColor) {
+                        parseInlineMarkdown(
+                            text = block.text,
+                            boldColor = mdBoldColor,
+                            accentColor = accentColor,
+                            codeBgColor = mdCodeBgColor,
+                            strikeColor = mdStrikeColor,
+                        )
                     }
                     Row(
                         modifier = Modifier
@@ -468,8 +493,14 @@ fun MarkdownChangelogContent(
                 }
 
                 is MarkdownBlock.TaskItem -> {
-                    val annotated = remember(block.text, accentColor) {
-                        parseInlineMarkdown(text = block.text, accentColor = accentColor)
+                    val annotated = remember(block.text, accentColor, mdBoldColor, mdCodeBgColor, mdStrikeColor) {
+                        parseInlineMarkdown(
+                            text = block.text,
+                            boldColor = mdBoldColor,
+                            accentColor = accentColor,
+                            codeBgColor = mdCodeBgColor,
+                            strikeColor = mdStrikeColor,
+                        )
                     }
                     Row(
                         modifier = Modifier
@@ -481,7 +512,7 @@ fun MarkdownChangelogContent(
                         Text(
                             text = if (block.checked) "✓" else "○",
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (block.checked) AccentEmerald else TextSubtitle,
+                            color = if (block.checked) com.tobus.ui.theme.ToBusThemeTokens.liveEmerald else TextSubtitle,
                         )
                         Text(
                             text = annotated,
@@ -493,8 +524,14 @@ fun MarkdownChangelogContent(
                 }
 
                 is MarkdownBlock.OrderedItem -> {
-                    val annotated = remember(block.text, accentColor) {
-                        parseInlineMarkdown(text = block.text, accentColor = accentColor)
+                    val annotated = remember(block.text, accentColor, mdBoldColor, mdCodeBgColor, mdStrikeColor) {
+                        parseInlineMarkdown(
+                            text = block.text,
+                            boldColor = mdBoldColor,
+                            accentColor = accentColor,
+                            codeBgColor = mdCodeBgColor,
+                            strikeColor = mdStrikeColor,
+                        )
                     }
                     Row(
                         modifier = Modifier
@@ -519,14 +556,20 @@ fun MarkdownChangelogContent(
                 }
 
                 is MarkdownBlock.Quote -> {
-                    val annotated = remember(block.text, accentColor) {
-                        parseInlineMarkdown(text = block.text, accentColor = accentColor)
+                    val annotated = remember(block.text, accentColor, mdBoldColor, mdCodeBgColor, mdStrikeColor) {
+                        parseInlineMarkdown(
+                            text = block.text,
+                            boldColor = mdBoldColor,
+                            accentColor = accentColor,
+                            codeBgColor = mdCodeBgColor,
+                            strikeColor = mdStrikeColor,
+                        )
                     }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IntrinsicSize.Min)
-                            .background(Color(0x14FFFFFF), RoundedCornerShape(8.dp))
+                            .background(mdQuoteBgColor, RoundedCornerShape(8.dp))
                             .padding(vertical = 6.dp, horizontal = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -549,7 +592,7 @@ fun MarkdownChangelogContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0x30000000), RoundedCornerShape(10.dp))
+                            .background(mdCodeBlockBgColor, RoundedCornerShape(10.dp))
                             .border(1.dp, GlassRowBorder, RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
@@ -573,8 +616,14 @@ fun MarkdownChangelogContent(
                 }
 
                 is MarkdownBlock.Paragraph -> {
-                    val annotated = remember(block.text, accentColor) {
-                        parseInlineMarkdown(text = block.text, accentColor = accentColor)
+                    val annotated = remember(block.text, accentColor, mdBoldColor, mdCodeBgColor, mdStrikeColor) {
+                        parseInlineMarkdown(
+                            text = block.text,
+                            boldColor = mdBoldColor,
+                            accentColor = accentColor,
+                            codeBgColor = mdCodeBgColor,
+                            strikeColor = mdStrikeColor,
+                        )
                     }
                     Text(
                         text = annotated,

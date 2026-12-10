@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
@@ -567,6 +568,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun openFavoriteStopById(stopId: String) = stopFocusCoordinator.openFavoriteStopById(stopId)
 
     fun setMapStyle(style: MapStyle) = setMapStyleImpl(style)
+
+    fun setAppVisualStyle(style: AppVisualStyle) = setAppVisualStyleImpl(style)
 
     fun setShowVehicleLabels(show: Boolean) = setShowVehicleLabelsImpl(show)
 

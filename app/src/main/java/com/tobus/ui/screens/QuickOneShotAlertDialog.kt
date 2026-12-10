@@ -98,6 +98,9 @@ internal fun QuickOneShotAlertDialog(
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val redInk = ToBusThemeTokens.redInk
+    val amberInk = ToBusThemeTokens.amberInk
     val stopShort = remember(stop.name) { shortTurinPlaceName(stop.name) }
     val cleanHeadsign = remember(headsign) {
         headsign?.trim()?.takeIf { it.isNotEmpty() }?.let(::shortTurinPlaceName)
@@ -111,7 +114,7 @@ internal fun QuickOneShotAlertDialog(
             ArrivalScheduleCalculator.findActiveWindow(existingOneShotRule, nowMillis) != null
         }
         val statusAccent = when {
-            isLiveActive -> AccentEmerald
+            isLiveActive -> liveEmerald
             isWindowCurrentlyOpen -> primaryAccent
             else -> secondaryAccent
         }
@@ -294,14 +297,14 @@ internal fun QuickOneShotAlertDialog(
                         }
                         .testTag("quick_alert_cancel_existing_button"),
                     shape = RoundedCornerShape(999.dp),
-                    color = AccentRed.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, AccentRed.copy(alpha = 0.55f)),
+                    color = redInk.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, redInk.copy(alpha = 0.55f)),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = tr("Annulla avviso", "Cancel alert"),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = AccentRed,
+                            color = redInk,
                         )
                     }
                 }
@@ -404,6 +407,9 @@ internal fun QuickOneShotAlertDialog(
         isTramLine,
         preselectedArrivalClockLabel,
         hasManualTimeOverride,
+        secondaryAccent,
+        liveEmerald,
+        amberInk,
     ) {
         if (!startNow) {
             val targetHint = preselectedArrivalClockLabel
@@ -447,7 +453,7 @@ internal fun QuickOneShotAlertDialog(
 
             when {
                 catchableNow != null && skippedTooClose != null -> Triple(
-                    AccentEmerald,
+                    liveEmerald,
                     tr(
                         "Salta il $vehWordIt tra ${formatEtaMins(skippedTooClose.second)} (troppo vicino) · aggancia subito quello tra ${formatEtaMins(catchableNow.second)}.",
                         "Skips $vehWordEn in ${formatEtaMins(skippedTooClose.second)} (too close) · locks onto the one in ${formatEtaMins(catchableNow.second)}.",
@@ -455,7 +461,7 @@ internal fun QuickOneShotAlertDialog(
                     false,
                 )
                 catchableNow != null -> Triple(
-                    AccentEmerald,
+                    liveEmerald,
                     tr(
                         "Aggancia subito il $vehWordIt in arrivo tra ${formatEtaMins(catchableNow.second)}.",
                         "Locks immediately onto the $vehWordEn arriving in ${formatEtaMins(catchableNow.second)}.",
@@ -463,7 +469,7 @@ internal fun QuickOneShotAlertDialog(
                     false,
                 )
                 skippedTooClose != null && nextAfterLead != null -> Triple(
-                    AccentGold,
+                    amberInk,
                     tr(
                         "Salta il $vehWordIt tra ${formatEtaMins(skippedTooClose.second)} (troppo vicino) · attende il prossimo (~${formatEtaMins(nextAfterLead.second)}).",
                         "Skips $vehWordEn in ${formatEtaMins(skippedTooClose.second)} (too close) · waits for the next one (~${formatEtaMins(nextAfterLead.second)}).",
@@ -471,7 +477,7 @@ internal fun QuickOneShotAlertDialog(
                     false,
                 )
                 skippedTooClose != null -> Triple(
-                    AccentGold,
+                    amberInk,
                     tr(
                         "Salta il $vehWordIt tra ${formatEtaMins(skippedTooClose.second)} (troppo vicino) · attende il prossimo utile entro $selectedLeadMinutes min.",
                         "Skips $vehWordEn in ${formatEtaMins(skippedTooClose.second)} (too close) · waits for the next catchable $vehWordEn within $selectedLeadMinutes min.",
