@@ -341,10 +341,12 @@ internal fun LineSectionHeader(
         Spacer(modifier = Modifier.weight(1f))
         if (isReorderMode && onDoneReorder != null) {
             val doneInteraction = remember { MutableInteractionSource() }
+            val doneBg = if (isExpressive) colorScheme.primary else primaryAccent
+            val doneFg = if (isExpressive) colorScheme.onPrimary else onPrimaryAccent
             Row(
                 modifier = Modifier
                     .glassInteractive(doneInteraction, hapticKind = LightHapticKind.TAP_SOFT, onClick = onDoneReorder)
-                    .background(primaryAccent, PillShape)
+                    .background(doneBg, PillShape)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
                     .testTag("done_reorder_favorites_button"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -353,13 +355,13 @@ internal fun LineSectionHeader(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = onPrimaryAccent,
+                    tint = doneFg,
                     modifier = Modifier.size(14.dp),
                 )
                 Text(
                     text = tr("Fine", "Done"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = onPrimaryAccent,
+                    color = doneFg,
                 )
             }
         } else if (!trailingHint.isNullOrBlank()) {
@@ -789,6 +791,7 @@ private fun GlassLineTile(
     val titleColor = if (isExpressive) {
         when {
             isBeingReordered || isSelected -> colorScheme.onPrimary
+            isReorderMode -> colorScheme.onSecondaryContainer
             highlightedFavorite -> colorScheme.onTertiaryContainer
             isInactive -> TextBody
             else -> colorScheme.onSurface
@@ -897,6 +900,7 @@ private fun GlassLineTile(
                 style = MaterialTheme.typography.labelSmall,
                 color = when {
                     isBoldPrimaryExpressive -> colorScheme.onPrimary.copy(alpha = 0.86f)
+                    isExpressive && isReorderMode -> colorScheme.onSecondaryContainer.copy(alpha = 0.82f)
                     isExpressive && highlightedFavorite -> colorScheme.onTertiaryContainer.copy(alpha = 0.82f)
                     summary.activeVehicleCount > 0 -> TextSubtitle
                     else -> TextTertiary
@@ -919,14 +923,24 @@ private fun GlassLineTile(
         if (isReorderMode && reorderPositionNumber != null) {
             // During reorder mode, replace the star toggle with a calm ordinal badge so users
             // can see exact order at a glance and never accidentally unfavorite a line.
+            val badgeBg = when {
+                isExpressive && isBeingReordered -> colorScheme.primaryContainer
+                isExpressive -> colorScheme.surfaceContainerHighest
+                isBeingReordered -> primaryAccent
+                else -> Color(0x22FFFFFF)
+            }
+            val badgeFg = when {
+                isExpressive && isBeingReordered -> colorScheme.onPrimaryContainer
+                isExpressive -> colorScheme.onSurfaceVariant
+                isBeingReordered -> ToBusThemeTokens.onPrimaryAccent
+                else -> TextSubtitle
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 6.dp, end = 6.dp)
                     .background(
-                        color = if (isBeingReordered) primaryAccent
-                        else if (isExpressive) colorScheme.surfaceContainerHighest
-                        else Color(0x22FFFFFF),
+                        color = badgeBg,
                         shape = PillShape,
                     )
                     .padding(horizontal = 6.dp, vertical = 1.dp)
@@ -936,7 +950,7 @@ private fun GlassLineTile(
                 Text(
                     text = reorderPositionNumber.toString(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isBeingReordered) ToBusThemeTokens.onPrimaryAccent else TextSubtitle,
+                    color = badgeFg,
                 )
             }
         } else {

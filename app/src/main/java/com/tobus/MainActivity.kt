@@ -756,9 +756,14 @@ private fun ToBusApp(
                     },
                 ) {
                     if (isExpressive) {
+                        val cs = MaterialTheme.colorScheme
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.inverseSurface,
+                            color = cs.surfaceContainerHighest,
+                            border = androidx.compose.foundation.BorderStroke(
+                                width = 1.dp,
+                                color = cs.outlineVariant.copy(alpha = 0.50f),
+                            ),
                             shadowElevation = 6.dp,
                             modifier = Modifier.widthIn(max = 320.dp),
                         ) {
@@ -770,12 +775,12 @@ private fun ToBusApp(
                                 Box(
                                     modifier = Modifier
                                         .size(7.dp)
-                                        .background(MaterialTheme.colorScheme.inversePrimary, CircleShape),
+                                        .background(cs.primary, CircleShape),
                                 )
                                 Text(
                                     text = message,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                                    color = cs.onSurface,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )

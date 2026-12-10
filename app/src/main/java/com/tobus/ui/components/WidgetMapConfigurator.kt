@@ -827,6 +827,9 @@ fun WidgetMapConfigStep(
 
         // Primary confirm CTA
         val confirmInt = remember { MutableInteractionSource() }
+        val isExpressiveCta = ToBusThemeTokens.isExpressive
+        val ctaBg = if (isExpressiveCta) MaterialTheme.colorScheme.primary else primaryAccent
+        val ctaFg = if (isExpressiveCta) MaterialTheme.colorScheme.onPrimary else onPrimaryAccent
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -844,8 +847,8 @@ fun WidgetMapConfigStep(
                 }
                 .testTag("widget_config_confirm_button"),
             shape = RoundedCornerShape(999.dp),
-            color = primaryAccent,
-            border = BorderStroke(1.dp, Color(0x45FFFFFF)),
+            color = ctaBg,
+            border = if (isExpressiveCta) null else BorderStroke(1.dp, Color(0x45FFFFFF)),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -854,7 +857,7 @@ fun WidgetMapConfigStep(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = onPrimaryAccent,
+                    tint = ctaFg,
                     modifier = Modifier.size(19.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -865,7 +868,7 @@ fun WidgetMapConfigStep(
                         tr("Aggiungi widget Linea $cleanLine", "Add Line $cleanLine widget")
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    color = onPrimaryAccent,
+                    color = ctaFg,
                 )
             }
         }

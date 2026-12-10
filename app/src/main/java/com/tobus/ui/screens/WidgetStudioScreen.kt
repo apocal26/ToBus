@@ -538,19 +538,44 @@ private fun LiveWidgetShowcaseBand(
     val aspectRatio = uiState.previewSize.widthDp.toFloat() / uiState.previewSize.heightDp.toFloat()
     val isSquare = uiState.previewSize.isSquare
 
-    val wallpaperBrush = remember {
-        Brush.linearGradient(
-            colors = listOf(Color(0xFF0E1626), Color(0xFF080A10), Color(0xFF142133)),
-        )
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val colorScheme = MaterialTheme.colorScheme
+    val isSystemDark = isSystemInDarkTheme()
+    val effectiveMapIsDark = uiState.settings.resolvedMapStyle(isSystemDark).isDark
+
+    val wallpaperBrush = remember(isExpressive, isDarkSurface, colorScheme) {
+        when {
+            isExpressive && !isDarkSurface -> Brush.linearGradient(
+                colors = listOf(
+                    colorScheme.primaryContainer.copy(alpha = 0.52f),
+                    colorScheme.surfaceContainerHighest,
+                    colorScheme.tertiaryContainer.copy(alpha = 0.50f),
+                ),
+            )
+            isExpressive -> Brush.linearGradient(
+                colors = listOf(
+                    colorScheme.surfaceContainerLowest,
+                    colorScheme.surfaceContainerLow,
+                    colorScheme.surfaceContainer,
+                ),
+            )
+            else -> Brush.linearGradient(
+                colors = listOf(Color(0xFF0E1626), Color(0xFF080A10), Color(0xFF142133)),
+            )
+        }
     }
+    val stageShape = remember(isExpressive) { RoundedCornerShape(if (isExpressive) 24.dp else 20.dp) }
 
     val showcaseContent: @Composable ColumnScope.() -> Unit = {
-        // Simulated dark home screen backdrop with smooth crossfade between widget types
+        // Simulated home screen backdrop adapting cleanly to Material Expressive Light/Dark & Liquid Glass
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(wallpaperBrush, RoundedCornerShape(20.dp))
-                .border(1.dp, GlassBandBorder, RoundedCornerShape(20.dp))
+                .background(wallpaperBrush, stageShape)
+                .then(
+                    if (isExpressive) Modifier else Modifier.border(1.dp, GlassBandBorder, stageShape),
+                )
                 .padding(horizontal = if (embeddedInSection) 12.dp else 16.dp, vertical = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -618,7 +643,7 @@ private fun LiveWidgetShowcaseBand(
                                 .aspectRatio(aspectRatio)
                                 .shadow(elevation = 16.dp, shape = RoundedCornerShape(26.dp))
                                 .clip(RoundedCornerShape(26.dp))
-                                .background(Color(0xFF12151C))
+                                .background(if (effectiveMapIsDark) Color(0xFF12151C) else Color(0xFFECEFF3))
                                 .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(26.dp)),
                         ) {
                             val bmp = uiState.widgetPreviewBitmap

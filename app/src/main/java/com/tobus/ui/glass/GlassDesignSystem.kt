@@ -314,7 +314,7 @@ fun Modifier.glassInteractive(
 /**
  * Main section container:
  * - LIQUID_GLASS: translucent frosted band with subtle white border.
- * - MATERIAL_EXPRESSIVE: tonal `surfaceContainerLow` 30dp expressive surface group.
+ * - MATERIAL_EXPRESSIVE: borderless tonal `surfaceContainerHigh` 32dp expressive surface group.
  */
 @Composable
 fun GlassBand(

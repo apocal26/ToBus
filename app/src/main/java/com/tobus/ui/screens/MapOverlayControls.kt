@@ -103,6 +103,7 @@ import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.theme.expressiveBellColors
 import com.tobus.ui.theme.visualStyle
 import kotlinx.coroutines.flow.StateFlow
 
@@ -610,21 +611,24 @@ internal fun GttAlertsGlassButton(
         lineAlertCategory?.visualStyle(isDarkSurface = isDarkSurface)
     }
     val interaction = remember { MutableInteractionSource() }
-    val expressiveAlertContainer = when (lineAlertCategory) {
-        ServiceAlertCategory.CRITICAL,
-        ServiceAlertCategory.DISRUPTION -> colorScheme.errorContainer
-        ServiceAlertCategory.NOTICE -> colorScheme.tertiaryContainer
-        ServiceAlertCategory.POSITIVE,
-        ServiceAlertCategory.INFO -> colorScheme.secondaryContainer
-        null -> if (hasUnreadGeneralAlerts) colorScheme.tertiaryContainer else colorScheme.surfaceContainerHighest
+    val expressiveBell = remember(lineAlertCategory, isDarkSurface, colorScheme) {
+        lineAlertCategory?.expressiveBellColors(
+            isDarkSurface = isDarkSurface,
+            errorContainer = colorScheme.errorContainer,
+            onErrorContainer = colorScheme.onErrorContainer,
+            error = colorScheme.error,
+            onError = colorScheme.onError,
+        )
     }
-    val expressiveAlertOnContainer = when (lineAlertCategory) {
-        ServiceAlertCategory.CRITICAL,
-        ServiceAlertCategory.DISRUPTION -> colorScheme.onErrorContainer
-        ServiceAlertCategory.NOTICE -> colorScheme.onTertiaryContainer
-        ServiceAlertCategory.POSITIVE,
-        ServiceAlertCategory.INFO -> colorScheme.onSecondaryContainer
-        null -> if (hasUnreadGeneralAlerts) colorScheme.onTertiaryContainer else colorScheme.onSurfaceVariant
+    val expressiveAlertContainer = when {
+        expressiveBell != null -> expressiveBell.container
+        hasUnreadGeneralAlerts -> colorScheme.tertiaryContainer
+        else -> colorScheme.surfaceContainerHighest
+    }
+    val expressiveAlertOnContainer = when {
+        expressiveBell != null -> expressiveBell.onContainer
+        hasUnreadGeneralAlerts -> colorScheme.onTertiaryContainer
+        else -> colorScheme.onSurfaceVariant
     }
     val iconTint = when {
         isExpressive -> expressiveAlertOnContainer
@@ -725,27 +729,13 @@ internal fun GttAlertsGlassButton(
         ) {
             val useLineBadgeColors = isLineAlertBadge && lineStyle != null
             val dotColor = when {
-                isExpressive && useLineBadgeColors -> when (lineAlertCategory) {
-                    ServiceAlertCategory.CRITICAL,
-                    ServiceAlertCategory.DISRUPTION -> colorScheme.error
-                    ServiceAlertCategory.NOTICE -> colorScheme.tertiary
-                    ServiceAlertCategory.POSITIVE,
-                    ServiceAlertCategory.INFO -> colorScheme.secondary
-                    null -> colorScheme.primary
-                }
+                isExpressive && useLineBadgeColors && expressiveBell != null -> expressiveBell.badgeContainer
                 useLineBadgeColors -> lineStyle.accent
                 isExpressive -> colorScheme.primary
                 else -> Color(0xFF334155)
             }
             val badgeTextColor = when {
-                isExpressive && useLineBadgeColors -> when (lineAlertCategory) {
-                    ServiceAlertCategory.CRITICAL,
-                    ServiceAlertCategory.DISRUPTION -> colorScheme.onError
-                    ServiceAlertCategory.NOTICE -> colorScheme.onTertiary
-                    ServiceAlertCategory.POSITIVE,
-                    ServiceAlertCategory.INFO -> colorScheme.onSecondary
-                    null -> colorScheme.onPrimary
-                }
+                isExpressive && useLineBadgeColors && expressiveBell != null -> expressiveBell.onBadge
                 useLineBadgeColors -> lineStyle.onAccentInk
                 isExpressive -> colorScheme.onPrimary
                 else -> Color(0xFFE2E8F0)
@@ -807,7 +797,7 @@ internal fun UserLocationGlassButton(
     val iconTint by animateColorAsState(
         targetValue = when {
             isExpressive && isEnabled -> colorScheme.onPrimary
-            isExpressive -> colorScheme.onSecondaryContainer
+            isExpressive -> colorScheme.onSurfaceVariant
             isEnabled -> secondaryAccent
             else -> TextPrimary.copy(alpha = 0.88f)
         },
@@ -849,7 +839,7 @@ internal fun UserLocationGlassButton(
                 .size(46.dp)
                 .shadow(elevation = 6.dp, shape = expressiveShape, clip = false)
                 .background(
-                    color = if (isEnabled) colorScheme.primary else colorScheme.secondaryContainer,
+                    color = if (isEnabled) colorScheme.primary else colorScheme.surfaceContainerHighest,
                     shape = expressiveShape,
                 )
         } else {

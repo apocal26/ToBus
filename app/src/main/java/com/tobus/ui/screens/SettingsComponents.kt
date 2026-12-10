@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -222,7 +224,9 @@ internal fun AppVisualStylePickerSection(
         )
         Spacer(modifier = Modifier.height(12.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AppVisualStyle.entries.forEach { styleOption ->
@@ -266,6 +270,7 @@ internal fun AppVisualStylePickerSection(
                 Column(
                     modifier = Modifier
                         .weight(1f)
+                        .fillMaxHeight()
                         .clip(cardShape)
                         .background(cardFill, cardShape)
                         .then(
@@ -334,7 +339,9 @@ internal fun AppVisualStylePickerSection(
                                     }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Column(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = if (isSelected) 22.dp else 0.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -344,11 +351,13 @@ internal fun AppVisualStylePickerSection(
                                                     .height(10.dp)
                                                     .background(myPrimaryContainer, RoundedCornerShape(999.dp)),
                                             )
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(10.dp)
-                                                    .background(myTertiary, ExpressiveSquircleShape),
-                                            )
+                                            if (!isSelected) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(10.dp)
+                                                        .background(myTertiary, ExpressiveSquircleShape),
+                                                )
+                                            }
                                         }
                                         ExpressiveWavyProgressBar(
                                             progress = 0.72f,
@@ -441,7 +450,7 @@ internal fun AppVisualStylePickerSection(
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
-                                    tint = ToBusThemeTokens.onPrimaryAccent,
+                                    tint = if (isExpressiveActive) MaterialTheme.colorScheme.onPrimary else ToBusThemeTokens.onPrimaryAccent,
                                     modifier = Modifier.size(13.dp),
                                 )
                             }
@@ -461,22 +470,16 @@ internal fun AppVisualStylePickerSection(
                         Text(
                             text = if (isMatExp) {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    tr(
-                                        "Colori Material You · Chiaro/Scuro automatico",
-                                        "Material You colors · Auto Light/Dark",
-                                    )
+                                    tr("Colori Material You", "Material You colors")
                                 } else {
-                                    tr(
-                                        "Stile tonale · Chiaro/Scuro automatico",
-                                        "Tonal style · Auto Light/Dark",
-                                    )
+                                    tr("Stile tonale adattivo", "Adaptive tonal style")
                                 }
                             } else {
                                 tr("Vetro scuro traslucido", "Dark translucent glass")
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSubtitle,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -632,7 +635,6 @@ internal fun RoutePalettePickerRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val isExpressive = ToBusThemeTokens.isExpressive
             val colorScheme = MaterialTheme.colorScheme
             RouteColorPalette.entries.forEach { palette ->
                 val isSelected = palette == selected

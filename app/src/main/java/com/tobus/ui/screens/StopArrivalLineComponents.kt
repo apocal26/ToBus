@@ -70,7 +70,7 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
-import com.tobus.ui.expressive.ExpressiveCookie7Shape
+import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
@@ -203,14 +203,14 @@ internal fun StopArrivalLineCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val useExpressiveCookieLine = isExpressive && lineCode.length <= 2
+            val useExpressiveSquircleLine = isExpressive && lineCode.length <= 2
             Box(
-                modifier = if (useExpressiveCookieLine) {
+                modifier = if (useExpressiveSquircleLine) {
                     Modifier
-                        .size(30.dp)
+                        .size(28.dp)
                         .background(
                             color = if (isTrackedLine) colorScheme.primary else colorScheme.secondaryContainer,
-                            shape = ExpressiveCookie7Shape,
+                            shape = ExpressiveSquircleShape,
                         )
                 } else {
                     Modifier
@@ -435,8 +435,7 @@ private fun StopLineTimetableEntryChip(
     val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember(lineCode) { MutableInteractionSource() }
     val chipBg = when {
-        isExpressive && isTrackedLine -> colorScheme.secondaryContainer
-        isExpressive -> colorScheme.surfaceContainerHighest
+        isExpressive -> colorScheme.surfaceContainerLowest
         isTrackedLine -> accent.copy(alpha = 0.14f)
         else -> Color(0x9C151B28)
     }
@@ -446,13 +445,13 @@ private fun StopLineTimetableEntryChip(
         else -> Color(0x32FFFFFF)
     }
     val tintColor = when {
-        isExpressive && isTrackedLine -> colorScheme.onSecondaryContainer
+        isExpressive && isTrackedLine -> colorScheme.primary
         isExpressive -> colorScheme.onSurfaceVariant
         isTrackedLine -> accent
         else -> TextPrimary.copy(alpha = 0.90f)
     }
     val cdText = stringResource(R.string.cd_open_line_timetable)
-    val chipShape = RoundedCornerShape(if (isExpressive) 14.dp else 12.dp)
+    val chipShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
 
     Column(
         modifier = Modifier
@@ -478,7 +477,7 @@ private fun StopLineTimetableEntryChip(
             Text(
                 text = tr("Orari", "Schedule"),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isExpressive && isTrackedLine) colorScheme.onSecondaryContainer else TextPrimary,
+                color = if (isExpressive) colorScheme.onSurface else TextPrimary,
                 maxLines = 1,
             )
             Icon(
@@ -491,7 +490,7 @@ private fun StopLineTimetableEntryChip(
         Text(
             text = tr("Tabellone", "Timetable"),
             style = MaterialTheme.typography.labelSmall,
-            color = if (isExpressive && isTrackedLine) colorScheme.onSecondaryContainer.copy(alpha = 0.78f) else TextSubtitle,
+            color = if (isExpressive) colorScheme.onSurfaceVariant else TextSubtitle,
             maxLines = 1,
         )
     }
@@ -562,7 +561,7 @@ private fun StopArrivalChipItem(
             .glassInteractive(chipInteraction, onClick = onClick)
             .background(chipBg, chipShape)
             .then(if (isExpressive) Modifier else Modifier.border(1.dp, chipBorder, chipShape))
-            .padding(horizontal = if (isExpressive) 12.dp else 10.dp, vertical = 7.dp)
+            .padding(horizontal = if (isExpressive) 11.dp else 10.dp, vertical = 7.dp)
             .testTag("arrival_chip_${lineCode}_$indexInLine"),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {

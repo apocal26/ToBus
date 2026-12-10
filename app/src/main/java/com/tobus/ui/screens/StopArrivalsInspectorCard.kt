@@ -96,10 +96,10 @@ import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.animation.core.animateDpAsState
-import com.tobus.ui.expressive.ExpressiveCloverShape
 import com.tobus.ui.expressive.ExpressiveLoadingCard
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveOrganicBadge
+import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextBody
@@ -649,15 +649,15 @@ private fun StopArrivalsCardHeader(
         Box(modifier = Modifier.padding(bottom = if (canOpenInMaps) 4.dp else 0.dp)) {
             if (isExpressiveHeader) {
                 ExpressiveOrganicBadge(
-                    shape = ExpressiveCloverShape,
-                    containerColor = headerColorScheme.tertiaryContainer,
+                    shape = ExpressiveSquircleShape,
+                    containerColor = headerColorScheme.primaryContainer,
                     size = 42.dp,
                     animateKey = displayCode,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Place,
                         contentDescription = null,
-                        tint = headerColorScheme.onTertiaryContainer,
+                        tint = headerColorScheme.onPrimaryContainer,
                         modifier = Modifier.size(21.dp),
                     )
                 }
@@ -780,7 +780,7 @@ private fun StopMapsPillButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val fill = when {
         isExpressive && pressed -> colorScheme.primaryContainer
-        isExpressive -> colorScheme.secondaryContainer
+        isExpressive -> colorScheme.surfaceContainerHighest
         pressed -> Color(0x2CFFFFFF)
         else -> Color(0x16FFFFFF)
     }
@@ -810,7 +810,11 @@ private fun StopMapsPillButton(
             Icon(
                 imageVector = ToBusIcons.Directions,
                 contentDescription = stringResource(R.string.cd_open_stop_in_maps),
-                tint = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary.copy(alpha = 0.86f),
+                tint = when {
+                    isExpressive && pressed -> colorScheme.onPrimaryContainer
+                    isExpressive -> colorScheme.onSurfaceVariant
+                    else -> TextPrimary.copy(alpha = 0.86f)
+                },
                 modifier = Modifier.size(15.dp),
             )
         }

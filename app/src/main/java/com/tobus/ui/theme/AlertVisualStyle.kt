@@ -125,3 +125,91 @@ fun ServiceAlertCategory.visualStyle(isDarkSurface: Boolean = true): AlertVisual
         )
     }
 }
+
+/**
+ * Calibrated Material 3 Expressive tonal colors for the top-bar GTT alerts bell & unread badge.
+ * Keeps every [ServiceAlertCategory] visually distinct (red strike vs orange detour vs amber notice
+ * vs emerald boost vs sky info) while guaranteeing WCAG AA (>= 4.5:1) contrast in both Light & Dark modes.
+ */
+@Immutable
+data class ExpressiveAlertBellColors(
+    val container: Color,
+    val onContainer: Color,
+    val badgeContainer: Color,
+    val onBadge: Color,
+)
+
+fun ServiceAlertCategory.expressiveBellColors(
+    isDarkSurface: Boolean,
+    errorContainer: Color,
+    onErrorContainer: Color,
+    error: Color,
+    onError: Color,
+): ExpressiveAlertBellColors = if (isDarkSurface) {
+    when (this) {
+        ServiceAlertCategory.CRITICAL -> ExpressiveAlertBellColors(
+            container = errorContainer,
+            onContainer = onErrorContainer,
+            badgeContainer = error,
+            onBadge = onError,
+        )
+        ServiceAlertCategory.DISRUPTION -> ExpressiveAlertBellColors(
+            container = Color(0xFF53280B),
+            onContainer = Color(0xFFFFDCC2),
+            badgeContainer = Color(0xFFFB923C),
+            onBadge = Color(0xFF1F0C00),
+        )
+        ServiceAlertCategory.NOTICE -> ExpressiveAlertBellColors(
+            container = Color(0xFF47370A),
+            onContainer = Color(0xFFFDE68A),
+            badgeContainer = Color(0xFFFBBF24),
+            onBadge = Color(0xFF1F1600),
+        )
+        ServiceAlertCategory.POSITIVE -> ExpressiveAlertBellColors(
+            container = Color(0xFF0B3B2B),
+            onContainer = Color(0xFFA7F3D0),
+            badgeContainer = Color(0xFF34D399),
+            onBadge = Color(0xFF032117),
+        )
+        ServiceAlertCategory.INFO -> ExpressiveAlertBellColors(
+            container = Color(0xFF0C354D),
+            onContainer = Color(0xFFBAE6FD),
+            badgeContainer = Color(0xFF38BDF8),
+            onBadge = Color(0xFF031C2B),
+        )
+    }
+} else {
+    when (this) {
+        ServiceAlertCategory.CRITICAL -> ExpressiveAlertBellColors(
+            container = errorContainer,
+            onContainer = onErrorContainer,
+            badgeContainer = error,
+            onBadge = onError,
+        )
+        ServiceAlertCategory.DISRUPTION -> ExpressiveAlertBellColors(
+            container = Color(0xFFFFE4CC),
+            onContainer = Color(0xFF6B2404),
+            badgeContainer = Color(0xFFC2410C),
+            onBadge = Color.White,
+        )
+        ServiceAlertCategory.NOTICE -> ExpressiveAlertBellColors(
+            container = Color(0xFFFEF0C7),
+            onContainer = Color(0xFF693805),
+            badgeContainer = Color(0xFF9A5200),
+            onBadge = Color.White,
+        )
+        ServiceAlertCategory.POSITIVE -> ExpressiveAlertBellColors(
+            container = Color(0xFFD1FAE5),
+            onContainer = Color(0xFF065F46),
+            badgeContainer = Color(0xFF047857),
+            onBadge = Color.White,
+        )
+        ServiceAlertCategory.INFO -> ExpressiveAlertBellColors(
+            container = Color(0xFFE0F2FE),
+            onContainer = Color(0xFF075985),
+            badgeContainer = Color(0xFF0369A1),
+            onBadge = Color.White,
+        )
+    }
+}
+

@@ -16,14 +16,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,13 +35,19 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.LineSummary
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.ui.components.LineRowItems
+import com.tobus.ui.components.LineSectionHeader
+import com.tobus.ui.components.LineTileRow
+import com.tobus.ui.components.buildSharedStarPath
 import com.tobus.ui.expressive.ExpressiveActionCard
 import com.tobus.ui.expressive.ExpressiveLoadingCard
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
@@ -67,6 +76,7 @@ import com.tobus.ui.theme.AccentRedLightMode
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.buildFallbackExpressiveScheme
+import com.tobus.ui.theme.expressiveBellColors
 import com.tobus.ui.viewmodel.ToBusUiState
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -654,6 +664,7 @@ class MaterialExpressiveStyleTest {
         composeRule.onNodeWithTag("map_style_auto_chip")
             .performScrollTo()
             .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
             .assertIsOff()
         composeRule.onNodeWithTag("map_style_$darkIdx")
             .performScrollTo()
@@ -676,5 +687,162 @@ class MaterialExpressiveStyleTest {
         assertFalse(uiState.settings.autoMapStyle)
         assertEquals(MapStyle.SATELLITE, uiState.settings.mapStyle)
         composeRule.onNodeWithTag("map_style_auto_chip").assertIsOff()
+    }
+
+    @Test
+    fun expressiveAlertBellColors_areDistinctPerCategoryAndPassWcagAaInLightAndDark() {
+        for (isDark in listOf(false, true)) {
+            val scheme = buildFallbackExpressiveScheme(palette = RouteColorPalette.TURIN_GOLD, isDark = isDark)
+            val resolvedByCategory = ServiceAlertCategory.entries.associateWith { category ->
+                category.expressiveBellColors(
+                    isDarkSurface = isDark,
+                    errorContainer = scheme.errorContainer,
+                    onErrorContainer = scheme.onErrorContainer,
+                    error = scheme.error,
+                    onError = scheme.onError,
+                )
+            }
+
+            // Every category pair (container & badge) satisfies WCAG AA >= 4.5:1
+            for ((category, colors) in resolvedByCategory) {
+                val label = "${category.name}/${if (isDark) "DARK" else "LIGHT"}"
+                assertTrue(
+                    "$label container contrast < 4.5",
+                    wcagContrastRatio(colors.container, colors.onContainer) >= 4.5,
+                )
+                assertTrue(
+                    "$label badge contrast < 4.5",
+                    wcagContrastRatio(colors.badgeContainer, colors.onBadge) >= 4.5,
+                )
+            }
+
+            // Strikes (CRITICAL) and detours (DISRUPTION) stay visually distinct; likewise POSITIVE vs INFO
+            val critical = resolvedByCategory.getValue(ServiceAlertCategory.CRITICAL)
+            val disruption = resolvedByCategory.getValue(ServiceAlertCategory.DISRUPTION)
+            val positive = resolvedByCategory.getValue(ServiceAlertCategory.POSITIVE)
+            val info = resolvedByCategory.getValue(ServiceAlertCategory.INFO)
+
+            assertNotEquals(critical.container, disruption.container)
+            assertNotEquals(critical.badgeContainer, disruption.badgeContainer)
+            assertNotEquals(positive.container, info.container)
+            assertNotEquals(positive.badgeContainer, info.badgeContainer)
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-notnight-xxhdpi")
+    fun expressiveLinePickerReorderMode_rendersCleanlyAndCallsDone() {
+        var doneClicked = false
+        val favoritesRow = LineRowItems(
+            key = "fav_row_0",
+            items = listOf(
+                LineSummary(lineCode = "4", rawRouteIds = setOf("4U"), activeVehicleCount = 6),
+                LineSummary(lineCode = "15", rawRouteIds = setOf("15U"), activeVehicleCount = 4),
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    val starPath = buildSharedStarPath(32f, 6.8f)
+                    val starStroke = Stroke(width = 1.25f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LineSectionHeader(
+                            title = "Preferite",
+                            count = 2,
+                            isFavoriteHeader = true,
+                            isReorderMode = true,
+                            onDoneReorder = { doneClicked = true },
+                        )
+                        LineTileRow(
+                            row = favoritesRow,
+                            columnCount = 2,
+                            selectedLine = "4",
+                            isFavoriteRow = true,
+                            isInactiveRow = false,
+                            isReorderMode = true,
+                            reorderingLineCode = "4",
+                            favoriteOrderMap = mapOf("4" to 0, "15" to 1),
+                            starPath = starPath,
+                            starOutlineStroke = starStroke,
+                            onSelectLine = {},
+                            onToggleFavorite = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("favorite_order_badge_4", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("favorite_order_badge_15", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("done_reorder_favorites_button")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(doneClicked)
+    }
+
+    @Test
+    fun autoMapStyle_followsSystemThemeIndependentlyOfVisualStyle() {
+        for (visualStyle in AppVisualStyle.entries) {
+            val autoSettings = UserWidgetSettings(
+                appVisualStyle = visualStyle,
+                mapStyle = MapStyle.DARK,
+                autoMapStyle = true,
+            )
+            assertEquals(MapStyle.VOYAGER, autoSettings.resolvedMapStyle(isSystemDark = false))
+            assertEquals(MapStyle.DARK, autoSettings.resolvedMapStyle(isSystemDark = true))
+
+            val forcedDark = autoSettings.copy(mapStyle = MapStyle.DARK, autoMapStyle = false)
+            assertEquals(MapStyle.DARK, forcedDark.resolvedMapStyle(isSystemDark = false))
+            assertEquals(MapStyle.DARK, forcedDark.resolvedMapStyle(isSystemDark = true))
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-notnight-xxhdpi")
+    fun visualStylePicker_cardsMatchHeightOnCompactScreenWithLargeFont() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalToBusReducedMotion provides true,
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.3f),
+            ) {
+                ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    ) {
+                        AppVisualStylePickerSection(
+                            selected = AppVisualStyle.MATERIAL_EXPRESSIVE,
+                            onSelect = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val glassBounds = composeRule
+            .onNodeWithTag("app_visual_style_liquid_glass")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val expressiveBounds = composeRule
+            .onNodeWithTag("app_visual_style_material_expressive")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val diffDp = kotlin.math.abs(glassBounds.height.value - expressiveBounds.height.value)
+        assertTrue(
+            "Expected equal heights for visual style cards, got glass=${glassBounds.height}, expressive=${expressiveBounds.height}",
+            diffDp <= 1f,
+        )
     }
 }

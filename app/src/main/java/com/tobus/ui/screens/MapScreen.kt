@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +63,7 @@ import com.tobus.ui.theme.LightMapScrimBottom
 import com.tobus.ui.theme.LightMapScrimTop
 import com.tobus.ui.theme.ScrimBottomEnd
 import com.tobus.ui.theme.ScrimTopStart
+import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -405,15 +407,25 @@ fun MapScreen(
         )
 
         val isLightBasemap = !effectiveMapStyle.isDark
+        val isExpressiveLightUi = ToBusThemeTokens.isExpressive && !ToBusThemeTokens.isDarkSurface
+        val mapSurfaceColor = MaterialTheme.colorScheme.surface
 
-        // 2. Calibrated Top & Bottom Scrims (lighter & airy on Positron/Voyager, deeper on Dark/Satellite)
-        val topScrimBrush = remember(isLightBasemap) {
-            Brush.verticalGradient(
-                listOf(
-                    if (isLightBasemap) LightMapScrimTop else ScrimTopStart,
-                    Color.Transparent,
-                ),
-            )
+        // 2. Calibrated Top & Bottom Scrims (soft light veil in Expressive Light map for crisp status bar legibility)
+        val topScrimBrush = remember(isLightBasemap, isExpressiveLightUi, mapSurfaceColor) {
+            if (isExpressiveLightUi && isLightBasemap) {
+                Brush.verticalGradient(
+                    0.0f to mapSurfaceColor.copy(alpha = 0.80f),
+                    0.38f to mapSurfaceColor.copy(alpha = 0.34f),
+                    1.0f to Color.Transparent,
+                )
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        if (isLightBasemap) LightMapScrimTop else ScrimTopStart,
+                        Color.Transparent,
+                    ),
+                )
+            }
         }
         val bottomScrimBrush = remember(isLightBasemap) {
             Brush.verticalGradient(

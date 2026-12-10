@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -207,20 +208,25 @@ internal fun WidgetControlsColumn(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = tr("Stile mappa", "Map style"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Stile mappa", "Map style"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = tr("Tema grafico della mappa nell'app e nei widget.", "Map visual theme in the app and Home widgets."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                    )
+                }
                 Spacer(modifier = Modifier.width(8.dp))
-                Row(
+                Box(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(autoBg, CircleShape)
-                        .border(1.dp, autoBorder, CircleShape)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .semantics(mergeDescendants = true) {
                             role = Role.Switch
                             toggleableState = if (autoActive) ToggleableState.On else ToggleableState.Off
@@ -231,33 +237,35 @@ internal fun WidgetControlsColumn(
                             hapticKind = if (!autoActive) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
                             onClick = { onToggleAutoMapStyle(!autoActive) },
                         )
-                        .testTag("map_style_auto_chip")
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        .testTag("map_style_auto_chip"),
+                    contentAlignment = Alignment.CenterEnd,
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(6.dp)
-                            .background(autoDotColor, CircleShape),
-                    )
-                    Text(
-                        text = tr("Auto", "Auto"),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (autoActive) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = autoTextColor,
-                        maxLines = 1,
-                    )
+                            .clip(CircleShape)
+                            .background(autoBg, CircleShape)
+                            .border(1.dp, autoBorder, CircleShape)
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(autoDotColor, CircleShape),
+                        )
+                        Text(
+                            text = tr("Auto", "Auto"),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (autoActive) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = autoTextColor,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = tr("Tema grafico della mappa nell'app e nei widget.", "Map visual theme in the app and Home widgets."),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSubtitle,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             val styles = MapStyle.entries
             SlidingGlassSegmentedControl(
                 items = styles,
