@@ -183,6 +183,9 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             val out = mutableListOf<WidgetFavoriteAlertRow>()
 
             for (alert in alerts) {
+                if (alert.isSingleVehicleCapacityNotice()) {
+                    continue
+                }
                 if (!alert.isCurrentOrUpcoming(nowEpochSeconds = nowEpochSeconds, maxHorizonDays = 7)) {
                     continue
                 }

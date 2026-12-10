@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.tobus.computeExpressiveBottomBarWidth
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TerminusDepartureInfo
@@ -59,6 +60,7 @@ internal sealed interface MapInspectorTarget {
         val terminusName: String?,
         val currentStopName: String?,
         val terminusDeparture: TerminusDepartureInfo? = null,
+        val crowdingAlert: ServiceAlertInfo? = null,
     ) : MapInspectorTarget
 
     data class Stop(
@@ -208,6 +210,7 @@ fun CompactDynamicIslandDockAndInspector(
                 currentStopName = currentStop?.name,
                 terminusDeparture = uiState.selectedBusTerminusDeparture
                     ?.takeIf { it.vehicleId == selBus.vehicleId },
+                crowdingAlert = uiState.crowdingAlertFor(selBus),
             )
         }
 
@@ -343,6 +346,7 @@ fun CompactDynamicIslandDockAndInspector(
                             terminusName = target.terminusName,
                             currentStopName = target.currentStopName,
                             terminusDeparture = target.terminusDeparture,
+                            crowdingAlert = target.crowdingAlert,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,
                             routeColorPalette = palette,

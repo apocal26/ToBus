@@ -327,6 +327,56 @@ data class ServiceAlertInfo(
         return ServiceAlertCategory.INFO
     }
 
+    /**
+     * Extracts canonical GTT fleet numbers (e.g. `"2430"`, `"8008"`) when this notice is a
+     * single-vehicle crowding/capacity alert (e.g. `"Capacità posti disponibili non garantita sul mezzo 2430"`).
+     * Returns an empty set for strikes, line detours, or notices without an explicit vehicle ID.
+     */
+    fun extractSingleVehicleCapacityIds(): Set<String> {
+        val text = "$headerText $descriptionText".lowercase(java.util.Locale.ITALY)
+        if (gtfsCause == GTFS_CAUSE_STRIKE || CRITICAL_KEYWORDS.any { text.contains(it) }) {
+            return emptySet()
+        }
+        val hasCrowdingKeyword = CROWDING_CAPACITY_KEYWORDS.any { text.contains(it) }
+        if (!hasCrowdingKeyword) {
+            return emptySet()
+        }
+        val ids = LinkedHashSet<String>(2)
+        for (match in SINGLE_VEHICLE_REF_REGEX.findAll(text)) {
+            val rawId = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            val canonical = com.tobus.data.network.GtfsRtProtobufParser.canonicalFleetId(rawId)
+            if (canonical.isNotEmpty() && canonical != "?" && canonical.any { it.isDigit() }) {
+                ids.add(canonical)
+            }
+        }
+        if (ids.isEmpty() && affectedLines.isEmpty()) {
+            // Fallback for capacity alerts that mention a bare 3..5 digit fleet number without "mezzo"
+            for (match in STANDALONE_FLEET_ID_REGEX.findAll(text)) {
+                val rawId = match.groupValues.getOrNull(1)?.trim().orEmpty()
+                val canonical = com.tobus.data.network.GtfsRtProtobufParser.canonicalFleetId(rawId)
+                if (canonical.length in 3..5 && canonical.all { it.isDigit() }) {
+                    ids.add(canonical)
+                }
+            }
+        }
+        return ids
+    }
+
+    /**
+     * True when this alert is an automated single-vehicle capacity/crowding alert that should be
+     * surfaced directly on the affected bus and excluded from the general GTT alerts list.
+     */
+    fun isSingleVehicleCapacityNotice(): Boolean {
+        val text = "$headerText $descriptionText".lowercase(java.util.Locale.ITALY)
+        if (gtfsCause == GTFS_CAUSE_STRIKE || CRITICAL_KEYWORDS.any { text.contains(it) }) {
+            return false
+        }
+        if (CROWDING_CAPACITY_KEYWORDS.any { text.contains(it) }) {
+            return true
+        }
+        return extractSingleVehicleCapacityIds().isNotEmpty()
+    }
+
     companion object {
         private const val GTFS_CAUSE_STRIKE = 3
         private const val GTFS_EFFECT_NO_SERVICE = 1
@@ -339,7 +389,12 @@ data class ServiceAlertInfo(
         private const val GTFS_EFFECT_ACCESSIBILITY_ISSUE = 11
 
         private val SINGLE_VEHICLE_REF_REGEX = Regex(
-            pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:mezzo|vettura|bus|autobus|tram|treno)\\s*(?:n\\.?\\s*)?#?\\d{2,5}\\b",
+            pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:mezzo|vettura|bus|autobus|tram|treno|matricola)\\b(?:\\s*(?:n\\.?|nr\\.?|num\\.?|numero|[:#°\\-]))*\\s*#?([a-z]{0,2}\\d{2,5}[a-z]{0,2})\\b",
+            option = RegexOption.IGNORE_CASE,
+        )
+
+        private val STANDALONE_FLEET_ID_REGEX = Regex(
+            pattern = "\\b(\\d{3,5}[a-z]{0,2})\\b",
             option = RegexOption.IGNORE_CASE,
         )
 
@@ -348,6 +403,7 @@ data class ServiceAlertInfo(
             "capacita",
             "capienza",
             "posti disponibili",
+            "posti non garantit",
             "salita a bordo",
             "sovraffollament",
             "affollament",

@@ -424,6 +424,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             terminusName = target.terminusName,
                             currentStopName = target.currentStopName,
                             terminusDeparture = target.terminusDeparture,
+                            crowdingAlert = target.crowdingAlert,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,
                             routeColorPalette = palette,

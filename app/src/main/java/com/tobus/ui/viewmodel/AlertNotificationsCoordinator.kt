@@ -7,6 +7,7 @@ import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
@@ -61,6 +62,7 @@ internal class AlertNotificationsCoordinator(
             )
         }
         return alerts.filter { alert ->
+            if (alert.isSingleVehicleCapacityNotice()) return@filter false
             if (alert.affectedLines.isNotEmpty()) {
                 alert.affectedLines.any { it.equals(target, ignoreCase = true) }
             } else {
@@ -301,19 +303,23 @@ internal class AlertNotificationsCoordinator(
                 val fresh = repository.fetchServiceAlertsNow()
                 if (fresh != null) {
                     val activeLine = preferences.currentSettings().selectedLine
+                    val nowEpochSec = System.currentTimeMillis() / 1000L
+                    val generalAlerts = ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(fresh)
+                    val crowdedByFleet = ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(fresh, nowEpochSec)
                     val lineAlerts = if (activeLine.isBlank()) {
                         emptyList()
                     } else {
-                        filterAlertsForLine(fresh, activeLine)
+                        filterAlertsForLine(generalAlerts, activeLine)
                     }
                     uiState.update { state ->
                         state.copy(
-                            allAlerts = fresh,
+                            allAlerts = generalAlerts,
                             lineAlerts = lineAlerts,
+                            crowdedVehicleAlerts = crowdedByFleet,
                             isRefreshingAlerts = false,
                         )
                     }
-                    FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, fresh)
+                    FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, generalAlerts)
                 } else {
                     uiState.update { state ->
                         state.copy(

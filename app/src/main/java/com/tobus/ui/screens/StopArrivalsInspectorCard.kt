@@ -701,7 +701,7 @@ private fun StopArrivalsCardHeader(
         Spacer(modifier = Modifier.width(if (isExpressiveHeader) 8.dp else 10.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 2.dp else 1.dp),
         ) {
             // Line 1: Stop name (up to 2 lines in Expressive for long Turin stop names) + compact utility actions
             Row(
@@ -723,15 +723,20 @@ private fun StopArrivalsCardHeader(
                         .testTag("selected_stop_title"),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val actionHeight = 28.dp
+                val actionDiscSize = if (isExpressiveHeader) 25.dp else 28.dp
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 2.dp else 0.dp),
+                ) {
                     StopHeaderGhostActionButton(
                         icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
                         contentDescription = stringResource(R.string.cd_favorite_stop),
                         tint = if (isFavorite) favoriteAccent else TextSubtitle.copy(alpha = 0.78f),
-                        iconSize = 18.dp,
+                        iconSize = 17.dp,
                         buttonWidth = 34.dp,
-                        buttonHeight = 28.dp,
-                        discSize = 28.dp,
+                        buttonHeight = actionHeight,
+                        discSize = actionDiscSize,
                         activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
                         iconScaleProvider = { favIconBounceScale.value },
                         onClick = onToggleFavorite,
@@ -745,10 +750,10 @@ private fun StopArrivalsCardHeader(
                         } else {
                             TextSubtitle.copy(alpha = 0.78f)
                         },
-                        iconSize = 18.dp,
+                        iconSize = 17.dp,
                         buttonWidth = 34.dp,
-                        buttonHeight = 28.dp,
-                        discSize = 28.dp,
+                        buttonHeight = actionHeight,
+                        discSize = actionDiscSize,
                         spinning = isLoading,
                         onClick = onRefresh,
                         modifier = Modifier.testTag("refresh_stop_arrivals_button"),
@@ -757,10 +762,10 @@ private fun StopArrivalsCardHeader(
                         icon = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.cd_close),
                         tint = TextSubtitle.copy(alpha = 0.88f),
-                        iconSize = 16.dp,
+                        iconSize = 15.dp,
                         buttonWidth = 34.dp,
-                        buttonHeight = 28.dp,
-                        discSize = 28.dp,
+                        buttonHeight = actionHeight,
+                        discSize = actionDiscSize,
                         showSubtleBackdrop = true,
                         onClick = onClose,
                         modifier = Modifier.testTag("close_stop_card_button"),
@@ -890,7 +895,7 @@ internal fun StopHeaderGhostActionButton(
 
     val hasActiveHalo = activeHaloColor != Color.Unspecified
     val activeScaleState = animateFloatAsState(
-        targetValue = if (hasActiveHalo) 1.08f else 1f,
+        targetValue = if (hasActiveHalo && !isExpressive) 1.08f else 1f,
         animationSpec = when {
             isReducedMotion -> snap()
             isExpressive -> ExpressiveMotion.fastSpatial()

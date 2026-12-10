@@ -129,10 +129,10 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
             } else {
                 null
             }
-            val alertsTtl = if (cachedAlerts.isEmpty()) 45_000L else GttRealtimeRepository.ALERTS_TTL_MS
+            val alertsTtl = if (cachedAlerts.isEmpty()) 20_000L else GttRealtimeRepository.ALERTS_TTL_MS
             val alertsJob = if (includeAlerts && includeSecondaryFeeds && !widgetFastMode && nowMillis - lastAlertsFetchMillis > alertsTtl) {
                 async {
-                    withTimeoutOrNull(7_500L) { httpFeeds.fetchAlertsSource(cachedAlerts.size) }
+                    withTimeoutOrNull(3_500L) { httpFeeds.fetchAlertsSource(cachedAlerts.size) }
                 }
             } else {
                 null

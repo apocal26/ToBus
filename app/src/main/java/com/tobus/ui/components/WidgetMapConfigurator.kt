@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -645,7 +646,7 @@ fun WidgetMapConfigStep(
                         routePatterns = patterns,
                         favoriteStops = favoriteStops,
                         isCompactSquare = isSquareWidget,
-                        cornerRadiusDp = if (settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE) 28f else 26f,
+                        cornerRadiusDp = 0f,
                         widgetConfig = draftConfig,
                         userLocation = userLoc,
                     )
@@ -911,8 +912,8 @@ fun WidgetMapConfigStep(
                                     Modifier.width(152.dp)
                                 } else {
                                     Modifier
-                                        .fillMaxWidth(0.92f)
-                                        .heightIn(max = 152.dp)
+                                        .widthIn(max = 284.dp)
+                                        .fillMaxWidth(0.94f)
                                 },
                             )
                             .testTag("widget_config_preview_card"),

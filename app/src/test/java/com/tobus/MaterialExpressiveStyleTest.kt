@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -1641,6 +1642,259 @@ class MaterialExpressiveStyleTest {
         assertNotNull(confirmed)
         assertEquals("12", confirmed!!.lineCode)
         assertEquals(WidgetThemeMode.SATELLITE, confirmed.themeMode)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w840dp-h600dp-xxhdpi")
+    fun widgetConfigStep_tabletWidth_keepsPreviewInsideStageWithoutOverlappingControls() {
+        val appSettings = UserWidgetSettings(
+            appVisualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+            mapStyle = MapStyle.POSITRON,
+            autoMapStyle = false,
+            colorByDirection = true,
+            routeColorPalette = RouteColorPalette.TURIN_GOLD,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(
+                    palette = RouteColorPalette.TURIN_GOLD,
+                    visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+                    darkThemeOverride = false,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = androidx.compose.ui.Alignment.Center,
+                    ) {
+                        WidgetMapConfigStep(
+                            widgetSizeBadge = "4×2",
+                            initialConfig = WidgetMapConfig(lineCode = "12"),
+                            favoriteStops = emptyList(),
+                            colorByDirection = true,
+                            palette = RouteColorPalette.TURIN_GOLD,
+                            isReconfiguring = false,
+                            canGoBackToLinePicker = true,
+                            onChangeLine = {},
+                            onConfirm = {},
+                            onClose = {},
+                            settings = appSettings,
+                            isSquareWidget = false,
+                            applyStatusBarPadding = false,
+                            modifier = Modifier.width(560.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val changeLineBounds = composeRule.onNodeWithTag("widget_config_change_line_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val stageBounds = composeRule.onNodeWithTag("widget_config_preview_stage")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val previewBounds = composeRule.onNodeWithTag("widget_config_preview_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val autoChipBounds = composeRule.onNodeWithTag("widget_config_theme_auto_chip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Preview height (${previewBounds.height}) must fit cleanly within <= 160.dp on tablet",
+            previewBounds.height <= 160.dp,
+        )
+        assertTrue(
+            "Preview top (${previewBounds.top}) must sit inside stage top (${stageBounds.top})",
+            previewBounds.top >= stageBounds.top,
+        )
+        assertTrue(
+            "Preview bottom (${previewBounds.bottom}) must sit inside stage bottom (${stageBounds.bottom})",
+            previewBounds.bottom <= stageBounds.bottom,
+        )
+        assertTrue(
+            "Stage top (${stageBounds.top}) must not overlap line row bottom (${changeLineBounds.bottom})",
+            stageBounds.top > changeLineBounds.bottom,
+        )
+        assertTrue(
+            "Auto theme chip top (${autoChipBounds.top}) must sit below stage bottom (${stageBounds.bottom})",
+            autoChipBounds.top >= stageBounds.bottom,
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xxhdpi")
+    fun stopHeaderSpacing_expressiveSectionTitleWrap_andFavoriteStarDarkContrast() {
+        var darkTertiaryContainer = Color.Unspecified
+        var darkOnTertiaryContainer = Color.Unspecified
+        val sampleStop = TransitStop(
+            stopId = "gtt:317",
+            stopCode = "317",
+            name = "Santa Rita",
+            lat = 45.048,
+            lon = 7.642,
+            directionId = 0,
+            sequence = 1,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(
+                    visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+                    darkThemeOverride = true,
+                ) {
+                    darkTertiaryContainer = MaterialTheme.colorScheme.tertiaryContainer
+                    darkOnTertiaryContainer = MaterialTheme.colorScheme.onTertiaryContainer
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ExpressiveSettingsSectionHeader(
+                            title = "APP, BACKUP E SUPPORTO",
+                            icon = Icons.Rounded.Notifications,
+                            trailingBadge = "v1.0.3_beta_4",
+                        )
+                        SelectedStopArrivalsCard(
+                            stop = sampleStop,
+                            terminusName = "Vittorio Emanuele II Cap",
+                            selectedLine = "12",
+                            arrivals = emptyList(),
+                            isLoading = false,
+                            isFavorite = true,
+                            isLightBasemap = false,
+                            nowMillis = 1_700_000_000_000L,
+                            colorByDirection = true,
+                            onToggleFavorite = {},
+                            onRefresh = {},
+                            onArrivalTap = { _, _ -> },
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("App, backup e supporto").assertIsDisplayed()
+
+        val favBounds = composeRule.onNodeWithTag("favorite_stop_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val mapsBounds = composeRule.onNodeWithTag("open_stop_in_maps_button")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Stop header favorite star bottom (${favBounds.bottom}) must stay cleanly above Maps pill top (${mapsBounds.top})",
+            mapsBounds.top - favBounds.bottom >= 2.dp,
+        )
+
+        val starContrast = wcagContrastRatio(darkOnTertiaryContainer, darkTertiaryContainer)
+        assertTrue(
+            "Dark theme favorite tile star contrast ($starContrast) must meet WCAG AA >= 4.5",
+            starContrast >= 4.5,
+        )
+    }
+
+    @Test
+    fun selectedBusInspectorCard_removesDelayPill_andRendersSingleLineCrowdingBadgeAndMapProperty() {
+        val nowSec = 1_764_200_000L
+        val nowMillis = nowSec * 1000L
+        val sampleBus = BusVehicle(
+            entityId = "e2430",
+            vehicleId = "2430",
+            label = "2430",
+            lineCode = "12",
+            rawRouteId = "12U",
+            tripId = "trip_12",
+            directionId = 0,
+            latitude = 45.062,
+            longitude = 7.678,
+            bearing = 45f,
+            speedKmh = 23.4f,
+            timestampSeconds = nowSec - 5L,
+            stopId = "317",
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            delaySeconds = 240, // +4 min delay that previously triggered "+4 min ritardo" pill
+        )
+        val health = com.tobus.data.model.GttFleetAnalyzer.assess(
+            bus = sampleBus,
+            routePatterns = emptyList(),
+            nowMillis = nowMillis,
+        )
+        val activeCrowdAlert = com.tobus.data.model.ServiceAlertInfo(
+            id = "crowd_2430",
+            headerText = "Capacità posti disponibili non garantita sul mezzo 2430",
+            descriptionText = "La capacità massima dei posti disponibili è stata raggiunta.",
+            affectedLines = emptySet(),
+            activePeriods = listOf(com.tobus.data.model.AlertTimeRange(nowSec - 60L, nowSec + 600L)),
+        )
+
+        // Verify MapLibre GeoJSON feature property isCrowded
+        val fcCrowded = com.tobus.ui.components.buildBusesFeatureCollection(
+            vehicles = listOf(sampleBus),
+            poseForBus = { Triple(it.latitude, it.longitude, it.bearing) },
+            selectedVehicleId = "2430",
+            busHealthById = mapOf("2430" to health),
+            resolvedDirectionById = mapOf("2430" to 0),
+            colorByDirection = true,
+            showVehicleLabels = true,
+            crowdedVehicleIds = setOf("2430"),
+        )
+        assertEquals(true, fcCrowded.features()?.firstOrNull()?.getBooleanProperty("isCrowded"))
+
+        val fcNormal = com.tobus.ui.components.buildBusesFeatureCollection(
+            vehicles = listOf(sampleBus),
+            poseForBus = { Triple(it.latitude, it.longitude, it.bearing) },
+            selectedVehicleId = "2430",
+            busHealthById = mapOf("2430" to health),
+            resolvedDirectionById = mapOf("2430" to 0),
+            colorByDirection = true,
+            showVehicleLabels = true,
+            crowdedVehicleIds = emptySet(),
+        )
+        assertEquals(false, fcNormal.features()?.firstOrNull()?.getBooleanProperty("isCrowded"))
+
+        var crowdAlertState by mutableStateOf<com.tobus.data.model.ServiceAlertInfo?>(activeCrowdAlert)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    SelectedBusInspectorCard(
+                        bus = sampleBus,
+                        isExternal = false,
+                        isLightBasemap = true,
+                        resolvedDirectionId = 0,
+                        health = health,
+                        terminusName = "Vittorio Emanuele II Cap",
+                        currentStopName = "Peschiera",
+                        crowdingAlert = crowdAlertState,
+                        nowMillis = nowMillis,
+                        colorByDirection = true,
+                        onSwitchToLine = null,
+                        onRecenterBus = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Delay pill is completely removed even when bus.delaySeconds = 240
+        composeRule.onNodeWithText("ritardo", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("In orario", substring = true).assertDoesNotExist()
+        // Compact 1-line crowding badge is displayed
+        val badgeBounds = composeRule.onNodeWithTag("bus_crowding_badge")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Crowding badge height (${badgeBounds.height}) must remain compact single-line (<= 34.dp)",
+            badgeBounds.height <= 34.dp,
+        )
+
+        // When crowding alert clears, badge disappears immediately
+        crowdAlertState = null
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bus_crowding_badge").assertDoesNotExist()
     }
 }
 

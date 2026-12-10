@@ -84,11 +84,10 @@ internal fun rememberWidgetPreviewWallpaperBrush(): Brush {
     val colorScheme = MaterialTheme.colorScheme
     return remember(isExpressive, isDarkSurface, colorScheme) {
         when {
-            isExpressive && !isDarkSurface -> Brush.linearGradient(
+            isExpressive && !isDarkSurface -> Brush.verticalGradient(
                 colors = listOf(
-                    colorScheme.primaryContainer.copy(alpha = 0.52f),
-                    colorScheme.surfaceContainerHighest,
-                    colorScheme.tertiaryContainer.copy(alpha = 0.50f),
+                    colorScheme.surfaceContainerHigh,
+                    colorScheme.surfaceContainer,
                 ),
             )
             isExpressive -> Brush.linearGradient(

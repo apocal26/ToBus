@@ -471,6 +471,7 @@ internal fun MapLayerAndBusMotionEffects(
     resolvedDirectionById: Map<String, Int?>,
     displayBearingById: Map<String, Float?>,
     showVehicleLabels: Boolean,
+    crowdedVehicleIds: Set<String> = emptySet(),
     focusedDirectionFilter: Int?,
     latestExternalBus: BusVehicle?,
     fromPoseById: MutableMap<String, AnimatedBusPose>,
@@ -792,7 +793,7 @@ internal fun MapLayerAndBusMotionEffects(
         }
     }
 
-    // Push tracked line buses immediately when style loads, selection changes, or display settings toggle
+    // Push tracked line buses immediately when style loads, selection changes, crowding updates, or display settings toggle
     LaunchedEffect(
         activeStyle,
         styleReadyTick,
@@ -803,6 +804,7 @@ internal fun MapLayerAndBusMotionEffects(
         displayBearingById,
         colorByDirection,
         showVehicleLabels,
+        crowdedVehicleIds,
         focusedDirectionFilter,
     ) {
         if (!isMapAlive()) return@LaunchedEffect
@@ -815,6 +817,7 @@ internal fun MapLayerAndBusMotionEffects(
         styleReadyTick,
         activeExternalBus,
         displayBearingById,
+        crowdedVehicleIds,
     ) {
         if (!isMapAlive()) return@LaunchedEffect
         activeStyle?.let { style -> pushExternalBus(style, busMotionProgress.value) }

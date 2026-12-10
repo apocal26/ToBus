@@ -181,6 +181,7 @@ internal fun getOrCreateTransitSprites(
 
     out[MapLibreTransitIds.ICON_STALE] = createStaleAlertMarkerBitmap(selected = false, density = density)
     out[MapLibreTransitIds.ICON_STALE_SEL] = createStaleAlertMarkerBitmap(selected = true, density = density)
+    out[MapLibreTransitIds.ICON_CROWDED_BADGE] = createCrowdedBadgeBitmap(density = density)
 
     out[MapLibreTransitIds.ICON_ROUTE_CHEVRON] = createRouteChevronBitmap(density = density)
     out[MapLibreTransitIds.ICON_FAV_STOP_STAR] = createFavoriteStarBitmap(density = density)
@@ -567,6 +568,67 @@ private fun createStaleAlertMarkerBitmap(
         paint,
     )
     canvas.drawCircle(cx, cy + baseRadius * 0.36f, stemW * 0.58f, paint)
+
+    return bitmap
+}
+
+/**
+ * Compact upright two-person crowd badge displayed on the shoulder of buses with active
+ * GTT capacity/crowding notices.
+ */
+private fun createCrowdedBadgeBitmap(density: Float): Bitmap {
+    val sizePx = (20f * density).roundToInt().coerceAtLeast(24)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    bitmap.density = (density * 160f).roundToInt().coerceAtLeast(160)
+    val canvas = Canvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+    val r = sizePx * 0.41f
+
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.style = Paint.Style.FILL
+    paint.color = AndroidColor.parseColor("#0B0F17")
+    paint.alpha = 248
+    canvas.drawCircle(cx, cy, r + 1.35f * density, paint)
+
+    paint.color = AndroidColor.parseColor("#F97316")
+    paint.alpha = 255
+    canvas.drawCircle(cx, cy, r, paint)
+
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1.0f * density
+    paint.color = AndroidColor.parseColor("#FFF7ED")
+    paint.alpha = 185
+    canvas.drawCircle(cx, cy, r - 0.55f * density, paint)
+
+    // Back-right secondary person silhouette (slightly softer white)
+    paint.style = Paint.Style.FILL
+    paint.color = AndroidColor.parseColor("#FFEDD5")
+    paint.alpha = 245
+    val backHeadX = cx + r * 0.25f
+    val backHeadY = cy - r * 0.22f
+    canvas.drawCircle(backHeadX, backHeadY, r * 0.19f, paint)
+    val backBody = RectF(
+        backHeadX - r * 0.30f,
+        cy + r * 0.03f,
+        backHeadX + r * 0.30f,
+        cy + r * 0.56f,
+    )
+    canvas.drawArc(backBody, 180f, 180f, true, paint)
+
+    // Front-left primary person silhouette (pure crisp white)
+    paint.color = AndroidColor.WHITE
+    paint.alpha = 255
+    val frontHeadX = cx - r * 0.17f
+    val frontHeadY = cy - r * 0.16f
+    canvas.drawCircle(frontHeadX, frontHeadY, r * 0.22f, paint)
+    val frontBody = RectF(
+        frontHeadX - r * 0.36f,
+        cy + r * 0.10f,
+        frontHeadX + r * 0.36f,
+        cy + r * 0.70f,
+    )
+    canvas.drawArc(frontBody, 180f, 180f, true, paint)
 
     return bitmap
 }

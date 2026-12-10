@@ -6,6 +6,7 @@ import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.tr
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
@@ -49,7 +50,9 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                 includeSecondaryFeeds = true,
                 focusLine = currentLine.takeIf { it.isNotEmpty() },
                 dataSourceMode = settingsBeforeFetch.dataSourceMode,
-                includeAlerts = settingsBeforeFetch.showServiceAlerts || settingsBeforeFetch.notifyFavoriteLineAlerts,
+                includeAlerts = settingsBeforeFetch.showServiceAlerts ||
+                    settingsBeforeFetch.notifyFavoriteLineAlerts ||
+                    settingsBeforeFetch.hasSelectedLine,
             )
             if (liveRefreshSeq != refreshSeq || lineSwitchEpoch != epochAtStart) {
                 return@launch
@@ -77,7 +80,12 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                         )
                     }
 
-                    val effectiveAlerts = if (currentSettings.showServiceAlerts) snapshot.alerts else emptyList()
+                    val crowdedVehicleAlerts = ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
+                        alerts = snapshot.alerts,
+                        nowEpochSeconds = evalNowMillis / 1000L,
+                    )
+                    val generalAlerts = ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(snapshot.alerts)
+                    val effectiveAlerts = if (currentSettings.showServiceAlerts) generalAlerts else emptyList()
                     val lineAlerts = if (line.isEmpty() || !currentSettings.showServiceAlerts) {
                         emptyList()
                     } else {
@@ -143,6 +151,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             sourceStatuses = snapshot.sourceStatuses,
                             allAlerts = effectiveAlerts,
                             lineAlerts = lineAlerts,
+                            crowdedVehicleAlerts = crowdedVehicleAlerts,
                             camera = nextCamera,
                             cameraFlyRequest = pollFlyReq ?: state.cameraFlyRequest,
                             selectedVehicleId = keepSelected,
@@ -181,19 +190,19 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             BusMapWidgetProvider.syncWidgetsWithCachedSnapshot(appContext)
                         }
                     }
-                    if (currentSettings.notifyFavoriteLineAlerts && snapshot.alerts.isNotEmpty()) {
+                    if (currentSettings.notifyFavoriteLineAlerts && generalAlerts.isNotEmpty()) {
                         viewModelScope.launch(Dispatchers.IO) {
                             preferences.setLastFavoriteAlertCheckMillis(evalNowMillis)
                             FavoriteAlertNotifier.processFetchedAlerts(
                                 context = appContext,
-                                alerts = snapshot.alerts,
+                                alerts = generalAlerts,
                                 postNotifications = true,
                                 nowMillis = evalNowMillis,
                             )
                         }
                     }
-                    if (snapshot.alerts.isNotEmpty() || currentSettings.showServiceAlerts) {
-                        FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, snapshot.alerts)
+                    if (generalAlerts.isNotEmpty() || currentSettings.showServiceAlerts) {
+                        FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, generalAlerts)
                     }
                     if (_uiState.value.activeLiveAlertRuleIds.isNotEmpty() && snapshot.allVehicles.isNotEmpty()) {
                         viewModelScope.launch(Dispatchers.IO) {
@@ -394,7 +403,9 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
         healthyOfficialGtfsOnline = cachedSnapshot?.healthyOfficialGtfsOnline ?: false,
     )
 
-    val allAlerts = if (updated.showServiceAlerts) cachedSnapshot?.alerts.orEmpty() else emptyList()
+    val rawCachedAlerts = cachedSnapshot?.alerts.orEmpty()
+    val generalCachedAlerts = ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(rawCachedAlerts)
+    val allAlerts = if (updated.showServiceAlerts) generalCachedAlerts else emptyList()
     val lineAlerts = if (updated.showServiceAlerts) {
         alertCoordinator.filterAlertsForLine(allAlerts, cleaned)
     } else {
@@ -427,6 +438,14 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     } else {
         emptySet()
     }
+    val crowdedOnSelect = if (rawCachedAlerts.isNotEmpty()) {
+        ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
+            alerts = rawCachedAlerts,
+            nowEpochSeconds = selectNowMillis / 1000L,
+        )
+    } else {
+        previousState.crowdedVehicleAlerts
+    }
     _uiState.update {
         it.copy(
             settings = updated,
@@ -435,6 +454,7 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
             terminusHeldVehicleIds = nextHeldTerminusIds,
             allAlerts = allAlerts,
             lineAlerts = lineAlerts,
+            crowdedVehicleAlerts = crowdedOnSelect,
             routePatterns = if (isSameLoadedLine) it.routePatterns else emptyList(),
             isLoadingInitialRoute = !isSameLoadedLine,
             selectedVehicleId = null,

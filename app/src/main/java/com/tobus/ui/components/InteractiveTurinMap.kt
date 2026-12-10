@@ -79,6 +79,7 @@ fun InteractiveTurinMap(
     isForegroundActive: Boolean,
     showStartupOverlay: Boolean = false,
     showVehicleLabels: Boolean,
+    crowdedVehicleIds: Set<String> = emptySet(),
     showRouteLine: Boolean,
     showStopsOnMap: Boolean = true,
     showDepotsOnMap: Boolean = true,
@@ -305,6 +306,7 @@ fun InteractiveTurinMap(
     val latestColorByDirection by rememberUpdatedState(colorByDirection)
     val latestRouteColorPalette by rememberUpdatedState(routeColorPalette)
     val latestShowVehicleLabels by rememberUpdatedState(showVehicleLabels)
+    val latestCrowdedVehicleIds by rememberUpdatedState(crowdedVehicleIds)
     val latestShowRouteLine by rememberUpdatedState(showRouteLine)
     val latestShowStopsOnMap by rememberUpdatedState(showStopsOnMap)
     val latestShowDepotsOnMap by rememberUpdatedState(showDepotsOnMap)
@@ -426,6 +428,7 @@ fun InteractiveTurinMap(
                 resolvedDirectionById = latestResolvedDirectionById,
                 colorByDirection = latestColorByDirection,
                 showVehicleLabels = latestShowVehicleLabels,
+                crowdedVehicleIds = latestCrowdedVehicleIds,
             )
             source.setGeoJson(fc)
         }
@@ -437,7 +440,9 @@ fun InteractiveTurinMap(
             val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.EXTERNAL_BUS_SOURCE) ?: return
             val ext = latestExternalBus
             val pose = ext?.let { currentPoseForBus(it, t) }
-            source.setGeoJson(buildExternalBusFeatureCollection(ext, pose))
+            val isExtCrowded = ext != null &&
+                (latestCrowdedVehicleIds.contains(ext.vehicleId) || latestCrowdedVehicleIds.contains(ext.label))
+            source.setGeoJson(buildExternalBusFeatureCollection(ext, pose, isCrowded = isExtCrowded))
         }
     }
 
@@ -941,6 +946,7 @@ fun InteractiveTurinMap(
         resolvedDirectionById = resolvedDirectionById,
         displayBearingById = displayBearingById,
         showVehicleLabels = showVehicleLabels,
+        crowdedVehicleIds = crowdedVehicleIds,
         focusedDirectionFilter = focusedDirectionFilter,
         latestExternalBus = latestExternalBus,
         fromPoseById = fromPoseById,

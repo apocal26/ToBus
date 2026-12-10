@@ -805,12 +805,13 @@ private fun GlassLineTile(
     }
     val starIdleColor = when {
         isBoldPrimaryExpressive -> colorScheme.onPrimary.copy(alpha = 0.68f)
+        isExpressive && highlightedFavorite -> colorScheme.onTertiaryContainer.copy(alpha = 0.68f)
         isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
         else -> TextTertiary
     }
     val starActiveColor = when {
         isBoldPrimaryExpressive -> colorScheme.onPrimary
-        isExpressive && highlightedFavorite -> colorScheme.tertiary
+        isExpressive && highlightedFavorite -> colorScheme.onTertiaryContainer
         else -> primaryAccent
     }
     val starContentDesc = if (isFavorite) {

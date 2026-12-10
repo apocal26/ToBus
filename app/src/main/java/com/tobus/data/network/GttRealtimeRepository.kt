@@ -691,7 +691,7 @@ class GttRealtimeRepository private constructor(context: Context) {
 
     companion object {
         private const val USER_AGENT = "ToBusTorino/2.0 (Android Transit Widget)"
-        internal const val ALERTS_TTL_MS = 3L * 60L * 1000L
+        internal const val ALERTS_TTL_MS = 35_000L
         private const val TRIP_UPDATES_CACHE_TTL_MS = 4L * 60L * 1000L
         internal const val OVERLAY_HTTP_CACHE_TTL_MS = GttVehicleMergeEngine.OVERLAY_HTTP_CACHE_TTL_MS
         internal val METRO_LINE_SUMMARY = GttVehicleMergeEngine.METRO_LINE_SUMMARY

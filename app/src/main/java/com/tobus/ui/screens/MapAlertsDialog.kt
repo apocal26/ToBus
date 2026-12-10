@@ -146,7 +146,9 @@ internal fun GttAlertsDialog(
     }
 
     val deduplicatedAll = remember(allAlerts, lineAlerts, nowSec) {
-        val mergedSource = if (allAlerts.isNotEmpty()) allAlerts else lineAlerts
+        val mergedSource = ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(
+            if (allAlerts.isNotEmpty()) allAlerts else lineAlerts,
+        )
         ServiceAlertOrganizer.cleanAndDeduplicate(mergedSource, nowEpochSeconds = nowSec)
     }
 

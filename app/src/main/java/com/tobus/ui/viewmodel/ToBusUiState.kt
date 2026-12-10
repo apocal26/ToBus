@@ -10,6 +10,7 @@ import com.tobus.data.model.GttDepot
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopSearchEntry
@@ -87,6 +88,7 @@ data class ToBusUiState(
     val sourceStatuses: List<DataSourceStatus> = emptyList(),
     val allAlerts: List<ServiceAlertInfo> = emptyList(),
     val lineAlerts: List<ServiceAlertInfo> = emptyList(),
+    val crowdedVehicleAlerts: Map<String, ServiceAlertInfo> = emptyMap(),
     val readAlertFingerprints: Set<String> = emptySet(),
     val isRefreshingAlerts: Boolean = false,
     val selectedVehicleId: String? = null,
@@ -136,6 +138,13 @@ data class ToBusUiState(
 
     val onlineSourcesCount: Int
         get() = sourceStatuses.count { it.isOnline }
+
+    fun crowdingAlertFor(bus: BusVehicle, nowMillis: Long = this.nowMillis): ServiceAlertInfo? =
+        ServiceAlertOrganizer.findCrowdingAlertForVehicle(
+            bus = bus,
+            crowdedByFleetId = crowdedVehicleAlerts,
+            nowEpochSeconds = nowMillis / 1000L,
+        )
 
     fun isFavoriteStop(stopId: String): Boolean =
         favoriteStops.any { it.stopId.equals(stopId, ignoreCase = true) }

@@ -364,6 +364,29 @@ fun MapScreen(
     }
 
     val effectiveMapStyle = uiState.settings.resolvedMapStyle(isSystemInDarkTheme())
+    val crowdedVehicleIds = remember(
+        visibleMapVehicles,
+        uiState.focusedExternalVehicle,
+        uiState.crowdedVehicleAlerts,
+        uiState.nowMillis / 15_000L,
+    ) {
+        if (uiState.crowdedVehicleAlerts.isEmpty()) {
+            emptySet()
+        } else {
+            val out = HashSet<String>(4)
+            for (bus in visibleMapVehicles) {
+                if (uiState.crowdingAlertFor(bus) != null) {
+                    out.add(bus.vehicleId)
+                }
+            }
+            uiState.focusedExternalVehicle?.let { ext ->
+                if (uiState.crowdingAlertFor(ext) != null) {
+                    out.add(ext.vehicleId)
+                }
+            }
+            out
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Full-bleed interactive Torino slippy map (clean street tiles, smooth bus motion & optional GPS dot)
@@ -385,6 +408,7 @@ fun MapScreen(
             isForegroundActive = isForegroundActive,
             showStartupOverlay = showStartupOverlay,
             showVehicleLabels = uiState.settings.showVehicleLabels,
+            crowdedVehicleIds = crowdedVehicleIds,
             showRouteLine = uiState.settings.showRouteLine,
             showStopsOnMap = uiState.settings.showStopsOnMap,
             showDepotsOnMap = uiState.settings.showDepotsOnMap,
@@ -555,6 +579,7 @@ fun MapScreen(
                         currentStopName = currentStop?.name,
                         terminusDeparture = uiState.selectedBusTerminusDeparture
                             ?.takeIf { it.vehicleId == selBus.vehicleId },
+                        crowdingAlert = uiState.crowdingAlertFor(selBus),
                     )
                 }
 

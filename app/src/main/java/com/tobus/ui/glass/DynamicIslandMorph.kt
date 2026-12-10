@@ -280,7 +280,7 @@ fun DynamicIslandMorphContainer(
                     } else {
                         shellAlphaAnim.animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 125, delayMillis = 115, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = 115, delayMillis = 0, easing = FastOutSlowInEasing),
                         )
                     }
                 }
@@ -365,7 +365,7 @@ fun DynamicIslandMorphContainer(
         val effectiveExpandedCorner = if (isExpressive) 28.dp else expandedCornerRadius
         val effectiveDockCorner = if (isExpressive) 30.dp else dockCornerRadius
         val cornerRadius by animateDpAsState(
-            targetValue = if (isExpanded) effectiveExpandedCorner else effectiveDockCorner,
+            targetValue = if (isExpanded || hideShellWhenCollapsed) effectiveExpandedCorner else effectiveDockCorner,
             animationSpec = when {
                 isReducedMotion -> snap()
                 isExpressive -> ExpressiveMotion.defaultSpatial()
@@ -390,12 +390,13 @@ fun DynamicIslandMorphContainer(
         )
         val colorAnimSpec = if (isReducedMotion) snap<Color>() else tween(durationMillis = 220)
         val floatAnimSpec = if (isReducedMotion) snap<Float>() else tween(durationMillis = 200)
+        val useInspectorChrome = isExpanded || hideShellWhenCollapsed
         val surfaceTopColor by animateColorAsState(
             targetValue = when {
-                isExpressive && isExpanded -> expressiveInspectorChrome.containerColor
+                isExpressive && useInspectorChrome -> expressiveInspectorChrome.containerColor
                 isExpressive -> expressiveDockChrome.containerColor
-                isExpanded && isLightBasemap -> OverlayCardLightTop
-                isExpanded -> OverlayCardDarkTop
+                useInspectorChrome && isLightBasemap -> OverlayCardLightTop
+                useInspectorChrome -> OverlayCardDarkTop
                 isLightBasemap -> OverlayPillLightMapFill
                 else -> SmokedGlassFill
             },
@@ -403,7 +404,7 @@ fun DynamicIslandMorphContainer(
             label = "island_surface_top",
         )
         val expressiveBorderColor by animateColorAsState(
-            targetValue = if (isExpanded) {
+            targetValue = if (useInspectorChrome) {
                 expressiveInspectorChrome.borderColor
             } else {
                 expressiveDockChrome.borderColor

@@ -579,4 +579,117 @@ class FavoriteAlertNotifierAndCatalogTest {
         )
         assertEquals(listOf("real_detour_12"), matched.map { it.alert.id })
     }
+
+    @Test
+    fun singleVehicleCapacityAlerts_areFilteredFromAlertsAndMatchedToLiveTrackedVehicles() {
+        val now = 1_764_200_000L
+        val activePeriod = listOf(AlertTimeRange(startEpochSeconds = now - 120L, endEpochSeconds = now + 900L))
+        val expiredPeriod = listOf(AlertTimeRange(startEpochSeconds = now - 1800L, endEpochSeconds = now - 60L))
+
+        val capacity2430 = ServiceAlertInfo(
+            id = "cap_2430",
+            headerText = "Capacità posti disponibili non garantita sul mezzo n. 2430",
+            descriptionText = "La capacità massima dei posti disponibili è stata raggiunta e potrebbe non essere garantita la salita a bordo.",
+            affectedLines = emptySet(),
+            activePeriods = activePeriod,
+            gtfsEffect = 1,
+        )
+        val capacity9025Line12 = ServiceAlertInfo(
+            id = "cap_9025",
+            headerText = "Informazione sul servizio",
+            descriptionText = "Capienza non garantita sulla vettura nr. #9025U.",
+            affectedLines = setOf("12"),
+            activePeriods = activePeriod,
+        )
+        val expiredCapacity3010 = ServiceAlertInfo(
+            id = "cap_3010_exp",
+            headerText = "Capacità posti disponibili non garantita sul mezzo 3010",
+            descriptionText = "Posti disponibili esauriti.",
+            affectedLines = emptySet(),
+            activePeriods = expiredPeriod,
+        )
+        val normalDetour = ServiceAlertInfo(
+            id = "detour_17",
+            headerText = "Linee 17, 17B deviate su percorsi alternativi",
+            descriptionText = "Causa lavori stradali nel comune di Grugliasco.",
+            affectedLines = setOf("17", "17B"),
+            activePeriods = activePeriod,
+        )
+
+        val capacity2426Exact = ServiceAlertInfo(
+            id = "cap_2426",
+            headerText = "Capacità posti disponibili non garantita sul mezzo 2426",
+            descriptionText = "La capacità massima dei posti disponibili è stata raggiunta e potrebbe non essere garantita la salita a bordo.",
+            affectedLines = emptySet(),
+            activePeriods = activePeriod,
+            gtfsEffect = 1,
+        )
+        assertTrue(capacity2426Exact.isSingleVehicleCapacityNotice())
+        assertEquals(setOf("2426"), capacity2426Exact.extractSingleVehicleCapacityIds())
+
+        assertTrue(capacity2430.isSingleVehicleCapacityNotice())
+        assertEquals(setOf("2430"), capacity2430.extractSingleVehicleCapacityIds())
+        assertTrue(capacity9025Line12.isSingleVehicleCapacityNotice())
+        assertEquals(setOf("9025"), capacity9025Line12.extractSingleVehicleCapacityIds())
+        assertTrue(!normalDetour.isSingleVehicleCapacityNotice())
+
+        val allRaw = listOf(capacity2426Exact, capacity2430, capacity9025Line12, expiredCapacity3010, normalDetour)
+        // Simulate GttRealtimeHttpFeeds.fetchAlertsSource() -> cleanAndDeduplicate
+        val fetchedFromHttp = com.tobus.data.model.ServiceAlertOrganizer.cleanAndDeduplicate(allRaw, nowEpochSeconds = now)
+        val filteredGeneral = com.tobus.data.model.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(fetchedFromHttp)
+        assertEquals(listOf("detour_17"), filteredGeneral.map { it.id })
+
+        val widgetRows = FavoriteAlertsWidgetProvider.buildAlertRows(
+            alerts = fetchedFromHttp,
+            favoriteLines = listOf("12", "17"),
+            nowEpochSeconds = now,
+        )
+        assertEquals(listOf("17"), widgetRows.map { it.primaryLine })
+
+        val activeCrowded = com.tobus.data.model.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(
+            alerts = fetchedFromHttp,
+            nowEpochSeconds = now,
+        )
+        assertEquals(setOf("2426", "2430", "9025"), activeCrowded.keys)
+
+        val bus2430 = com.tobus.data.model.BusVehicle(
+            entityId = "e2430",
+            vehicleId = "2430",
+            label = "2430",
+            lineCode = "55",
+            rawRouteId = "55U",
+            tripId = "t1",
+            directionId = 0,
+            latitude = 45.05,
+            longitude = 7.66,
+            bearing = 90f,
+            speedKmh = 21.6f,
+            timestampSeconds = now,
+            stopId = null,
+            status = com.tobus.data.model.VehicleStopStatus.IN_TRANSIT_TO,
+        )
+        val bus9025On12 = bus2430.copy(entityId = "e9025", vehicleId = "9025", label = "9025", lineCode = "12", rawRouteId = "12U")
+        val bus9025OnWrongLine = bus9025On12.copy(lineCode = "4", rawRouteId = "4U")
+        val bus3010Expired = bus2430.copy(entityId = "e3010", vehicleId = "3010", label = "3010")
+
+        assertEquals(
+            "cap_2430",
+            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430, activeCrowded, now)?.id,
+        )
+        assertEquals(
+            "cap_9025",
+            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus9025On12, activeCrowded, now)?.id,
+        )
+        assertTrue(
+            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus9025OnWrongLine, activeCrowded, now) == null,
+        )
+        assertTrue(
+            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus3010Expired, activeCrowded, now) == null,
+        )
+
+        // When time advances past activePeriod end, matching automatically clears
+        assertTrue(
+            com.tobus.data.model.ServiceAlertOrganizer.findCrowdingAlertForVehicle(bus2430, activeCrowded, now + 1200L) == null,
+        )
+    }
 }

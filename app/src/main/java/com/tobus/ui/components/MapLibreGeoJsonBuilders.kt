@@ -166,6 +166,7 @@ internal fun buildBusesFeatureCollection(
     resolvedDirectionById: Map<String, Int?>,
     colorByDirection: Boolean,
     showVehicleLabels: Boolean,
+    crowdedVehicleIds: Set<String> = emptySet(),
 ): FeatureCollection {
     if (vehicles.isEmpty()) return FeatureCollection.fromFeatures(emptyArray())
     val features = vehicles.mapNotNull { bus ->
@@ -180,6 +181,8 @@ internal fun buildBusesFeatureCollection(
         val resolvedDir = resolvedDirectionById[bus.vehicleId] ?: bus.directionId
         val isCyan = colorByDirection && resolvedDir == 1
         val isMovingArrow = bearing != null && !isDepotOrOffRoute && !isBlockedWarning && !isAtTerminus
+        val isCrowded = !isDepotOrOffRoute &&
+            (crowdedVehicleIds.contains(bus.vehicleId) || crowdedVehicleIds.contains(bus.label))
 
         val iconId = when {
             isDepotOrOffRoute -> if (isSelected) MapLibreTransitIds.ICON_DEPOT_SEL else MapLibreTransitIds.ICON_DEPOT
@@ -229,6 +232,7 @@ internal fun buildBusesFeatureCollection(
         feature.addNumberProperty("sortKey", sortKey)
         feature.addNumberProperty("opacity", markerOpacity)
         feature.addBooleanProperty("isSelected", isSelected)
+        feature.addBooleanProperty("isCrowded", isCrowded)
         feature
     }
     return FeatureCollection.fromFeatures(features)
@@ -237,6 +241,7 @@ internal fun buildBusesFeatureCollection(
 internal fun buildExternalBusFeatureCollection(
     bus: BusVehicle?,
     pose: Triple<Double, Double, Float?>? = null,
+    isCrowded: Boolean = false,
 ): FeatureCollection {
     if (bus == null) return FeatureCollection.fromFeatures(emptyArray())
     val lat = pose?.first ?: bus.latitude
@@ -256,5 +261,6 @@ internal fun buildExternalBusFeatureCollection(
     feature.addStringProperty("icon", iconId)
     feature.addNumberProperty("bearing", if (hasArrow) (bearing ?: 0f).toDouble() else 0.0)
     feature.addStringProperty("label", "${tr("Linea", "Line")} ${bus.lineCode} · #${bus.label}")
+    feature.addBooleanProperty("isCrowded", isCrowded)
     return FeatureCollection.fromFeature(feature)
 }

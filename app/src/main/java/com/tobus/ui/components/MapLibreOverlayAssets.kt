@@ -49,16 +49,19 @@ internal object MapLibreTransitIds {
     const val BUSES_SOURCE = "tobus-buses-source"
     const val BUSES_SELECTED_HALO_LAYER = "tobus-buses-selected-halo"
     const val BUSES_ICON_LAYER = "tobus-buses-icon"
+    const val BUSES_CROWDED_BADGE_LAYER = "tobus-buses-crowded-badge"
     const val BUSES_LABEL_LAYER = "tobus-buses-label"
 
     const val EXTERNAL_BUS_SOURCE = "tobus-external-bus-source"
     const val EXTERNAL_BUS_HALO_LAYER = "tobus-external-bus-halo"
     const val EXTERNAL_BUS_CORE_LAYER = "tobus-external-bus-core"
     const val EXTERNAL_BUS_ICON_LAYER = "tobus-external-bus-icon"
+    const val EXTERNAL_BUS_CROWDED_BADGE_LAYER = "tobus-external-bus-crowded-badge"
     const val EXTERNAL_BUS_LABEL_LAYER = "tobus-external-bus-label"
 
     const val ICON_ROUTE_CHEVRON = "tobus-route-chevron"
     const val ICON_FAV_STOP_STAR = "tobus-fav-stop-star"
+    const val ICON_CROWDED_BADGE = "tobus-bus-crowded-badge"
 
     const val ICON_GOLD = "tobus-bus-gold"
     const val ICON_GOLD_SEL = "tobus-bus-gold-sel"
@@ -758,6 +761,34 @@ internal fun installTransitLayers(
         )
     }
 
+    if (style.getLayer(MapLibreTransitIds.BUSES_CROWDED_BADGE_LAYER) == null) {
+        style.addLayer(
+            SymbolLayer(MapLibreTransitIds.BUSES_CROWDED_BADGE_LAYER, MapLibreTransitIds.BUSES_SOURCE)
+                .withFilter(Expression.eq(Expression.get("isCrowded"), Expression.literal(true)))
+                .withProperties(
+                    PropertyFactory.iconImage(MapLibreTransitIds.ICON_CROWDED_BADGE),
+                    PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                    PropertyFactory.iconOpacity(Expression.toNumber(Expression.get("opacity"))),
+                    PropertyFactory.symbolSortKey(
+                        Expression.sum(Expression.toNumber(Expression.get("sortKey")), Expression.literal(0.5)),
+                    ),
+                    PropertyFactory.iconOffset(arrayOf(10.0f, -10.0f)),
+                    PropertyFactory.iconSize(
+                        Expression.interpolate(
+                            Expression.linear(),
+                            Expression.zoom(),
+                            Expression.stop(10.0, 0.58f),
+                            Expression.stop(11.6, 0.72f),
+                            Expression.stop(13.5, 0.90f),
+                            Expression.stop(16.5, 1.04f),
+                        ),
+                    ),
+                ),
+        )
+    }
+
     if (style.getLayer(MapLibreTransitIds.BUSES_LABEL_LAYER) == null) {
         style.addLayer(
             SymbolLayer(MapLibreTransitIds.BUSES_LABEL_LAYER, MapLibreTransitIds.BUSES_SOURCE)
@@ -814,6 +845,21 @@ internal fun installTransitLayers(
                     PropertyFactory.iconAllowOverlap(true),
                     PropertyFactory.iconIgnorePlacement(true),
                     PropertyFactory.iconSize(1.06f),
+                ),
+        )
+    }
+
+    if (style.getLayer(MapLibreTransitIds.EXTERNAL_BUS_CROWDED_BADGE_LAYER) == null) {
+        style.addLayer(
+            SymbolLayer(MapLibreTransitIds.EXTERNAL_BUS_CROWDED_BADGE_LAYER, MapLibreTransitIds.EXTERNAL_BUS_SOURCE)
+                .withFilter(Expression.eq(Expression.get("isCrowded"), Expression.literal(true)))
+                .withProperties(
+                    PropertyFactory.iconImage(MapLibreTransitIds.ICON_CROWDED_BADGE),
+                    PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                    PropertyFactory.iconOffset(arrayOf(11.5f, -11.5f)),
+                    PropertyFactory.iconSize(1.04f),
                 ),
         )
     }

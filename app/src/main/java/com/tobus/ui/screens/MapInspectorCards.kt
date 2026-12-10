@@ -56,6 +56,7 @@ import com.tobus.R
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.TerminusDepartureInfo
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.data.model.VehicleHealthAssessment
@@ -96,6 +97,7 @@ internal fun SelectedBusInspectorCard(
     terminusName: String?,
     currentStopName: String?,
     terminusDeparture: TerminusDepartureInfo? = null,
+    crowdingAlert: ServiceAlertInfo? = null,
     nowMillis: Long,
     colorByDirection: Boolean,
     routeColorPalette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
@@ -141,17 +143,6 @@ internal fun SelectedBusInspectorCard(
         ((nowMillis - since) / 1000L).coerceAtLeast(0L)
     }
     val isActuallyStationary = stationarySeconds >= 25L
-
-    val delayBadge = remember(bus.delaySeconds, isItalian, liveEmerald, redInk, amberInk, cyanInk) {
-        val d = bus.delaySeconds ?: return@remember null
-        val mins = (abs(d) / 60).coerceAtLeast(1)
-        when {
-            abs(d) < 45 -> tr("In orario", "On time") to liveEmerald
-            d >= 180 -> tr("+$mins min ritardo", "+$mins min late") to redInk
-            d > 0 -> tr("+$mins min ritardo", "+$mins min late") to amberInk
-            else -> tr("-$mins min anticipo", "$mins min early") to cyanInk
-        }
-    }
 
     val busCardContent: @Composable () -> Unit = {
         val headerDragModifier = LocalDynamicIslandHeaderDragModifier.current
@@ -712,31 +703,42 @@ internal fun SelectedBusInspectorCard(
                     }
                 }
 
-                // Punctuality / Delay chip (shown ONLY when delay info is actually available)
-                if (delayBadge != null) {
-                    val (delayLabel, delayBadgeColor) = delayBadge
-                    if (isExpressive) {
-                        ExpressiveStatusPill(
-                            text = delayLabel,
-                            containerColor = colorScheme.tertiaryContainer,
-                            contentColor = colorScheme.onTertiaryContainer,
-                            dotColor = delayBadgeColor,
-                            useCloverDot = false,
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .background(delayBadgeColor.copy(alpha = 0.11f), RoundedCornerShape(999.dp))
-                                .border(0.75.dp, delayBadgeColor.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                text = delayLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = delayBadgeColor,
-                                maxLines = 1,
+                // Compact single-line crowding pill when GTT reports active capacity saturation on this vehicle
+                if (crowdingAlert != null) {
+                    val crowdLabel = tr("Mezzo pieno · posti non garantiti", "Crowded · seats not guaranteed")
+                    val crowdAccent = ToBusThemeTokens.orangeInk
+                    Row(
+                        modifier = Modifier
+                            .then(
+                                if (isExpressive) {
+                                    Modifier.background(colorScheme.tertiaryContainer, RoundedCornerShape(999.dp))
+                                } else {
+                                    Modifier
+                                        .background(crowdAccent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                                        .border(0.75.dp, crowdAccent.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+                                },
                             )
-                        }
+                            .padding(
+                                horizontal = if (isExpressive) 10.dp else 9.dp,
+                                vertical = if (isExpressive) 5.dp else 4.dp,
+                            )
+                            .testTag("bus_crowding_badge"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = ToBusIcons.Groups,
+                            contentDescription = null,
+                            tint = if (isExpressive) colorScheme.onTertiaryContainer else crowdAccent,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = crowdLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isExpressive) colorScheme.onTertiaryContainer else crowdAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

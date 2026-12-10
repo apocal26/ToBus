@@ -125,16 +125,24 @@ internal class WidgetPreviewCoordinator(
                     scope.launch(Dispatchers.IO) {
                         val alerts = repository.fetchServiceAlertsNow().orEmpty()
                         if (alerts.isNotEmpty()) {
+                            val general = com.tobus.data.model.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(alerts)
+                            val crowded = com.tobus.data.model.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(alerts)
                             val selected = uiState.value.settings.selectedLine
                             val forLine = if (selected.isNotEmpty()) {
-                                alerts.filter { alert ->
+                                general.filter { alert ->
                                     alert.isCurrentOrUpcoming() &&
                                         alert.affectedLines.any { it.equals(selected, ignoreCase = true) }
                                 }
                             } else {
                                 emptyList()
                             }
-                            uiState.update { it.copy(allAlerts = alerts, lineAlerts = forLine) }
+                            uiState.update {
+                                it.copy(
+                                    allAlerts = general,
+                                    lineAlerts = forLine,
+                                    crowdedVehicleAlerts = crowded,
+                                )
+                            }
                         }
                     }
                 }
@@ -156,16 +164,24 @@ internal class WidgetPreviewCoordinator(
                 scope.launch(Dispatchers.IO) {
                     val alerts = repository.fetchServiceAlertsNow()
                     if (alerts != null) {
+                        val general = com.tobus.data.model.ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(alerts)
+                        val crowded = com.tobus.data.model.ServiceAlertOrganizer.extractActiveVehicleCapacityAlerts(alerts)
                         val selected = uiState.value.settings.selectedLine
                         val forLine = if (selected.isNotEmpty()) {
-                            alerts.filter { alert ->
+                            general.filter { alert ->
                                 alert.isCurrentOrUpcoming() &&
                                     alert.affectedLines.any { it.equals(selected, ignoreCase = true) }
                             }
                         } else {
                             emptyList()
                         }
-                        uiState.update { it.copy(allAlerts = alerts, lineAlerts = forLine) }
+                        uiState.update {
+                            it.copy(
+                                allAlerts = general,
+                                lineAlerts = forLine,
+                                crowdedVehicleAlerts = crowded,
+                            )
+                        }
                     }
                 }
             }
@@ -266,6 +282,7 @@ internal class WidgetPreviewCoordinator(
                         routePatterns = state.routePatterns,
                         favoriteStops = state.favoriteStops,
                         isCompactSquare = state.previewSize.isSquare,
+                        cornerRadiusDp = 0f,
                         widgetConfig = neutralPreviewConfig,
                         userLocation = null,
                     )

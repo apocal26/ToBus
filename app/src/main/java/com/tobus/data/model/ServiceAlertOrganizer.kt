@@ -307,6 +307,66 @@ object ServiceAlertOrganizer {
             mentionRegex.containsMatchIn(alert.descriptionText)
     }
 
+    /**
+     * Excludes single-vehicle crowding/capacity notices from general GTT service alerts UI
+     * and bell badges so they appear directly on the affected buses instead of cluttering alerts.
+     */
+    fun filterOutVehicleCapacityAlerts(alerts: List<ServiceAlertInfo>): List<ServiceAlertInfo> {
+        if (alerts.isEmpty()) return emptyList()
+        return alerts.filterNot { it.isSingleVehicleCapacityNotice() }
+    }
+
+    /**
+     * Indexes currently-active single-vehicle capacity alerts by canonical fleet ID (e.g. `"2430"`).
+     * Excludes expired or not-yet-started periods so stale alerts never linger on tracked vehicles.
+     */
+    fun extractActiveVehicleCapacityAlerts(
+        alerts: List<ServiceAlertInfo>,
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
+    ): Map<String, ServiceAlertInfo> {
+        if (alerts.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, ServiceAlertInfo>()
+        for (alert in alerts) {
+            if (!alert.isActiveNow(nowEpochSeconds)) continue
+            if (!alert.isCurrentOrUpcoming(nowEpochSeconds = nowEpochSeconds, maxHorizonDays = 1)) continue
+            val ids = alert.extractSingleVehicleCapacityIds()
+            if (ids.isEmpty()) continue
+            for (fleetId in ids) {
+                val existing = out[fleetId]
+                if (existing == null || alert.earliestRelevantStartSeconds(nowEpochSeconds) < existing.earliestRelevantStartSeconds(nowEpochSeconds)) {
+                    out[fleetId] = alert
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Returns the active crowding alert matching [bus] by canonical fleet ID (and line code if
+     * GTT populated affectedLines on the alert), or null when no active crowding alert applies.
+     */
+    fun findCrowdingAlertForVehicle(
+        bus: BusVehicle,
+        crowdedByFleetId: Map<String, ServiceAlertInfo>,
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
+    ): ServiceAlertInfo? {
+        if (crowdedByFleetId.isEmpty()) return null
+        val idKey = com.tobus.data.network.GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId)
+        val labelKey = com.tobus.data.network.GtfsRtProtobufParser.canonicalFleetId(bus.label)
+        val candidate = idKey.takeIf { it.isNotEmpty() }?.let { crowdedByFleetId[it] }
+            ?: labelKey.takeIf { it.isNotEmpty() }?.let { crowdedByFleetId[it] }
+            ?: return null
+        if (!candidate.isActiveNow(nowEpochSeconds)) return null
+        if (candidate.affectedLines.isNotEmpty()) {
+            val matchesBusLine = candidate.affectedLines.any {
+                it.equals(bus.lineCode, ignoreCase = true) ||
+                    it.equals(bus.rawRouteId, ignoreCase = true)
+            }
+            if (!matchesBusLine) return null
+        }
+        return candidate
+    }
+
     private fun mergeDuplicateGroup(group: List<ServiceAlertInfo>): ServiceAlertInfo {
         val mergedLines = sortedSetOf(naturalLineComparator)
         val mergedPeriods = LinkedHashSet<AlertTimeRange>()
