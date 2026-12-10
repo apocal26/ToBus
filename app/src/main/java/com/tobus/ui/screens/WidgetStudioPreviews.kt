@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.R
+import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
@@ -46,18 +47,18 @@ import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.theme.AccentEmerald
-import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.ui.theme.visualStyle
 import com.tobus.ui.theme.OverlayPillBorder
 import com.tobus.ui.theme.OverlayPillFill
+import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.theme.expressiveBellColors
+import com.tobus.ui.theme.visualStyle
 import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// Home Screen widgets always render on a fixed dark obsidian RemoteViews backdrop regardless of
-// the in-app Light/Dark Material Expressive theme; keep preview ink & chrome strictly fixed-dark.
+// Liquid Glass fixed-dark widget preview tokens (preserved verbatim for Liquid Glass style).
 private val WidgetTextPrimary = Color.White
 private val WidgetTextBody = Color(0xEBFFFFFF)
 private val WidgetTextSubtitle = Color(0xC7FFFFFF)
@@ -100,16 +101,41 @@ internal fun StopsLiveWidgetPreviewCard(
         }
     }
 
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val colorScheme = MaterialTheme.colorScheme
+
     val widgetPalette = uiState.settings.routeColorPalette
-    val widgetPrimaryAccent = Color(widgetPalette.primaryArgb)
-    val widgetOnPrimaryAccent = Color(widgetPalette.onPrimaryArgb)
+    val widgetPrimaryAccent = if (isExpressive) colorScheme.primary else Color(widgetPalette.primaryArgb)
+    val widgetOnPrimaryAccent = if (isExpressive) colorScheme.onPrimary else Color(widgetPalette.onPrimaryArgb)
+
+    val cardRadius = if (isExpressive) 28.dp else 26.dp
+    val rowRadius = if (isExpressive) 18.dp else 14.dp
+    val rootBg = if (isExpressive) colorScheme.surfaceContainerLow else Color(0xF011131B)
+    val titleColor = if (isExpressive) colorScheme.onSurface else WidgetTextPrimary
+    val subtitleColor = if (isExpressive) colorScheme.onSurfaceVariant else WidgetTextSubtitle
+    val rowBg = when {
+        isExpressive && !isDarkSurface -> colorScheme.surfaceContainerLowest
+        isExpressive -> colorScheme.surfaceContainerHigh
+        else -> WidgetRowFill
+    }
+    val switcherBg = if (isExpressive) colorScheme.secondaryContainer else OverlayPillFill
+    val switcherInk = if (isExpressive) colorScheme.onSecondaryContainer else WidgetTextPrimary
+    val refreshBg = if (isExpressive) colorScheme.primaryContainer else OverlayPillFill
+    val refreshInk = if (isExpressive) colorScheme.onPrimaryContainer else WidgetTextPrimary
 
     Column(
         modifier = Modifier
             .fillMaxWidth(0.98f)
-            .shadow(elevation = 16.dp, shape = RoundedCornerShape(26.dp))
-            .background(Color(0xF011131B), RoundedCornerShape(26.dp))
-            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(26.dp))
+            .shadow(elevation = if (isExpressive) 6.dp else 16.dp, shape = RoundedCornerShape(cardRadius))
+            .background(rootBg, RoundedCornerShape(cardRadius))
+            .then(
+                if (isExpressive) {
+                    Modifier.border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(cardRadius))
+                } else {
+                    Modifier.border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(cardRadius))
+                },
+            )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -129,7 +155,7 @@ internal fun StopsLiveWidgetPreviewCard(
                 Text(
                     text = activeFav?.let { shortTurinPlaceName(it.name) } ?: tr("Fermate Live", "Live Stops"),
                     style = MaterialTheme.typography.titleSmall,
-                    color = WidgetTextPrimary,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -145,7 +171,7 @@ internal fun StopsLiveWidgetPreviewCard(
                         tr("Nessuna fermata preferita", "No favorite stops")
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = WidgetTextSubtitle,
+                    color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -157,14 +183,20 @@ internal fun StopsLiveWidgetPreviewCard(
                         .glassInteractive(switchInt) {
                             previewStopIdx = (previewStopIdx + 1) % favorites.size
                         }
-                        .background(OverlayPillFill, RoundedCornerShape(999.dp))
-                        .border(1.dp, OverlayPillBorder, RoundedCornerShape(999.dp))
+                        .background(switcherBg, RoundedCornerShape(999.dp))
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.dp, OverlayPillBorder, RoundedCornerShape(999.dp))
+                            },
+                        )
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = "${previewStopIdx + 1}/${favorites.size} ›",
                         style = MaterialTheme.typography.labelSmall,
-                        color = WidgetTextPrimary,
+                        color = switcherInk,
                     )
                 }
             }
@@ -173,14 +205,20 @@ internal fun StopsLiveWidgetPreviewCard(
                 modifier = Modifier
                     .size(30.dp)
                     .glassInteractive(refreshInt, onClick = onRefreshPreview)
-                    .background(OverlayPillFill, CircleShape)
-                    .border(1.dp, OverlayPillBorder, CircleShape),
+                    .background(refreshBg, CircleShape)
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier.border(1.dp, OverlayPillBorder, CircleShape)
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.widget_tap_to_refresh),
-                    tint = WidgetTextPrimary,
+                    tint = refreshInk,
                     modifier = Modifier.size(15.dp),
                 )
             }
@@ -190,8 +228,10 @@ internal fun StopsLiveWidgetPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(WidgetRowFill, RoundedCornerShape(14.dp))
-                    .border(1.dp, WidgetRowBorder, RoundedCornerShape(14.dp))
+                    .background(rowBg, RoundedCornerShape(rowRadius))
+                    .then(
+                        if (isExpressive) Modifier else Modifier.border(1.dp, WidgetRowBorder, RoundedCornerShape(rowRadius)),
+                    )
                     .padding(12.dp),
             ) {
                 Text(
@@ -200,18 +240,32 @@ internal fun StopsLiveWidgetPreviewCard(
                         "Tap a stop on the Map and press ★ to see all incoming lines here in real time.",
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = WidgetTextSubtitle,
+                    color = subtitleColor,
                 )
             }
         } else if (uiState.isLoadingStopWidgetPreview && groupedLines.isEmpty()) {
-            val shimmerBrush = if (ToBusThemeTokens.isDarkSurface) rememberGlassShimmerBrush() else WidgetDarkShimmer
+            val shimmerBrush = if (isExpressive) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                        colorScheme.surfaceContainerHigh,
+                        colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                    ),
+                )
+            } else if (isDarkSurface) {
+                rememberGlassShimmerBrush()
+            } else {
+                WidgetDarkShimmer
+            }
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 repeat(2) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(WidgetRowFill, RoundedCornerShape(14.dp))
-                            .border(1.dp, WidgetRowBorder, RoundedCornerShape(14.dp))
+                            .background(rowBg, RoundedCornerShape(rowRadius))
+                            .then(
+                                if (isExpressive) Modifier else Modifier.border(1.dp, WidgetRowBorder, RoundedCornerShape(rowRadius)),
+                            )
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -252,8 +306,10 @@ internal fun StopsLiveWidgetPreviewCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(WidgetRowFill, RoundedCornerShape(14.dp))
-                    .border(1.dp, WidgetRowBorder, RoundedCornerShape(14.dp))
+                    .background(rowBg, RoundedCornerShape(rowRadius))
+                    .then(
+                        if (isExpressive) Modifier else Modifier.border(1.dp, WidgetRowBorder, RoundedCornerShape(rowRadius)),
+                    )
                     .padding(12.dp),
             ) {
                 val placeName = shortTurinPlaceName(activeFav.name)
@@ -263,7 +319,7 @@ internal fun StopsLiveWidgetPreviewCard(
                         "No upcoming arrivals found for $placeName.",
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = WidgetTextSubtitle,
+                    color = subtitleColor,
                 )
             }
         } else {
@@ -277,7 +333,7 @@ internal fun StopsLiveWidgetPreviewCard(
                         if (hasMoreLines) {
                             Modifier
                                 .heightIn(max = 216.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(rowRadius))
                         } else {
                             Modifier
                         },
@@ -303,11 +359,17 @@ internal fun StopsLiveWidgetPreviewCard(
                             ?: ""
                         val useSecondary = isPrimary && uiState.settings.colorByDirection && activeFav.directionId == 1
                         val badgeColor = when {
+                            isExpressive && useSecondary -> colorScheme.tertiary
+                            isExpressive && isPrimary -> colorScheme.primary
+                            isExpressive -> colorScheme.secondaryContainer
                             useSecondary -> Color(widgetPalette.secondaryArgb)
                             isPrimary -> widgetPrimaryAccent
                             else -> Color(0x2EFFFFFF)
                         }
                         val badgeInk = when {
+                            isExpressive && useSecondary -> colorScheme.onTertiary
+                            isExpressive && isPrimary -> colorScheme.onPrimary
+                            isExpressive -> colorScheme.onSecondaryContainer
                             useSecondary -> Color(widgetPalette.onSecondaryArgb)
                             isPrimary -> widgetOnPrimaryAccent
                             else -> WidgetTextPrimary
@@ -322,12 +384,15 @@ internal fun StopsLiveWidgetPreviewCard(
                             arrivals = arrivals,
                             nowMillis = uiState.nowMillis,
                             clockFormat = clockFormat,
+                            isExpressive = isExpressive,
+                            isDarkSurface = isDarkSurface,
                         )
                     }
                 }
                 if (hasMoreLines) {
                     WidgetPreviewScrollCue(
                         modifier = Modifier.matchParentSize(),
+                        isExpressive = isExpressive,
                     )
                 }
             }
@@ -338,25 +403,33 @@ internal fun StopsLiveWidgetPreviewCard(
 @Composable
 private fun WidgetPreviewScrollCue(
     modifier: Modifier = Modifier,
+    isExpressive: Boolean = false,
 ) {
+    val colorScheme = MaterialTheme.colorScheme
+    val trackColor = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.25f) else Color(0x18FFFFFF)
+    val thumbColor = if (isExpressive) colorScheme.outline.copy(alpha = 0.55f) else Color(0x66FFFFFF)
+    val fadeBase = if (isExpressive) colorScheme.surfaceContainerLow else Color(0xFF0E1117)
+    val chevronPillBg = if (isExpressive) colorScheme.secondaryContainer else Color(0xCC171D2A)
+    val chevronInk = if (isExpressive) colorScheme.onSecondaryContainer else Color(0xE0FFFFFF)
+
     Box(modifier = modifier) {
-        // Hairline translucent scrollbar on the right edge mirroring widget_scrollbar_thumb.xml
+        // Hairline scrollbar on the right edge mirroring widget_scrollbar_thumb.xml
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 4.dp, bottom = 26.dp)
                 .width(2.5.dp)
                 .fillMaxHeight()
-                .background(Color(0x18FFFFFF), CircleShape),
+                .background(trackColor, CircleShape),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.46f)
-                    .background(Color(0x66FFFFFF), CircleShape),
+                    .background(thumbColor, CircleShape),
             )
         }
-        // Bottom fade gradient + minimal frosted chevron pill mirroring widget_bottom_scroll_fade.xml
+        // Bottom fade gradient + minimal chevron pill mirroring widget_bottom_scroll_fade / widget_exp_bottom_fade
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -365,9 +438,9 @@ private fun WidgetPreviewScrollCue(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0x000E1117),
-                            Color(0xB80E1117),
-                            Color(0xF50E1117),
+                            fadeBase.copy(alpha = 0f),
+                            fadeBase.copy(alpha = 0.72f),
+                            fadeBase.copy(alpha = 0.96f),
                         ),
                     ),
                 ),
@@ -377,14 +450,16 @@ private fun WidgetPreviewScrollCue(
                 modifier = Modifier
                     .padding(bottom = 2.dp)
                     .size(width = 28.dp, height = 15.dp)
-                    .background(Color(0xCC171D2A), CircleShape)
-                    .border(1.dp, Color(0x38FFFFFF), CircleShape),
+                    .background(chevronPillBg, CircleShape)
+                    .then(
+                        if (isExpressive) Modifier else Modifier.border(1.dp, Color(0x38FFFFFF), CircleShape),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = Color(0xE0FFFFFF),
+                    tint = chevronInk,
                     modifier = Modifier.size(13.dp),
                 )
             }
@@ -403,16 +478,58 @@ private fun PreviewStopCardRow(
     arrivals: List<StopArrival>,
     nowMillis: Long,
     clockFormat: SimpleDateFormat,
+    isExpressive: Boolean,
+    isDarkSurface: Boolean,
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     val hasAnyLive = arrivals.any { it.isRealtime }
+    val rowShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
+    val rowBg = when {
+        isExpressive && isPrimaryLine -> colorScheme.primaryContainer
+        isExpressive && !isDarkSurface -> colorScheme.surfaceContainerLowest
+        isExpressive -> colorScheme.surfaceContainerHigh
+        isPrimaryLine -> primaryAccent.copy(alpha = 0.14f)
+        else -> WidgetRowFill
+    }
+    val headsignColor = when {
+        isExpressive && isPrimaryLine -> colorScheme.onPrimaryContainer
+        isExpressive -> colorScheme.onSurface
+        else -> WidgetTextBody
+    }
+    val liveInk = when {
+        isExpressive && !isDarkSurface -> Color(0xFF065F46)
+        isExpressive -> Color(0xFF6EE7B7)
+        else -> AccentEmerald
+    }
+    val liveChipBg = when {
+        isExpressive && !isDarkSurface -> Color(0xFFD1FAE5)
+        isExpressive -> Color(0xFF0E3B2B)
+        else -> AccentEmerald.copy(alpha = 0.16f)
+    }
+    val schedChipBg = when {
+        isExpressive -> colorScheme.surfaceContainerHighest
+        else -> Color(0x18FFFFFF)
+    }
+    val statusColor = when {
+        hasAnyLive -> liveInk
+        isExpressive -> colorScheme.onSurfaceVariant
+        else -> WidgetTextSubtitle
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isPrimaryLine) primaryAccent.copy(alpha = 0.14f) else WidgetRowFill, RoundedCornerShape(14.dp))
-            .border(
-                width = 1.dp,
-                color = if (isPrimaryLine) primaryAccent.copy(alpha = 0.45f) else WidgetRowBorder,
-                shape = RoundedCornerShape(14.dp),
+            .background(rowBg, rowShape)
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = if (isPrimaryLine) primaryAccent.copy(alpha = 0.45f) else WidgetRowBorder,
+                        shape = rowShape,
+                    )
+                },
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -436,7 +553,7 @@ private fun PreviewStopCardRow(
             Text(
                 text = if (headsign.isNotBlank()) "→ $headsign" else tr("Linea $lineCode", "Line $lineCode"),
                 style = MaterialTheme.typography.labelMedium,
-                color = WidgetTextBody,
+                color = headsignColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -444,7 +561,7 @@ private fun PreviewStopCardRow(
             Text(
                 text = if (hasAnyLive) tr("● Live", "● Live") else tr("○ Orario", "○ Sched."),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (hasAnyLive) AccentEmerald else WidgetTextSubtitle,
+                color = statusColor,
                 maxLines = 1,
             )
         }
@@ -453,6 +570,7 @@ private fun PreviewStopCardRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val nowWord = tr("Ora", "Now")
+            val chipShape = RoundedCornerShape(if (isExpressive) 10.dp else 9.dp)
             arrivals.forEachIndexed { idx, arr ->
                 val mins = arr.minutesUntil(nowMillis).coerceAtLeast(0)
                 val clock = clockFormat.format(Date(arr.arrivalEpochSeconds * 1000L))
@@ -463,23 +581,36 @@ private fun PreviewStopCardRow(
                     else -> "$prefix${if (mins <= 0) nowWord else "${mins}'"}"
                 }
                 val highlight = arr.isRealtime && idx == 0
+                val chipInk = when {
+                    highlight -> liveInk
+                    isExpressive && arr.isRealtime -> colorScheme.onSurface
+                    isExpressive -> colorScheme.onSurfaceVariant
+                    arr.isRealtime -> WidgetTextPrimary
+                    else -> WidgetTextSubtitle
+                }
                 Box(
                     modifier = Modifier
                         .background(
-                            color = if (highlight) AccentEmerald.copy(alpha = 0.16f) else Color(0x18FFFFFF),
-                            shape = RoundedCornerShape(9.dp),
+                            color = if (highlight) liveChipBg else schedChipBg,
+                            shape = chipShape,
                         )
-                        .border(
-                            1.dp,
-                            if (highlight) AccentEmerald.copy(alpha = 0.45f) else WidgetRowBorder,
-                            RoundedCornerShape(9.dp),
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier.border(
+                                    1.dp,
+                                    if (highlight) AccentEmerald.copy(alpha = 0.45f) else WidgetRowBorder,
+                                    chipShape,
+                                )
+                            },
                         )
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = text,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (highlight) AccentEmerald else if (arr.isRealtime) WidgetTextPrimary else WidgetTextSubtitle,
+                        color = chipInk,
                         maxLines = 1,
                     )
                 }
@@ -509,18 +640,63 @@ internal fun FavoriteAlertsWidgetPreviewCard(
     }
     val hasAlerts = rows.isNotEmpty()
     val allClear = favorites.isNotEmpty() && !hasAlerts
+    val hasCritical = rows.any { it.category == ServiceAlertCategory.CRITICAL }
+
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val colorScheme = MaterialTheme.colorScheme
+    val cardRadius = if (isExpressive) 28.dp else 26.dp
+    val rowRadius = if (isExpressive) 18.dp else 14.dp
+
+    val rootBg = if (isExpressive) colorScheme.surfaceContainerLow else Color(0xF00E1117)
+    val titleColor = if (isExpressive) colorScheme.onSurface else WidgetTextPrimary
+    val bodyColor = if (isExpressive) colorScheme.onSurfaceVariant else WidgetTextBody
+    val subtitleColor = if (isExpressive) colorScheme.onSurfaceVariant else WidgetTextSubtitle
+    val neutralRowBg = when {
+        isExpressive && !isDarkSurface -> colorScheme.surfaceContainerLowest
+        isExpressive -> colorScheme.surfaceContainerHigh
+        else -> WidgetRowFill
+    }
+    val primaryAccent = if (isExpressive) colorScheme.primary else Color(uiState.settings.routeColorPalette.primaryArgb)
+    val okBg = when {
+        isExpressive && !isDarkSurface -> Color(0xFFD1FAE5)
+        isExpressive -> Color(0xFF0E3B2B)
+        else -> Color(0x2434D399)
+    }
+    val okInk = when {
+        isExpressive && !isDarkSurface -> Color(0xFF065F46)
+        isExpressive -> Color(0xFF6EE7B7)
+        else -> AccentEmerald
+    }
+    val alertPillBg = when {
+        isExpressive && hasCritical -> colorScheme.errorContainer
+        isExpressive -> colorScheme.primaryContainer
+        else -> primaryAccent.copy(alpha = 0.16f)
+    }
+    val alertPillInk = when {
+        isExpressive && hasCritical -> colorScheme.onErrorContainer
+        isExpressive -> colorScheme.onPrimaryContainer
+        else -> primaryAccent
+    }
+    val refreshBg = if (isExpressive) colorScheme.primaryContainer else OverlayPillFill
+    val refreshInk = if (isExpressive) colorScheme.onPrimaryContainer else WidgetTextPrimary
 
     Column(
         modifier = Modifier
             .fillMaxWidth(0.98f)
-            .shadow(elevation = 16.dp, shape = RoundedCornerShape(26.dp))
-            .background(Color(0xF00E1117), RoundedCornerShape(26.dp))
-            .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(26.dp))
+            .shadow(elevation = if (isExpressive) 6.dp else 16.dp, shape = RoundedCornerShape(cardRadius))
+            .background(rootBg, RoundedCornerShape(cardRadius))
+            .then(
+                if (isExpressive) {
+                    Modifier.border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(cardRadius))
+                } else {
+                    Modifier.border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(cardRadius))
+                },
+            )
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Header mirroring widget_favorite_alerts.xml
-        val primaryAccent = Color(uiState.settings.routeColorPalette.primaryArgb)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -529,13 +705,19 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                 modifier = Modifier
                     .size(24.dp)
                     .background(
-                        if (allClear) Color(0x2434D399) else primaryAccent.copy(alpha = 0.16f),
+                        if (allClear) okBg else alertPillBg,
                         CircleShape,
                     )
-                    .border(
-                        1.dp,
-                        if (allClear) Color(0x5934D399) else primaryAccent.copy(alpha = 0.40f),
-                        CircleShape,
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier.border(
+                                1.dp,
+                                if (allClear) Color(0x5934D399) else primaryAccent.copy(alpha = 0.40f),
+                                CircleShape,
+                            )
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -546,7 +728,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                         else -> "!"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (allClear) AccentEmerald else primaryAccent,
+                    color = if (allClear) okInk else alertPillInk,
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
@@ -554,7 +736,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                 Text(
                     text = tr("Avvisi Preferite", "Favorite Alerts"),
                     style = MaterialTheme.typography.titleSmall,
-                    color = WidgetTextPrimary,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -565,7 +747,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                         "$favPreview · $timeLabel"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = WidgetTextSubtitle,
+                    color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -574,14 +756,20 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                 Spacer(modifier = Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .background(primaryAccent.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
-                        .border(1.dp, primaryAccent.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
+                        .background(alertPillBg, RoundedCornerShape(999.dp))
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.dp, primaryAccent.copy(alpha = 0.40f), RoundedCornerShape(999.dp))
+                            },
+                        )
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = if (rows.size == 1) tr("1 attivo", "1 active") else "${rows.size} ${tr("attivi", "active")}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = primaryAccent,
+                        color = alertPillInk,
                     )
                 }
             }
@@ -590,14 +778,20 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                 modifier = Modifier
                     .size(30.dp)
                     .glassInteractive(refreshInt, onClick = onRefreshPreview)
-                    .background(OverlayPillFill, CircleShape)
-                    .border(1.dp, OverlayPillBorder, CircleShape),
+                    .background(refreshBg, CircleShape)
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier.border(1.dp, OverlayPillBorder, CircleShape)
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.widget_tap_to_refresh),
-                    tint = WidgetTextPrimary,
+                    tint = refreshInk,
                     modifier = Modifier.size(15.dp),
                 )
             }
@@ -608,8 +802,10 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(WidgetRowFill, RoundedCornerShape(14.dp))
-                        .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(14.dp))
+                        .background(neutralRowBg, RoundedCornerShape(rowRadius))
+                        .then(
+                            if (isExpressive) Modifier else Modifier.border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(rowRadius)),
+                        )
                         .padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -625,7 +821,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                             "Tap ★ on the lines you use to see GTT diversions and alerts here.",
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = WidgetTextBody,
+                        color = bodyColor,
                     )
                 }
             }
@@ -639,7 +835,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                             if (hasMoreAlerts) {
                                 Modifier
                                     .heightIn(max = 216.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(rowRadius))
                             } else {
                                 Modifier
                             },
@@ -652,18 +848,44 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rows.take(3).forEach { row ->
-                            val style = row.category.visualStyle(isDarkSurface = true)
+                            val style = row.category.visualStyle(isDarkSurface = if (isExpressive) isDarkSurface else true)
+                            val expColors = if (isExpressive) {
+                                row.category.expressiveBellColors(
+                                    isDarkSurface = isDarkSurface,
+                                    errorContainer = colorScheme.errorContainer,
+                                    onErrorContainer = colorScheme.onErrorContainer,
+                                    error = colorScheme.error,
+                                    onError = colorScheme.onError,
+                                )
+                            } else {
+                                null
+                            }
+                            val cardBg = when {
+                                expColors != null && row.isActiveNow -> expColors.container
+                                isExpressive -> neutralRowBg
+                                row.isActiveNow -> style.accent.copy(alpha = 0.14f)
+                                else -> WidgetRowFill
+                            }
+                            val linePillBg = if (isExpressive) colorScheme.primary else style.accent
+                            val linePillInk = if (isExpressive) colorScheme.onPrimary else style.onAccentInk
+                            val morePillBg = if (isExpressive) colorScheme.secondaryContainer else OverlayPillFill
+                            val morePillInk = if (isExpressive) colorScheme.onSecondaryContainer else WidgetTextPrimary
+                            val statusInk = expColors?.onContainer ?: style.softText
+
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(
-                                        if (row.isActiveNow) style.accent.copy(alpha = 0.14f) else WidgetRowFill,
-                                        RoundedCornerShape(14.dp),
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (row.isActiveNow) style.accent.copy(alpha = 0.42f) else Color(0x24FFFFFF),
-                                        RoundedCornerShape(14.dp),
+                                    .background(cardBg, RoundedCornerShape(rowRadius))
+                                    .then(
+                                        if (isExpressive) {
+                                            Modifier
+                                        } else {
+                                            Modifier.border(
+                                                1.dp,
+                                                if (row.isActiveNow) style.accent.copy(alpha = 0.42f) else Color(0x24FFFFFF),
+                                                RoundedCornerShape(rowRadius),
+                                            )
+                                        },
                                     )
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -676,26 +898,26 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                                     row.matchedLines.take(3).forEach { code ->
                                         Box(
                                             modifier = Modifier
-                                                .background(style.accent, RoundedCornerShape(999.dp))
+                                                .background(linePillBg, RoundedCornerShape(999.dp))
                                                 .padding(horizontal = 7.dp, vertical = 1.dp),
                                         ) {
                                             Text(
                                                 text = code,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = style.onAccentInk,
+                                                color = linePillInk,
                                             )
                                         }
                                     }
                                     if (row.matchedLines.size > 3) {
                                         Box(
                                             modifier = Modifier
-                                                .background(OverlayPillFill, RoundedCornerShape(999.dp))
+                                                .background(morePillBg, RoundedCornerShape(999.dp))
                                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                                         ) {
                                             Text(
                                                 text = "+${row.matchedLines.size - 3}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = WidgetTextPrimary,
+                                                color = morePillInk,
                                             )
                                         }
                                     }
@@ -703,7 +925,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                                     Text(
                                         text = row.statusLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = style.softText,
+                                        color = statusInk,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -711,7 +933,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                                 Text(
                                     text = row.title,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = WidgetTextPrimary,
+                                    color = titleColor,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -719,7 +941,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                                     Text(
                                         text = row.body,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = WidgetTextBody,
+                                        color = bodyColor,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -730,6 +952,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                     if (hasMoreAlerts) {
                         WidgetPreviewScrollCue(
                             modifier = Modifier.matchParentSize(),
+                            isExpressive = isExpressive,
                         )
                     }
                 }
@@ -739,8 +962,17 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0x1434D399), RoundedCornerShape(14.dp))
-                        .border(1.dp, Color(0x3D34D399), RoundedCornerShape(14.dp))
+                        .background(
+                            if (isExpressive) okBg else Color(0x1434D399),
+                            RoundedCornerShape(rowRadius),
+                        )
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.dp, Color(0x3D34D399), RoundedCornerShape(rowRadius))
+                            },
+                        )
                         .padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -748,7 +980,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                     Text(
                         text = tr("✓ Servizio regolare", "✓ Regular service"),
                         style = MaterialTheme.typography.labelLarge,
-                        color = AccentEmerald,
+                        color = okInk,
                     )
                     Text(
                         text = tr(
@@ -756,7 +988,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                             "No active alerts or diversions on lines $favPreview.",
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = WidgetTextBody,
+                        color = if (isExpressive) colorScheme.onSurface else WidgetTextBody,
                     )
                 }
             }

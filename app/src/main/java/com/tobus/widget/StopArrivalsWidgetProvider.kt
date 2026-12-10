@@ -239,13 +239,18 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 )
             }
 
+            val isExpressive = WidgetExpressiveTheme.isExpressive(settings)
             if (showLoading) {
                 val palette = settings.routeColorPalette
                 for (id in targetIds) {
                     val target = targetByWidgetId[id] ?: continue
                     val fav = target.stop
                     val loading = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
-                    loading.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
+                    if (isExpressive) {
+                        WidgetExpressiveTheme.applyTextColor(context, loading, R.id.stop_widget_star, R.color.widget_exp_primary)
+                    } else {
+                        loading.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
+                    }
                     loading.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
                     loading.setTextViewText(
                         R.id.stop_widget_subtitle,
@@ -366,7 +371,11 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 StopWidgetRowCache.saveRows(context, id, fav.stopId, groupedRows)
 
                 val views = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
-                views.setTextColor(R.id.stop_widget_star, settings.routeColorPalette.primaryArgb)
+                if (isExpressive) {
+                    WidgetExpressiveTheme.applyStopWidgetChrome(context, views)
+                } else {
+                    views.setTextColor(R.id.stop_widget_star, settings.routeColorPalette.primaryArgb)
+                }
                 views.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
 
                 val sortedFilterLines = if (target.selectedLines.isNotEmpty()) {
@@ -539,9 +548,14 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         }
 
         private fun buildEmptyFavoritesViews(context: Context, appWidgetId: Int): RemoteViews {
-            val palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
+            val settings = ToBusPreferences.getInstance(context).currentSettings()
+            val palette = settings.routeColorPalette
             val views = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
-            views.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
+            if (WidgetExpressiveTheme.isExpressive(settings)) {
+                WidgetExpressiveTheme.applyStopWidgetChrome(context, views)
+            } else {
+                views.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
+            }
             views.setTextViewText(R.id.stop_widget_title, tr("Fermate Live", "Live Stops"))
             views.setTextViewText(R.id.stop_widget_subtitle, tr("Nessuna fermata preferita", "No favorite stops"))
             views.setViewVisibility(R.id.stop_widget_switch_btn, View.GONE)

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
@@ -400,6 +401,7 @@ fun DynamicIslandMorphContainer(
         )
         val sheenAlpha by animateFloatAsState(
             targetValue = when {
+                isExpressive && isExpanded && accentTint != null -> if (isDarkSurface) 0.14f else 0.10f
                 isExpressive && isExpanded -> if (isDarkSurface) 0.08f else 0.05f
                 isExpressive -> 0f
                 isExpanded -> {
@@ -654,7 +656,15 @@ fun DynamicIslandMorphContainer(
                                                 .height(4.dp)
                                                 .background(
                                                     color = if (isExpressive) {
-                                                        colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                                                        if (accentTint != null) {
+                                                            lerp(
+                                                                colorScheme.onSurfaceVariant,
+                                                                sheenTintColor,
+                                                                0.58f,
+                                                            ).copy(alpha = 0.72f)
+                                                        } else {
+                                                            colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                                                        }
                                                     } else {
                                                         Color.White.copy(alpha = if (isLightBasemap) 0.44f else 0.32f)
                                                     },

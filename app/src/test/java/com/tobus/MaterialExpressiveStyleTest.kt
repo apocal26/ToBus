@@ -37,11 +37,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
+import com.tobus.data.model.TransitStop
 import com.tobus.data.model.UserWidgetSettings
+import com.tobus.data.model.VehicleHealthAssessment
+import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.components.LineRowItems
@@ -66,6 +70,8 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.screens.AppVisualStylePickerSection
 import com.tobus.ui.screens.GttAlertsGlassButton
+import com.tobus.ui.screens.SelectedBusInspectorCard
+import com.tobus.ui.screens.SelectedStopArrivalsCard
 import com.tobus.ui.screens.WidgetStudioScreen
 import com.tobus.ui.theme.AccentAmberLightMode
 import com.tobus.ui.theme.AccentCyanLightMode
@@ -77,6 +83,7 @@ import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.buildFallbackExpressiveScheme
 import com.tobus.ui.theme.expressiveBellColors
+import com.tobus.ui.theme.expressiveDirectionColors
 import com.tobus.ui.viewmodel.ToBusUiState
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -575,17 +582,18 @@ class MaterialExpressiveStyleTest {
         val context = RuntimeEnvironment.getApplication()
         val prefs = ToBusPreferences.getInstance(context)
 
-        assertFalse(prefs.currentSettings().autoMapStyle)
-        prefs.updateSettings { it.copy(autoMapStyle = true) }
+        // Default is Auto enabled on first launch; disabled only when overridden
         assertTrue(prefs.currentSettings().autoMapStyle)
         prefs.updateSettings { it.copy(autoMapStyle = false) }
         assertFalse(prefs.currentSettings().autoMapStyle)
+        prefs.updateSettings { it.copy(autoMapStyle = true) }
+        assertTrue(prefs.currentSettings().autoMapStyle)
 
         val nowMillis = 1_760_000_000_000L
         val settings = UserWidgetSettings(
             selectedLine = "4",
             mapStyle = MapStyle.SATELLITE,
-            autoMapStyle = true,
+            autoMapStyle = false,
             appVisualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
         )
         val encoded = ToBusConfigBackupCodec.encodeToJson(
@@ -598,7 +606,7 @@ class MaterialExpressiveStyleTest {
         )
         val parsed = ToBusConfigBackupCodec.parseFromJson(encoded, nowMillis = nowMillis).getOrNull()
         assertNotNull(parsed)
-        assertTrue(parsed!!.settings.autoMapStyle)
+        assertFalse(parsed!!.settings.autoMapStyle)
         assertEquals(MapStyle.SATELLITE, parsed.settings.mapStyle)
 
         val legacyJson = JSONObject(encoded).apply {
@@ -606,7 +614,7 @@ class MaterialExpressiveStyleTest {
         }.toString()
         val legacyParsed = ToBusConfigBackupCodec.parseFromJson(legacyJson, nowMillis = nowMillis).getOrNull()
         assertNotNull(legacyParsed)
-        assertFalse(legacyParsed!!.settings.autoMapStyle)
+        assertTrue(legacyParsed!!.settings.autoMapStyle)
     }
 
     @Test
@@ -844,5 +852,151 @@ class MaterialExpressiveStyleTest {
             "Expected equal heights for visual style cards, got glass=${glassBounds.height}, expressive=${expressiveBounds.height}",
             diffDp <= 1f,
         )
+    }
+
+    @Test
+    fun expressiveDirectionColors_passWcagAaAndDistinguishDirectionsForAllPalettes() {
+        for (palette in RouteColorPalette.entries) {
+            for (isDark in listOf(false, true)) {
+                val scheme = buildFallbackExpressiveScheme(palette = palette, isDark = isDark)
+                val dir0 = expressiveDirectionColors(
+                    accent = Color(palette.primaryArgb),
+                    surfaceBase = scheme.surfaceContainerLow,
+                    isDarkSurface = isDark,
+                )
+                val dir1 = expressiveDirectionColors(
+                    accent = Color(palette.secondaryArgb),
+                    surfaceBase = scheme.surfaceContainerLow,
+                    isDarkSurface = isDark,
+                )
+                val label = "${palette.name}/${if (isDark) "DARK" else "LIGHT"}"
+
+                assertTrue(
+                    "$label dir0 container contrast < 4.5",
+                    wcagContrastRatio(dir0.container, dir0.onContainer) >= 4.5,
+                )
+                assertTrue(
+                    "$label dir0 pill contrast < 4.5",
+                    wcagContrastRatio(dir0.pillContainer, dir0.onPillContainer) >= 4.5,
+                )
+                assertTrue(
+                    "$label dir1 container contrast < 4.5",
+                    wcagContrastRatio(dir1.container, dir1.onContainer) >= 4.5,
+                )
+                assertTrue(
+                    "$label dir1 pill contrast < 4.5",
+                    wcagContrastRatio(dir1.pillContainer, dir1.onPillContainer) >= 4.5,
+                )
+                assertNotEquals("$label dir0 and dir1 containers must differ", dir0.container, dir1.container)
+                assertNotEquals("$label dir0 and dir1 pills must differ", dir0.pillContainer, dir1.pillContainer)
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xxhdpi")
+    fun expressiveBusAndStopInspectors_renderLongTitlesAndDirectionBadgesCleanlyOnCompact360dp() {
+        val nowMillis = 1_760_000_000_000L
+        val sampleBus = BusVehicle(
+            entityId = "e9015",
+            vehicleId = "9015",
+            label = "9015",
+            lineCode = "12",
+            rawRouteId = "12U",
+            directionId = 1,
+            latitude = 45.0432,
+            longitude = 7.6418,
+            bearing = 90f,
+            speedKmh = 24f,
+            timestampSeconds = (nowMillis / 1000L) - 2L,
+            tripId = "T9015",
+            stopId = "1234",
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            contributingSources = setOf("MaTO Live", "BusOne Proxy"),
+        )
+        val healthyAssessment = VehicleHealthAssessment(
+            depotName = null,
+            isStaleGps = false,
+            isStuck = false,
+            isOffRoute = false,
+            gpsAgeSeconds = 2L,
+            stationarySeconds = 0L,
+        )
+        val sampleStop = TransitStop(
+            stopId = "gtt:1234",
+            stopCode = "1234",
+            name = "CORSO VITTORIO EMANUELE II NORD",
+            lat = 45.0680,
+            lon = 7.6780,
+            directionId = 0,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SelectedBusInspectorCard(
+                            bus = sampleBus,
+                            isExternal = false,
+                            isLightBasemap = false,
+                            resolvedDirectionId = 1,
+                            health = healthyAssessment,
+                            terminusName = "Vittorio Emanuele II Cap",
+                            currentStopName = "Corso Regina Margherita Est",
+                            nowMillis = nowMillis,
+                            colorByDirection = true,
+                            routeColorPalette = RouteColorPalette.TURIN_GOLD,
+                            onSwitchToLine = null,
+                            isFollowingBus = true,
+                            onRecenterBus = {},
+                            onClose = {},
+                        )
+                        SelectedStopArrivalsCard(
+                            stop = sampleStop,
+                            terminusName = "Allason Cap",
+                            selectedLine = "12",
+                            arrivals = emptyList(),
+                            isLoading = false,
+                            isFavorite = false,
+                            isLightBasemap = false,
+                            nowMillis = nowMillis,
+                            colorByDirection = true,
+                            routeColorPalette = RouteColorPalette.TURIN_GOLD,
+                            onToggleFavorite = {},
+                            onRefresh = {},
+                            onArrivalTap = { _, _ -> },
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val busTitleBounds = composeRule
+            .onNodeWithTag("selected_bus_title")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val lineBadgeBounds = composeRule
+            .onNodeWithTag("selected_bus_line_badge")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titleCenterY = (busTitleBounds.top.value + busTitleBounds.bottom.value) / 2f
+        val badgeCenterY = (lineBadgeBounds.top.value + lineBadgeBounds.bottom.value) / 2f
+        assertTrue(
+            "Expected bus title and line badge to sit on the same row, got titleCenterY=$titleCenterY vs badgeCenterY=$badgeCenterY",
+            kotlin.math.abs(titleCenterY - badgeCenterY) <= 4f,
+        )
+        assertTrue(
+            "Expected line badge to sit to the right of bus title, got titleRight=${busTitleBounds.right}, badgeLeft=${lineBadgeBounds.left}",
+            lineBadgeBounds.left >= busTitleBounds.right,
+        )
+        composeRule.onNodeWithTag("selected_bus_direction_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("selected_stop_title").assertIsDisplayed()
     }
 }

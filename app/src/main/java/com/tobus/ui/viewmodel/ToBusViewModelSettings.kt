@@ -363,13 +363,7 @@ internal fun ToBusViewModel.setAppVisualStyleImpl(style: AppVisualStyle) {
     val current = _uiState.value.settings
     if (current.appVisualStyle == style) return
     val updated = preferences.updateSettings {
-        val shouldAutoMap = style == AppVisualStyle.MATERIAL_EXPRESSIVE &&
-            !it.autoMapStyle &&
-            it.mapStyle == MapStyle.DARK
-        it.copy(
-            appVisualStyle = style,
-            autoMapStyle = if (shouldAutoMap) true else it.autoMapStyle,
-        )
+        it.copy(appVisualStyle = style)
     }
     _uiState.update {
         it.copy(
@@ -381,10 +375,8 @@ internal fun ToBusViewModel.setAppVisualStyleImpl(style: AppVisualStyle) {
             },
         )
     }
-    if (updated.autoMapStyle != current.autoMapStyle) {
-        regenerateWidgetPreview()
-        requestWidgetUpdatesAsync(includeMap = true)
-    }
+    regenerateWidgetPreview()
+    requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true)
 }
 
 internal fun ToBusViewModel.setShowRouteInWidgetImpl(show: Boolean) {

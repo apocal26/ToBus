@@ -121,6 +121,7 @@
             android:visibility="gone">
 
             <ImageView
+                android:id="@+id/alerts_widget_scroll_chevron"
                 android:layout_width="28dp"
                 android:layout_height="15dp"
                 android:layout_gravity="bottom|center_horizontal"

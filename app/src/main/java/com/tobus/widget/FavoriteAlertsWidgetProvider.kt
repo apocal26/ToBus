@@ -377,7 +377,9 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             density: FavoriteAlertsWidgetCache.DensityMode,
             isOfflineError: Boolean,
         ): RemoteViews {
-            val palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
+            val settings = ToBusPreferences.getInstance(context).currentSettings()
+            val palette = settings.routeColorPalette
+            val isExpressive = WidgetExpressiveTheme.isExpressive(settings)
             val views = RemoteViews(context.packageName, R.layout.widget_favorite_alerts)
             val isNarrow = minWidthDp < 215
             views.setViewVisibility(R.id.alerts_widget_scroll_hint, View.GONE)
@@ -388,21 +390,27 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             )
 
             val hasAlerts = rows.isNotEmpty()
+            val headerState: WidgetExpressiveTheme.AlertsHeaderState
             when {
                 favorites.isEmpty() -> {
+                    headerState = WidgetExpressiveTheme.AlertsHeaderState.EMPTY_FAVORITES
                     views.setTextViewText(R.id.alerts_widget_icon, "★")
-                    views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
-                    views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
+                    if (!isExpressive) {
+                        views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
+                        views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
+                    }
                     views.setTextViewText(R.id.alerts_widget_subtitle, tr("Nessuna linea preferita", "No favorite lines"))
                     views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
-                    views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
+                    if (!isExpressive) {
+                        views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
+                        views.setTextColor(R.id.alerts_widget_empty_title, palette.primaryArgb)
+                    }
                     views.setTextViewText(
                         R.id.alerts_widget_empty_title,
                         tr("★ Aggiungi le tue linee", "★ Add your lines"),
                     )
-                    views.setTextColor(R.id.alerts_widget_empty_title, palette.primaryArgb)
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
                         tr(
@@ -413,19 +421,24 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 }
 
                 isOfflineError -> {
+                    headerState = WidgetExpressiveTheme.AlertsHeaderState.OFFLINE_ERROR
                     views.setTextViewText(R.id.alerts_widget_icon, "!")
-                    views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_pill_dark)
-                    views.setTextColor(R.id.alerts_widget_icon, 0xCCFFFFFF.toInt())
+                    if (!isExpressive) {
+                        views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_pill_dark)
+                        views.setTextColor(R.id.alerts_widget_icon, 0xCCFFFFFF.toInt())
+                    }
                     views.setTextViewText(R.id.alerts_widget_subtitle, "Offline · $timeStr")
                     views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
-                    views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
+                    if (!isExpressive) {
+                        views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
+                        views.setTextColor(R.id.alerts_widget_empty_title, 0xE6FFFFFF.toInt())
+                    }
                     views.setTextViewText(
                         R.id.alerts_widget_empty_title,
                         tr("Feed GTT non raggiungibile", "GTT feed unreachable"),
                     )
-                    views.setTextColor(R.id.alerts_widget_empty_title, 0xE6FFFFFF.toInt())
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
                         tr(
@@ -436,14 +449,19 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 }
 
                 hasAlerts -> {
+                    headerState = WidgetExpressiveTheme.AlertsHeaderState.HAS_ALERTS
                     views.setTextViewText(R.id.alerts_widget_icon, "!")
-                    views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
-                    views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
+                    if (!isExpressive) {
+                        views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
+                        views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
+                    }
                     views.setTextViewText(R.id.alerts_widget_subtitle, "$favPreview · $timeStr")
                     if (!isNarrow) {
                         views.setViewVisibility(R.id.alerts_widget_count_pill, View.VISIBLE)
-                        views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", palette.widgetAlertCountPillRes)
-                        views.setTextColor(R.id.alerts_widget_count_pill, palette.primaryArgb)
+                        if (!isExpressive) {
+                            views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", palette.widgetAlertCountPillRes)
+                            views.setTextColor(R.id.alerts_widget_count_pill, palette.primaryArgb)
+                        }
                         views.setTextViewText(
                             R.id.alerts_widget_count_pill,
                             if (rows.size == 1) tr("1 attivo", "1 active") else "${rows.size} ${tr("attivi", "active")}",
@@ -490,19 +508,24 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 }
 
                 else -> {
+                    headerState = WidgetExpressiveTheme.AlertsHeaderState.ALL_CLEAR
                     views.setTextViewText(R.id.alerts_widget_icon, "✓")
-                    views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_alert_ok_pill)
-                    views.setTextColor(R.id.alerts_widget_icon, 0xFF34D399.toInt())
+                    if (!isExpressive) {
+                        views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_alert_ok_pill)
+                        views.setTextColor(R.id.alerts_widget_icon, 0xFF34D399.toInt())
+                    }
                     views.setTextViewText(R.id.alerts_widget_subtitle, "$favPreview · $timeStr")
                     views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
-                    views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_alert_ok_bg)
+                    if (!isExpressive) {
+                        views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_alert_ok_bg)
+                        views.setTextColor(R.id.alerts_widget_empty_title, 0xFF34D399.toInt())
+                    }
                     views.setTextViewText(
                         R.id.alerts_widget_empty_title,
                         tr("✓ Servizio regolare", "✓ Regular service"),
                     )
-                    views.setTextColor(R.id.alerts_widget_empty_title, 0xFF34D399.toInt())
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
                         tr(
@@ -511,6 +534,15 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                         ),
                     )
                 }
+            }
+
+            if (isExpressive) {
+                WidgetExpressiveTheme.applyAlertsWidgetChrome(
+                    context = context,
+                    views = views,
+                    state = headerState,
+                    hasCriticalAlert = rows.any { it.category == com.tobus.data.model.ServiceAlertCategory.CRITICAL },
+                )
             }
 
             // Header & empty container open ToBus directly on the Alerts dialog

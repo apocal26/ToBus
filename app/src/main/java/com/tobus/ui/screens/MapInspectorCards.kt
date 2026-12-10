@@ -51,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tobus.R
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.BusVehicle
@@ -64,6 +65,7 @@ import com.tobus.ui.expressive.ExpressiveCookie7Shape
 import com.tobus.ui.expressive.ExpressiveOrganicBadge
 import com.tobus.ui.expressive.ExpressiveStatusPill
 import com.tobus.ui.glass.AccentIconBadge
+import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
 import com.tobus.ui.glass.LocalToBusReducedMotion
@@ -77,6 +79,7 @@ import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.theme.expressiveDirectionColors
 import kotlin.math.abs
 
 /**
@@ -158,157 +161,254 @@ internal fun SelectedBusInspectorCard(
         ) {
             // 1. Clean Header: Fleet # + Line + Direction subtitle + Ghost Actions (symmetric visual margin)
             val isTramVehicle = bus.isTram()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(headerDragModifier)
-                    .padding(start = 16.dp, top = 14.dp, end = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (isExpressive) {
+            val vehicleTitleText = if (isTramVehicle) {
+                tr("Tram #${bus.label}", "Tram #${bus.label}")
+            } else {
+                tr("Vettura #${bus.label}", "Bus #${bus.label}")
+            }
+            if (isExpressive) {
+                val isDarkSurface = ToBusThemeTokens.isDarkSurface
+                val dirColors = remember(badgeAccent, colorScheme.surfaceContainerLow, isDarkSurface) {
+                    expressiveDirectionColors(
+                        accent = badgeAccent,
+                        surfaceBase = colorScheme.surfaceContainerLow,
+                        isDarkSurface = isDarkSurface,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(headerDragModifier)
+                        .padding(start = 15.dp, top = 12.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     ExpressiveOrganicBadge(
                         shape = ExpressiveCookie7Shape,
-                        containerColor = colorScheme.primaryContainer,
-                        size = 44.dp,
+                        containerColor = dirColors.container,
+                        size = 42.dp,
                         animateKey = bus.vehicleId,
                     ) {
                         Icon(
                             imageVector = ToBusIcons.forVehicle(bus),
                             contentDescription = null,
-                            tint = colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(22.dp),
+                            tint = dirColors.onContainer,
+                            modifier = Modifier.size(21.dp),
                         )
                     }
-                } else {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        // Line 1: Balanced Title + Line pill side-by-side (wraps gracefully only at extreme font scales)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = vehicleTitleText,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 17.sp,
+                                    lineHeight = 21.sp,
+                                    letterSpacing = (-0.25).sp,
+                                ),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .testTag("selected_bus_title"),
+                            )
+                            if (onSwitchToLine != null) {
+                                val switchInteraction = remember { MutableInteractionSource() }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .glassInteractive(switchInteraction, onClick = onSwitchToLine)
+                                        .background(colorScheme.tertiaryContainer, RoundedCornerShape(999.dp))
+                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                        .testTag("switch_to_external_line_button"),
+                                ) {
+                                    Text(
+                                        text = tr("Passa a ${bus.lineCode} ↗", "Switch to ${bus.lineCode} ↗"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colorScheme.onTertiaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .background(colorScheme.primary, RoundedCornerShape(999.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.5.dp)
+                                        .testTag("selected_bus_line_badge"),
+                                ) {
+                                    Text(
+                                        text = tr("Linea ${bus.lineCode}", "Line ${bus.lineCode}"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colorScheme.onPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                        // Line 2: Harmonized Direction pill matching map route color
+                        if (shortTerminus != null) {
+                            DirectionColorBadge(
+                                label = shortTerminus,
+                                accent = badgeAccent,
+                                prefix = "→",
+                                modifier = Modifier.testTag("selected_bus_direction_badge"),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onRecenterBus != null) {
+                            val followActiveColor = colorScheme.primary
+                            StopHeaderGhostActionButton(
+                                icon = ToBusIcons.MyLocation,
+                                contentDescription = if (isFollowingBus) {
+                                    tr("Telecamera agganciata al mezzo", "Following bus")
+                                } else {
+                                    tr("Ricentra e segui mezzo", "Recenter and follow bus")
+                                },
+                                tint = if (isFollowingBus) followActiveColor else TextSubtitle.copy(alpha = 0.78f),
+                                iconSize = 18.dp,
+                                buttonSize = 40.dp,
+                                activeHaloColor = if (isFollowingBus) followActiveColor else Color.Unspecified,
+                                onClick = onRecenterBus,
+                                modifier = Modifier.testTag("follow_bus_button"),
+                            )
+                        }
+                        StopHeaderGhostActionButton(
+                            icon = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close),
+                            tint = TextSubtitle.copy(alpha = 0.88f),
+                            iconSize = 16.dp,
+                            buttonSize = 40.dp,
+                            showSubtleBackdrop = true,
+                            onClick = onClose,
+                            modifier = Modifier.testTag("close_bus_card_button"),
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(headerDragModifier)
+                        .padding(start = 16.dp, top = 14.dp, end = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     AccentIconBadge(
                         icon = ToBusIcons.forVehicle(bus),
                         accent = badgeAccent,
                         size = 40.dp,
                         iconSize = 20.dp,
                     )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Text(
-                            text = if (isTramVehicle) {
-                                tr("Tram #${bus.label}", "Tram #${bus.label}")
-                            } else {
-                                tr("Vettura #${bus.label}", "Bus #${bus.label}")
-                            },
-                            style = if (isExpressive) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (onSwitchToLine != null) {
-                            val switchInteraction = remember { MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier
-                                    .glassInteractive(switchInteraction, onClick = onSwitchToLine)
-                                    .then(
-                                        if (isExpressive) {
-                                            Modifier.background(colorScheme.tertiaryContainer, RoundedCornerShape(999.dp))
-                                        } else {
-                                            Modifier
-                                                .background(badgeAccent.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
-                                                .border(0.75.dp, badgeAccent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                                        },
-                                    )
-                                    .padding(horizontal = if (isExpressive) 10.dp else 8.dp, vertical = if (isExpressive) 4.dp else 2.dp)
-                                    .testTag("switch_to_external_line_button"),
-                            ) {
-                                Text(
-                                    text = tr("Passa a ${bus.lineCode} ↗", "Switch to ${bus.lineCode} ↗"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isExpressive) colorScheme.onTertiaryContainer else badgeAccent,
-                                )
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .then(
-                                        if (isExpressive) {
-                                            Modifier.background(colorScheme.primary, RoundedCornerShape(999.dp))
-                                        } else {
-                                            Modifier
-                                                .background(badgeAccent.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
-                                                .border(0.75.dp, badgeAccent.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
-                                        },
-                                    )
-                                    .padding(horizontal = if (isExpressive) 9.dp else 7.dp, vertical = if (isExpressive) 3.dp else 1.dp),
-                            ) {
-                                Text(
-                                    text = tr("Linea ${bus.lineCode}", "Line ${bus.lineCode}"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isExpressive) colorScheme.onPrimary else badgeAccent,
-                                )
-                            }
-                        }
-                    }
-                    if (shortTerminus != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(if (isExpressive) 8.dp else 6.dp)
-                                    .background(
-                                        color = badgeAccent,
-                                        shape = CircleShape,
-                                    )
-                                    .then(
-                                        if (isExpressive && !ToBusThemeTokens.isDarkSurface) {
-                                            Modifier.border(0.75.dp, colorScheme.outline.copy(alpha = 0.55f), CircleShape)
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                            )
                             Text(
-                                text = "→ $shortTerminus",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TextBody,
+                                text = vehicleTitleText,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("selected_bus_title"),
                             )
+                            if (onSwitchToLine != null) {
+                                val switchInteraction = remember { MutableInteractionSource() }
+                                Box(
+                                    modifier = Modifier
+                                        .glassInteractive(switchInteraction, onClick = onSwitchToLine)
+                                        .background(badgeAccent.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
+                                        .border(0.75.dp, badgeAccent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        .testTag("switch_to_external_line_button"),
+                                ) {
+                                    Text(
+                                        text = tr("Passa a ${bus.lineCode} ↗", "Switch to ${bus.lineCode} ↗"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeAccent,
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .background(badgeAccent.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                                        .border(0.75.dp, badgeAccent.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+                                        .padding(horizontal = 7.dp, vertical = 1.dp),
+                                ) {
+                                    Text(
+                                        text = tr("Linea ${bus.lineCode}", "Line ${bus.lineCode}"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeAccent,
+                                    )
+                                }
+                            }
+                        }
+                        if (shortTerminus != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(
+                                            color = badgeAccent,
+                                            shape = CircleShape,
+                                        ),
+                                )
+                                Text(
+                                    text = "→ $shortTerminus",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextBody,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onRecenterBus != null) {
-                        val followActiveColor = if (isExpressive) colorScheme.primary else badgeAccent
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onRecenterBus != null) {
+                            StopHeaderGhostActionButton(
+                                icon = ToBusIcons.MyLocation,
+                                contentDescription = if (isFollowingBus) {
+                                    tr("Telecamera agganciata al mezzo", "Following bus")
+                                } else {
+                                    tr("Ricentra e segui mezzo", "Recenter and follow bus")
+                                },
+                                tint = if (isFollowingBus) badgeAccent else TextSubtitle.copy(alpha = 0.78f),
+                                iconSize = 18.dp,
+                                activeHaloColor = if (isFollowingBus) badgeAccent else Color.Unspecified,
+                                onClick = onRecenterBus,
+                                modifier = Modifier.testTag("follow_bus_button"),
+                            )
+                        }
                         StopHeaderGhostActionButton(
-                            icon = ToBusIcons.MyLocation,
-                            contentDescription = if (isFollowingBus) {
-                                tr("Telecamera agganciata al mezzo", "Following bus")
-                            } else {
-                                tr("Ricentra e segui mezzo", "Recenter and follow bus")
-                            },
-                            tint = if (isFollowingBus) followActiveColor else TextSubtitle.copy(alpha = 0.78f),
-                            iconSize = 18.dp,
-                            activeHaloColor = if (isFollowingBus) followActiveColor else Color.Unspecified,
-                            onClick = onRecenterBus,
-                            modifier = Modifier.testTag("follow_bus_button"),
+                            icon = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close),
+                            tint = TextSubtitle.copy(alpha = 0.88f),
+                            iconSize = 16.dp,
+                            showSubtleBackdrop = true,
+                            onClick = onClose,
+                            modifier = Modifier.testTag("close_bus_card_button"),
                         )
                     }
-                    StopHeaderGhostActionButton(
-                        icon = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.cd_close),
-                        tint = TextSubtitle.copy(alpha = 0.88f),
-                        iconSize = 16.dp,
-                        showSubtleBackdrop = true,
-                        onClick = onClose,
-                        modifier = Modifier.testTag("close_bus_card_button"),
-                    )
                 }
             }
 
@@ -405,7 +505,7 @@ internal fun SelectedBusInspectorCard(
                             text = terminusLabel,
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
-                            maxLines = 1,
+                            maxLines = if (isExpressive) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (departureHint != null) {
@@ -452,7 +552,7 @@ internal fun SelectedBusInspectorCard(
                             MaterialTheme.typography.bodyMedium
                         },
                         color = if (isExpressive) colorScheme.onSurface else TextPrimary,
-                        maxLines = 1,
+                        maxLines = if (isExpressive) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

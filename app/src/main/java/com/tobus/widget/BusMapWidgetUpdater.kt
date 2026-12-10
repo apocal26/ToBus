@@ -664,15 +664,23 @@ internal object BusMapWidgetUpdater {
         val palette = settings.routeColorPalette
         val useSecondaryBadge = settings.colorByDirection && effectiveDirection == WidgetDirectionFilter.DIR_1
         views.setTextViewText(R.id.widget_line_badge, lineCode.ifEmpty { "—" })
-        views.setInt(
-            R.id.widget_line_badge,
-            "setBackgroundResource",
-            if (useSecondaryBadge) palette.widgetSecondaryBadgeRes else palette.widgetPrimaryBadgeRes,
-        )
-        views.setTextColor(
-            R.id.widget_line_badge,
-            if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb,
-        )
+        if (WidgetExpressiveTheme.isExpressive(settings)) {
+            WidgetExpressiveTheme.applyMapWidgetChrome(
+                context = context,
+                views = views,
+                useSecondaryBadge = useSecondaryBadge,
+            )
+        } else {
+            views.setInt(
+                R.id.widget_line_badge,
+                "setBackgroundResource",
+                if (useSecondaryBadge) palette.widgetSecondaryBadgeRes else palette.widgetPrimaryBadgeRes,
+            )
+            views.setTextColor(
+                R.id.widget_line_badge,
+                if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb,
+            )
+        }
 
         val isNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
         val isTramLine = isTurinTramLine(lineCode)

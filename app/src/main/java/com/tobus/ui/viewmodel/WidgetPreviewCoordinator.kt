@@ -95,7 +95,12 @@ internal class WidgetPreviewCoordinator(
                 StopArrivalsWidgetProvider.requestUpdateAll(appContext)
             }
             if (doAlerts) {
-                FavoriteAlertsWidgetProvider.requestUpdateAll(appContext)
+                val cachedAlerts = cachedSnapshot?.alerts
+                if (!doForce && hasFreshCache && cachedAlerts != null) {
+                    FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, cachedAlerts)
+                } else {
+                    FavoriteAlertsWidgetProvider.requestUpdateAll(appContext)
+                }
             }
         }
     }

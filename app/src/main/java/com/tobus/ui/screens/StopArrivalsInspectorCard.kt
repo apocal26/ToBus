@@ -76,6 +76,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tobus.R
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.StopArrival
@@ -106,6 +107,7 @@ import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.theme.expressiveDirectionColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -168,7 +170,12 @@ internal fun SelectedStopArrivalsCard(
 
     val stopCardContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.padding(start = 15.dp, end = 12.dp, top = 6.dp, bottom = 14.dp),
+            modifier = Modifier.padding(
+                start = 15.dp,
+                end = if (ToBusThemeTokens.isExpressive) 8.dp else 12.dp,
+                top = 6.dp,
+                bottom = 14.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             StopArrivalsCardHeader(
@@ -639,7 +646,24 @@ private fun StopArrivalsCardHeader(
     }
 
     val isExpressiveHeader = ToBusThemeTokens.isExpressive
+    val isDarkHeaderSurface = ToBusThemeTokens.isDarkSurface
     val headerColorScheme = MaterialTheme.colorScheme
+    val expressiveDirColors = remember(
+        isExpressiveHeader,
+        badgeAccent,
+        headerColorScheme.surfaceContainerLow,
+        isDarkHeaderSurface,
+    ) {
+        if (isExpressiveHeader) {
+            expressiveDirectionColors(
+                accent = badgeAccent,
+                surfaceBase = headerColorScheme.surfaceContainerLow,
+                isDarkSurface = isDarkHeaderSurface,
+            )
+        } else {
+            null
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -647,18 +671,18 @@ private fun StopArrivalsCardHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.padding(bottom = if (canOpenInMaps) 4.dp else 0.dp)) {
-            if (isExpressiveHeader) {
+            if (isExpressiveHeader && expressiveDirColors != null) {
                 ExpressiveOrganicBadge(
                     shape = ExpressiveSquircleShape,
-                    containerColor = headerColorScheme.primaryContainer,
-                    size = 42.dp,
+                    containerColor = expressiveDirColors.container,
+                    size = 38.dp,
                     animateKey = displayCode,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Place,
                         contentDescription = null,
-                        tint = headerColorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(21.dp),
+                        tint = expressiveDirColors.onContainer,
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             } else {
@@ -670,25 +694,30 @@ private fun StopArrivalsCardHeader(
                 )
             }
         }
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(if (isExpressiveHeader) 8.dp else 10.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            // Line 1: Single-line stop name + ergonomic 40x40dp utility actions (Star / Refresh / Close)
+            // Line 1: Stop name (2 lines in Expressive for long Turin stop names) + utility actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = displayStopName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (isExpressiveHeader) {
+                        MaterialTheme.typography.titleMedium.copy(lineHeight = 19.sp)
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
                     color = TextPrimary,
                     maxLines = if (isExpressiveHeader) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(top = 4.dp),
+                        .padding(top = if (isExpressiveHeader) 2.dp else 4.dp)
+                        .testTag("selected_stop_title"),
                 )
                 Spacer(modifier = Modifier.width(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

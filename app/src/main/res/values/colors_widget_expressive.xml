@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 Expressive Light palette for Home Screen Widgets (API 24–30 fallback) -->
+    <color name="widget_exp_surface">#FFF4F2F8</color>
+    <color name="widget_exp_scroll_fade_start">#00F4F2F8</color>
+    <color name="widget_exp_card">#FFFFFFFF</color>
+    <color name="widget_exp_map_pill">#FFFCFAFF</color>
+    <color name="widget_exp_map_pill_stroke">#FFD7D5E2</color>
+
+    <color name="widget_exp_primary">#FF7E5600</color>
+    <color name="widget_exp_on_primary">#FFFFFFFF</color>
+    <color name="widget_exp_primary_container">#FFFCE7B2</color>
+    <color name="widget_exp_on_primary_container">#FF2B1C00</color>
+    <color name="widget_exp_row_highlight_bg">#FFFCE7B2</color>
+
+    <color name="widget_exp_secondary_container">#FFE9E6F2</color>
+    <color name="widget_exp_on_secondary_container">#FF1D1B26</color>
+
+    <color name="widget_exp_tertiary">#FF0C648C</color>
+    <color name="widget_exp_on_tertiary">#FFFFFFFF</color>
+
+    <color name="widget_exp_on_surface">#FF1A1B22</color>
+    <color name="widget_exp_on_surface_variant">#FF474857</color>
+    <color name="widget_exp_eta_sched_bg">#FFEBE8F4</color>
+
+    <!-- Calibrated semantic transit & alert tokens (WCAG AA >= 4.5:1 on Light) -->
+    <color name="widget_exp_live_bg">#FFD1FAE5</color>
+    <color name="widget_exp_live_ink">#FF065F46</color>
+    <color name="widget_exp_live_dot">#FF059669</color>
+
+    <color name="widget_exp_alert_critical_bg">#FFFFDAD6</color>
+    <color name="widget_exp_alert_critical_ink">#FF991B1B</color>
+    <color name="widget_exp_alert_disruption_bg">#FFFFE4CC</color>
+    <color name="widget_exp_alert_disruption_ink">#FF9A3412</color>
+    <color name="widget_exp_alert_notice_bg">#FFFEF0C7</color>
+    <color name="widget_exp_alert_notice_ink">#FF78350F</color>
+    <color name="widget_exp_alert_positive_bg">#FFD1FAE5</color>
+    <color name="widget_exp_alert_positive_ink">#FF065F46</color>
+    <color name="widget_exp_alert_info_bg">#FFE0F2FE</color>
+    <color name="widget_exp_alert_info_ink">#FF075985</color>
+</resources>

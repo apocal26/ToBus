@@ -624,10 +624,29 @@ private fun LiveWidgetShowcaseBand(
                         }
 
                         val widgetPalette = uiState.settings.routeColorPalette
-                        val widgetPrimaryColor = Color(widgetPalette.primaryArgb)
-                        val widgetOnPrimaryColor = Color(widgetPalette.onPrimaryArgb)
-                        val widgetTextPrimary = Color.White
-                        val widgetTextSubtitle = Color(0xC7FFFFFF)
+                        val widgetPrimaryColor = if (isExpressive) colorScheme.primary else Color(widgetPalette.primaryArgb)
+                        val widgetOnPrimaryColor = if (isExpressive) colorScheme.onPrimary else Color(widgetPalette.onPrimaryArgb)
+                        val widgetTextPrimary = if (isExpressive) colorScheme.onSurface else Color.White
+                        val widgetTextSubtitle = if (isExpressive) colorScheme.onSurfaceVariant else Color(0xC7FFFFFF)
+                        val mapPillFill = when {
+                            isExpressive && !isDarkSurface -> colorScheme.surfaceContainerLowest
+                            isExpressive -> colorScheme.surfaceContainerHigh
+                            else -> OverlayPillFill
+                        }
+                        val mapPillBorder = if (isExpressive) {
+                            colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.55f else 0.72f)
+                        } else {
+                            OverlayPillBorder
+                        }
+                        val mapRefreshFill = if (isExpressive) colorScheme.primaryContainer else OverlayPillFill
+                        val mapRefreshInk = if (isExpressive) colorScheme.onPrimaryContainer else Color.White
+                        val mapLiveDotColor = if (isExpressive) ToBusThemeTokens.liveEmerald else AccentEmerald
+                        val mapCornerRadius = if (isExpressive) 28.dp else 26.dp
+                        val mapFrameBorderColor = if (isExpressive) {
+                            colorScheme.outlineVariant.copy(alpha = 0.42f)
+                        } else {
+                            Color(0x38FFFFFF)
+                        }
                         val widgetDarkShimmer = remember {
                             Brush.linearGradient(
                                 colors = listOf(
@@ -641,10 +660,18 @@ private fun LiveWidgetShowcaseBand(
                             modifier = Modifier
                                 .fillMaxWidth(0.96f)
                                 .aspectRatio(aspectRatio)
-                                .shadow(elevation = 16.dp, shape = RoundedCornerShape(26.dp))
-                                .clip(RoundedCornerShape(26.dp))
-                                .background(if (effectiveMapIsDark) Color(0xFF12151C) else Color(0xFFECEFF3))
-                                .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(26.dp)),
+                                .shadow(elevation = if (isExpressive) 6.dp else 16.dp, shape = RoundedCornerShape(mapCornerRadius))
+                                .clip(RoundedCornerShape(mapCornerRadius))
+                                .background(
+                                    if (isExpressive) {
+                                        colorScheme.surfaceContainerLow
+                                    } else if (effectiveMapIsDark) {
+                                        Color(0xFF12151C)
+                                    } else {
+                                        Color(0xFFECEFF3)
+                                    },
+                                )
+                                .border(1.dp, mapFrameBorderColor, RoundedCornerShape(mapCornerRadius)),
                         ) {
                             val bmp = uiState.widgetPreviewBitmap
                             if (bmp != null && !bmp.isRecycled) {
@@ -692,14 +719,14 @@ private fun LiveWidgetShowcaseBand(
                                 }
                             }
 
-                            // Top-left Smoked Glass pill (matches actual RemoteViews, neutral both-direction preview)
+                            // Top-left pill (mirrors actual RemoteViews in both Material Expressive & Liquid Glass)
                             Row(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(if (isSquare) 8.dp else 10.dp)
                                     .padding(end = if (isSquare) 42.dp else 52.dp)
-                                    .background(OverlayPillFill, RoundedCornerShape(999.dp))
-                                    .border(1.dp, OverlayPillBorder, RoundedCornerShape(999.dp))
+                                    .background(mapPillFill, RoundedCornerShape(999.dp))
+                                    .border(1.dp, mapPillBorder, RoundedCornerShape(999.dp))
                                     .padding(
                                         start = if (isSquare) 3.dp else 4.dp,
                                         top = if (isSquare) 3.dp else 4.dp,
@@ -727,7 +754,7 @@ private fun LiveWidgetShowcaseBand(
                                 Box(
                                     modifier = Modifier
                                         .size(if (isSquare) 6.dp else 7.dp)
-                                        .background(AccentEmerald, CircleShape),
+                                        .background(mapLiveDotColor, CircleShape),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 val isPreviewNonLive = GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine)
@@ -759,14 +786,20 @@ private fun LiveWidgetShowcaseBand(
                                     .padding(if (isSquare) 8.dp else 10.dp)
                                     .size(if (isSquare) 30.dp else 34.dp)
                                     .glassInteractive(refreshInt, onClick = onRefreshPreview)
-                                    .background(OverlayPillFill, CircleShape)
-                                    .border(1.dp, OverlayPillBorder, CircleShape),
+                                    .background(mapRefreshFill, CircleShape)
+                                    .then(
+                                        if (isExpressive) {
+                                            Modifier
+                                        } else {
+                                            Modifier.border(1.dp, OverlayPillBorder, CircleShape)
+                                        },
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = stringResource(R.string.widget_tap_to_refresh),
-                                    tint = widgetTextPrimary,
+                                    tint = mapRefreshInk,
                                     modifier = Modifier.size(if (isSquare) 15.dp else 17.dp),
                                 )
                             }
@@ -776,8 +809,8 @@ private fun LiveWidgetShowcaseBand(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
                                     .padding(if (isSquare) 8.dp else 10.dp)
-                                    .background(OverlayPillFill, RoundedCornerShape(999.dp))
-                                    .border(1.dp, OverlayPillBorder, RoundedCornerShape(999.dp))
+                                    .background(mapPillFill, RoundedCornerShape(999.dp))
+                                    .border(1.dp, mapPillBorder, RoundedCornerShape(999.dp))
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Text(

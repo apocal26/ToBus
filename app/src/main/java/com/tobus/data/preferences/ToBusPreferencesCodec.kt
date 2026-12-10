@@ -95,7 +95,7 @@ internal fun ToBusPreferences.readSettings(): UserWidgetSettings {
     return UserWidgetSettings(
         selectedLine = migratedSelected,
         mapStyle = MapStyle.fromId(prefs.getString(ToBusPreferences.KEY_MAP_STYLE, MapStyle.DARK.id)),
-        autoMapStyle = prefs.getBoolean(ToBusPreferences.KEY_AUTO_MAP_STYLE, false),
+        autoMapStyle = prefs.getBoolean(ToBusPreferences.KEY_AUTO_MAP_STYLE, true),
         appVisualStyle = AppVisualStyle.fromId(
             prefs.getString(ToBusPreferences.KEY_APP_VISUAL_STYLE, AppVisualStyle.LIQUID_GLASS.id),
         ),

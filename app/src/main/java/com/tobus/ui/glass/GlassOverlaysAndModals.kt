@@ -86,6 +86,7 @@ import com.tobus.ui.theme.OverlayPillFill
 import com.tobus.ui.theme.OverlayPillPressedFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.ToBusThemeTokens
+import com.tobus.ui.theme.expressiveDirectionColors
 import kotlinx.coroutines.launch
 
 private val DirectionBadgeShape = RoundedCornerShape(10.dp)
@@ -202,10 +203,26 @@ fun DirectionColorBadge(
     prefix: String? = null,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val colorScheme = MaterialTheme.colorScheme
+    val dirColors = remember(isExpressive, accent, colorScheme.surfaceContainerLow, isDarkSurface) {
+        if (isExpressive) {
+            expressiveDirectionColors(
+                accent = accent,
+                surfaceBase = colorScheme.surfaceContainerLow,
+                isDarkSurface = isDarkSurface,
+            )
+        } else {
+            null
+        }
+    }
     val shape = if (isExpressive) PillShape else DirectionBadgeShape
     Row(
         modifier = modifier
-            .background(accent.copy(alpha = if (isExpressive) 0.18f else 0.16f), shape)
+            .background(
+                color = dirColors?.pillContainer ?: accent.copy(alpha = 0.16f),
+                shape = shape,
+            )
             .then(
                 if (isExpressive) {
                     Modifier
@@ -213,17 +230,17 @@ fun DirectionColorBadge(
                     Modifier.border(1.dp, accent.copy(alpha = 0.50f), shape)
                 },
             )
-            .padding(horizontal = if (isExpressive) 10.dp else 8.dp, vertical = 4.dp),
+            .padding(horizontal = if (isExpressive) 9.dp else 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(if (isExpressive) 7.dp else 6.dp)
-                .background(accent, CircleShape)
+                .size(if (isExpressive) 7.5.dp else 6.dp)
+                .background(dirColors?.dot ?: accent, CircleShape)
                 .then(
-                    if (isExpressive && !ToBusThemeTokens.isDarkSurface) {
-                        Modifier.border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), CircleShape)
+                    if (isExpressive && !isDarkSurface) {
+                        Modifier.border(0.75.dp, colorScheme.outline.copy(alpha = 0.45f), CircleShape)
                     } else {
                         Modifier
                     },
@@ -232,7 +249,7 @@ fun DirectionColorBadge(
         Text(
             text = if (prefix != null) "$prefix $label" else label,
             style = MaterialTheme.typography.labelSmall,
-            color = TextPrimary,
+            color = dirColors?.onPillContainer ?: TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

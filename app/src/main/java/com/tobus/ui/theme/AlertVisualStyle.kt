@@ -5,6 +5,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.ui.icons.ToBusIcons
@@ -212,4 +213,44 @@ fun ServiceAlertCategory.expressiveBellColors(
         )
     }
 }
+
+/**
+ * Harmonized Material 3 Expressive semantic direction colors derived from a route's map direction
+ * color ([accent]) blended into the active Material You [surfaceBase]. Keeps the popup faithful
+ * to Material You while giving Direction A vs Direction B an immediate, unmistakable tonal cue
+ * with WCAG AA (>= 4.5:1) contrast in both Light and Dark modes.
+ */
+@Immutable
+data class ExpressiveDirectionColors(
+    val container: Color,
+    val onContainer: Color,
+    val pillContainer: Color,
+    val onPillContainer: Color,
+    val dot: Color,
+)
+
+fun expressiveDirectionColors(
+    accent: Color,
+    surfaceBase: Color,
+    isDarkSurface: Boolean,
+): ExpressiveDirectionColors = if (isDarkSurface) {
+    val ink = lerp(accent, Color.White, 0.62f)
+    ExpressiveDirectionColors(
+        container = lerp(surfaceBase, accent, 0.25f),
+        onContainer = ink,
+        pillContainer = lerp(surfaceBase, accent, 0.20f),
+        onPillContainer = ink,
+        dot = accent,
+    )
+} else {
+    val ink = lerp(accent, Color(0xFF0B0E14), 0.68f)
+    ExpressiveDirectionColors(
+        container = lerp(surfaceBase, accent, 0.24f),
+        onContainer = ink,
+        pillContainer = lerp(surfaceBase, accent, 0.18f),
+        onPillContainer = ink,
+        dot = accent,
+    )
+}
+
 

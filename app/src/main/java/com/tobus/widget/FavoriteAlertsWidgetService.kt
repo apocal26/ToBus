@@ -163,16 +163,23 @@ private class FavoriteAlertsRemoteViewsFactory(
     @Volatile
     private var palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD
 
+    @Volatile
+    private var isExpressive: Boolean = false
+
     override fun onCreate() {
         rows = FavoriteAlertsWidgetCache.loadRows(context)
         density = FavoriteAlertsWidgetCache.loadDensity(context, appWidgetId)
-        palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
+        val settings = ToBusPreferences.getInstance(context).currentSettings()
+        palette = settings.routeColorPalette
+        isExpressive = WidgetExpressiveTheme.isExpressive(settings)
     }
 
     override fun onDataSetChanged() {
         rows = FavoriteAlertsWidgetCache.loadRows(context)
         density = FavoriteAlertsWidgetCache.loadDensity(context, appWidgetId)
-        palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
+        val settings = ToBusPreferences.getInstance(context).currentSettings()
+        palette = settings.routeColorPalette
+        isExpressive = WidgetExpressiveTheme.isExpressive(settings)
     }
 
     override fun onDestroy() {
@@ -186,23 +193,12 @@ private class FavoriteAlertsRemoteViewsFactory(
             ?: return RemoteViews(context.packageName, R.layout.widget_favorite_alert_item)
         val views = RemoteViews(context.packageName, R.layout.widget_favorite_alert_item)
         val activePalette = palette
-
-        val rowBgRes = when (row.category) {
-            ServiceAlertCategory.CRITICAL -> R.drawable.widget_alert_row_critical
-            ServiceAlertCategory.DISRUPTION -> R.drawable.widget_alert_row_disruption
-            ServiceAlertCategory.NOTICE -> R.drawable.widget_alert_row_notice
-            ServiceAlertCategory.POSITIVE -> R.drawable.widget_alert_row_positive
-            ServiceAlertCategory.INFO -> R.drawable.widget_alert_row_info
-        }
-        views.setInt(
-            R.id.widget_alert_card,
-            "setBackgroundResource",
-            if (row.isActiveNow) rowBgRes else R.drawable.widget_stop_row_bg,
-        )
+        val expressive = isExpressive
 
         // Show up to 2 line pills in compact width, or up to 3 pills + "+N" badge in standard/expanded
         val maxPills = if (density == FavoriteAlertsWidgetCache.DensityMode.COMPACT) 2 else 3
         val pillIds = intArrayOf(R.id.widget_alert_line1, R.id.widget_alert_line2, R.id.widget_alert_line3)
+        val visiblePillIds = ArrayList<Int>(3)
         for (i in pillIds.indices) {
             val line = if (i < maxPills) row.matchedLines.getOrNull(i) else null
             if (line == null) {
@@ -210,8 +206,11 @@ private class FavoriteAlertsRemoteViewsFactory(
             } else {
                 views.setViewVisibility(pillIds[i], View.VISIBLE)
                 views.setTextViewText(pillIds[i], line)
-                views.setInt(pillIds[i], "setBackgroundResource", activePalette.widgetPrimaryBadgeRes)
-                views.setTextColor(pillIds[i], activePalette.onPrimaryArgb)
+                visiblePillIds.add(pillIds[i])
+                if (!expressive) {
+                    views.setInt(pillIds[i], "setBackgroundResource", activePalette.widgetPrimaryBadgeRes)
+                    views.setTextColor(pillIds[i], activePalette.onPrimaryArgb)
+                }
             }
         }
         val extraCount = (row.matchedLines.size - maxPills).coerceAtLeast(0)
@@ -223,10 +222,34 @@ private class FavoriteAlertsRemoteViewsFactory(
         }
 
         views.setTextViewText(R.id.widget_alert_status, row.statusLabel)
-        views.setTextColor(
-            R.id.widget_alert_status,
-            row.category.visualStyle().widgetStatusColorArgb,
-        )
+
+        if (expressive) {
+            WidgetExpressiveTheme.applyAlertRowChrome(
+                context = context,
+                views = views,
+                category = row.category,
+                isActiveNow = row.isActiveNow,
+                visibleLinePillIds = visiblePillIds.toIntArray(),
+                hasExtraMoreBadge = extraCount > 0,
+            )
+        } else {
+            val rowBgRes = when (row.category) {
+                ServiceAlertCategory.CRITICAL -> R.drawable.widget_alert_row_critical
+                ServiceAlertCategory.DISRUPTION -> R.drawable.widget_alert_row_disruption
+                ServiceAlertCategory.NOTICE -> R.drawable.widget_alert_row_notice
+                ServiceAlertCategory.POSITIVE -> R.drawable.widget_alert_row_positive
+                ServiceAlertCategory.INFO -> R.drawable.widget_alert_row_info
+            }
+            views.setInt(
+                R.id.widget_alert_card,
+                "setBackgroundResource",
+                if (row.isActiveNow) rowBgRes else R.drawable.widget_stop_row_bg,
+            )
+            views.setTextColor(
+                R.id.widget_alert_status,
+                row.category.visualStyle().widgetStatusColorArgb,
+            )
+        }
 
         views.setTextViewText(R.id.widget_alert_title, row.title)
         views.setInt(

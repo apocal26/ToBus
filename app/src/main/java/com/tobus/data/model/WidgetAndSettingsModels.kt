@@ -466,7 +466,7 @@ enum class AppVisualStyle(
 data class UserWidgetSettings(
     val selectedLine: String = "",
     val mapStyle: MapStyle = MapStyle.DARK,
-    val autoMapStyle: Boolean = false,
+    val autoMapStyle: Boolean = true,
     val appVisualStyle: AppVisualStyle = AppVisualStyle.LIQUID_GLASS,
     val cameraMode: WidgetCameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
     val fixedCamera: CameraState = CameraState(),

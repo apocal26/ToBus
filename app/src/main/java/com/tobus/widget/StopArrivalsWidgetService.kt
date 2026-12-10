@@ -143,16 +143,22 @@ private class StopArrivalsRemoteViewsFactory(
     private var rows: List<WidgetStopLineRow> = emptyList()
     @Volatile
     private var palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD
+    @Volatile
+    private var isExpressive: Boolean = false
     private val clockFormat = SimpleDateFormat("HH:mm", Locale.ITALY)
 
     override fun onCreate() {
         rows = StopWidgetRowCache.loadRows(context, appWidgetId)
-        palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
+        val settings = ToBusPreferences.getInstance(context).currentSettings()
+        palette = settings.routeColorPalette
+        isExpressive = WidgetExpressiveTheme.isExpressive(settings)
     }
 
     override fun onDataSetChanged() {
         rows = StopWidgetRowCache.loadRows(context, appWidgetId)
-        palette = ToBusPreferences.getInstance(context).currentSettings().routeColorPalette
+        val settings = ToBusPreferences.getInstance(context).currentSettings()
+        palette = settings.routeColorPalette
+        isExpressive = WidgetExpressiveTheme.isExpressive(settings)
     }
 
     override fun onDestroy() {
@@ -166,26 +172,9 @@ private class StopArrivalsRemoteViewsFactory(
             ?: return RemoteViews(context.packageName, R.layout.widget_stop_line_item)
         val views = RemoteViews(context.packageName, R.layout.widget_stop_line_item)
         val activePalette = palette
-
-        views.setInt(
-            R.id.widget_line_card,
-            "setBackgroundResource",
-            if (row.isPrimaryLine) activePalette.widgetStopHighlightBgRes else R.drawable.widget_stop_row_bg,
-        )
+        val expressive = isExpressive
 
         views.setTextViewText(R.id.widget_line_badge, row.lineCode)
-        val badgeBg = when {
-            row.isPrimaryLine && row.useCyanBadge -> activePalette.widgetSecondaryBadgeRes
-            row.isPrimaryLine -> activePalette.widgetPrimaryBadgeRes
-            else -> R.drawable.widget_badge_neutral
-        }
-        val badgeTextColor = when {
-            row.isPrimaryLine && row.useCyanBadge -> activePalette.onSecondaryArgb
-            row.isPrimaryLine -> activePalette.onPrimaryArgb
-            else -> 0xFFFFFFFF.toInt()
-        }
-        views.setInt(R.id.widget_line_badge, "setBackgroundResource", badgeBg)
-        views.setTextColor(R.id.widget_line_badge, badgeTextColor)
 
         val headsignLabel = if (row.headsign.isNotBlank()) {
             "→ ${row.headsign}"
@@ -199,10 +188,38 @@ private class StopArrivalsRemoteViewsFactory(
             R.id.widget_line_status,
             if (hasAnyLive) "● Live" else tr("○ Orario", "○ Sched."),
         )
-        views.setTextColor(
-            R.id.widget_line_status,
-            if (hasAnyLive) 0xFF34D399.toInt() else 0x8AFFFFFF.toInt(),
-        )
+
+        if (expressive) {
+            WidgetExpressiveTheme.applyStopRowChrome(
+                context = context,
+                views = views,
+                isPrimaryLine = row.isPrimaryLine,
+                useSecondaryBadge = row.useCyanBadge,
+                hasAnyLive = hasAnyLive,
+            )
+        } else {
+            views.setInt(
+                R.id.widget_line_card,
+                "setBackgroundResource",
+                if (row.isPrimaryLine) activePalette.widgetStopHighlightBgRes else R.drawable.widget_stop_row_bg,
+            )
+            val badgeBg = when {
+                row.isPrimaryLine && row.useCyanBadge -> activePalette.widgetSecondaryBadgeRes
+                row.isPrimaryLine -> activePalette.widgetPrimaryBadgeRes
+                else -> R.drawable.widget_badge_neutral
+            }
+            val badgeTextColor = when {
+                row.isPrimaryLine && row.useCyanBadge -> activePalette.onSecondaryArgb
+                row.isPrimaryLine -> activePalette.onPrimaryArgb
+                else -> 0xFFFFFFFF.toInt()
+            }
+            views.setInt(R.id.widget_line_badge, "setBackgroundResource", badgeBg)
+            views.setTextColor(R.id.widget_line_badge, badgeTextColor)
+            views.setTextColor(
+                R.id.widget_line_status,
+                if (hasAnyLive) 0xFF34D399.toInt() else 0x8AFFFFFF.toInt(),
+            )
+        }
 
         val nowMillis = System.currentTimeMillis()
         val etaIds = intArrayOf(R.id.widget_line_eta1, R.id.widget_line_eta2, R.id.widget_line_eta3)
@@ -235,18 +252,28 @@ private class StopArrivalsRemoteViewsFactory(
                     }
                 }
                 views.setTextViewText(viewId, label)
-                val useLiveChip = item.isRealtime && idx == 0
-                views.setInt(
-                    viewId,
-                    "setBackgroundResource",
-                    if (useLiveChip) R.drawable.widget_eta_chip_live else R.drawable.widget_eta_chip_sched,
-                )
-                val textColor = when {
-                    item.isRealtime && idx == 0 -> 0xFF34D399.toInt()
-                    item.isRealtime -> 0xFFFFFFFF.toInt()
-                    else -> 0xB8FFFFFF.toInt()
+                if (expressive) {
+                    WidgetExpressiveTheme.applyStopEtaChip(
+                        context = context,
+                        views = views,
+                        viewId = viewId,
+                        isRealtime = item.isRealtime,
+                        isFirst = idx == 0,
+                    )
+                } else {
+                    val useLiveChip = item.isRealtime && idx == 0
+                    views.setInt(
+                        viewId,
+                        "setBackgroundResource",
+                        if (useLiveChip) R.drawable.widget_eta_chip_live else R.drawable.widget_eta_chip_sched,
+                    )
+                    val textColor = when {
+                        item.isRealtime && idx == 0 -> 0xFF34D399.toInt()
+                        item.isRealtime -> 0xFFFFFFFF.toInt()
+                        else -> 0xB8FFFFFF.toInt()
+                    }
+                    views.setTextColor(viewId, textColor)
                 }
-                views.setTextColor(viewId, textColor)
             }
         }
 
