@@ -1,11 +1,16 @@
 package com.tobus.ui.components
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,30 +55,49 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.R
+import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.RoutePattern
+import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
+import com.tobus.data.model.WidgetThemeMode
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.map.TransitMapBitmapRenderer
+import com.tobus.map.WidgetMapCameraAndScale
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.screens.MapLiveWidgetPreviewCard
+import com.tobus.ui.screens.rememberWidgetPreviewWallpaperBrush
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
@@ -83,10 +108,15 @@ import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Maps each [WidgetCameraMode] to a distinct Material Symbol icon across Settings and per-widget config.
@@ -477,11 +507,18 @@ fun WidgetMapConfigStep(
     onChangeLine: () -> Unit,
     onConfirm: (WidgetMapConfig) -> Unit,
     onClose: () -> Unit,
+    settings: UserWidgetSettings = UserWidgetSettings(
+        colorByDirection = colorByDirection,
+        routeColorPalette = palette,
+    ),
+    isSquareWidget: Boolean = false,
     applyStatusBarPadding: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val appContext = context.applicationContext
     val cleanLine = initialConfig.lineCode.trim().uppercase()
+    val systemDark = isSystemInDarkTheme()
 
     var directionFilter by remember(cleanLine, initialConfig) {
         mutableStateOf(initialConfig.directionFilter)
@@ -495,24 +532,130 @@ fun WidgetMapConfigStep(
     var anchorStopId by remember(cleanLine, initialConfig) {
         mutableStateOf(initialConfig.anchorStopId)
     }
+    var themeMode by remember(cleanLine, initialConfig) {
+        mutableStateOf(initialConfig.themeMode)
+    }
 
+    val repo = remember(appContext) { GttRealtimeRepository.getInstance(appContext) }
+    val prefs = remember(appContext) { ToBusPreferences.getInstance(appContext) }
     var patterns by remember(cleanLine) { mutableStateOf<List<RoutePattern>>(emptyList()) }
     var isLoadingPatterns by remember(cleanLine) { mutableStateOf(cleanLine.isNotEmpty()) }
+    var lineVehicles by remember(cleanLine) {
+        val snap = repo.getLastCachedSnapshot()
+        val initial = if (cleanLine.isEmpty()) {
+            emptyList()
+        } else {
+            snap?.allVehicles?.filter {
+                it.lineCode.equals(cleanLine, ignoreCase = true) ||
+                    it.rawRouteId.equals(cleanLine, ignoreCase = true)
+            }.orEmpty()
+        }
+        mutableStateOf<List<BusVehicle>>(initial)
+    }
+    var previewTimestampMillis by remember(cleanLine) {
+        mutableStateOf(repo.getLastCachedSnapshot()?.fetchedAtMillis)
+    }
 
     LaunchedEffect(cleanLine) {
         if (cleanLine.isEmpty()) {
             patterns = emptyList()
+            lineVehicles = emptyList()
             isLoadingPatterns = false
             return@LaunchedEffect
         }
         isLoadingPatterns = true
-        patterns = withContext(Dispatchers.IO) {
+        val loadedPatterns = withContext(Dispatchers.IO) {
             runSuspendCatching {
-                GttRealtimeRepository.getInstance(context.applicationContext)
-                    .fetchRoutePatterns(lineCode = cleanLine)
+                repo.fetchRoutePatterns(lineCode = cleanLine)
             }.getOrDefault(emptyList())
         }
+        patterns = loadedPatterns
         isLoadingPatterns = false
+
+        if (lineVehicles.isEmpty()) {
+            val diskCached = withContext(Dispatchers.IO) {
+                runSuspendCatching {
+                    repo.loadFreshWidgetLineVehicles(cleanLine, maxAgeMillis = 2L * 60L * 60_000L)
+                }.getOrNull()
+            }
+            if (diskCached != null) {
+                previewTimestampMillis = diskCached.first
+                lineVehicles = diskCached.second
+            }
+        }
+    }
+
+    var previewBitmap by remember(cleanLine) { mutableStateOf<Bitmap?>(null) }
+    var isRenderingPreview by remember(cleanLine) { mutableStateOf(false) }
+    val density = LocalDensity.current.density.coerceIn(2.0f, 3.0f)
+    val previewWdp = if (isSquareWidget) 170 else 320
+    val previewHdp = if (isSquareWidget) 170 else 170
+
+    LaunchedEffect(
+        cleanLine,
+        themeMode,
+        directionFilter,
+        cameraMode,
+        framingRadius,
+        anchorStopId,
+        patterns,
+        lineVehicles,
+        systemDark,
+        settings.appVisualStyle,
+        palette,
+        colorByDirection,
+        isSquareWidget,
+    ) {
+        if (cleanLine.isEmpty()) {
+            previewBitmap = null
+            return@LaunchedEffect
+        }
+        isRenderingPreview = true
+        val draftConfig = WidgetMapConfig(
+            lineCode = cleanLine,
+            directionFilter = directionFilter,
+            cameraMode = cameraMode,
+            framingRadius = if (cameraMode.supportsFramingRadius) framingRadius else null,
+            anchorStopId = if (cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) anchorStopId else null,
+            themeMode = themeMode,
+        )
+        val rendered = withContext(Dispatchers.IO) {
+            withTimeoutOrNull(3_500L) {
+                runSuspendCatching {
+                    val userLoc = if (cameraMode == WidgetCameraMode.AROUND_ME) {
+                        WidgetMapCameraAndScale.resolveBestLastKnownTurinLocation(
+                            context = appContext,
+                            prefs = prefs,
+                            nowMillis = System.currentTimeMillis(),
+                        )
+                    } else {
+                        null
+                    }
+                    TransitMapBitmapRenderer.renderWidgetMap(
+                        context = appContext,
+                        widthPx = (previewWdp * density).toInt(),
+                        heightPx = (previewHdp * density).toInt(),
+                        density = density,
+                        settings = settings.copy(
+                            selectedLine = cleanLine,
+                            colorByDirection = colorByDirection,
+                            routeColorPalette = palette,
+                        ),
+                        vehicles = lineVehicles,
+                        routePatterns = patterns,
+                        favoriteStops = favoriteStops,
+                        isCompactSquare = isSquareWidget,
+                        cornerRadiusDp = if (settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE) 28f else 26f,
+                        widgetConfig = draftConfig,
+                        userLocation = userLoc,
+                    )
+                }.getOrNull()
+            }
+        }
+        if (rendered != null) {
+            previewBitmap = rendered
+        }
+        isRenderingPreview = false
     }
 
     val dir0Name = remember(patterns) {
@@ -709,6 +852,83 @@ fun WidgetMapConfigStep(
                 }
             }
 
+            // Live Widget Preview (starts coherent with device theme, updates live when theme/direction/framing changes)
+            val nowMillis = remember { System.currentTimeMillis() }
+            val previewDisplayedCount = remember(lineVehicles, patterns, settings.hideInactiveInWidget, directionFilter, nowMillis) {
+                WidgetMapCameraAndScale.filterVehiclesForWidget(
+                    vehicles = lineVehicles,
+                    routePatterns = patterns,
+                    hideInactive = settings.hideInactiveInWidget,
+                    directionFilter = directionFilter,
+                    nowMillis = nowMillis,
+                ).size
+            }
+            val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.ITALY) }
+            val previewTimeLabel = previewTimestampMillis?.let { timeFormatter.format(Date(it)) } ?: "--:--"
+            val previewTerminusShort = when (directionFilter) {
+                WidgetDirectionFilter.DIR_0 -> dir0Name?.let(::shortTurinPlaceName)
+                WidgetDirectionFilter.DIR_1 -> dir1Name?.let(::shortTurinPlaceName)
+                WidgetDirectionFilter.BOTH -> null
+            }
+            val effectivePreviewMapIsDark = themeMode.resolveIsDark(systemDark)
+            val previewVisualStyle = settings.appVisualStyle
+            val stageExpressive = ToBusThemeTokens.isExpressive
+            val stageBrush = rememberWidgetPreviewWallpaperBrush()
+            val stageShape = remember(stageExpressive) { RoundedCornerShape(if (stageExpressive) 20.dp else 18.dp) }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(stageBrush, stageShape)
+                    .then(
+                        if (stageExpressive) Modifier else Modifier.border(1.dp, GlassBandBorder, stageShape),
+                    )
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .testTag("widget_config_preview_stage"),
+                contentAlignment = Alignment.Center,
+            ) {
+                ToBusTheme(
+                    palette = palette,
+                    visualStyle = previewVisualStyle,
+                    darkThemeOverride = effectivePreviewMapIsDark,
+                ) {
+                    MapLiveWidgetPreviewCard(
+                        lineCode = cleanLine,
+                        isSquare = isSquareWidget,
+                        aspectRatio = if (isSquareWidget) 1f else 1.88f,
+                        bitmap = previewBitmap,
+                        isRefreshing = isRenderingPreview && previewBitmap == null,
+                        displayedCount = previewDisplayedCount,
+                        timeLabel = previewTimeLabel,
+                        routeColorPalette = palette,
+                        effectiveMapIsDark = effectivePreviewMapIsDark,
+                        useSecondaryBadge = useSecondaryBadge,
+                        terminusShort = previewTerminusShort,
+                        onRefreshPreview = null,
+                        modifier = Modifier
+                            .then(
+                                if (isSquareWidget) {
+                                    Modifier.width(152.dp)
+                                } else {
+                                    Modifier
+                                        .fillMaxWidth(0.92f)
+                                        .heightIn(max = 152.dp)
+                                },
+                            )
+                            .testTag("widget_config_preview_card"),
+                    )
+                }
+            }
+
+            // Per-widget theme selector (Auto follows device theme + Scuro / Chiaro / Classico / Satellite)
+            WidgetThemeModeSelector(
+                selectedTheme = themeMode,
+                isSystemDark = systemDark,
+                onSelectTheme = { themeMode = it },
+            )
+
+            HorizontalDivider(color = GlassBandBorder)
+
             // Direction filter section
             WidgetDirectionFilterSelector(
                 selectedFilter = directionFilter,
@@ -842,6 +1062,7 @@ fun WidgetMapConfigStep(
                             cameraMode = cameraMode,
                             framingRadius = if (cameraMode.supportsFramingRadius) framingRadius else null,
                             anchorStopId = if (cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) anchorStopId else null,
+                            themeMode = themeMode,
                         ),
                     )
                 }
@@ -872,5 +1093,149 @@ fun WidgetMapConfigStep(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun WidgetThemeModeSelector(
+    selectedTheme: WidgetThemeMode,
+    isSystemDark: Boolean,
+    onSelectTheme: (WidgetThemeMode) -> Unit,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val autoActive = selectedTheme == WidgetThemeMode.AUTO
+    val autoReducedMotion = LocalToBusReducedMotion.current
+    val autoInteraction = remember { MutableInteractionSource() }
+
+    val autoBg by animateColorAsState(
+        targetValue = when {
+            isExpressive && autoActive -> colorScheme.primaryContainer
+            isExpressive -> colorScheme.surfaceContainerHigh
+            autoActive -> primaryAccent.copy(alpha = 0.20f)
+            else -> GlassPillFill
+        },
+        animationSpec = if (autoReducedMotion) snap() else tween(180),
+        label = "widget_theme_auto_bg",
+    )
+    val autoBorder by animateColorAsState(
+        targetValue = when {
+            isExpressive && autoActive -> colorScheme.primary.copy(alpha = 0.65f)
+            isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.55f)
+            autoActive -> primaryAccent.copy(alpha = 0.72f)
+            else -> GlassPillBorder
+        },
+        animationSpec = if (autoReducedMotion) snap() else tween(180),
+        label = "widget_theme_auto_border",
+    )
+    val autoTextColor by animateColorAsState(
+        targetValue = when {
+            isExpressive && autoActive -> colorScheme.onPrimaryContainer
+            isExpressive -> colorScheme.onSurfaceVariant
+            autoActive -> primaryAccent
+            else -> TextSubtitle
+        },
+        animationSpec = if (autoReducedMotion) snap() else tween(180),
+        label = "widget_theme_auto_text",
+    )
+    val autoDotColor by animateColorAsState(
+        targetValue = when {
+            isExpressive && autoActive -> colorScheme.primary
+            isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
+            autoActive -> primaryAccent
+            else -> TextSubtitle.copy(alpha = 0.45f)
+        },
+        animationSpec = if (autoReducedMotion) snap() else tween(180),
+        label = "widget_theme_auto_dot",
+    )
+
+    val manualOptions = remember {
+        listOf(
+            WidgetThemeMode.DARK,
+            WidgetThemeMode.LIGHT,
+            WidgetThemeMode.CLASSIC,
+            WidgetThemeMode.SATELLITE,
+        )
+    }
+    val effectiveSegmentTheme = if (selectedTheme == WidgetThemeMode.AUTO) {
+        if (isSystemDark) WidgetThemeMode.DARK else WidgetThemeMode.CLASSIC
+    } else {
+        selectedTheme
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = tr("Tema del widget", "Widget theme"),
+                style = MaterialTheme.typography.titleSmall,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Switch
+                        toggleableState = if (autoActive) ToggleableState.On else ToggleableState.Off
+                    }
+                    .glassInteractive(
+                        interactionSource = autoInteraction,
+                        enableHoverScale = false,
+                        hapticKind = if (!autoActive) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                        onClick = {
+                            if (autoActive) {
+                                onSelectTheme(if (isSystemDark) WidgetThemeMode.DARK else WidgetThemeMode.CLASSIC)
+                            } else {
+                                onSelectTheme(WidgetThemeMode.AUTO)
+                            }
+                        },
+                    )
+                    .testTag("widget_config_theme_auto_chip"),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(autoBg, CircleShape)
+                        .border(1.dp, autoBorder, CircleShape)
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(autoDotColor, CircleShape),
+                    )
+                    Text(
+                        text = tr("Auto", "Auto"),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (autoActive) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = autoTextColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        SlidingGlassSegmentedControl(
+            items = manualOptions,
+            selectedIndex = manualOptions.indexOf(effectiveSegmentTheme).coerceAtLeast(0),
+            labelProvider = { it.labelIt },
+            onSelect = { _, item -> onSelectTheme(item) },
+            tagPrefix = "widget_config_theme",
+        )
     }
 }

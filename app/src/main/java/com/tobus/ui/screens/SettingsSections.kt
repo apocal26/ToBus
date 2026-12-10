@@ -148,17 +148,17 @@ internal fun WidgetControlsColumn(
             icon = ToBusIcons.AutoAwesome,
             accent = primaryAccent,
         ) {
+            val systemDark = isSystemInDarkTheme()
+            val effectiveMapStyle = settings.resolvedMapStyle(systemDark)
             AppVisualStylePickerSection(
                 selected = settings.appVisualStyle,
                 onSelect = onSelectAppVisualStyle,
+                isDarkTheme = effectiveMapStyle.isDark,
             )
 
             Spacer(modifier = Modifier.height(14.dp))
             HorizontalDivider(color = GlassBandBorder)
             Spacer(modifier = Modifier.height(12.dp))
-
-            val systemDark = isSystemInDarkTheme()
-            val effectiveMapStyle = settings.resolvedMapStyle(systemDark)
             val autoInteraction = remember { MutableInteractionSource() }
             val autoReducedMotion = LocalToBusReducedMotion.current
             val autoActive = settings.autoMapStyle
@@ -208,21 +208,14 @@ internal fun WidgetControlsColumn(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr("Stile mappa", "Map style"),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = tr("Tema grafico della mappa nell'app e nei widget.", "Map visual theme in the app and Home widgets."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSubtitle,
-                    )
-                }
+                Text(
+                    text = tr("Tema applicazione", "App theme"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier

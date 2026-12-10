@@ -30,6 +30,12 @@ internal data class WidgetStopLineRow(
     val arrivals: List<WidgetEtaChip>,
 )
 
+internal data class StopWidgetCachedSnapshot(
+    val stopId: String,
+    val updatedAtMillis: Long,
+    val rows: List<WidgetStopLineRow>,
+)
+
 /**
  * Lightweight synchronized persistence for rendered stop widget lines so the
  * [StopArrivalsWidgetService] RemoteViewsFactory reads fresh rows in <2ms without
@@ -38,7 +44,13 @@ internal data class WidgetStopLineRow(
 internal object StopWidgetRowCache {
     private const val PREFS_NAME = "tobus_stop_widget_rows_v1"
 
-    fun saveRows(context: Context, appWidgetId: Int, stopId: String, rows: List<WidgetStopLineRow>) {
+    fun saveRows(
+        context: Context,
+        appWidgetId: Int,
+        stopId: String,
+        rows: List<WidgetStopLineRow>,
+        updatedAtMillis: Long = System.currentTimeMillis(),
+    ) {
         val arr = JSONArray()
         for (row in rows) {
             val etaArr = JSONArray()
@@ -61,6 +73,7 @@ internal object StopWidgetRowCache {
         }
         val payload = JSONObject()
             .put("stopId", stopId)
+            .put("ts", updatedAtMillis)
             .put("rows", arr)
             .toString()
         context.applicationContext
@@ -70,14 +83,19 @@ internal object StopWidgetRowCache {
             .apply()
     }
 
-    fun loadRows(context: Context, appWidgetId: Int): List<WidgetStopLineRow> {
+    fun loadRows(context: Context, appWidgetId: Int): List<WidgetStopLineRow> =
+        loadSnapshot(context, appWidgetId)?.rows ?: emptyList()
+
+    fun loadSnapshot(context: Context, appWidgetId: Int): StopWidgetCachedSnapshot? {
         val raw = context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(keyForWidget(appWidgetId), null)
-            ?: return emptyList()
+            ?: return null
         return runCatching {
             val obj = JSONObject(raw)
-            val arr = obj.optJSONArray("rows") ?: return emptyList()
+            val stopId = obj.optString("stopId", "")
+            val updatedAt = obj.optLong("ts", 0L)
+            val arr = obj.optJSONArray("rows") ?: return StopWidgetCachedSnapshot(stopId, updatedAt, emptyList())
             val out = ArrayList<WidgetStopLineRow>(arr.length())
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
@@ -105,8 +123,8 @@ internal object StopWidgetRowCache {
                     ),
                 )
             }
-            out
-        }.getOrDefault(emptyList())
+            StopWidgetCachedSnapshot(stopId = stopId, updatedAtMillis = updatedAt, rows = out)
+        }.getOrNull()
     }
 
     fun clearWidget(context: Context, appWidgetId: Int) {
@@ -198,26 +216,12 @@ private class StopArrivalsRemoteViewsFactory(
                 hasAnyLive = hasAnyLive,
             )
         } else {
-            views.setInt(
-                R.id.widget_line_card,
-                "setBackgroundResource",
-                if (row.isPrimaryLine) activePalette.widgetStopHighlightBgRes else R.drawable.widget_stop_row_bg,
-            )
-            val badgeBg = when {
-                row.isPrimaryLine && row.useCyanBadge -> activePalette.widgetSecondaryBadgeRes
-                row.isPrimaryLine -> activePalette.widgetPrimaryBadgeRes
-                else -> R.drawable.widget_badge_neutral
-            }
-            val badgeTextColor = when {
-                row.isPrimaryLine && row.useCyanBadge -> activePalette.onSecondaryArgb
-                row.isPrimaryLine -> activePalette.onPrimaryArgb
-                else -> 0xFFFFFFFF.toInt()
-            }
-            views.setInt(R.id.widget_line_badge, "setBackgroundResource", badgeBg)
-            views.setTextColor(R.id.widget_line_badge, badgeTextColor)
-            views.setTextColor(
-                R.id.widget_line_status,
-                if (hasAnyLive) 0xFF34D399.toInt() else 0x8AFFFFFF.toInt(),
+            WidgetExpressiveTheme.restoreLiquidGlassStopRowChrome(
+                views = views,
+                palette = activePalette,
+                isPrimaryLine = row.isPrimaryLine,
+                useSecondaryBadge = row.useCyanBadge,
+                hasAnyLive = hasAnyLive,
             )
         }
 
@@ -261,18 +265,12 @@ private class StopArrivalsRemoteViewsFactory(
                         isFirst = idx == 0,
                     )
                 } else {
-                    val useLiveChip = item.isRealtime && idx == 0
-                    views.setInt(
-                        viewId,
-                        "setBackgroundResource",
-                        if (useLiveChip) R.drawable.widget_eta_chip_live else R.drawable.widget_eta_chip_sched,
+                    WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(
+                        views = views,
+                        viewId = viewId,
+                        isRealtime = item.isRealtime,
+                        isFirst = idx == 0,
                     )
-                    val textColor = when {
-                        item.isRealtime && idx == 0 -> 0xFF34D399.toInt()
-                        item.isRealtime -> 0xFFFFFFFF.toInt()
-                        else -> 0xB8FFFFFF.toInt()
-                    }
-                    views.setTextColor(viewId, textColor)
                 }
             }
         }

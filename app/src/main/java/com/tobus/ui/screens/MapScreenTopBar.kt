@@ -79,9 +79,11 @@ import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.notifications.FavoriteAlertNotifier
 import com.tobus.ui.expressive.ExpressiveCookie9Shape
+import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveOrganicBadge
 import com.tobus.ui.expressive.expressiveFastSpatial
+import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.HeroEntranceText
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
@@ -687,14 +689,26 @@ Column(
                     } else {
                         RoundedCornerShape(999.dp)
                     }
+                    val expressiveDirChrome = if (isExpressiveChips) {
+                        expressiveMapControlChrome(
+                            tone = if (isFiltered) {
+                                ExpressiveMapChromeTone.TERTIARY_TONAL
+                            } else {
+                                ExpressiveMapChromeTone.NEUTRAL
+                            },
+                            isLightBasemap = isLightBasemap,
+                            shadowElevationOverride = 7.dp,
+                        )
+                    } else {
+                        null
+                    }
                     val pillBaseFill = when {
-                        isExpressiveChips && isFiltered -> chipColorScheme.tertiaryContainer
-                        isExpressiveChips -> chipColorScheme.surfaceContainerHighest
+                        expressiveDirChrome != null -> expressiveDirChrome.containerColor
                         isLightBasemap -> OverlayPillLightMapFill
                         else -> OverlayPillFill
                     }
-                    val dirBorderStroke = if (isExpressiveChips) {
-                        null
+                    val dirBorderStroke = if (expressiveDirChrome != null) {
+                        BorderStroke(expressiveDirChrome.borderWidth, expressiveDirChrome.borderColor)
                     } else {
                         val dirBorderBrush = remember(isFiltered, activeAccent) {
                             if (isFiltered) {
@@ -739,7 +753,7 @@ Column(
                             .testTag("direction_focus_chip"),
                         shape = chipShape,
                         color = pillBaseFill,
-                        shadowElevation = if (isExpressiveChips) 5.dp else 0.dp,
+                        shadowElevation = expressiveDirChrome?.shadowElevation ?: 0.dp,
                         border = dirBorderStroke,
                     ) {
                         Box(
@@ -831,8 +845,21 @@ Column(
                 } else {
                     RoundedCornerShape(999.dp)
                 }
-                val favBorderStroke = if (isExpressiveChips) {
+                val expressiveFavChrome = if (isExpressiveChips) {
+                    expressiveMapControlChrome(
+                        tone = if (isSelectedFav) {
+                            ExpressiveMapChromeTone.PRIMARY_SOLID
+                        } else {
+                            ExpressiveMapChromeTone.NEUTRAL
+                        },
+                        isLightBasemap = isLightBasemap,
+                        shadowElevationOverride = if (isSelectedFav) 8.dp else 7.dp,
+                    )
+                } else {
                     null
+                }
+                val favBorderStroke = if (expressiveFavChrome != null) {
+                    BorderStroke(expressiveFavChrome.borderWidth, expressiveFavChrome.borderColor)
                 } else {
                     val favBorderBrush = remember(isSelectedFav, favPrimary) {
                         if (isSelectedFav) {
@@ -870,12 +897,11 @@ Column(
                         .testTag("favorite_stop_chip_${fav.stopId}"),
                     shape = favShape,
                     color = when {
-                        isExpressiveChips && isSelectedFav -> chipColorScheme.primary
-                        isExpressiveChips -> chipColorScheme.surfaceContainerHighest
+                        expressiveFavChrome != null -> expressiveFavChrome.containerColor
                         isLightBasemap -> OverlayPillLightMapFill
                         else -> OverlayPillFill
                     },
-                    shadowElevation = if (isExpressiveChips) 5.dp else 0.dp,
+                    shadowElevation = expressiveFavChrome?.shadowElevation ?: 0.dp,
                     border = favBorderStroke,
                 ) {
                     Box(

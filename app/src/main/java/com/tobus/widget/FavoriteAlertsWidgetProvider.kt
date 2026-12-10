@@ -241,6 +241,8 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             showLoading: Boolean,
             onlyWidgetId: Int? = null,
             preloadedAlerts: List<ServiceAlertInfo>? = null,
+            useCachedOnly: Boolean = false,
+            forceThemeSync: Boolean = false,
         ) {
             val manager = AppWidgetManager.getInstance(context)
             val allIds = manager.getAppWidgetIds(ComponentName(context, FavoriteAlertsWidgetProvider::class.java))
@@ -262,7 +264,8 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            if (!showLoading && preloadedAlerts == null && favorites.isNotEmpty() && !BusMapWidgetProvider.isNetworkReadyForWidget(context)) {
+            val netReady = BusMapWidgetProvider.isNetworkReadyForWidget(context)
+            if (!showLoading && !useCachedOnly && !forceThemeSync && preloadedAlerts == null && favorites.isNotEmpty() && !netReady) {
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.WIDGET,
                     message = "Alerts widget rinviato (standby/rete non pronta)",
@@ -274,56 +277,76 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             }
 
             val repo = GttRealtimeRepository.getInstance(context)
-            val fetchedAlerts: List<ServiceAlertInfo>? = when {
-                favorites.isEmpty() -> emptyList()
-                preloadedAlerts != null -> preloadedAlerts
-                else -> withTimeoutOrNull(6_000L) {
-                    runSuspendCatching { repo.fetchServiceAlertsNow() }.getOrNull()
-                } ?: repo.getLastCachedSnapshot()?.alerts
-            }
+            val ramCachedAlerts = repo.getLastCachedSnapshot()?.alerts
+            val hasDiskRowsCache = useCachedOnly &&
+                preloadedAlerts == null &&
+                ramCachedAlerts == null &&
+                favorites.isNotEmpty() &&
+                FavoriteAlertsWidgetCache.hasSavedRows(context)
 
-            // If a silent background refresh had no network AND no cache, leave existing rows intact
-            if (!showLoading && fetchedAlerts == null && favorites.isNotEmpty()) {
+            val nowMillis: Long
+            val rows: List<WidgetFavoriteAlertRow>
+            val isOfflineError: Boolean
+            if (hasDiskRowsCache) {
+                rows = FavoriteAlertsWidgetCache.loadRows(context)
+                nowMillis = FavoriteAlertsWidgetCache.loadUpdatedAtMillis(context).takeIf { it > 0L }
+                    ?: System.currentTimeMillis()
+                isOfflineError = false
+            } else {
+                val fetchedAlerts: List<ServiceAlertInfo>? = when {
+                    favorites.isEmpty() -> emptyList()
+                    preloadedAlerts != null -> preloadedAlerts
+                    useCachedOnly && ramCachedAlerts != null -> ramCachedAlerts
+                    useCachedOnly && !netReady -> null
+                    else -> withTimeoutOrNull(6_000L) {
+                        runSuspendCatching { repo.fetchServiceAlertsNow() }.getOrNull()
+                    } ?: ramCachedAlerts
+                }
+
+                // If a silent background refresh had no network AND no cache, leave existing rows intact
+                if (!showLoading && !forceThemeSync && fetchedAlerts == null && favorites.isNotEmpty()) {
+                    ToBusDiagnosticsLog.record(
+                        category = DiagCategory.WIDGET,
+                        message = "Alerts widget preserva righe precedenti (rete/cache assenti)",
+                        detail = "favs=${favorites.size}",
+                        severity = DiagSeverity.WARN,
+                    )
+                    return
+                }
+
+                nowMillis = System.currentTimeMillis()
+                if (preloadedAlerts == null && !useCachedOnly && fetchedAlerts != null && prefs.currentSettings().notifyFavoriteLineAlerts) {
+                    prefs.setLastFavoriteAlertCheckMillis(nowMillis)
+                    FavoriteAlertNotifier.processFetchedAlerts(
+                        context = context,
+                        alerts = fetchedAlerts,
+                        postNotifications = true,
+                        nowMillis = nowMillis,
+                    )
+                }
+                rows = if (favorites.isEmpty()) {
+                    emptyList()
+                } else {
+                    buildAlertRows(
+                        alerts = fetchedAlerts.orEmpty(),
+                        favoriteLines = favorites,
+                        nowEpochSeconds = nowMillis / 1000L,
+                    )
+                }
+                isOfflineError = fetchedAlerts == null && favorites.isNotEmpty()
+
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.WIDGET,
-                    message = "Alerts widget preserva righe precedenti (rete/cache assenti)",
-                    detail = "favs=${favorites.size}",
-                    severity = DiagSeverity.WARN,
+                    message = "Alerts widget aggiornato (${targetIds.size}w) → ${rows.size} avvisi preferite",
+                    detail = "favs=${favorites.size} rawAlerts=${fetchedAlerts?.size ?: -1} src=${if (preloadedAlerts != null || useCachedOnly) "sync" else "net/cache"}",
+                    severity = if (isOfflineError) DiagSeverity.WARN else DiagSeverity.OK,
+                    timestampMillis = nowMillis,
                 )
-                return
+
+                FavoriteAlertsWidgetCache.saveRows(context, rows, updatedAtMillis = nowMillis)
             }
 
-            val nowMillis = System.currentTimeMillis()
-            if (preloadedAlerts == null && fetchedAlerts != null && prefs.currentSettings().notifyFavoriteLineAlerts) {
-                prefs.setLastFavoriteAlertCheckMillis(nowMillis)
-                FavoriteAlertNotifier.processFetchedAlerts(
-                    context = context,
-                    alerts = fetchedAlerts,
-                    postNotifications = true,
-                    nowMillis = nowMillis,
-                )
-            }
             val timeStr = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(nowMillis))
-            val rows = if (favorites.isEmpty()) {
-                emptyList()
-            } else {
-                buildAlertRows(
-                    alerts = fetchedAlerts.orEmpty(),
-                    favoriteLines = favorites,
-                    nowEpochSeconds = nowMillis / 1000L,
-                )
-            }
-
-            ToBusDiagnosticsLog.record(
-                category = DiagCategory.WIDGET,
-                message = "Alerts widget aggiornato (${targetIds.size}w) → ${rows.size} avvisi preferite",
-                detail = "favs=${favorites.size} rawAlerts=${fetchedAlerts?.size ?: -1} src=${if (preloadedAlerts != null) "sync" else "net/cache"}",
-                severity = if (fetchedAlerts == null && favorites.isNotEmpty()) DiagSeverity.WARN else DiagSeverity.OK,
-                timestampMillis = nowMillis,
-            )
-
-            FavoriteAlertsWidgetCache.saveRows(context, rows)
-
             val favPreview = favorites.take(4).joinToString(", ") + if (favorites.size > 4) "…" else ""
             val primaryOpenLine = rows.firstOrNull()?.primaryLine ?: favorites.firstOrNull().orEmpty()
 
@@ -345,7 +368,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     minWidthDp = minWidthDp,
                     minHeightDp = minHeightDp,
                     density = density,
-                    isOfflineError = fetchedAlerts == null && favorites.isNotEmpty(),
+                    isOfflineError = isOfflineError,
                 )
                 try {
                     manager.updateAppWidget(id, views)
@@ -395,18 +418,10 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 favorites.isEmpty() -> {
                     headerState = WidgetExpressiveTheme.AlertsHeaderState.EMPTY_FAVORITES
                     views.setTextViewText(R.id.alerts_widget_icon, "★")
-                    if (!isExpressive) {
-                        views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
-                        views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
-                    }
                     views.setTextViewText(R.id.alerts_widget_subtitle, tr("Nessuna linea preferita", "No favorite lines"))
                     views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
-                    if (!isExpressive) {
-                        views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
-                        views.setTextColor(R.id.alerts_widget_empty_title, palette.primaryArgb)
-                    }
                     views.setTextViewText(
                         R.id.alerts_widget_empty_title,
                         tr("★ Aggiungi le tue linee", "★ Add your lines"),
@@ -423,18 +438,10 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 isOfflineError -> {
                     headerState = WidgetExpressiveTheme.AlertsHeaderState.OFFLINE_ERROR
                     views.setTextViewText(R.id.alerts_widget_icon, "!")
-                    if (!isExpressive) {
-                        views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_pill_dark)
-                        views.setTextColor(R.id.alerts_widget_icon, 0xCCFFFFFF.toInt())
-                    }
                     views.setTextViewText(R.id.alerts_widget_subtitle, "Offline · $timeStr")
                     views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
-                    if (!isExpressive) {
-                        views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
-                        views.setTextColor(R.id.alerts_widget_empty_title, 0xE6FFFFFF.toInt())
-                    }
                     views.setTextViewText(
                         R.id.alerts_widget_empty_title,
                         tr("Feed GTT non raggiungibile", "GTT feed unreachable"),
@@ -451,17 +458,9 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 hasAlerts -> {
                     headerState = WidgetExpressiveTheme.AlertsHeaderState.HAS_ALERTS
                     views.setTextViewText(R.id.alerts_widget_icon, "!")
-                    if (!isExpressive) {
-                        views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
-                        views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
-                    }
                     views.setTextViewText(R.id.alerts_widget_subtitle, "$favPreview · $timeStr")
                     if (!isNarrow) {
                         views.setViewVisibility(R.id.alerts_widget_count_pill, View.VISIBLE)
-                        if (!isExpressive) {
-                            views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", palette.widgetAlertCountPillRes)
-                            views.setTextColor(R.id.alerts_widget_count_pill, palette.primaryArgb)
-                        }
                         views.setTextViewText(
                             R.id.alerts_widget_count_pill,
                             if (rows.size == 1) tr("1 attivo", "1 active") else "${rows.size} ${tr("attivi", "active")}",
@@ -510,18 +509,10 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 else -> {
                     headerState = WidgetExpressiveTheme.AlertsHeaderState.ALL_CLEAR
                     views.setTextViewText(R.id.alerts_widget_icon, "✓")
-                    if (!isExpressive) {
-                        views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_alert_ok_pill)
-                        views.setTextColor(R.id.alerts_widget_icon, 0xFF34D399.toInt())
-                    }
                     views.setTextViewText(R.id.alerts_widget_subtitle, "$favPreview · $timeStr")
                     views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
-                    if (!isExpressive) {
-                        views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_alert_ok_bg)
-                        views.setTextColor(R.id.alerts_widget_empty_title, 0xFF34D399.toInt())
-                    }
                     views.setTextViewText(
                         R.id.alerts_widget_empty_title,
                         tr("✓ Servizio regolare", "✓ Regular service"),
@@ -542,6 +533,12 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     views = views,
                     state = headerState,
                     hasCriticalAlert = rows.any { it.category == com.tobus.data.model.ServiceAlertCategory.CRITICAL },
+                )
+            } else {
+                WidgetExpressiveTheme.restoreLiquidGlassAlertsChrome(
+                    views = views,
+                    state = headerState,
+                    palette = palette,
                 )
             }
 

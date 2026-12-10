@@ -546,12 +546,14 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         includeStops: Boolean = false,
         includeAlerts: Boolean = false,
         rescheduleInterval: RefreshInterval? = null,
+        immediateThemeSync: Boolean = false,
     ) {
         widgetCoordinator.requestWidgetUpdatesAsync(
             includeMap = includeMap,
             includeStops = includeStops,
             includeAlerts = includeAlerts,
             rescheduleInterval = rescheduleInterval,
+            immediateThemeSync = immediateThemeSync,
         )
     }
 

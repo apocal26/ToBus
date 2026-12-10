@@ -270,13 +270,14 @@ internal fun buildFallbackExpressiveScheme(
 fun ToBusTheme(
     palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD,
     visualStyle: AppVisualStyle = AppVisualStyle.LIQUID_GLASS,
+    darkThemeOverride: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val systemDark = isSystemInDarkTheme()
     val isExpressive = visualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE
-    val isDark = if (isExpressive) systemDark else true
+    val isDark = if (isExpressive) (darkThemeOverride ?: systemDark) else true
 
     val scheme = when {
         !isExpressive -> remember(palette) { buildDarkTranslucentGlassScheme(palette) }

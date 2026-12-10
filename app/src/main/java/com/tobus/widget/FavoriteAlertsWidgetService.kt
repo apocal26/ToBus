@@ -47,6 +47,7 @@ internal object FavoriteAlertsWidgetCache {
     fun saveRows(
         context: Context,
         rows: List<WidgetFavoriteAlertRow>,
+        updatedAtMillis: Long = System.currentTimeMillis(),
     ) {
         val arr = JSONArray()
         for (row in rows) {
@@ -68,8 +69,19 @@ internal object FavoriteAlertsWidgetCache {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_ROWS, arr.toString())
+            .putLong(KEY_ROWS_UPDATED_AT, updatedAtMillis)
             .apply()
     }
+
+    fun hasSavedRows(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .contains(KEY_ROWS)
+
+    fun loadUpdatedAtMillis(context: Context): Long =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_ROWS_UPDATED_AT, 0L)
 
     fun loadRows(context: Context): List<WidgetFavoriteAlertRow> {
         val raw = context.applicationContext
@@ -132,6 +144,7 @@ internal object FavoriteAlertsWidgetCache {
     }
 
     private const val KEY_ROWS = "shared_alert_rows_v1"
+    private const val KEY_ROWS_UPDATED_AT = "shared_alert_rows_ts_v1"
     private fun densityKey(appWidgetId: Int): String = "density_$appWidgetId"
 }
 
@@ -207,10 +220,6 @@ private class FavoriteAlertsRemoteViewsFactory(
                 views.setViewVisibility(pillIds[i], View.VISIBLE)
                 views.setTextViewText(pillIds[i], line)
                 visiblePillIds.add(pillIds[i])
-                if (!expressive) {
-                    views.setInt(pillIds[i], "setBackgroundResource", activePalette.widgetPrimaryBadgeRes)
-                    views.setTextColor(pillIds[i], activePalette.onPrimaryArgb)
-                }
             }
         }
         val extraCount = (row.matchedLines.size - maxPills).coerceAtLeast(0)
@@ -233,21 +242,13 @@ private class FavoriteAlertsRemoteViewsFactory(
                 hasExtraMoreBadge = extraCount > 0,
             )
         } else {
-            val rowBgRes = when (row.category) {
-                ServiceAlertCategory.CRITICAL -> R.drawable.widget_alert_row_critical
-                ServiceAlertCategory.DISRUPTION -> R.drawable.widget_alert_row_disruption
-                ServiceAlertCategory.NOTICE -> R.drawable.widget_alert_row_notice
-                ServiceAlertCategory.POSITIVE -> R.drawable.widget_alert_row_positive
-                ServiceAlertCategory.INFO -> R.drawable.widget_alert_row_info
-            }
-            views.setInt(
-                R.id.widget_alert_card,
-                "setBackgroundResource",
-                if (row.isActiveNow) rowBgRes else R.drawable.widget_stop_row_bg,
-            )
-            views.setTextColor(
-                R.id.widget_alert_status,
-                row.category.visualStyle().widgetStatusColorArgb,
+            WidgetExpressiveTheme.restoreLiquidGlassAlertRowChrome(
+                views = views,
+                palette = activePalette,
+                category = row.category,
+                isActiveNow = row.isActiveNow,
+                visibleLinePillIds = visiblePillIds.toIntArray(),
+                hasExtraMoreBadge = extraCount > 0,
             )
         }
 

@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RouteColorPalette
@@ -46,14 +49,21 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.VehicleHealthAssessment
 import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.model.WidgetCameraMode
+import com.tobus.data.model.WidgetDirectionFilter
+import com.tobus.data.model.WidgetFramingRadius
+import com.tobus.data.model.WidgetMapConfig
+import com.tobus.data.model.WidgetThemeMode
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.components.LineRowItems
 import com.tobus.ui.components.LineSectionHeader
 import com.tobus.ui.components.LineTileRow
+import com.tobus.ui.components.WidgetMapConfigStep
 import com.tobus.ui.components.buildSharedStarPath
 import com.tobus.ui.expressive.ExpressiveActionCard
 import com.tobus.ui.expressive.ExpressiveLoadingCard
+import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveSettingsHeroHeader
 import com.tobus.ui.expressive.ExpressiveSettingsSectionHeader
@@ -62,14 +72,18 @@ import com.tobus.ui.expressive.ExpressiveToggleCard
 import com.tobus.ui.expressive.ExpressiveWavyProgressBar
 import com.tobus.ui.expressive.ExpressiveWavyRingProgress
 import com.tobus.ui.expressive.expressiveGroupedShape
+import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.expressive.expressiveSectionStyleForKey
 import com.tobus.ui.expressive.formatExpressiveSectionTitle
+import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
+import com.tobus.ui.screens.ActiveBusDirectionGlassPill
 import com.tobus.ui.screens.AppVisualStylePickerSection
 import com.tobus.ui.screens.GttAlertsGlassButton
+import com.tobus.ui.screens.MapScreenTopBar
 import com.tobus.ui.screens.SelectedBusInspectorCard
 import com.tobus.ui.screens.SelectedStopArrivalsCard
 import com.tobus.ui.screens.WidgetStudioScreen
@@ -358,6 +372,63 @@ class MaterialExpressiveStyleTest {
         assertTrue(observedDarkSurface)
         assertEquals(AccentEmerald, observedLiveEmerald)
         composeRule.onNodeWithText("DARK").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xxhdpi")
+    fun expressiveThemeOverride_followsLightClassicAndDarkSatelliteEvenInSystemNight() {
+        var selectedMapStyle by mutableStateOf(MapStyle.POSITRON)
+        var visualStyle by mutableStateOf(AppVisualStyle.MATERIAL_EXPRESSIVE)
+        var observedDarkSurface = true
+        var observedLiveEmerald = AccentEmerald
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                val effective = UserWidgetSettings(
+                    appVisualStyle = visualStyle,
+                    mapStyle = selectedMapStyle,
+                    autoMapStyle = false,
+                ).resolvedMapStyle(isSystemDark = true)
+                ToBusTheme(
+                    visualStyle = visualStyle,
+                    darkThemeOverride = effective.isDark,
+                ) {
+                    observedDarkSurface = ToBusThemeTokens.isDarkSurface
+                    observedLiveEmerald = ToBusThemeTokens.liveEmerald
+                    AppVisualStylePickerSection(
+                        selected = visualStyle,
+                        onSelect = { visualStyle = it },
+                        isDarkTheme = effective.isDark,
+                    )
+                }
+            }
+        }
+
+        // Chiaro (POSITRON) -> Material You Light even when OS is in dark mode
+        composeRule.waitForIdle()
+        assertFalse(observedDarkSurface)
+        assertEquals(AccentEmeraldLightMode, observedLiveEmerald)
+
+        // Classico (VOYAGER) -> remains Light Material You
+        selectedMapStyle = MapStyle.VOYAGER
+        composeRule.waitForIdle()
+        assertFalse(observedDarkSurface)
+        assertEquals(AccentEmeraldLightMode, observedLiveEmerald)
+
+        // Satellite -> switches whole Material Expressive app to Dark
+        selectedMapStyle = MapStyle.SATELLITE
+        composeRule.waitForIdle()
+        assertTrue(observedDarkSurface)
+        assertEquals(AccentEmerald, observedLiveEmerald)
+
+        // Back to Chiaro, then switch to Liquid Glass -> Liquid Glass remains dark
+        selectedMapStyle = MapStyle.POSITRON
+        composeRule.waitForIdle()
+        assertFalse(observedDarkSurface)
+        visualStyle = AppVisualStyle.LIQUID_GLASS
+        composeRule.waitForIdle()
+        assertTrue(observedDarkSurface)
+        assertEquals(AccentEmerald, observedLiveEmerald)
     }
 
     @Test
@@ -999,4 +1070,578 @@ class MaterialExpressiveStyleTest {
         composeRule.onNodeWithTag("selected_bus_direction_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("selected_stop_title").assertIsDisplayed()
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xxhdpi")
+    fun inspectorHeaders_liquidGlass_busAndStopHaveTightIconAndTextAlignment() {
+        assertInspectorHeadersAligned(AppVisualStyle.LIQUID_GLASS)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-night-xxhdpi")
+    fun inspectorHeaders_materialExpressive_busAndStopHaveTightIconAndTextAlignment() {
+        assertInspectorHeadersAligned(AppVisualStyle.MATERIAL_EXPRESSIVE)
+    }
+
+    private fun assertInspectorHeadersAligned(visualStyle: AppVisualStyle) {
+        val nowMillis = 1_750_000_000_000L
+        val sampleBus = BusVehicle(
+            entityId = "e9026",
+            vehicleId = "9026",
+            label = "9026",
+            lineCode = "12",
+            rawRouteId = "12U",
+            directionId = 1,
+            latitude = 45.0680,
+            longitude = 7.6780,
+            bearing = 90f,
+            speedKmh = 20f,
+            timestampSeconds = (nowMillis / 1000L) - 2L,
+            tripId = "T9026",
+            stopId = "3550",
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+            contributingSources = setOf("MaTO Live"),
+        )
+        val healthyAssessment = VehicleHealthAssessment(
+            depotName = null,
+            isStaleGps = false,
+            isStuck = false,
+            isOffRoute = false,
+            gpsAgeSeconds = 2L,
+            stationarySeconds = 0L,
+        )
+        val sampleStop = TransitStop(
+            stopId = "gtt:3550",
+            stopCode = "3550",
+            name = "BRACCINI",
+            lat = 45.0680,
+            lon = 7.6780,
+            directionId = 1,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = visualStyle) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SelectedBusInspectorCard(
+                            bus = sampleBus,
+                            isExternal = false,
+                            isLightBasemap = false,
+                            resolvedDirectionId = 1,
+                            health = healthyAssessment,
+                            terminusName = "Vittorio Emanuele II Cap",
+                            currentStopName = "Politecnico",
+                            nowMillis = nowMillis,
+                            colorByDirection = true,
+                            routeColorPalette = RouteColorPalette.TURIN_GOLD,
+                            onSwitchToLine = null,
+                            isFollowingBus = true,
+                            onRecenterBus = {},
+                            onClose = {},
+                        )
+                        SelectedStopArrivalsCard(
+                            stop = sampleStop,
+                            terminusName = "Vittorio Emanuele II Cap",
+                            selectedLine = "12",
+                            arrivals = emptyList(),
+                            isLoading = false,
+                            isFavorite = false,
+                            isLightBasemap = false,
+                            nowMillis = nowMillis,
+                            colorByDirection = true,
+                            routeColorPalette = RouteColorPalette.TURIN_GOLD,
+                            onToggleFavorite = {},
+                            onRefresh = {},
+                            onArrivalTap = { _, _ -> },
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // 1. Bus header alignment checks
+        val busIcon = composeRule.onNodeWithTag("selected_bus_icon_badge").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val busTitle = composeRule.onNodeWithTag("selected_bus_title").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val busDir = composeRule.onNodeWithTag("selected_bus_direction_badge").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val busClose = composeRule.onNodeWithTag("close_bus_card_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val busIconToTitleGap = busTitle.left.value - busIcon.right.value
+        assertTrue(
+            "[$visualStyle] Bus icon-to-title gap should be compact (<= 11dp), got $busIconToTitleGap",
+            busIconToTitleGap in 6f..11f,
+        )
+        val busTitleToDirGap = busDir.top.value - busTitle.bottom.value
+        assertTrue(
+            "[$visualStyle] Bus title-to-direction vertical gap should be compact (<= 7dp), got $busTitleToDirGap",
+            busTitleToDirGap in 0f..7f,
+        )
+        val busIconCenterY = (busIcon.top.value + busIcon.bottom.value) / 2f
+        val busTextCenterY = (busTitle.top.value + busDir.bottom.value) / 2f
+        assertTrue(
+            "[$visualStyle] Bus icon center ($busIconCenterY) should align with text block center ($busTextCenterY)",
+            kotlin.math.abs(busIconCenterY - busTextCenterY) <= 5f,
+        )
+        val busCloseCenterY = (busClose.top.value + busClose.bottom.value) / 2f
+        assertTrue(
+            "[$visualStyle] Bus close button center ($busCloseCenterY) should align with icon center ($busIconCenterY)",
+            kotlin.math.abs(busCloseCenterY - busIconCenterY) <= 4f,
+        )
+
+        // 2. Stop header alignment checks
+        val stopIcon = composeRule.onNodeWithTag("selected_stop_icon_badge").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val stopTitle = composeRule.onNodeWithTag("selected_stop_title").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val stopMeta = composeRule.onNodeWithTag("selected_stop_meta_row").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val stopClose = composeRule.onNodeWithTag("close_stop_card_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val stopMaps = composeRule.onNodeWithTag("open_stop_in_maps_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val stopIconToTitleGap = stopTitle.left.value - stopIcon.right.value
+        assertTrue(
+            "[$visualStyle] Stop icon-to-title gap should be compact (6..11dp), got $stopIconToTitleGap",
+            stopIconToTitleGap in 6f..11f,
+        )
+        val stopCloseHeight = stopClose.bottom.value - stopClose.top.value
+        assertTrue(
+            "[$visualStyle] Stop header action button height should be compact (<= 30dp), got $stopCloseHeight",
+            stopCloseHeight <= 30f,
+        )
+        val stopMapsHeight = stopMaps.bottom.value - stopMaps.top.value
+        assertTrue(
+            "[$visualStyle] Stop maps pill height should have no hidden vertical bloat (<= 26dp), got $stopMapsHeight",
+            stopMapsHeight <= 26f,
+        )
+        val stopRow1ToRow2Gap = stopMeta.top.value - stopClose.bottom.value
+        assertTrue(
+            "[$visualStyle] Stop Line 1 to Line 2 gap should be tight (<= 2dp), got $stopRow1ToRow2Gap",
+            stopRow1ToRow2Gap in 0f..2f,
+        )
+        val stopTotalHeaderHeight = stopMeta.bottom.value - stopClose.top.value
+        assertTrue(
+            "[$visualStyle] Stop total header height should stay compact (<= 56dp), got $stopTotalHeaderHeight",
+            stopTotalHeaderHeight <= 56f,
+        )
+        val stopIconCenterY = (stopIcon.top.value + stopIcon.bottom.value) / 2f
+        val stopHeaderCenterY = (stopClose.top.value + stopMeta.bottom.value) / 2f
+        assertTrue(
+            "[$visualStyle] Stop icon center ($stopIconCenterY) should align with header center ($stopHeaderCenterY)",
+            kotlin.math.abs(stopIconCenterY - stopHeaderCenterY) <= 4f,
+        )
+        val stopTitleCenterY = (stopTitle.top.value + stopTitle.bottom.value) / 2f
+        val stopCloseCenterY = (stopClose.top.value + stopClose.bottom.value) / 2f
+        assertTrue(
+            "[$visualStyle] Stop title center ($stopTitleCenterY) should align with close button ($stopCloseCenterY)",
+            kotlin.math.abs(stopTitleCenterY - stopCloseCenterY) <= 3f,
+        )
+        val stopMetaCenterY = (stopMeta.top.value + stopMeta.bottom.value) / 2f
+        val stopMapsCenterY = (stopMaps.top.value + stopMaps.bottom.value) / 2f
+        assertTrue(
+            "[$visualStyle] Stop maps pill ($stopMapsCenterY) should align with meta row ($stopMetaCenterY)",
+            kotlin.math.abs(stopMapsCenterY - stopMetaCenterY) <= 2f,
+        )
+    }
+
+    @Test
+    fun settingsCreditsFooter_staysDiscreetLinkInMaterialExpressive() {
+        var creditsClicked = false
+        val expressiveUiState = ToBusUiState(
+            settings = UserWidgetSettings(appVisualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE),
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
+                    ) {
+                        com.tobus.ui.screens.SettingsAdvancedSections(
+                            uiState = expressiveUiState,
+                            onToggleRouteInWidget = {},
+                            onToggleFavoriteStopsInWidget = {},
+                            onToggleHideInactiveInWidget = {},
+                            onSelectRefreshInterval = {},
+                            onSelectDataSourceMode = {},
+                            onSelectLivePollInterval = {},
+                            onOpenHiddenDebugMenu = {},
+                            onCheckUpdates = {},
+                            onClearAppCaches = {},
+                            onReportBug = {},
+                            onOpenCredits = { creditsClicked = true },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Discreet footer link is present and clickable; no card subtitle from the removed settings card exists.
+        composeRule.onNodeWithTag("settings_credits_button")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(creditsClicked)
+        composeRule.onNodeWithText("GTT, MaTO, OpenStreetMap, MapLibre e font open source").assertDoesNotExist()
+        composeRule.onNodeWithText("GTT, MaTO, OpenStreetMap, MapLibre & open-source fonts").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun expressiveMapControlChrome_darkAndLightBasemaps_remainOpaqueCrispAndAccessible() {
+        verifyExpressiveMapChromeAcrossBasemaps(isDarkMode = true)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w412dp-h915dp-notnight-xxhdpi")
+    fun expressiveMapControlChrome_lightThemeBasemaps_remainOpaqueCrispAndAccessible() {
+        verifyExpressiveMapChromeAcrossBasemaps(isDarkMode = false)
+    }
+
+    private fun verifyExpressiveMapChromeAcrossBasemaps(isDarkMode: Boolean) {
+        val observedSpecs = mutableListOf<Triple<Boolean, ExpressiveMapChromeTone, Double>>()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    val cs = MaterialTheme.colorScheme
+                    val liveInk = ToBusThemeTokens.liveEmerald
+                    for (isLightBasemap in listOf(false, true)) {
+                        for (tone in ExpressiveMapChromeTone.entries) {
+                            val spec = expressiveMapControlChrome(
+                                tone = tone,
+                                isLightBasemap = isLightBasemap,
+                            )
+                            assertEquals(
+                                "Container must stay 100% opaque for $tone lightMap=$isLightBasemap",
+                                1f,
+                                spec.containerColor.alpha,
+                                0.001f,
+                            )
+                            assertTrue(
+                                "Border must remain visible (>= 0.25f) for $tone lightMap=$isLightBasemap",
+                                spec.borderColor.alpha >= 0.25f,
+                            )
+                            assertTrue(
+                                "Shadow elevation must be positive for $tone lightMap=$isLightBasemap",
+                                spec.shadowElevation.value >= 4f,
+                            )
+                            val fgColor = when (tone) {
+                                ExpressiveMapChromeTone.NEUTRAL -> cs.onSurface
+                                ExpressiveMapChromeTone.MUTED_NEUTRAL -> cs.onSurfaceVariant
+                                ExpressiveMapChromeTone.PRIMARY_TONAL -> cs.onPrimaryContainer
+                                ExpressiveMapChromeTone.TERTIARY_TONAL -> cs.onTertiaryContainer
+                                ExpressiveMapChromeTone.PRIMARY_SOLID -> cs.onPrimary
+                                ExpressiveMapChromeTone.INSPECTOR_SURFACE -> cs.onSurface
+                            }
+                            observedSpecs += Triple(isLightBasemap, tone, wcagContrastRatio(fgColor, spec.containerColor))
+                            if (tone == ExpressiveMapChromeTone.NEUTRAL) {
+                                val liveContrast = wcagContrastRatio(liveInk, spec.containerColor)
+                                assertTrue(
+                                    "Live emerald contrast on NEUTRAL map pill too low (dark=$isDarkMode, lightMap=$isLightBasemap): $liveContrast",
+                                    liveContrast >= 4.2,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(ExpressiveMapChromeTone.entries.size * 2, observedSpecs.size)
+        for ((lightMap, tone, contrast) in observedSpecs) {
+            assertTrue(
+                "WCAG AA contrast < 4.5 for $tone (dark=$isDarkMode, lightMap=$lightMap): $contrast",
+                contrast >= 4.5,
+            )
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun expressiveMapOverlayPills_renderAndInteractOverMapBasemaps() {
+        var linePickerClicks = 0
+        var directionClicks = 0
+        var favClicks = 0
+        var busClicks = 0
+        var alertsClicks = 0
+        var locationClicks = 0
+        var refreshClicks = 0
+        val pollProgress = kotlinx.coroutines.flow.MutableStateFlow(0.65f)
+        val bus = BusVehicle(
+            entityId = "e9015",
+            vehicleId = "9015",
+            label = "9015",
+            lineCode = "12",
+            rawRouteId = "12U",
+            directionId = 0,
+            latitude = 45.062,
+            longitude = 7.661,
+            bearing = 0f,
+            speedKmh = 21f,
+            timestampSeconds = 1_700_000_000L,
+            tripId = "T1",
+            stopId = "1001",
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+        )
+        val uiState = ToBusUiState(
+            settings = UserWidgetSettings(
+                appVisualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+                selectedLine = "12",
+                showServiceAlerts = true,
+            ),
+            favoriteStops = listOf(
+                FavoriteStop(
+                    stopId = "1001",
+                    stopCode = "1001",
+                    name = "Santa Rita",
+                    lat = 45.05,
+                    lon = 7.65,
+                    lineCode = "12",
+                    directionId = 0,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MapScreenTopBar(
+                            uiState = uiState,
+                            pollProgressFlow = pollProgress,
+                            isForegroundActive = true,
+                            isLightBasemap = false,
+                            activeReliableCount = 4,
+                            depotCount = 0,
+                            offRouteCount = 0,
+                            staleOrStuckCount = 0,
+                            directionTermini = mapOf(0 to "Allo Stadium", 1 to "Vittorio Emanuele"),
+                            focusedDirectionFilter = null,
+                            onCycleDirectionFilter = { directionClicks++ },
+                            onOpenLinePicker = { linePickerClicks++ },
+                            onOpenAlertsDialog = { alertsClicks++ },
+                            onUserLocationTap = { locationClicks++ },
+                            onRefresh = { refreshClicks++ },
+                            onOpenFavoriteStop = { favClicks++ },
+                        )
+                        ActiveBusDirectionGlassPill(
+                            bus = bus,
+                            health = VehicleHealthAssessment(
+                                depotName = null,
+                                isStaleGps = false,
+                                isStuck = false,
+                                isOffRoute = false,
+                                gpsAgeSeconds = 16L,
+                                stationarySeconds = 0L,
+                            ),
+                            nowMillis = 1_700_000_016_000L,
+                            directionAccent = AccentEmerald,
+                            isSelected = false,
+                            isLightBasemap = false,
+                            onClick = { busClicks++ },
+                        )
+                        DynamicIslandMorphContainer(
+                            isExpanded = false,
+                            keepExpandedContentMounted = false,
+                            accentTint = null,
+                            isLightBasemap = false,
+                            maxAvailableHeight = 600.dp,
+                            onCollapseSettled = {},
+                            dockContent = {
+                                FloatingGlassBottomBarContent(
+                                    selected = AppDestination.MAP,
+                                    onSelect = {},
+                                )
+                            },
+                            expandedContent = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("open_line_picker_pill").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("gtt_alerts_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("user_location_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("refresh_map_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("direction_focus_chip").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("favorite_stop_chip_1001").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("bus_chip_9015").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("nav_map_screen").assertIsDisplayed()
+
+        assertEquals(1, linePickerClicks)
+        assertEquals(1, alertsClicks)
+        assertEquals(1, locationClicks)
+        assertEquals(1, refreshClicks)
+        assertEquals(1, directionClicks)
+        assertEquals(1, favClicks)
+        assertEquals(1, busClicks)
+    }
+
+    @Test
+    fun widgetThemeModeAndSettings_resolveCoherentlyAndPersistPerWidget() {
+        val lightAppSettings = UserWidgetSettings(
+            appVisualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+            mapStyle = MapStyle.POSITRON,
+            autoMapStyle = false,
+        )
+        // App stays Light (POSITRON), but default WidgetThemeMode.AUTO follows device OS theme.
+        assertEquals(MapStyle.DARK, lightAppSettings.resolvedWidgetMapStyle(isSystemDark = true))
+        assertEquals(MapStyle.VOYAGER, lightAppSettings.resolvedWidgetMapStyle(isSystemDark = false))
+
+        // Explicit per-widget themes override OS dark/light mode.
+        assertEquals(MapStyle.POSITRON, lightAppSettings.resolvedWidgetMapStyle(isSystemDark = true, WidgetThemeMode.LIGHT))
+        assertEquals(MapStyle.VOYAGER, lightAppSettings.resolvedWidgetMapStyle(isSystemDark = true, WidgetThemeMode.CLASSIC))
+        assertEquals(MapStyle.DARK, lightAppSettings.resolvedWidgetMapStyle(isSystemDark = false, WidgetThemeMode.DARK))
+        assertEquals(MapStyle.SATELLITE, lightAppSettings.resolvedWidgetMapStyle(isSystemDark = false, WidgetThemeMode.SATELLITE))
+
+        // Preferences persistence round-trip for every WidgetThemeMode + legacy default fallback
+        val ctx = RuntimeEnvironment.getApplication()
+        val prefs = ToBusPreferences.getInstance(ctx)
+        val widgetId = 90124
+        for (mode in WidgetThemeMode.entries) {
+            val saved = WidgetMapConfig(
+                lineCode = "4",
+                directionFilter = WidgetDirectionFilter.DIR_1,
+                cameraMode = WidgetCameraMode.AROUND_ME,
+                framingRadius = WidgetFramingRadius.COMPACT,
+                themeMode = mode,
+            )
+            prefs.setMapWidgetConfig(widgetId, saved)
+            val restored = prefs.getMapWidgetConfig(widgetId)
+            assertNotNull(restored)
+            assertEquals(mode, restored!!.themeMode)
+            assertEquals("4", restored.lineCode)
+            assertEquals(WidgetDirectionFilter.DIR_1, restored.directionFilter)
+        }
+        prefs.clearMapWidgetPrefs(widgetId)
+        // Legacy per-widget line-only fallback defaults to WidgetThemeMode.AUTO
+        prefs.setMapWidgetLine(widgetId, "12")
+        val legacyRestored = prefs.getMapWidgetConfig(widgetId)
+        assertNotNull(legacyRestored)
+        assertEquals(WidgetThemeMode.AUTO, legacyRestored!!.themeMode)
+        prefs.clearMapWidgetPrefs(widgetId)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun settingsWidgetPreview_usesDeviceThemeWhileAppUsesLightTheme() {
+        val uiState = ToBusUiState(
+            settings = UserWidgetSettings(
+                selectedLine = "12",
+                appVisualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+                mapStyle = MapStyle.POSITRON,
+                autoMapStyle = false,
+            ),
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                // App UI explicitly overridden to Light theme even though device qualifier is -night
+                ToBusTheme(
+                    visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+                    darkThemeOverride = false,
+                ) {
+                    WidgetStudioScreen(
+                        uiState = uiState,
+                        bottomNavClearance = 86.dp,
+                        onOpenLinePicker = {},
+                        onSelectMapStyle = {},
+                        onToggleVehicleLabels = {},
+                        onToggleRouteLine = {},
+                        onToggleColorByDirection = {},
+                        onToggleHideInactiveInWidget = {},
+                        onSelectRefreshInterval = {},
+                        onSelectPreviewSize = {},
+                        onSyncWidgetNow = {},
+                        onEnsurePreviewRendered = {},
+                        onOpenFavoriteStop = {},
+                        onRemoveFavoriteStop = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_live_preview_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("12").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun widgetConfigStep_showsLivePreviewAndPersistsSelectedWidgetTheme() {
+        var confirmed: WidgetMapConfig? = null
+        val appSettings = UserWidgetSettings(
+            appVisualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+            mapStyle = MapStyle.POSITRON,
+            autoMapStyle = false,
+            colorByDirection = true,
+            routeColorPalette = RouteColorPalette.TURIN_GOLD,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(
+                    palette = RouteColorPalette.TURIN_GOLD,
+                    visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE,
+                    darkThemeOverride = false,
+                ) {
+                    WidgetMapConfigStep(
+                        widgetSizeBadge = "4×2",
+                        initialConfig = WidgetMapConfig(lineCode = "12"),
+                        favoriteStops = emptyList(),
+                        colorByDirection = true,
+                        palette = RouteColorPalette.TURIN_GOLD,
+                        isReconfiguring = false,
+                        canGoBackToLinePicker = true,
+                        onChangeLine = {},
+                        onConfirm = { confirmed = it },
+                        onClose = {},
+                        settings = appSettings,
+                        isSquareWidget = false,
+                        applyStatusBarPadding = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_config_preview_stage").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_config_preview_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_config_theme_auto_chip").assertIsDisplayed().assertIsOn()
+
+        // Device qualifier is -night, so Auto initially reflects Dark (index 0)
+        composeRule.onNodeWithTag("widget_config_theme_0").assertIsSelected()
+
+        // Selecting Chiaro (index 1 = WidgetThemeMode.LIGHT) switches off Auto and selects index 1
+        composeRule.onNodeWithTag("widget_config_theme_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_config_theme_auto_chip").assertIsOff()
+        composeRule.onNodeWithTag("widget_config_theme_1").assertIsSelected()
+
+        // Tapping Auto re-enables device-theme coherence (back to DARK on -night)
+        composeRule.onNodeWithTag("widget_config_theme_auto_chip").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_config_theme_auto_chip").assertIsOn()
+        composeRule.onNodeWithTag("widget_config_theme_0").assertIsSelected()
+
+        // Pick Satellite (index 3) and confirm widget config
+        composeRule.onNodeWithTag("widget_config_theme_3").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_config_confirm_button").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(confirmed)
+        assertEquals("12", confirmed!!.lineCode)
+        assertEquals(WidgetThemeMode.SATELLITE, confirmed.themeMode)
+    }
 }
+
+

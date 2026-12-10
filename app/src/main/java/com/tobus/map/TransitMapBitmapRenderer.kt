@@ -23,6 +23,7 @@ import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
+import com.tobus.data.model.WidgetThemeMode
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -70,7 +71,10 @@ object TransitMapBitmapRenderer {
         val nowMillis = System.currentTimeMillis()
         val isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val effectiveMapStyle = settings.resolvedMapStyle(isSystemDark)
+        val effectiveMapStyle = settings.resolvedWidgetMapStyle(
+            isSystemDark = isSystemDark,
+            widgetTheme = widgetConfig?.themeMode ?: WidgetThemeMode.AUTO,
+        )
 
         val effectiveDirection = widgetConfig?.directionFilter ?: WidgetDirectionFilter.BOTH
         val effectiveCameraMode = widgetConfig?.cameraMode ?: WidgetCameraMode.AUTO_FIT_BUSES

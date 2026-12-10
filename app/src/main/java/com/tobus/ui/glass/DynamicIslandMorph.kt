@@ -51,7 +51,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
+import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.theme.OverlayCardDarkBottom
 import com.tobus.ui.theme.OverlayCardDarkTop
 import com.tobus.ui.theme.OverlayCardLightBottom
@@ -376,12 +378,22 @@ fun DynamicIslandMorphContainer(
             RoundedCornerShape((quantizedCornerHalfDp / 2f).dp)
         }
 
+        val expressiveDockChrome = expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.PRIMARY_TONAL,
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 11.dp,
+        )
+        val expressiveInspectorChrome = expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.INSPECTOR_SURFACE,
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 16.dp,
+        )
         val colorAnimSpec = if (isReducedMotion) snap<Color>() else tween(durationMillis = 220)
         val floatAnimSpec = if (isReducedMotion) snap<Float>() else tween(durationMillis = 200)
         val surfaceTopColor by animateColorAsState(
             targetValue = when {
-                isExpressive && isExpanded -> colorScheme.surfaceContainerLow
-                isExpressive -> colorScheme.primaryContainer
+                isExpressive && isExpanded -> expressiveInspectorChrome.containerColor
+                isExpressive -> expressiveDockChrome.containerColor
                 isExpanded && isLightBasemap -> OverlayCardLightTop
                 isExpanded -> OverlayCardDarkTop
                 isLightBasemap -> OverlayPillLightMapFill
@@ -389,6 +401,15 @@ fun DynamicIslandMorphContainer(
             },
             animationSpec = colorAnimSpec,
             label = "island_surface_top",
+        )
+        val expressiveBorderColor by animateColorAsState(
+            targetValue = if (isExpanded) {
+                expressiveInspectorChrome.borderColor
+            } else {
+                expressiveDockChrome.borderColor
+            },
+            animationSpec = colorAnimSpec,
+            label = "island_expressive_border",
         )
         val sheenTintColor by animateColorAsState(
             targetValue = when {
@@ -578,14 +599,18 @@ fun DynamicIslandMorphContainer(
                     },
                 )
                 .then(
-                    if (isExpressive || rimBrush == null) {
-                        Modifier
-                    } else {
-                        Modifier.border(
+                    when {
+                        isExpressive -> Modifier.border(
+                            width = 1.dp,
+                            color = expressiveBorderColor,
+                            shape = shellShape,
+                        )
+                        rimBrush != null -> Modifier.border(
                             width = 1.2.dp,
                             brush = rimBrush,
                             shape = shellShape,
                         )
+                        else -> Modifier
                     },
                 )
                 .then(

@@ -481,7 +481,7 @@ internal fun SettingsAdvancedSections(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                val backupShape = expressiveGroupedShape(0, 4, outerRadius = 24.dp, innerRadius = 6.dp)
+                val backupShape = expressiveGroupedShape(0, 3, outerRadius = 24.dp, innerRadius = 6.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -571,7 +571,7 @@ internal fun SettingsAdvancedSections(
                     enabled = !isCheckingUpdate,
                     trailingLabel = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
                     trailingTestTag = "check_updates_button",
-                    restingShape = expressiveGroupedShape(1, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(1, 3, outerRadius = 24.dp, innerRadius = 6.dp),
                     onClick = onCheckUpdates,
                     onTitleClick = {
                         val now = System.currentTimeMillis()
@@ -592,17 +592,8 @@ internal fun SettingsAdvancedSections(
                     icon = ToBusIcons.WarningAmber,
                     trailingLabel = tr("Segnala", "Report"),
                     trailingTestTag = "report_bug_button",
-                    restingShape = expressiveGroupedShape(2, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(2, 3, outerRadius = 24.dp, innerRadius = 6.dp),
                     onClick = onReportBug,
-                )
-
-                ExpressiveActionCard(
-                    title = tr("Crediti, fonti dati e licenze", "Credits, data sources & licenses"),
-                    subtitle = tr("GTT, MaTO, OpenStreetMap, MapLibre e font open source", "GTT, MaTO, OpenStreetMap, MapLibre & open-source fonts"),
-                    icon = Icons.Rounded.Info,
-                    restingShape = expressiveGroupedShape(3, 4, outerRadius = 24.dp, innerRadius = 6.dp),
-                    testTag = "settings_credits_button",
-                    onClick = onOpenCredits,
                 )
             }
         } else {
@@ -801,37 +792,35 @@ internal fun SettingsAdvancedSections(
         }
     }
 
-    if (!isExpressive) {
-        val creditsInt = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .glassInteractive(creditsInt, enableHoverScale = false, onClick = onOpenCredits)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .testTag("settings_credits_button"),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Info,
-                contentDescription = null,
-                tint = TextSubtitle,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = tr("Crediti, fonti dati e licenze", "Credits, data sources & licenses"),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSubtitle,
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = TextSubtitle,
-                modifier = Modifier.size(14.dp),
-            )
-        }
+    val creditsInt = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .glassInteractive(creditsInt, enableHoverScale = false, onClick = onOpenCredits)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .testTag("settings_credits_button"),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Info,
+            contentDescription = null,
+            tint = TextSubtitle,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = tr("Crediti, fonti dati e licenze", "Credits, data sources & licenses"),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSubtitle,
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = TextSubtitle,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }

@@ -85,7 +85,9 @@ import com.tobus.data.network.UpdateInstallState
 import com.tobus.ui.components.LinePickerSheet
 import com.tobus.ui.components.UpdateAvailableDialog
 import java.io.File
+import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassSpring
@@ -527,6 +529,7 @@ private fun WidgetLinePickerHost(
         favoriteLines = pickerState.favoriteLines,
         favoriteStops = favoriteStops,
         defaultSettings = defaultSettings,
+        isSquareWidget = previewSize.isSquare,
         isLoadingLines = pickerState.isLoadingLines,
         lineCatalogError = pickerState.lineCatalogError,
         onConfirmConfig = onConfirmConfig,
@@ -823,6 +826,16 @@ internal fun GlassNavigationRail(
         )
     }
 
+    val expressiveRailChrome = if (isExpressive) {
+        expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.PRIMARY_TONAL,
+            isLightBasemap = isLightMapVisible,
+            shadowElevationOverride = 10.dp,
+        )
+    } else {
+        null
+    }
+
     Box(
         modifier = modifier
             .statusBarsPadding()
@@ -834,13 +847,13 @@ internal fun GlassNavigationRail(
             modifier = Modifier.width(if (isExpressive) 96.dp else 88.dp),
             shape = if (isExpressive) RoundedCornerShape(36.dp) else NavRailShape,
             color = when {
-                isExpressive -> colorScheme.primaryContainer
+                expressiveRailChrome != null -> expressiveRailChrome.containerColor
                 isLightMapVisible -> com.tobus.ui.theme.OverlayPillLightMapFill
                 else -> SmokedGlassFill
             },
-            shadowElevation = if (isExpressive) 10.dp else 0.dp,
-            border = if (isExpressive) {
-                null
+            shadowElevation = expressiveRailChrome?.shadowElevation ?: 0.dp,
+            border = if (expressiveRailChrome != null) {
+                BorderStroke(expressiveRailChrome.borderWidth, expressiveRailChrome.borderColor)
             } else {
                 BorderStroke(1.2.dp, NavGlassRimBrush)
             },

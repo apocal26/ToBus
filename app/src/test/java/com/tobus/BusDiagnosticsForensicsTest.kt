@@ -1032,4 +1032,281 @@ class BusDiagnosticsForensicsTest {
             GttFleetAnalyzer.assess(outerLoop45s, sampleRoute, baseNowMillis).isAtTerminus,
         )
     }
+
+    @Test
+    fun divergingBusOneProxy_cannotHijackGttOrCorruptDirectionAndCapolinea() {
+        // Reproduces exact Line 12 #9069 log (2026-12-09 18:38:05..18:39:00):
+        // - GTT Official (age=12s) + MaTO retained (dist=0m) agree at 45.06324, 7.65947 brg=30° (dir=0)
+        // - BusOne Proxy (age=2s) reports stale/opposite run 533m away at 45.05905, 7.65615 brg=207° (dir=1)
+        val gttTrue = makeBus(
+            id = "9069",
+            line = "12",
+            lat = 45.06324,
+            lon = 7.65947,
+            ageSec = 12L,
+            sourceName = "GTT Ufficiale",
+            sources = setOf("GTT Ufficiale"),
+        ).copy(bearing = 30f, directionId = null, tripId = null)
+
+        val matoRetained = makeBus(
+            id = "9069",
+            line = "12",
+            lat = 45.06324,
+            lon = 7.65947,
+            ageSec = 75L,
+            sourceName = "MaTO Live",
+            sources = setOf("MaTO Live"),
+            isRetained = true,
+        ).copy(bearing = 30f, directionId = 0, tripId = "TRIP_DIR0")
+
+        val busOneOpposite = makeBus(
+            id = "9069",
+            line = "12",
+            lat = 45.05905,
+            lon = 7.65615,
+            ageSec = 2L,
+            sourceName = "BusOne Proxy",
+            sources = setOf("BusOne Proxy"),
+        ).copy(bearing = 207f, directionId = 1, stopId = "OPP_STOP", tripId = "TRIP_DIR1")
+
+        // Degraded BusOne health vs healthy GTT (from report: BusOne 189 mov / 260 stuck, GTT 402 mov / 44 stuck)
+        val gttReport = com.tobus.data.network.SourceHealthReport(
+            sourceName = "GTT Ufficiale",
+            status = com.tobus.data.network.SourceMotionStatus.MOVING,
+            fleetFrozen = false,
+            focusLineFrozen = false,
+            observedNonDepotCount = 446,
+            movingCount = 402,
+            frozenDurationSeconds = 0L,
+            confirmedMovingVehicleIds = setOf("9069"),
+            stuckVehicleIds = emptySet(),
+            latestPositions = mapOf("9069" to (45.06324 to 7.65947)),
+        )
+        val busOneReport = com.tobus.data.network.SourceHealthReport(
+            sourceName = "BusOne Proxy",
+            status = com.tobus.data.network.SourceMotionStatus.MOVING,
+            fleetFrozen = false,
+            focusLineFrozen = false,
+            observedNonDepotCount = 449,
+            movingCount = 189,
+            frozenDurationSeconds = 0L,
+            confirmedMovingVehicleIds = emptySet(),
+            stuckVehicleIds = List(260) { "S$it" }.toSet(),
+            latestPositions = mapOf("9069" to (45.05905 to 7.65615)),
+        )
+        val reports = mapOf("GTT Ufficiale" to gttReport, "BusOne Proxy" to busOneReport)
+
+        val mergedPoll1 = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(gttTrue),
+            busOneVehicles = listOf(busOneOpposite),
+            nowMillis = baseNowMillis,
+            focusLine = "12",
+            sourceReports = reports,
+            matoRetainedCandidates = listOf(matoRetained),
+        ).single()
+
+        assertEquals("GTT Ufficiale", mergedPoll1.sourceName)
+        assertEquals(45.06324, mergedPoll1.latitude, 0.0001)
+        assertEquals(30f, mergedPoll1.bearing ?: -1f, 0.01f)
+        assertEquals(0, mergedPoll1.directionId)
+        assertEquals("TRIP_DIR0", mergedPoll1.tripId)
+        assertEquals("S2", mergedPoll1.stopId)
+
+        // Even WITHOUT MaTO retained, GTT (moving, brg=30°, null directionId/stopId) winning over 25s-older
+        // diverging BusOne (brg=207°, dir=1, stop=OPP_STOP) must NEVER borrow BusOne's directionId/stopId/tripId!
+        val gttAloneFresh = gttTrue.copy(timestampSeconds = (baseNowMillis / 1000L) - 5L, stopId = null)
+        val busOneOlder = busOneOpposite.copy(timestampSeconds = (baseNowMillis / 1000L) - 30L)
+        val mergedNoMato = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(gttAloneFresh),
+            busOneVehicles = listOf(busOneOlder),
+            nowMillis = baseNowMillis,
+            focusLine = "12",
+            sourceReports = reports,
+        ).single()
+        assertEquals("GTT Ufficiale", mergedNoMato.sourceName)
+        assertNull("Must NOT bleed opposite-direction directionId across 533m divergence", mergedNoMato.directionId)
+        assertNull("Must NOT bleed opposite-direction stopId across 533m divergence", mergedNoMato.stopId)
+        assertNull("Must NOT bleed opposite-direction tripId across 533m divergence", mergedNoMato.tripId)
+
+        // Cold-start edge case: even if previousPoses held a solo BusOne pose 2s ago,
+        // MaTO-corroborated GTT must NOT be locked out by Priority 0 kinematic_plausibility!
+        val badBusOnePose = GttVehicleMergeEngine.VehicleKinematicPose(
+            lineCode = "12",
+            lat = 45.05905,
+            lon = 7.65615,
+            timestampSeconds = (baseNowMillis / 1000L) - 4L,
+            observedAtMillis = baseNowMillis - 2_000L,
+            sourceName = "BusOne Proxy",
+        )
+        val recoveredFromBadPose = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(gttTrue.copy(timestampSeconds = (baseNowMillis / 1000L) - 14L)),
+            busOneVehicles = listOf(busOneOpposite.copy(timestampSeconds = (baseNowMillis / 1000L) - 4L)),
+            nowMillis = baseNowMillis,
+            focusLine = "12",
+            sourceReports = reports,
+            previousPoses = mapOf("9069" to badBusOnePose),
+            matoRetainedCandidates = listOf(matoRetained),
+        ).single()
+        assertEquals("GTT Ufficiale", recoveredFromBadPose.sourceName)
+        assertEquals(45.06324, recoveredFromBadPose.latitude, 0.0001)
+
+        // Contrast: when GTT IS frozen and BusOne IS moving, healthy BusOne failover STILL wins!
+        val frozenGttReports = mapOf(
+            "GTT Ufficiale" to gttReport.copy(
+                fleetFrozen = true,
+                status = com.tobus.data.network.SourceMotionStatus.FROZEN,
+                confirmedMovingVehicleIds = emptySet(),
+            ),
+            "BusOne Proxy" to busOneReport.copy(
+                confirmedMovingVehicleIds = setOf("9069"),
+                stuckVehicleIds = emptySet(),
+            ),
+        )
+        val frozenFailover = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(gttTrue),
+            busOneVehicles = listOf(busOneOpposite),
+            nowMillis = baseNowMillis,
+            focusLine = "12",
+            sourceReports = frozenGttReports,
+        ).single()
+        assertEquals("BusOne Proxy", frozenFailover.sourceName)
+    }
+
+    @Test
+    fun safetyAudit_fastDriftEnrichment_sharpCurveHandover_andMatoGttGuard() {
+        // 1. Fast aligned bus: MaTO (age=2s) + GTT (age=22s) ~210m apart along same heading -> STILL enriches trip metadata
+        val matoFast = makeBus(
+            id = "9014",
+            line = "12",
+            lat = 45.05190, // ~212m north of GTT
+            lon = 7.65156,
+            ageSec = 2L,
+            sourceName = "MaTO Live",
+            sources = setOf("MaTO Live"),
+        ).copy(bearing = 5f, directionId = null, tripId = null, stopId = null, nextStopId = null)
+        val gttFastLag = makeBus(
+            id = "9014",
+            line = "12",
+            lat = 45.05000,
+            lon = 7.65156,
+            ageSec = 22L,
+            sourceName = "GTT Ufficiale",
+            sources = setOf("GTT Ufficiale"),
+        ).copy(bearing = 5f, directionId = 0, tripId = "TRIP_FAST_0", stopId = "STOP_A", nextStopId = "STOP_B")
+
+        val mergedFastEnriched = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(matoFast),
+            gttVehicles = listOf(gttFastLag),
+            busOneVehicles = emptyList(),
+            nowMillis = baseNowMillis,
+            focusLine = "12",
+        ).single()
+        assertEquals("MaTO Live", mergedFastEnriched.sourceName)
+        assertEquals("TRIP_FAST_0", mergedFastEnriched.tripId)
+        assertEquals(0, mergedFastEnriched.directionId)
+        assertEquals("STOP_A", mergedFastEnriched.stopId)
+        assertEquals("STOP_B", mergedFastEnriched.nextStopId)
+
+        // 2. Sharp hairpin curve (>= 110° angle change): BusOne IS confirmed moving at 2s age,
+        //    while uncorroborated GTT is NOT moving at 42s age (~200m back) -> BusOne fresher_timestamp wins!
+        val gttBeforeCurve = makeBus(
+            id = "9022",
+            line = "12",
+            lat = 45.05000,
+            lon = 7.65156,
+            ageSec = 42L,
+            sourceName = "GTT Ufficiale",
+            sources = setOf("GTT Ufficiale"),
+        ).copy(bearing = 10f, directionId = 0)
+        val busOneAroundHairpin = makeBus(
+            id = "9022",
+            line = "12",
+            lat = 45.05185, // ~206m away
+            lon = 7.65156,
+            ageSec = 2L,
+            sourceName = "BusOne Proxy",
+            sources = setOf("BusOne Proxy"),
+        ).copy(bearing = 185f, directionId = 0)
+        val curveReports = mapOf(
+            "GTT Ufficiale" to com.tobus.data.network.SourceHealthReport(
+                sourceName = "GTT Ufficiale",
+                status = com.tobus.data.network.SourceMotionStatus.MOVING,
+                fleetFrozen = false,
+                focusLineFrozen = false,
+                observedNonDepotCount = 400,
+                movingCount = 350,
+                frozenDurationSeconds = 0L,
+                confirmedMovingVehicleIds = emptySet(),
+                stuckVehicleIds = emptySet(),
+                latestPositions = mapOf("9022" to (45.05000 to 7.65156)),
+            ),
+            "BusOne Proxy" to com.tobus.data.network.SourceHealthReport(
+                sourceName = "BusOne Proxy",
+                status = com.tobus.data.network.SourceMotionStatus.MOVING,
+                fleetFrozen = false,
+                focusLineFrozen = false,
+                observedNonDepotCount = 400,
+                movingCount = 350,
+                frozenDurationSeconds = 0L,
+                confirmedMovingVehicleIds = setOf("9022"),
+                stuckVehicleIds = emptySet(),
+                latestPositions = mapOf("9022" to (45.05185 to 7.65156)),
+            ),
+        )
+        val mergedCurve = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = listOf(gttBeforeCurve),
+            busOneVehicles = listOf(busOneAroundHairpin),
+            nowMillis = baseNowMillis,
+            focusLine = "12",
+            sourceReports = curveReports,
+        ).single()
+        assertEquals("BusOne Proxy", mergedCurve.sourceName)
+        assertEquals(45.05185, mergedCurve.latitude, 0.0001)
+
+        // 3. MaTO (age=28s) + GTT (age=12s) corroborated at exact same spot: Priority 3 puts MaTO(28s) as existing;
+        //    diverging opposite BusOne (age=2s, 533m away) has leadSec=26s > 25s over MaTO, yet must STILL be guarded!
+        val mato28 = makeBus(
+            id = "9069",
+            line = "12",
+            lat = 45.06324,
+            lon = 7.65947,
+            ageSec = 28L,
+            sourceName = "MaTO Live",
+            sources = setOf("MaTO Live"),
+        ).copy(bearing = 30f, directionId = 0, tripId = "TRIP_DIR0")
+        val gtt12 = mato28.copy(
+            timestampSeconds = (baseNowMillis / 1000L) - 12L,
+            sourceName = "GTT Ufficiale",
+            contributingSources = setOf("GTT Ufficiale"),
+        )
+        val busOneBogus2 = makeBus(
+            id = "9069",
+            line = "12",
+            lat = 45.05905,
+            lon = 7.65615,
+            ageSec = 2L,
+            sourceName = "BusOne Proxy",
+            sources = setOf("BusOne Proxy"),
+        ).copy(bearing = 207f, directionId = 1, tripId = "TRIP_DIR1")
+        val mergedMatoGttGuard = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = listOf(mato28),
+            gttVehicles = listOf(gtt12),
+            busOneVehicles = listOf(busOneBogus2),
+            nowMillis = baseNowMillis,
+            focusLine = "12",
+            sourceReports = mapOf(
+                "GTT Ufficiale" to curveReports["GTT Ufficiale"]!!.copy(confirmedMovingVehicleIds = setOf("9069")),
+                "BusOne Proxy" to curveReports["BusOne Proxy"]!!.copy(confirmedMovingVehicleIds = emptySet()),
+            ),
+        ).single()
+        assertEquals("MaTO Live", mergedMatoGttGuard.sourceName)
+        assertEquals(45.06324, mergedMatoGttGuard.latitude, 0.0001)
+        assertEquals(0, mergedMatoGttGuard.directionId)
+    }
 }
+

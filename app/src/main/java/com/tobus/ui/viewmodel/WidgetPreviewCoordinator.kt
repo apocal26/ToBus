@@ -62,14 +62,25 @@ internal class WidgetPreviewCoordinator(
         includeAlerts: Boolean = false,
         rescheduleInterval: RefreshInterval? = null,
         forceNetwork: Boolean = false,
+        immediateThemeSync: Boolean = false,
     ) {
         if (rescheduleInterval != null) {
             BusMapWidgetProvider.schedulePeriodicUpdates(appContext, rescheduleInterval)
         }
+        val doForce = forceNetwork || rescheduleInterval != null
+        if (immediateThemeSync && !doForce) {
+            pendingMapUpdate.set(false)
+            pendingStopsUpdate.set(false)
+            pendingAlertsUpdate.set(false)
+            widgetUpdateJob?.cancel()
+            widgetUpdateJob = scope.launch(Dispatchers.IO) {
+                BusMapWidgetProvider.syncAllWidgetsThemeFromCache(appContext)
+            }
+            return
+        }
         if (includeMap) pendingMapUpdate.set(true)
         if (includeStops) pendingStopsUpdate.set(true)
         if (includeAlerts) pendingAlertsUpdate.set(true)
-        val doForce = forceNetwork || rescheduleInterval != null
 
         widgetUpdateJob?.cancel()
         widgetUpdateJob = scope.launch(Dispatchers.IO) {

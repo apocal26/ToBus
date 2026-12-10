@@ -3,6 +3,7 @@ package com.tobus.data.network
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.DataSourceStatus
+import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.TripDelayInfo
 
@@ -678,23 +679,61 @@ internal object GttVehicleMergeEngine {
             val existingNotStaleVsV = existing.timestampSeconds <= 0L || v.timestampSeconds <= 0L ||
                 (v.timestampSeconds - existing.timestampSeconds) <= MOVING_BEATS_STUCK_MAX_LAG_SECONDS
 
+            val vHasMatoCorroboration = "MaTO Live" in v.contributingSources && v.contributingSources.size >= 2
+            val existingHasMatoCorroboration = "MaTO Live" in existing.contributingSources && existing.contributingSources.size >= 2
+            val vIsSoloBusOne = v.sourceName == "BusOne Proxy" && v.contributingSources.size <= 1
+            val existingIsSoloBusOne = existing.sourceName == "BusOne Proxy" && existing.contributingSources.size <= 1
+
             val vCanBeatExistingByKinematics = existingImplausible && !vImplausible &&
-                !GttVehicleMergeKinematics.isOlderConsistentFallback(older = v, newer = existing, distMeters = distMeters)
+                !GttVehicleMergeKinematics.isOlderConsistentFallback(older = v, newer = existing, distMeters = distMeters) &&
+                !(existingHasMatoCorroboration && vIsSoloBusOne)
             val existingCanBeatVByKinematics = vImplausible && !existingImplausible &&
-                !GttVehicleMergeKinematics.isOlderConsistentFallback(older = existing, newer = v, distMeters = distMeters)
+                !GttVehicleMergeKinematics.isOlderConsistentFallback(older = existing, newer = v, distMeters = distMeters) &&
+                !(vHasMatoCorroboration && existingIsSoloBusOne)
+
+            val sameLineMerge = v.lineCode.equals(existing.lineCode, ignoreCase = true)
+            val rawBearingsOppose = v.bearing != null && existing.bearing != null &&
+                GttFleetAnalyzer.angleDiffDeg(v.bearing.toDouble(), existing.bearing.toDouble()) >= 110.0
+
+            fun shouldGuardGttAgainstBusOneFresherTimestamp(
+                gtt: BusVehicle,
+                busOne: BusVehicle,
+                gttMoving: Boolean,
+                busOneMoving: Boolean,
+                gttRep: SourceHealthReport?,
+                busOneRep: SourceHealthReport?,
+            ): Boolean {
+                if (!sameLineMerge || distMeters < 180.0) return false
+                if (busOne.timestampSeconds <= 0L || gtt.timestampSeconds <= 0L) return false
+                val leadSec = busOne.timestampSeconds - gtt.timestampSeconds
+                if (leadSec <= 0L) return false
+                val gttCorroboratedWithMato = "MaTO Live" in gtt.contributingSources && gtt.contributingSources.size >= 2
+                if (gttCorroboratedWithMato && leadSec < 90L && (!busOneMoving || rawBearingsOppose)) {
+                    return true
+                }
+                if (leadSec >= 75L) return false
+                val busOneDegradedVsHealthyGtt = busOneRep != null &&
+                    gttRep != null &&
+                    busOneRep.stuckVehicleIds.size > busOneRep.movingCount &&
+                    gttRep.movingCount > gttRep.stuckVehicleIds.size &&
+                    !busOneMoving
+                val opposingWhileNotOutMoving = rawBearingsOppose && (!busOneMoving || gttMoving)
+                return opposingWhileNotOutMoving || (gttMoving && !busOneMoving) || busOneDegradedVsHealthyGtt
+            }
 
             val existingIsMato = existing.sourceName == "MaTO Live"
             var winRule = "tie_breaker"
             val incomingWins = when {
                 // Priority 0: Kinematical plausibility against recent pose defeats a teleporting glitch source,
-                // without letting a 50-80s stale feed pull a fast-moving vehicle backwards into the past.
+                // without letting a 50-80s stale feed pull a fast-moving vehicle backwards into the past,
+                // and without letting a solo BusOne pose lock out a MaTO-corroborated pair.
                 vCanBeatExistingByKinematics -> { winRule = "kinematic_plausibility"; true }
                 existingCanBeatVByKinematics -> { winRule = "kinematic_plausibility"; false }
                 // Priority 1: Any non-frozen source beats a frozen source regardless of fake timestamps
                 existingFrozen && !vFrozen -> { winRule = "non_frozen_beats_frozen"; true }
                 vFrozen && !existingFrozen -> { winRule = "non_frozen_beats_frozen"; false }
                 // Priority 2: Confirmed real movement on this vehicle beats a stuck competitor ONLY if
-                // the moving source is not dramatically older (> 55s stale) than the competitor.
+                // the moving source is not dramatically older (> 30s stale) than the competitor.
                 vMoving && existingStuck && coordsDiverge && vNotStaleVsExisting -> {
                     winRule = "moving_beats_stuck"
                     true
@@ -710,10 +749,54 @@ internal object GttVehicleMergeEngine {
                         v.timestampSeconds >= existing.timestampSeconds - MATO_PRECEDENCE_WINDOW_SECONDS
                 }
                 existingIsMato && !isMato -> {
-                    winRule = "mato_precedence_window"
-                    v.timestampSeconds > existing.timestampSeconds + MATO_PRECEDENCE_WINDOW_SECONDS
+                    if (v.sourceName == "BusOne Proxy" &&
+                        "GTT Ufficiale" in existing.contributingSources &&
+                        shouldGuardGttAgainstBusOneFresherTimestamp(
+                            gtt = existing,
+                            busOne = v,
+                            gttMoving = existingMoving,
+                            busOneMoving = vMoving,
+                            gttRep = existingReport,
+                            busOneRep = vReport,
+                        )
+                    ) {
+                        winRule = "gtt_official_guarded"
+                        false
+                    } else {
+                        winRule = "mato_precedence_window"
+                        v.timestampSeconds > existing.timestampSeconds + MATO_PRECEDENCE_WINDOW_SECONDS
+                    }
                 }
-                // Priority 4: Fresher timestamp, then source quality tie-breaker
+                // Priority 4: Guard GTT Official (+ MaTO corroboration) against diverging/opposite-run BusOne
+                // proxy timestamp leads before falling back to raw fresher_timestamp comparison.
+                v.sourceName == "BusOne Proxy" &&
+                    existing.sourceName == "GTT Ufficiale" &&
+                    v.timestampSeconds > existing.timestampSeconds &&
+                    shouldGuardGttAgainstBusOneFresherTimestamp(
+                        gtt = existing,
+                        busOne = v,
+                        gttMoving = existingMoving,
+                        busOneMoving = vMoving,
+                        gttRep = existingReport,
+                        busOneRep = vReport,
+                    ) -> {
+                    winRule = "gtt_official_guarded"
+                    false
+                }
+                existing.sourceName == "BusOne Proxy" &&
+                    v.sourceName == "GTT Ufficiale" &&
+                    existing.timestampSeconds > v.timestampSeconds &&
+                    shouldGuardGttAgainstBusOneFresherTimestamp(
+                        gtt = v,
+                        busOne = existing,
+                        gttMoving = vMoving,
+                        busOneMoving = existingMoving,
+                        gttRep = vReport,
+                        busOneRep = existingReport,
+                    ) -> {
+                    winRule = "gtt_official_guarded"
+                    true
+                }
                 v.timestampSeconds != existing.timestampSeconds -> {
                     winRule = "fresher_timestamp"
                     v.timestampSeconds > existing.timestampSeconds
@@ -732,7 +815,7 @@ internal object GttVehicleMergeEngine {
             val loserStuck = if (incomingWins) existingStuck else vStuck
             val loserImplausible = if (incomingWins) existingImplausible else vImplausible
             val movingBeatStuckHere = winRule == "moving_beats_stuck" && winnerMoving && loserStuck
-            val loserStaleDiverged = (loserFrozen || movingBeatStuckHere || loserImplausible) && coordsDiverge
+            val loserStaleDiverged = (loserFrozen || movingBeatStuckHere || loserImplausible || winRule == "gtt_official_guarded") && coordsDiverge
 
             val sameLine = winner.lineCode.equals(loser.lineCode, ignoreCase = true)
             val ageDeltaSec = if (winner.timestampSeconds > 0L && loser.timestampSeconds > 0L) {
@@ -748,6 +831,7 @@ internal object GttVehicleMergeEngine {
                 loserImplausible ||
                 winRule == "kinematic_plausibility" ||
                 winRule == "non_frozen_beats_frozen" ||
+                winRule == "gtt_official_guarded" ||
                 distMeters >= expectedNormalDriftMeters
             if (onDecision != null && (isFocusedLine(winner.lineCode) || isFocusedLine(loser.lineCode)) && isSignificantConflict) {
                 val wAge = winner.gpsAgeSeconds(nowMillis)
@@ -790,6 +874,7 @@ internal object GttVehicleMergeEngine {
 
             val loserCanCorroborateSameLine = !loserFrozen &&
                 !loserImplausible &&
+                (!rawBearingsOppose || distMeters < 250.0) &&
                 distMeters <= SAME_LINE_CORROBORATION_MAX_DIST_METERS
 
             val mergedBus = if (winner.lineCode.equals(loser.lineCode, ignoreCase = true)) {
@@ -808,7 +893,11 @@ internal object GttVehicleMergeEngine {
                         },
                     )
                 } else if (loserStaleDiverged || (loserFromRetained && coordsDiverge)) {
-                    val allowTripBorrow = !loserFromRetained && distMeters < 800.0
+                    val maxExpectedSameTripDriftMeters = (140.0 + ageDeltaSec * 12.0).coerceAtMost(450.0)
+                    val allowTripBorrow = !loserFromRetained &&
+                        winRule != "gtt_official_guarded" &&
+                        !rawBearingsOppose &&
+                        distMeters <= maxExpectedSameTripDriftMeters
                     val keepCorroboration = loserFromRetained || loserCanCorroborateSameLine
                     winner.copy(
                         vehicleId = preferredPhysicalId,
@@ -822,20 +911,33 @@ internal object GttVehicleMergeEngine {
                         tripId = winner.tripId ?: if (allowTripBorrow) loser.tripId else null,
                     )
                 } else {
+                    val maxExpectedSameTripDriftMeters = (140.0 + ageDeltaSec * 12.0).coerceAtMost(450.0)
                     val allowBearingBorrow = !(
-                        (coordsDiverge && ageDeltaSec >= 60L) ||
+                        rawBearingsOppose ||
+                            (coordsDiverge && ageDeltaSec >= 60L) ||
+                            distMeters >= 240.0 ||
                             ageDeltaSec >= 180L
                         )
+                    val allowMetadataBorrow = !(
+                        rawBearingsOppose ||
+                            distMeters > maxExpectedSameTripDriftMeters ||
+                            ageDeltaSec >= 180L
+                        )
+                    val keepCorroboration = loserCanCorroborateSameLine
                     winner.copy(
                         vehicleId = preferredPhysicalId,
                         label = preferredLabel,
-                        contributingSources = winner.contributingSources + loser.contributingSources,
-                        directionId = winner.directionId ?: loser.directionId,
+                        contributingSources = if (keepCorroboration) {
+                            winner.contributingSources + loser.contributingSources
+                        } else {
+                            winner.contributingSources
+                        },
+                        directionId = winner.directionId ?: if (allowMetadataBorrow) loser.directionId else null,
                         bearing = winner.bearing ?: if (allowBearingBorrow) loser.bearing else null,
-                        speedKmh = winner.speedKmh ?: loser.speedKmh,
-                        stopId = winner.stopId ?: loser.stopId,
-                        nextStopId = winner.nextStopId ?: loser.nextStopId,
-                        tripId = winner.tripId ?: loser.tripId,
+                        speedKmh = winner.speedKmh ?: if (allowMetadataBorrow) loser.speedKmh else null,
+                        stopId = winner.stopId ?: if (allowMetadataBorrow) loser.stopId else null,
+                        nextStopId = winner.nextStopId ?: if (allowMetadataBorrow) loser.nextStopId else null,
+                        tripId = winner.tripId ?: if (allowMetadataBorrow) loser.tripId else null,
                         delaySeconds = winner.delaySeconds ?: loser.delaySeconds,
                     )
                 }

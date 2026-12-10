@@ -21,6 +21,7 @@ import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
+import com.tobus.data.model.WidgetThemeMode
 import com.tobus.data.model.tr
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
@@ -230,6 +231,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         const val EXTRA_PINNED_CAMERA_MODE = "extra_pinned_camera_mode"
         const val EXTRA_PINNED_RADIUS = "extra_pinned_radius"
         const val EXTRA_PINNED_ANCHOR_STOP = "extra_pinned_anchor_stop"
+        const val EXTRA_PINNED_THEME = "extra_pinned_theme"
         const val EXTRA_IS_SQUARE = "extra_is_square"
         internal const val EXTRA_MANUAL_TAP = "extra_manual_tap"
         private const val PERIODIC_REQUEST_CODE = 4041
@@ -344,6 +346,22 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
         }
 
         /**
+         * Immediate theme/palette re-render across all installed widgets (Map, Stops, Alerts)
+         * using cached data so visual style switches never wait or get dropped while offline.
+         */
+        fun syncAllWidgetsThemeFromCache(context: Context) {
+            val appContext = context.applicationContext
+            widgetScope.launch {
+                BusMapWidgetUpdater.refreshAllInstalledWidgets(
+                    context = appContext,
+                    showLoadingFeedback = false,
+                    useCachedOnly = true,
+                    forceThemeSync = true,
+                )
+            }
+        }
+
+        /**
          * Immediately updates a freshly configured or reconfigured map widget:
          * first pushes its new line badge synchronously so the Home Screen never looks blank,
          * then loads live positions and renders the full HiDPI map bitmap in the background.
@@ -367,7 +385,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             val currentSettings = prefs.currentSettings()
             schedulePeriodicUpdates(appContext, currentSettings.refreshInterval)
 
-            // Instant lightweight badge update while live map bitmap renders
+            // Instant lightweight badge & chrome update while live map bitmap renders
             val palette = currentSettings.routeColorPalette
             val effectiveDir = config?.directionFilter ?: WidgetDirectionFilter.BOTH
             val useSecondaryBadge = currentSettings.colorByDirection && effectiveDir == WidgetDirectionFilter.DIR_1
@@ -375,15 +393,20 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             val layoutRes = if (isSquare) R.layout.widget_bus_map_square else R.layout.widget_bus_map
             val initialViews = RemoteViews(appContext.packageName, layoutRes).apply {
                 setTextViewText(R.id.widget_line_badge, cleanLine)
-                setInt(
-                    R.id.widget_line_badge,
-                    "setBackgroundResource",
-                    if (useSecondaryBadge) palette.widgetSecondaryBadgeRes else palette.widgetPrimaryBadgeRes,
-                )
-                setTextColor(
-                    R.id.widget_line_badge,
-                    if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb,
-                )
+                if (WidgetExpressiveTheme.isExpressive(currentSettings)) {
+                    WidgetExpressiveTheme.applyMapWidgetChrome(
+                        context = appContext,
+                        views = this,
+                        useSecondaryBadge = useSecondaryBadge,
+                        themeMode = config?.themeMode ?: WidgetThemeMode.AUTO,
+                    )
+                } else {
+                    WidgetExpressiveTheme.restoreLiquidGlassMapChrome(
+                        views = this,
+                        palette = palette,
+                        useSecondaryBadge = useSecondaryBadge,
+                    )
+                }
                 setTextViewText(R.id.widget_status_text, if (isSquare) "…" else tr("Aggiorno…", "Updating…"))
             }
             runCatching { manager.partiallyUpdateAppWidget(appWidgetId, initialViews) }
@@ -554,6 +577,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                     effectiveConfig.cameraMode?.let { putExtra(EXTRA_PINNED_CAMERA_MODE, it.id) }
                     effectiveConfig.framingRadius?.let { putExtra(EXTRA_PINNED_RADIUS, it.id) }
                     effectiveConfig.anchorStopId?.let { putExtra(EXTRA_PINNED_ANCHOR_STOP, it) }
+                    putExtra(EXTRA_PINNED_THEME, effectiveConfig.themeMode.id)
                     putExtra(EXTRA_IS_SQUARE, square)
                 }
                 val mutableFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

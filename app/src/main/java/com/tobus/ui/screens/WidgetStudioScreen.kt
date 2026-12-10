@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.material3.Icon
@@ -62,8 +59,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -82,10 +77,8 @@ import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RefreshInterval
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
-import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.tr
-import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.preferences.ToBusConfigBackup
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.map.WidgetMapCameraAndScale
@@ -96,18 +89,15 @@ import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSettingsHeroHeader
 import com.tobus.ui.expressive.ExpressiveSettingsSectionHeader
 import com.tobus.ui.glass.GlassBand
-import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.HeroEntranceText
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.theme.AccentEmerald
+import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.GlassBandBorder
-import com.tobus.ui.theme.OverlayPillBorder
-import com.tobus.ui.theme.OverlayPillFill
 import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
@@ -245,8 +235,8 @@ fun WidgetStudioScreen(
     }
 
     val systemDark = isSystemInDarkTheme()
-    LaunchedEffect(uiState.settings.autoMapStyle, systemDark) {
-        if (uiState.widgetPreviewBitmap == null || uiState.settings.autoMapStyle) {
+    LaunchedEffect(uiState.settings.appVisualStyle, systemDark) {
+        if (uiState.widgetPreviewBitmap == null || uiState.settings.appVisualStyle != AppVisualStyle.LIQUID_GLASS || systemDark) {
             onEnsurePreviewRendered()
         }
     }
@@ -538,37 +528,14 @@ private fun LiveWidgetShowcaseBand(
     val aspectRatio = uiState.previewSize.widthDp.toFloat() / uiState.previewSize.heightDp.toFloat()
     val isSquare = uiState.previewSize.isSquare
 
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val isDarkSurface = ToBusThemeTokens.isDarkSurface
-    val colorScheme = MaterialTheme.colorScheme
     val isSystemDark = isSystemInDarkTheme()
-    val effectiveMapIsDark = uiState.settings.resolvedMapStyle(isSystemDark).isDark
-
-    val wallpaperBrush = remember(isExpressive, isDarkSurface, colorScheme) {
-        when {
-            isExpressive && !isDarkSurface -> Brush.linearGradient(
-                colors = listOf(
-                    colorScheme.primaryContainer.copy(alpha = 0.52f),
-                    colorScheme.surfaceContainerHighest,
-                    colorScheme.tertiaryContainer.copy(alpha = 0.50f),
-                ),
-            )
-            isExpressive -> Brush.linearGradient(
-                colors = listOf(
-                    colorScheme.surfaceContainerLowest,
-                    colorScheme.surfaceContainerLow,
-                    colorScheme.surfaceContainer,
-                ),
-            )
-            else -> Brush.linearGradient(
-                colors = listOf(Color(0xFF0E1626), Color(0xFF080A10), Color(0xFF142133)),
-            )
-        }
-    }
-    val stageShape = remember(isExpressive) { RoundedCornerShape(if (isExpressive) 24.dp else 20.dp) }
+    val effectiveMapIsDark = uiState.settings.resolvedWidgetMapStyle(isSystemDark).isDark
 
     val showcaseContent: @Composable ColumnScope.() -> Unit = {
-        // Simulated home screen backdrop adapting cleanly to Material Expressive Light/Dark & Liquid Glass
+        val isExpressive = ToBusThemeTokens.isExpressive
+        val wallpaperBrush = rememberWidgetPreviewWallpaperBrush()
+        val stageShape = remember(isExpressive) { RoundedCornerShape(if (isExpressive) 24.dp else 20.dp) }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -579,246 +546,69 @@ private fun LiveWidgetShowcaseBand(
                 .padding(horizontal = if (embeddedInSection) 12.dp else 16.dp, vertical = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedContent(
-                targetState = uiState.previewSize,
-                transitionSpec = {
-                    (fadeIn(tween(175, easing = FastOutSlowInEasing)) +
-                        scaleIn(initialScale = 0.97f, animationSpec = tween(190, easing = FastOutSlowInEasing)))
-                        .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
-                        .using(SizeTransform(clip = false))
-                },
-                contentAlignment = Alignment.Center,
-                label = "widget_preview_stage",
-            ) { targetPreview ->
-                when (targetPreview) {
-                    WidgetPreviewSize.STOPS_LIVE -> {
-                        StopsLiveWidgetPreviewCard(
-                            uiState = uiState,
-                            timeLabel = timeLabel,
-                            onRefreshPreview = onRefreshPreview,
-                        )
-                    }
-
-                    WidgetPreviewSize.ALERTS_LIVE -> {
-                        FavoriteAlertsWidgetPreviewCard(
-                            uiState = uiState,
-                            timeLabel = timeLabel,
-                            onRefreshPreview = onRefreshPreview,
-                        )
-                    }
-
-                    WidgetPreviewSize.MAP_LIVE -> {
-                        val displayedCount = remember(
-                            uiState.lineVehicles,
-                            uiState.routePatterns,
-                            uiState.settings.hideInactiveInWidget,
-                            uiState.nowMillis,
-                        ) {
-                            WidgetMapCameraAndScale.filterVehiclesForWidget(
-                                vehicles = uiState.lineVehicles,
-                                routePatterns = uiState.routePatterns,
-                                hideInactive = uiState.settings.hideInactiveInWidget,
-                                directionFilter = WidgetDirectionFilter.BOTH,
-                                nowMillis = uiState.nowMillis,
-                            ).size
-                        }
-
-                        val widgetPalette = uiState.settings.routeColorPalette
-                        val widgetPrimaryColor = if (isExpressive) colorScheme.primary else Color(widgetPalette.primaryArgb)
-                        val widgetOnPrimaryColor = if (isExpressive) colorScheme.onPrimary else Color(widgetPalette.onPrimaryArgb)
-                        val widgetTextPrimary = if (isExpressive) colorScheme.onSurface else Color.White
-                        val widgetTextSubtitle = if (isExpressive) colorScheme.onSurfaceVariant else Color(0xC7FFFFFF)
-                        val mapPillFill = when {
-                            isExpressive && !isDarkSurface -> colorScheme.surfaceContainerLowest
-                            isExpressive -> colorScheme.surfaceContainerHigh
-                            else -> OverlayPillFill
-                        }
-                        val mapPillBorder = if (isExpressive) {
-                            colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.55f else 0.72f)
-                        } else {
-                            OverlayPillBorder
-                        }
-                        val mapRefreshFill = if (isExpressive) colorScheme.primaryContainer else OverlayPillFill
-                        val mapRefreshInk = if (isExpressive) colorScheme.onPrimaryContainer else Color.White
-                        val mapLiveDotColor = if (isExpressive) ToBusThemeTokens.liveEmerald else AccentEmerald
-                        val mapCornerRadius = if (isExpressive) 28.dp else 26.dp
-                        val mapFrameBorderColor = if (isExpressive) {
-                            colorScheme.outlineVariant.copy(alpha = 0.42f)
-                        } else {
-                            Color(0x38FFFFFF)
-                        }
-                        val widgetDarkShimmer = remember {
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0x14FFFFFF),
-                                    Color(0x28FFFFFF),
-                                    Color(0x14FFFFFF),
-                                ),
+            // Only the widget card inside the stage reflects the device's OS theme,
+            // matching how default Android Home Screen widgets appear without jarring black framing.
+            ToBusTheme(
+                palette = uiState.settings.routeColorPalette,
+                visualStyle = uiState.settings.appVisualStyle,
+                darkThemeOverride = isSystemDark,
+            ) {
+                AnimatedContent(
+                    targetState = uiState.previewSize,
+                    transitionSpec = {
+                        (fadeIn(tween(175, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.97f, animationSpec = tween(190, easing = FastOutSlowInEasing)))
+                            .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
+                            .using(SizeTransform(clip = false))
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "widget_preview_stage",
+                ) { targetPreview ->
+                    when (targetPreview) {
+                        WidgetPreviewSize.STOPS_LIVE -> {
+                            StopsLiveWidgetPreviewCard(
+                                uiState = uiState,
+                                timeLabel = timeLabel,
+                                onRefreshPreview = onRefreshPreview,
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.96f)
-                                .aspectRatio(aspectRatio)
-                                .shadow(elevation = if (isExpressive) 6.dp else 16.dp, shape = RoundedCornerShape(mapCornerRadius))
-                                .clip(RoundedCornerShape(mapCornerRadius))
-                                .background(
-                                    if (isExpressive) {
-                                        colorScheme.surfaceContainerLow
-                                    } else if (effectiveMapIsDark) {
-                                        Color(0xFF12151C)
-                                    } else {
-                                        Color(0xFFECEFF3)
-                                    },
-                                )
-                                .border(1.dp, mapFrameBorderColor, RoundedCornerShape(mapCornerRadius)),
-                        ) {
-                            val bmp = uiState.widgetPreviewBitmap
-                            if (bmp != null && !bmp.isRecycled) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = stringResource(R.string.widget_description),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                                if (uiState.isRefreshing) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(if (ToBusThemeTokens.isDarkSurface) rememberGlassShimmerBrush() else widgetDarkShimmer),
-                                    )
-                                }
-                            } else {
-                                val shimmerBrush = if (ToBusThemeTokens.isDarkSurface) rememberGlassShimmerBrush() else widgetDarkShimmer
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(shimmerBrush)
-                                        .padding(14.dp),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.align(Alignment.Center),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        GlassShimmerBox(
-                                            modifier = Modifier
-                                                .width(96.dp)
-                                                .height(14.dp),
-                                            shape = RoundedCornerShape(999.dp),
-                                            brush = shimmerBrush,
-                                        )
-                                        GlassShimmerBox(
-                                            modifier = Modifier
-                                                .width(64.dp)
-                                                .height(10.dp),
-                                            shape = RoundedCornerShape(999.dp),
-                                            brush = shimmerBrush,
-                                        )
-                                    }
-                                }
-                            }
 
-                            // Top-left pill (mirrors actual RemoteViews in both Material Expressive & Liquid Glass)
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(if (isSquare) 8.dp else 10.dp)
-                                    .padding(end = if (isSquare) 42.dp else 52.dp)
-                                    .background(mapPillFill, RoundedCornerShape(999.dp))
-                                    .border(1.dp, mapPillBorder, RoundedCornerShape(999.dp))
-                                    .padding(
-                                        start = if (isSquare) 3.dp else 4.dp,
-                                        top = if (isSquare) 3.dp else 4.dp,
-                                        end = if (isSquare) 8.dp else 10.dp,
-                                        bottom = if (isSquare) 3.dp else 4.dp,
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .background(
-                                            widgetPrimaryColor,
-                                            RoundedCornerShape(999.dp),
-                                        )
-                                        .padding(horizontal = if (isSquare) 6.dp else 8.dp, vertical = 2.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = uiState.settings.selectedLine.ifBlank { "—" },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = widgetOnPrimaryColor,
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(if (isSquare) 6.dp else 8.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (isSquare) 6.dp else 7.dp)
-                                        .background(mapLiveDotColor, CircleShape),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                val isPreviewNonLive = GtfsRtProtobufParser.isNonLiveTrackedLine(uiState.settings.selectedLine)
-                                val isPreviewTram = isTurinTramLine(uiState.settings.selectedLine)
-                                val basePreviewStatus = when {
-                                    isSquare -> if (isPreviewNonLive && displayedCount == 0) "M1" else "$displayedCount"
-                                    isPreviewNonLive && displayedCount == 0 -> tr("Orari stimati", "Scheduled")
-                                    isPreviewTram && displayedCount == 0 -> tr("Nessun tram", "No trams")
-                                    isPreviewTram && displayedCount == 1 -> tr("1 tram", "1 tram")
-                                    isPreviewTram -> "$displayedCount ${tr("tram", "trams")}"
-                                    displayedCount == 0 -> tr("Nessun mezzo", "No buses")
-                                    displayedCount == 1 -> tr("1 mezzo", "1 bus")
-                                    else -> "$displayedCount ${tr("mezzi", "buses")}"
-                                }
-                                Text(
-                                    text = basePreviewStatus,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = widgetTextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                        WidgetPreviewSize.ALERTS_LIVE -> {
+                            FavoriteAlertsWidgetPreviewCard(
+                                uiState = uiState,
+                                timeLabel = timeLabel,
+                                onRefreshPreview = onRefreshPreview,
+                            )
+                        }
 
-                            // Top-right refresh circle
-                            val refreshInt = remember { MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(if (isSquare) 8.dp else 10.dp)
-                                    .size(if (isSquare) 30.dp else 34.dp)
-                                    .glassInteractive(refreshInt, onClick = onRefreshPreview)
-                                    .background(mapRefreshFill, CircleShape)
-                                    .then(
-                                        if (isExpressive) {
-                                            Modifier
-                                        } else {
-                                            Modifier.border(1.dp, OverlayPillBorder, CircleShape)
-                                        },
-                                    ),
-                                contentAlignment = Alignment.Center,
+                        WidgetPreviewSize.MAP_LIVE -> {
+                            val displayedCount = remember(
+                                uiState.lineVehicles,
+                                uiState.routePatterns,
+                                uiState.settings.hideInactiveInWidget,
+                                uiState.nowMillis,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = stringResource(R.string.widget_tap_to_refresh),
-                                    tint = mapRefreshInk,
-                                    modifier = Modifier.size(if (isSquare) 15.dp else 17.dp),
-                                )
+                                WidgetMapCameraAndScale.filterVehiclesForWidget(
+                                    vehicles = uiState.lineVehicles,
+                                    routePatterns = uiState.routePatterns,
+                                    hideInactive = uiState.settings.hideInactiveInWidget,
+                                    directionFilter = WidgetDirectionFilter.BOTH,
+                                    nowMillis = uiState.nowMillis,
+                                ).size
                             }
-
-                            // Bottom-left timestamp pill
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(if (isSquare) 8.dp else 10.dp)
-                                    .background(mapPillFill, RoundedCornerShape(999.dp))
-                                    .border(1.dp, mapPillBorder, RoundedCornerShape(999.dp))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = timeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = widgetTextSubtitle,
-                                )
-                            }
+                            MapLiveWidgetPreviewCard(
+                                lineCode = uiState.settings.selectedLine,
+                                isSquare = isSquare,
+                                aspectRatio = aspectRatio,
+                                bitmap = uiState.widgetPreviewBitmap,
+                                isRefreshing = uiState.isRefreshing,
+                                displayedCount = displayedCount,
+                                timeLabel = timeLabel,
+                                routeColorPalette = uiState.settings.routeColorPalette,
+                                effectiveMapIsDark = effectiveMapIsDark,
+                                onRefreshPreview = onRefreshPreview,
+                                modifier = Modifier.fillMaxWidth(0.96f),
+                            )
                         }
                     }
                 }

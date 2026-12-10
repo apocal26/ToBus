@@ -37,6 +37,7 @@ import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
+import com.tobus.data.model.WidgetThemeMode
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusPreferences
@@ -71,6 +72,7 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                         it.cameraMode?.name,
                         it.framingRadius?.name,
                         it.anchorStopId,
+                        it.themeMode.name,
                     )
                 }
             },
@@ -89,6 +91,9 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                         framingRadius = saved.getOrNull(3)
                             ?.let { name -> WidgetFramingRadius.entries.firstOrNull { it.name == name } },
                         anchorStopId = saved.getOrNull(4),
+                        themeMode = saved.getOrNull(5)
+                            ?.let { name -> WidgetThemeMode.entries.firstOrNull { it.name == name } }
+                            ?: WidgetThemeMode.AUTO,
                     )
                 }
             },
@@ -139,7 +144,8 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
         val appVisualStyle = currentSettings.appVisualStyle
         val isInitialDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val initialBarStyle = if (appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !isInitialDark) {
+        val effectiveInitialDark = currentSettings.resolvedMapStyle(isInitialDark).isDark
+        val initialBarStyle = if (appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveInitialDark) {
             SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         } else {
             SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -180,7 +186,8 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
 
         setContent {
             val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
-            val useLightBars = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !isSystemDark
+            val effectiveDark = currentSettings.resolvedMapStyle(isSystemDark).isDark
+            val useLightBars = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveDark
             LaunchedEffect(useLightBars) {
                 val barStyle = if (useLightBars) {
                     SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -193,7 +200,11 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                 )
             }
             CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
-            ToBusTheme(palette = activePalette, visualStyle = appVisualStyle) {
+            ToBusTheme(
+                palette = activePalette,
+                visualStyle = appVisualStyle,
+                darkThemeOverride = effectiveDark,
+            ) {
                 var lines by remember {
                     val snapshotLines = repo.getLastCachedSnapshot()?.availableLines.orEmpty()
                     val initial = if (snapshotLines.isNotEmpty()) {
@@ -285,6 +296,7 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                                             cameraMode = inheritedCam,
                                             framingRadius = prev?.framingRadius ?: WidgetFramingRadius.BALANCED,
                                             anchorStopId = null,
+                                            themeMode = prev?.themeMode ?: WidgetThemeMode.AUTO,
                                         )
                                     }
                                     showingLinePicker = false
@@ -318,6 +330,8 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                                     setResult(RESULT_CANCELED)
                                     finish()
                                 },
+                                settings = currentSettings,
+                                isSquareWidget = isSquareWidget,
                                 applyStatusBarPadding = true,
                                 modifier = Modifier.fillMaxSize(),
                             )

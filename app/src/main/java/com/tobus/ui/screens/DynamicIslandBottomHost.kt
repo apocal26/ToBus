@@ -99,6 +99,39 @@ fun CompactDynamicIslandDockAndInspector(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val stickyLineDirections = remember {
+        mutableMapOf<String, Triple<String, String?, Int>>()
+    }
+    val lineResolvedDirectionById = remember(isMapTabActive, uiState.lineVehicles, uiState.routePatterns) {
+        if (!isMapTabActive) {
+            emptyMap()
+        } else {
+            val activeIds = uiState.lineVehicles.mapTo(HashSet(uiState.lineVehicles.size)) { it.vehicleId }
+            stickyLineDirections.keys.retainAll(activeIds)
+            uiState.lineVehicles.associate { bus ->
+                val tripKey = bus.tripId?.trim()?.takeIf { it.isNotEmpty() }
+                val prevEntry = stickyLineDirections[bus.vehicleId]
+                val prevDir = if (
+                    prevEntry != null &&
+                    prevEntry.first.equals(bus.lineCode, ignoreCase = true) &&
+                    (tripKey == null || prevEntry.second == null || prevEntry.second == tripKey)
+                ) {
+                    prevEntry.third
+                } else {
+                    null
+                }
+                val resolved = GttFleetAnalyzer.resolveDirectionId(
+                    bus = bus,
+                    routePatterns = uiState.routePatterns,
+                    previousDirectionId = prevDir,
+                )
+                if (resolved != null) {
+                    stickyLineDirections[bus.vehicleId] = Triple(bus.lineCode, tripKey, resolved)
+                }
+                bus.vehicleId to resolved
+            }
+        }
+    }
     val stickyBusDirRef = remember {
         object {
             var vehicleId: String? = null
@@ -118,7 +151,9 @@ fun CompactDynamicIslandDockAndInspector(
                 uiState.lineVehicles.none { it.vehicleId == selBus.vehicleId }
             val activePatterns = if (isExternal) uiState.focusedExternalRoutePatterns else uiState.routePatterns
             val tripKey = selBus.tripId?.trim()?.takeIf { it.isNotEmpty() }
-            val prevDir = if (
+            val prevDir = if (!isExternal) {
+                lineResolvedDirectionById[selBus.vehicleId]
+            } else if (
                 stickyBusDirRef.vehicleId == selBus.vehicleId &&
                 stickyBusDirRef.lineCode.equals(selBus.lineCode, ignoreCase = true) &&
                 (tripKey == null || stickyBusDirRef.tripId == null || stickyBusDirRef.tripId == tripKey)
@@ -127,11 +162,15 @@ fun CompactDynamicIslandDockAndInspector(
             } else {
                 null
             }
-            val resolvedDirectionId = GttFleetAnalyzer.resolveDirectionId(
-                bus = selBus,
-                routePatterns = activePatterns,
-                previousDirectionId = prevDir,
-            ) ?: selBus.directionId
+            val resolvedDirectionId = if (!isExternal) {
+                lineResolvedDirectionById[selBus.vehicleId] ?: selBus.directionId
+            } else {
+                GttFleetAnalyzer.resolveDirectionId(
+                    bus = selBus,
+                    routePatterns = activePatterns,
+                    previousDirectionId = prevDir,
+                ) ?: selBus.directionId
+            }
             stickyBusDirRef.vehicleId = selBus.vehicleId
             stickyBusDirRef.lineCode = selBus.lineCode
             stickyBusDirRef.tripId = tripKey

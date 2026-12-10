@@ -133,6 +133,7 @@ fun WidgetLinePickerSheet(
     favoriteLines: List<String>,
     favoriteStops: List<FavoriteStop> = emptyList(),
     defaultSettings: UserWidgetSettings = UserWidgetSettings(),
+    isSquareWidget: Boolean = false,
     isLoadingLines: Boolean,
     lineCatalogError: String? = null,
     onConfirmConfig: (WidgetMapConfig) -> Unit,
@@ -224,6 +225,8 @@ fun WidgetLinePickerSheet(
                         onChangeLine = { chosenLine = null },
                         onConfirm = onConfirmConfig,
                         onClose = onDismiss,
+                        settings = defaultSettings,
+                        isSquareWidget = isSquareWidget,
                         applyStatusBarPadding = false,
                         modifier = Modifier.fillMaxSize(),
                     )

@@ -179,7 +179,7 @@ internal fun SelectedBusInspectorCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(headerDragModifier)
-                        .padding(start = 15.dp, top = 12.dp, end = 6.dp),
+                        .padding(start = 15.dp, top = 10.dp, end = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ExpressiveOrganicBadge(
@@ -187,6 +187,7 @@ internal fun SelectedBusInspectorCard(
                         containerColor = dirColors.container,
                         size = 42.dp,
                         animateKey = bus.vehicleId,
+                        modifier = Modifier.testTag("selected_bus_icon_badge"),
                     ) {
                         Icon(
                             imageVector = ToBusIcons.forVehicle(bus),
@@ -195,10 +196,10 @@ internal fun SelectedBusInspectorCard(
                             modifier = Modifier.size(21.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         // Line 1: Balanced Title + Line pill side-by-side (wraps gracefully only at extreme font scales)
                         FlowRow(
@@ -278,7 +279,8 @@ internal fun SelectedBusInspectorCard(
                                 },
                                 tint = if (isFollowingBus) followActiveColor else TextSubtitle.copy(alpha = 0.78f),
                                 iconSize = 18.dp,
-                                buttonSize = 40.dp,
+                                buttonWidth = 38.dp,
+                                buttonHeight = 36.dp,
                                 activeHaloColor = if (isFollowingBus) followActiveColor else Color.Unspecified,
                                 onClick = onRecenterBus,
                                 modifier = Modifier.testTag("follow_bus_button"),
@@ -289,7 +291,8 @@ internal fun SelectedBusInspectorCard(
                             contentDescription = stringResource(R.string.cd_close),
                             tint = TextSubtitle.copy(alpha = 0.88f),
                             iconSize = 16.dp,
-                            buttonSize = 40.dp,
+                            buttonWidth = 38.dp,
+                            buttonHeight = 36.dp,
                             showSubtleBackdrop = true,
                             onClick = onClose,
                             modifier = Modifier.testTag("close_bus_card_button"),
@@ -301,16 +304,18 @@ internal fun SelectedBusInspectorCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(headerDragModifier)
-                        .padding(start = 16.dp, top = 14.dp, end = 7.dp),
+                        .padding(start = 15.dp, top = 10.dp, end = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AccentIconBadge(
-                        icon = ToBusIcons.forVehicle(bus),
-                        accent = badgeAccent,
-                        size = 40.dp,
-                        iconSize = 20.dp,
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Box(modifier = Modifier.testTag("selected_bus_icon_badge")) {
+                        AccentIconBadge(
+                            icon = ToBusIcons.forVehicle(bus),
+                            accent = badgeAccent,
+                            size = 40.dp,
+                            iconSize = 20.dp,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -362,6 +367,7 @@ internal fun SelectedBusInspectorCard(
                         }
                         if (shortTerminus != null) {
                             Row(
+                                modifier = Modifier.testTag("selected_bus_direction_badge"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
@@ -383,6 +389,7 @@ internal fun SelectedBusInspectorCard(
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.width(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (onRecenterBus != null) {
                             StopHeaderGhostActionButton(
@@ -394,6 +401,8 @@ internal fun SelectedBusInspectorCard(
                                 },
                                 tint = if (isFollowingBus) badgeAccent else TextSubtitle.copy(alpha = 0.78f),
                                 iconSize = 18.dp,
+                                buttonWidth = 38.dp,
+                                buttonHeight = 36.dp,
                                 activeHaloColor = if (isFollowingBus) badgeAccent else Color.Unspecified,
                                 onClick = onRecenterBus,
                                 modifier = Modifier.testTag("follow_bus_button"),
@@ -404,6 +413,8 @@ internal fun SelectedBusInspectorCard(
                             contentDescription = stringResource(R.string.cd_close),
                             tint = TextSubtitle.copy(alpha = 0.88f),
                             iconSize = 16.dp,
+                            buttonWidth = 38.dp,
+                            buttonHeight = 36.dp,
                             showSubtleBackdrop = true,
                             onClick = onClose,
                             modifier = Modifier.testTag("close_bus_card_button"),

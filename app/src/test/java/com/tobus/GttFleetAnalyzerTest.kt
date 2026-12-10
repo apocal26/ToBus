@@ -841,6 +841,67 @@ class GttFleetAnalyzerTest {
         assertFalse(busOnLine12.isTram())
         assertEquals(ToBusIcons.DirectionsBus, ToBusIcons.forVehicle(busOnLine12))
     }
+
+    @Test
+    fun midRouteStationaryNoiseAndModerateCurveDoNotFlipDirectionOrTerminus() {
+        val dir0 = RoutePattern(
+            id = "12_0",
+            name = "ALLAMANO",
+            directionId = 0,
+            segments = listOf(listOf(GeoPoint(45.0350, 7.6450), GeoPoint(45.0500, 7.6450), GeoPoint(45.0650, 7.6450))),
+            stops = emptyList(),
+        )
+        val dir1 = RoutePattern(
+            id = "12_1",
+            name = "C.SO GIULIO CESARE",
+            directionId = 1,
+            segments = listOf(listOf(GeoPoint(45.0650, 7.6452), GeoPoint(45.0500, 7.6452), GeoPoint(45.0350, 7.6452))),
+            stops = emptyList(),
+        )
+        val patterns = listOf(dir0, dir1)
+
+        // 1. Mid-route bus stopped at traffic light (stationarySinceMillis != null) with inverted GPS compass noise (0°):
+        //    neither explicit declared=1 nor established previousDirectionId=1 must flip to 0!
+        val stoppedWithNoisyCompass = sampleBus(
+            id = "9069",
+            lat = 45.0500,
+            lon = 7.6451,
+            timestampSeconds = 1_700_000_000L,
+            stationarySinceMillis = 1_699_999_970_000L,
+        ).copy(bearing = 0f, speedKmh = 0f, directionId = 1)
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(stoppedWithNoisyCompass, patterns, previousDirectionId = 1))
+        assertEquals(
+            1,
+            GttFleetAnalyzer.resolveDirectionId(
+                stoppedWithNoisyCompass.copy(directionId = null),
+                patterns,
+                previousDirectionId = 1,
+            ),
+        )
+
+        // 2. Moving bus with previousDirectionId=1 momentarily wobbling ~118° off-track (~62° from dir0) -> holds 1
+        val curveWobble = sampleBus("9069", 45.0500, 7.6451, 1_700_000_000L).copy(
+            directionId = null,
+            bearing = 62f,
+            speedKmh = 20f,
+        )
+        assertEquals(1, GttFleetAnalyzer.resolveDirectionId(curveWobble, patterns, previousDirectionId = 1))
+
+        // 3. Same moving bus genuinely turning back North (0°) cleanly flips to 0
+        assertEquals(
+            0,
+            GttFleetAnalyzer.resolveDirectionId(curveWobble.copy(bearing = 0f), patterns, previousDirectionId = 1),
+        )
+
+        // 4. Accelerating away (>= 8 km/h) before anchorDist clears 22m (stationarySinceMillis still set):
+        //    active speed overrides stationary compass protection so valid reversals don't lag.
+        val acceleratingTurnaround = stoppedWithNoisyCompass.copy(
+            directionId = null,
+            bearing = 0f,
+            speedKmh = 18f,
+        )
+        assertEquals(0, GttFleetAnalyzer.resolveDirectionId(acceleratingTurnaround, patterns, previousDirectionId = 1))
+    }
 }
 
 

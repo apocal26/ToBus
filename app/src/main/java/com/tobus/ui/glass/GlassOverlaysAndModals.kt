@@ -75,9 +75,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
+import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.theme.OverlayCardDarkBottom
 import com.tobus.ui.theme.OverlayCardDarkTop
 import com.tobus.ui.theme.OverlayCardLightBottom
@@ -143,22 +145,36 @@ fun MapOverlayGlassPill(
     }
 
     if (isExpressive) {
-        val cs = MaterialTheme.colorScheme
+        val restingChrome = expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.NEUTRAL,
+            isLightBasemap = isLightBasemap,
+        )
+        val pressedChrome = expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.PRIMARY_TONAL,
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 2.dp,
+        )
         val cornerDp by animateDpAsState(
             targetValue = if (pressed) 16.dp else 30.dp,
             animationSpec = expressiveFastSpatial(),
             label = "exp_overlay_pill_corner",
         )
         val fill by animateColorAsState(
-            targetValue = if (pressed) cs.primaryContainer else cs.surfaceContainerHighest,
+            targetValue = if (pressed) pressedChrome.containerColor else restingChrome.containerColor,
             animationSpec = expressiveDefaultEffects(),
             label = "exp_overlay_pill_fill",
+        )
+        val borderColor by animateColorAsState(
+            targetValue = if (pressed) pressedChrome.borderColor else restingChrome.borderColor,
+            animationSpec = expressiveDefaultEffects(),
+            label = "exp_overlay_pill_border",
         )
         Surface(
             modifier = baseMod,
             shape = RoundedCornerShape(cornerDp),
             color = fill,
-            shadowElevation = if (pressed) 2.dp else 8.dp,
+            shadowElevation = if (pressed) pressedChrome.shadowElevation else restingChrome.shadowElevation,
+            border = BorderStroke(restingChrome.borderWidth, borderColor),
         ) {
             Box(content = content)
         }
@@ -554,6 +570,11 @@ fun LiquidGlassOverlaySurface(
 ) {
     if (ToBusThemeTokens.isExpressive) {
         val cs = MaterialTheme.colorScheme
+        val inspectorChrome = expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.INSPECTOR_SURFACE,
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 10.dp,
+        )
         val topWash = remember(accentTint) {
             accentTint?.let { tint ->
                 Brush.verticalGradient(
@@ -566,8 +587,8 @@ fun LiquidGlassOverlaySurface(
             modifier = modifier,
             shape = shape,
             color = cs.surfaceContainerHigh,
-            shadowElevation = 8.dp,
-            border = BorderStroke(0.75.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+            shadowElevation = inspectorChrome.shadowElevation,
+            border = BorderStroke(inspectorChrome.borderWidth, inspectorChrome.borderColor),
         ) {
             Box(
                 modifier = if (topWash != null) Modifier.background(topWash) else Modifier,

@@ -77,12 +77,15 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.lerp
 import com.tobus.ui.expressive.ExpressiveCookie9Shape
+import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSoftBurstShape
 import com.tobus.ui.expressive.ExpressiveWavyRingProgress
 import com.tobus.ui.expressive.expressiveFastSpatial
+import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.GlassProgressBar
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
@@ -431,22 +434,36 @@ internal fun ActiveBusDirectionGlassPill(
             label = "exp_bus_chip_corner_${bus.vehicleId}",
         )
         val expShape = RoundedCornerShape(busCorner)
-        val bg = if (isSelected) colorScheme.primary else colorScheme.surfaceContainerHighest
+        val chrome = expressiveMapControlChrome(
+            tone = when {
+                isSelected -> ExpressiveMapChromeTone.PRIMARY_SOLID
+                isDimmed -> ExpressiveMapChromeTone.MUTED_NEUTRAL
+                else -> ExpressiveMapChromeTone.NEUTRAL
+            },
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = when {
+                isSelected -> 9.dp
+                isDimmed -> 5.dp
+                else -> 7.dp
+            },
+        )
         val labelColor = when {
             isSelected -> colorScheme.onPrimary
-            health.isInDepot -> TextSubtitle
+            isDimmed -> colorScheme.onSurfaceVariant
             else -> colorScheme.onSurface
         }
         Box(
             modifier = modifier
-                .graphicsLayer { alpha = if (isDimmed && !isSelected) 0.72f else 1f }
-                .shadow(elevation = if (isSelected) 8.dp else 5.dp, shape = expShape, clip = false)
                 .glassInteractive(interaction, onClick = onClick)
-                .background(bg, expShape)
+                .shadow(elevation = chrome.shadowElevation, shape = expShape, clip = false)
+                .background(chrome.containerColor, expShape)
+                .border(chrome.borderWidth, chrome.borderColor, expShape)
                 .testTag("bus_chip_${bus.vehicleId}"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .graphicsLayer { alpha = if (isDimmed && !isSelected) 0.84f else 1f },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
@@ -620,15 +637,25 @@ internal fun GttAlertsGlassButton(
             onError = colorScheme.onError,
         )
     }
-    val expressiveAlertContainer = when {
-        expressiveBell != null -> expressiveBell.container
-        hasUnreadGeneralAlerts -> colorScheme.tertiaryContainer
-        else -> colorScheme.surfaceContainerHighest
+    val neutralBellChrome = expressiveMapControlChrome(
+        tone = if (hasUnreadGeneralAlerts) {
+            ExpressiveMapChromeTone.TERTIARY_TONAL
+        } else {
+            ExpressiveMapChromeTone.NEUTRAL
+        },
+        isLightBasemap = isLightBasemap,
+        shadowElevationOverride = 8.dp,
+    )
+    val expressiveAlertContainer = expressiveBell?.container ?: neutralBellChrome.containerColor
+    val expressiveAlertBorder = if (expressiveBell != null) {
+        expressiveBell.onContainer.copy(alpha = if (isDarkSurface) 0.40f else 0.28f)
+    } else {
+        neutralBellChrome.borderColor
     }
     val expressiveAlertOnContainer = when {
         expressiveBell != null -> expressiveBell.onContainer
         hasUnreadGeneralAlerts -> colorScheme.onTertiaryContainer
-        else -> colorScheme.onSurfaceVariant
+        else -> lerp(colorScheme.onSurface, colorScheme.onSurfaceVariant, 0.25f)
     }
     val iconTint = when {
         isExpressive -> expressiveAlertOnContainer
@@ -659,9 +686,14 @@ internal fun GttAlertsGlassButton(
             val expressiveShape = RoundedCornerShape(expressiveCorner)
             Modifier
                 .size(46.dp)
-                .shadow(elevation = 6.dp, shape = expressiveShape, clip = false)
+                .shadow(elevation = neutralBellChrome.shadowElevation, shape = expressiveShape, clip = false)
                 .background(
                     color = expressiveAlertContainer,
+                    shape = expressiveShape,
+                )
+                .border(
+                    width = neutralBellChrome.borderWidth,
+                    color = expressiveAlertBorder,
                     shape = expressiveShape,
                 )
         } else {
@@ -797,7 +829,7 @@ internal fun UserLocationGlassButton(
     val iconTint by animateColorAsState(
         targetValue = when {
             isExpressive && isEnabled -> colorScheme.onPrimary
-            isExpressive -> colorScheme.onSurfaceVariant
+            isExpressive -> lerp(colorScheme.onSurface, colorScheme.onSurfaceVariant, 0.25f)
             isEnabled -> secondaryAccent
             else -> TextPrimary.copy(alpha = 0.88f)
         },
@@ -835,11 +867,25 @@ internal fun UserLocationGlassButton(
                 label = "gps_btn_corner",
             )
             val expressiveShape = RoundedCornerShape(expressiveCorner)
+            val gpsChrome = expressiveMapControlChrome(
+                tone = if (isEnabled) {
+                    ExpressiveMapChromeTone.PRIMARY_SOLID
+                } else {
+                    ExpressiveMapChromeTone.NEUTRAL
+                },
+                isLightBasemap = isLightBasemap,
+                shadowElevationOverride = 8.dp,
+            )
             Modifier
                 .size(46.dp)
-                .shadow(elevation = 6.dp, shape = expressiveShape, clip = false)
+                .shadow(elevation = gpsChrome.shadowElevation, shape = expressiveShape, clip = false)
                 .background(
-                    color = if (isEnabled) colorScheme.primary else colorScheme.surfaceContainerHighest,
+                    color = gpsChrome.containerColor,
+                    shape = expressiveShape,
+                )
+                .border(
+                    width = gpsChrome.borderWidth,
+                    color = gpsChrome.borderColor,
                     shape = expressiveShape,
                 )
         } else {
@@ -949,6 +995,11 @@ internal fun RefreshProgressGlassButton(
             label = "exp_refresh_corner",
         )
         val expShape = RoundedCornerShape(refreshCorner)
+        val refreshChrome = expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.PRIMARY_TONAL,
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 8.dp,
+        )
         Box(
             modifier = modifier
                 .size(48.dp)
@@ -958,8 +1009,9 @@ internal fun RefreshProgressGlassButton(
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .shadow(elevation = 6.dp, shape = expShape, clip = false)
-                    .background(colorScheme.primaryContainer, expShape),
+                    .shadow(elevation = refreshChrome.shadowElevation, shape = expShape, clip = false)
+                    .background(refreshChrome.containerColor, expShape)
+                    .border(refreshChrome.borderWidth, refreshChrome.borderColor, expShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isRefreshing) {

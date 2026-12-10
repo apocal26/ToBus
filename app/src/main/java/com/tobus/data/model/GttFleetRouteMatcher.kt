@@ -60,6 +60,9 @@ internal object GttFleetRouteMatcher {
         if (bearing != null && m0.angleDiffDeg != null && m1.angleDiffDeg != null) {
             val dir0StronglyAligned = m0.angleDiffDeg <= 65.0 && m1.angleDiffDeg >= 115.0 && m0.distMeters <= 180.0
             val dir1StronglyAligned = m1.angleDiffDeg <= 65.0 && m0.angleDiffDeg >= 115.0 && m1.distMeters <= 180.0
+            val isActivelyMovingBySpeed = bus.speedKmh != null && bus.speedKmh >= 8f
+            val isMidRouteStationary = !nearTerminus && !isActivelyMovingBySpeed &&
+                (bus.stationarySinceMillis != null || (bus.speedKmh != null && bus.speedKmh <= 3f))
 
             if (declared != null) {
                 val declaredMatch = if (declared == 0) m0 else m1
@@ -82,7 +85,8 @@ internal object GttFleetRouteMatcher {
                             (declaredMatch.distMeters >= 45.0 || oppositeMatch.distMeters + 18.0 < declaredMatch.distMeters)
                         )
                 } else {
-                    (declaredMatch.angleDiffDeg ?: 0.0) >= 120.0 &&
+                    !isMidRouteStationary &&
+                        (declaredMatch.angleDiffDeg ?: 0.0) >= 120.0 &&
                         (oppositeMatch.angleDiffDeg ?: 180.0) <= 60.0 &&
                         oppositeMatch.distMeters <= 160.0
                 }
@@ -157,15 +161,13 @@ internal object GttFleetRouteMatcher {
                 return outDir
             }
 
-            if (dir0StronglyAligned) return 0
-            if (dir1StronglyAligned) return 1
-
             if (validPrevDir != null) {
                 val prevMatch = if (validPrevDir == 0) m0 else m1
                 val oppMatch = if (validPrevDir == 0) m1 else m0
                 val clearReversal = (
-                    (oppMatch.angleDiffDeg ?: 180.0) <= 55.0 &&
-                        (prevMatch.angleDiffDeg ?: 0.0) >= 120.0 &&
+                    !isMidRouteStationary &&
+                        (oppMatch.angleDiffDeg ?: 180.0) <= 50.0 &&
+                        (prevMatch.angleDiffDeg ?: 0.0) >= 130.0 &&
                         oppMatch.distMeters <= 160.0 &&
                         (prevMatch.score - oppMatch.score) >= 28.0
                     ) || (
@@ -175,6 +177,9 @@ internal object GttFleetRouteMatcher {
                     )
                 return if (clearReversal) oppMatch.directionId else validPrevDir
             }
+
+            if (dir0StronglyAligned) return 0
+            if (dir1StronglyAligned) return 1
 
             // Check unique stopId / nextStopId match before falling back to weak bearing score,
             // so a noisy sideways GPS angle on a shared corridor never overrides an explicit stop match.

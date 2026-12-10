@@ -80,6 +80,9 @@ internal class GttMovementTracker(
                 )
 
             val observationGapMs = if (prev != null) (nowMillis - prev.lastObservedAtMillis).coerceAtLeast(0L) else 0L
+            val obsSec = (observationGapMs / 1000L).coerceAtLeast(1L)
+            val maxPlausibleStepDistMeters = (80.0 + obsSec * 25.0).coerceAtMost(650.0)
+            val stepSpeedPlausible = stepDistMeters <= maxPlausibleStepDistMeters
             val tripChanged = prev != null &&
                 !bus.tripId.isNullOrBlank() &&
                 !prev.tripId.isNullOrBlank() &&
@@ -88,11 +91,12 @@ internal class GttMovementTracker(
             val staleMovementHistory = prev != null && (
                 tripChanged ||
                     observationGapMs > 5 * 60_000L ||
-                    anchorDistMeters > 650.0
+                    anchorDistMeters > 650.0 ||
+                    !stepSpeedPlausible
                 )
 
             val displacementBearing = when {
-                prev == null || tripChanged || observationGapMs > 5 * 60_000L -> null
+                prev == null || tripChanged || observationGapMs > 5 * 60_000L || !stepSpeedPlausible -> null
                 confirmedPhysicalMove && anchorDistMeters in 18.0..650.0 ->
                     GttVehicleMergeEngine.initialBearingDeg(
                         prev.anchorLat,
@@ -120,7 +124,7 @@ internal class GttMovementTracker(
             // Fresh displacement vector for validating noisy/stuck onboard GPS bearings:
             // prefer the latest step vector (prev.last -> now) when >= 22m so real 90° corners stay crisp.
             val freshMoveBearing = when {
-                prev == null || tripChanged || observationGapMs > 5 * 60_000L || !confirmedPhysicalMove -> null
+                prev == null || tripChanged || observationGapMs > 5 * 60_000L || !confirmedPhysicalMove || !stepSpeedPlausible -> null
                 stepDistMeters in 22.0..650.0 ->
                     GttVehicleMergeEngine.initialBearingDeg(
                         prev.lastLat,

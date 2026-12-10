@@ -86,7 +86,8 @@ class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
         val appVisualStyle = currentSettings.appVisualStyle
         val isInitialDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val initialBarStyle = if (appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !isInitialDark) {
+        val effectiveInitialDark = currentSettings.resolvedMapStyle(isInitialDark).isDark
+        val initialBarStyle = if (appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveInitialDark) {
             SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         } else {
             SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -116,7 +117,8 @@ class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
 
         setContent {
             val isSystemDark = androidx.compose.foundation.isSystemInDarkTheme()
-            val useLightBars = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !isSystemDark
+            val effectiveDark = currentSettings.resolvedMapStyle(isSystemDark).isDark
+            val useLightBars = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveDark
             LaunchedEffect(useLightBars) {
                 val barStyle = if (useLightBars) {
                     SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -129,7 +131,11 @@ class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
                 )
             }
             CompositionLocalProvider(LocalToBusReducedMotion provides isReducedMotion) {
-                ToBusTheme(palette = activePalette, visualStyle = appVisualStyle) {
+                ToBusTheme(
+                    palette = activePalette,
+                    visualStyle = appVisualStyle,
+                    darkThemeOverride = effectiveDark,
+                ) {
                     var favoriteStops by remember { mutableStateOf(prefs.currentFavoriteStops()) }
                     var stopSearchIndex by remember { mutableStateOf<List<StopSearchEntry>>(emptyList()) }
                     var availableLinesByStopId by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }

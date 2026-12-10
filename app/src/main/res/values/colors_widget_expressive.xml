@@ -38,4 +38,36 @@
     <color name="widget_exp_alert_positive_ink">#FF065F46</color>
     <color name="widget_exp_alert_info_bg">#FFE0F2FE</color>
     <color name="widget_exp_alert_info_ink">#FF075985</color>
+
+    <!-- Non-night-varying Liquid Glass icon tint resets used during RemoteViews.reapply() -->
+    <color name="widget_glass_refresh_tint">#FFF8FAFC</color>
+    <color name="widget_glass_chevron_tint">#FFFFFFFF</color>
+
+    <!-- Fixed Light tokens for per-widget theme overrides (API 24–30 fallback) -->
+    <color name="widget_exp_light_surface">#FFF4F2F8</color>
+    <color name="widget_exp_light_map_pill">#FFFCFAFF</color>
+    <color name="widget_exp_light_map_pill_stroke">#FFD7D5E2</color>
+    <color name="widget_exp_light_primary">#FF7E5600</color>
+    <color name="widget_exp_light_on_primary">#FFFFFFFF</color>
+    <color name="widget_exp_light_primary_container">#FFFCE7B2</color>
+    <color name="widget_exp_light_on_primary_container">#FF2B1C00</color>
+    <color name="widget_exp_light_tertiary">#FF0C648C</color>
+    <color name="widget_exp_light_on_tertiary">#FFFFFFFF</color>
+    <color name="widget_exp_light_on_surface">#FF1A1B22</color>
+    <color name="widget_exp_light_on_surface_variant">#FF474857</color>
+    <color name="widget_exp_light_live_dot">#FF059669</color>
+
+    <!-- Fixed Dark tokens for per-widget theme overrides (API 24–30 fallback) -->
+    <color name="widget_exp_dark_surface">#FF181A22</color>
+    <color name="widget_exp_dark_map_pill">#FF242733</color>
+    <color name="widget_exp_dark_map_pill_stroke">#FF3F4354</color>
+    <color name="widget_exp_dark_primary">#FFFCD162</color>
+    <color name="widget_exp_dark_on_primary">#FF261900</color>
+    <color name="widget_exp_dark_primary_container">#FF573D00</color>
+    <color name="widget_exp_dark_on_primary_container">#FFFFEFCC</color>
+    <color name="widget_exp_dark_tertiary">#FF7DD3FC</color>
+    <color name="widget_exp_dark_on_tertiary">#FF042333</color>
+    <color name="widget_exp_dark_on_surface">#FFECEAF2</color>
+    <color name="widget_exp_dark_on_surface_variant">#FFC5C4D2</color>
+    <color name="widget_exp_dark_live_dot">#FF34D399</color>
 </resources>

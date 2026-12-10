@@ -187,6 +187,8 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             context: Context,
             showLoading: Boolean,
             onlyWidgetId: Int? = null,
+            useCachedOnly: Boolean = false,
+            forceThemeSync: Boolean = false,
         ) {
             val manager = AppWidgetManager.getInstance(context)
             val allIds = manager.getAppWidgetIds(ComponentName(context, StopArrivalsWidgetProvider::class.java))
@@ -248,8 +250,14 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     val loading = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
                     if (isExpressive) {
                         WidgetExpressiveTheme.applyTextColor(context, loading, R.id.stop_widget_star, R.color.widget_exp_primary)
+                        WidgetExpressiveTheme.applyTextColor(context, loading, R.id.stop_widget_title, R.color.widget_exp_on_surface)
+                        WidgetExpressiveTheme.applyTextColor(context, loading, R.id.stop_widget_subtitle, R.color.widget_exp_on_surface_variant)
+                        WidgetExpressiveTheme.applyTextColor(context, loading, R.id.stop_widget_switch_btn, R.color.widget_exp_on_secondary_container)
                     } else {
                         loading.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
+                        loading.setTextColor(R.id.stop_widget_title, 0xFFFFFFFF.toInt())
+                        loading.setTextColor(R.id.stop_widget_subtitle, 0x99FFFFFF.toInt())
+                        loading.setTextColor(R.id.stop_widget_switch_btn, 0xF0FFFFFF.toInt())
                     }
                     loading.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
                     loading.setTextViewText(
@@ -266,9 +274,30 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 }
             }
 
+            // Load matching per-widget cached rows for instant zero-network theme sync when requested.
+            val cachedRowsByWidgetId = if (useCachedOnly) {
+                targetIds.associateWith { id ->
+                    val target = targetByWidgetId[id]
+                    if (target != null) {
+                        StopWidgetRowCache.loadSnapshot(context, id)
+                            ?.takeIf { it.stopId.equals(target.stop.stopId, ignoreCase = true) }
+                    } else {
+                        null
+                    }
+                }
+            } else {
+                emptyMap()
+            }
+            val missingCacheWidgetIds = if (useCachedOnly) {
+                targetIds.filter { cachedRowsByWidgetId[it] == null }
+            } else {
+                targetIds.toList()
+            }
+            val netReady = BusMapWidgetProvider.isNetworkReadyForWidget(context)
+
             // On silent background ticks during standby/Doze offline, preserve the existing board
             // and let JobScheduler retry the instant connectivity returns.
-            if (!showLoading && !BusMapWidgetProvider.isNetworkReadyForWidget(context)) {
+            if (!showLoading && !useCachedOnly && !forceThemeSync && !netReady) {
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.WIDGET,
                     message = "Stops widget skip standby/offline (${targetIds.size}w)",
@@ -279,102 +308,124 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 return
             }
 
-            val distinctStops = targetByWidgetId.values.map { it.stop }.distinctBy { it.stopId }
-            val repo = GttRealtimeRepository.getInstance(context)
-            val fetchNow = System.currentTimeMillis()
-            val cached = repo.getLastCachedSnapshot()
-            val primaryFocusLine = distinctStops.firstOrNull()?.lineCode?.ifBlank { settings.selectedLine }
-                ?: settings.selectedLine
-            val snap = if (cached == null || fetchNow - cached.fetchedAtMillis > 50_000L) {
-                withTimeoutOrNull(4_800L) {
-                    repo.fetchLiveVehicles(
-                        includeSecondaryFeeds = false,
-                        widgetFastMode = true,
-                        focusLine = primaryFocusLine.takeIf { it.isNotBlank() },
-                        dataSourceMode = settings.dataSourceMode,
-                        includeAlerts = false,
-                    ).getOrNull()
-                } ?: cached
+            val stopsNeedingNetwork = if (missingCacheWidgetIds.isNotEmpty() && (!useCachedOnly || netReady)) {
+                missingCacheWidgetIds.mapNotNull { targetByWidgetId[it]?.stop }.distinctBy { it.stopId }
             } else {
-                cached
+                emptyList()
             }
+            val fetchNow = System.currentTimeMillis()
+            val arrivalsByStopId: Map<String, List<StopArrival>>
+            if (stopsNeedingNetwork.isNotEmpty()) {
+                val repo = GttRealtimeRepository.getInstance(context)
+                val cached = repo.getLastCachedSnapshot()
+                val primaryFocusLine = stopsNeedingNetwork.firstOrNull()?.lineCode?.ifBlank { settings.selectedLine }
+                    ?: settings.selectedLine
+                val snap = if (cached == null || fetchNow - cached.fetchedAtMillis > 50_000L) {
+                    withTimeoutOrNull(4_800L) {
+                        repo.fetchLiveVehicles(
+                            includeSecondaryFeeds = false,
+                            widgetFastMode = true,
+                            focusLine = primaryFocusLine.takeIf { it.isNotBlank() },
+                            dataSourceMode = settings.dataSourceMode,
+                            includeAlerts = false,
+                        ).getOrNull()
+                    } ?: cached
+                } else {
+                    cached
+                }
 
-            // Fetch ALL lines arriving at each active widget's stop in parallel, distinguishing
-            // network/timeout failures (null) from genuine 0-bus responses (emptyList)
-            val anyStopTimedOut = AtomicBoolean(false)
-            val arrivalsByStopId: Map<String, List<StopArrival>> = coroutineScope {
-                distinctStops.map { fav ->
-                    async {
-                        val lineVehicles = snap?.allVehicles?.filter {
-                            it.lineCode.equals(fav.lineCode, ignoreCase = true)
-                        }.orEmpty()
-                        val fetchedOrNull = withTimeoutOrNull(4_500L) {
-                            runSuspendCatching {
-                                repo.fetchStopArrivals(
-                                    stop = fav.toTransitStop(),
-                                    preferredLine = fav.lineCode.ifBlank { settings.selectedLine },
-                                    liveVehicles = lineVehicles,
-                                )
-                            }.getOrNull()
+                // Fetch ALL lines arriving at each active widget's stop in parallel, distinguishing
+                // network/timeout failures (null) from genuine 0-bus responses (emptyList)
+                val anyStopTimedOut = AtomicBoolean(false)
+                arrivalsByStopId = coroutineScope {
+                    stopsNeedingNetwork.map { fav ->
+                        async {
+                            val lineVehicles = snap?.allVehicles?.filter {
+                                it.lineCode.equals(fav.lineCode, ignoreCase = true)
+                            }.orEmpty()
+                            val fetchedOrNull = withTimeoutOrNull(4_500L) {
+                                runSuspendCatching {
+                                    repo.fetchStopArrivals(
+                                        stop = fav.toTransitStop(),
+                                        preferredLine = fav.lineCode.ifBlank { settings.selectedLine },
+                                        liveVehicles = lineVehicles,
+                                    )
+                                }.getOrNull()
+                            }
+                            if (fetchedOrNull == null) {
+                                anyStopTimedOut.set(true)
+                            }
+                            fav.stopId to fetchedOrNull.orEmpty()
                         }
-                        if (fetchedOrNull == null) {
-                            anyStopTimedOut.set(true)
-                        }
-                        fav.stopId to fetchedOrNull.orEmpty()
-                    }
-                }.awaitAll().toMap()
-            }
+                    }.awaitAll().toMap()
+                }
 
-            // On silent background ticks, if the network/stop fetch timed out (even when an older in-memory
-            // vehicle snapshot still existed), keep previous cached rows intact instead of blanking the widget.
-            val allEmpty = arrivalsByStopId.values.all { it.isEmpty() }
-            val snapStale = snap == null || (fetchNow - snap.fetchedAtMillis > 5 * 60_000L)
-            val timedOut = anyStopTimedOut.get()
-            if (!showLoading && allEmpty && (timedOut || snapStale)) {
+                // On silent background ticks, if the network/stop fetch timed out (even when an older in-memory
+                // vehicle snapshot still existed), keep previous cached rows intact instead of blanking the widget.
+                val allEmpty = arrivalsByStopId.values.all { it.isEmpty() }
+                val snapStale = snap == null || (fetchNow - snap.fetchedAtMillis > 5 * 60_000L)
+                val timedOut = anyStopTimedOut.get()
+                if (!showLoading && !forceThemeSync && allEmpty && (timedOut || snapStale)) {
+                    ToBusDiagnosticsLog.record(
+                        category = DiagCategory.WIDGET,
+                        message = "Stops widget preserva board precedente (timeout rete)",
+                        detail = "stops=${stopsNeedingNetwork.joinToString(",") { it.stopCode }} timedOut=$timedOut snapStale=$snapStale -> JobScheduler retry",
+                        severity = DiagSeverity.WARN,
+                    )
+                    WidgetRefreshJobScheduler.scheduleNetworkRetry(context)
+                    return
+                }
+
+                val stopsSummary = stopsNeedingNetwork.joinToString(" ") { fav ->
+                    val arrs = arrivalsByStopId[fav.stopId].orEmpty()
+                    val live = arrs.count { it.isRealtime }
+                    "#${fav.stopCode}:${arrs.size}(live=$live)"
+                }
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.WIDGET,
-                    message = "Stops widget preserva board precedente (timeout rete)",
-                    detail = "stops=${distinctStops.joinToString(",") { it.stopCode }} timedOut=$timedOut snapStale=$snapStale -> JobScheduler retry",
-                    severity = DiagSeverity.WARN,
+                    message = "Stops widget aggiornato (${targetIds.size}w${if (showLoading) ",manual" else ",auto"})",
+                    detail = "$stopsSummary · snapVeh=${snap?.allVehicles?.size ?: 0}",
+                    severity = if (allEmpty && snap == null) DiagSeverity.WARN else DiagSeverity.OK,
+                    timestampMillis = System.currentTimeMillis(),
                 )
-                WidgetRefreshJobScheduler.scheduleNetworkRetry(context)
-                return
+            } else {
+                arrivalsByStopId = emptyMap()
             }
 
             val nowMillis = System.currentTimeMillis()
-            val stopsSummary = distinctStops.joinToString(" ") { fav ->
-                val arrs = arrivalsByStopId[fav.stopId].orEmpty()
-                val live = arrs.count { it.isRealtime }
-                "#${fav.stopCode}:${arrs.size}(live=$live)"
-            }
-            ToBusDiagnosticsLog.record(
-                category = DiagCategory.WIDGET,
-                message = "Stops widget aggiornato (${targetIds.size}w${if (showLoading) ",manual" else ",auto"})",
-                detail = "$stopsSummary · snapVeh=${snap?.allVehicles?.size ?: 0}",
-                severity = if (allEmpty && snap == null) DiagSeverity.WARN else DiagSeverity.OK,
-                timestampMillis = nowMillis,
-            )
-            val timeStr = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(nowMillis))
+            val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALY)
 
             for (id in targetIds) {
                 val target = targetByWidgetId[id] ?: continue
                 val favIdx = target.favIndex
                 val fav = target.stop
-                val rawArrivals = arrivalsByStopId[fav.stopId].orEmpty()
-                val filteredArrivals = filterArrivalsForWidgetConfig(rawArrivals, target.selectedLines)
-                val groupedRows = buildGroupedLineRows(
-                    fav = fav,
-                    arrivals = filteredArrivals,
-                    colorByDirection = settings.colorByDirection,
-                )
-
-                StopWidgetRowCache.saveRows(context, id, fav.stopId, groupedRows)
+                val cachedWidgetSnap = cachedRowsByWidgetId[id]
+                val groupedRows = if (cachedWidgetSnap != null) {
+                    cachedWidgetSnap.rows
+                } else if (stopsNeedingNetwork.any { it.stopId == fav.stopId }) {
+                    val rawArrivals = arrivalsByStopId[fav.stopId].orEmpty()
+                    val filteredArrivals = filterArrivalsForWidgetConfig(rawArrivals, target.selectedLines)
+                    buildGroupedLineRows(
+                        fav = fav,
+                        arrivals = filteredArrivals,
+                        colorByDirection = settings.colorByDirection,
+                    ).also { rows ->
+                        StopWidgetRowCache.saveRows(context, id, fav.stopId, rows, updatedAtMillis = nowMillis)
+                    }
+                } else {
+                    StopWidgetRowCache.loadRows(context, id)
+                }
+                val widgetTimestampMillis = cachedWidgetSnap?.updatedAtMillis?.takeIf { it > 0L } ?: nowMillis
+                val timeStr = timeFormat.format(Date(widgetTimestampMillis))
 
                 val views = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
                 if (isExpressive) {
                     WidgetExpressiveTheme.applyStopWidgetChrome(context, views)
                 } else {
-                    views.setTextColor(R.id.stop_widget_star, settings.routeColorPalette.primaryArgb)
+                    WidgetExpressiveTheme.restoreLiquidGlassStopChrome(
+                        views = views,
+                        starColorArgb = settings.routeColorPalette.primaryArgb,
+                    )
                 }
                 views.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
 
@@ -554,7 +605,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             if (WidgetExpressiveTheme.isExpressive(settings)) {
                 WidgetExpressiveTheme.applyStopWidgetChrome(context, views)
             } else {
-                views.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
+                WidgetExpressiveTheme.restoreLiquidGlassStopChrome(views, palette.primaryArgb)
             }
             views.setTextViewText(R.id.stop_widget_title, tr("Fermate Live", "Live Stops"))
             views.setTextViewText(R.id.stop_widget_subtitle, tr("Nessuna fermata preferita", "No favorite stops"))

@@ -18,6 +18,7 @@ import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.WidgetStopConfig
+import com.tobus.data.model.WidgetThemeMode
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,6 +35,7 @@ internal fun ToBusPreferences.serializeWidgetMapConfigJson(config: WidgetMapConf
     .put("cam", config.cameraMode?.id.orEmpty())
     .put("rad", config.framingRadius?.id.orEmpty())
     .put("stopId", config.anchorStopId.orEmpty())
+    .put("theme", config.themeMode.id)
     .toString()
 
 internal fun ToBusPreferences.parseWidgetMapConfigJson(raw: String): WidgetMapConfig? = runCatching {
@@ -45,12 +47,14 @@ internal fun ToBusPreferences.parseWidgetMapConfigJson(raw: String): WidgetMapCo
     val radRaw = obj.optString("rad", "").trim()
     val rad = radRaw.takeIf { it.isNotEmpty() }?.let { WidgetFramingRadius.fromId(it) }
     val stopId = obj.optString("stopId", "").trim().takeIf { it.isNotEmpty() }
+    val themeMode = WidgetThemeMode.fromId(obj.optString("theme", WidgetThemeMode.AUTO.id))
     WidgetMapConfig(
         lineCode = line,
         directionFilter = dir,
         cameraMode = cam,
         framingRadius = rad,
         anchorStopId = stopId,
+        themeMode = themeMode,
     )
 }.getOrNull()
 

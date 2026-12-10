@@ -186,18 +186,18 @@ internal fun SettingsSection(
 internal fun AppVisualStylePickerSection(
     selected: AppVisualStyle,
     onSelect: (AppVisualStyle) -> Unit,
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val systemDark = isSystemInDarkTheme()
     val isExpressiveActive = ToBusThemeTokens.isExpressive
     val isReducedMotion = LocalToBusReducedMotion.current
     val activePalette = ToBusThemeTokens.palette
-    val previewMaterialYouScheme = remember(context, configuration, systemDark, activePalette) {
+    val previewMaterialYouScheme = remember(context, configuration, isDarkTheme, activePalette) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (systemDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (isDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
-            com.tobus.ui.theme.buildFallbackExpressiveScheme(activePalette, systemDark)
+            com.tobus.ui.theme.buildFallbackExpressiveScheme(activePalette, isDarkTheme)
         }
     }
     val myBg = previewMaterialYouScheme.surfaceContainerLow
@@ -610,25 +610,6 @@ internal fun RoutePalettePickerRow(
             },
             style = MaterialTheme.typography.titleSmall,
             color = TextPrimary,
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = when {
-                isDynamicExpressive -> tr(
-                    "Colora linee sulla mappa e widget · l'app segue i colori del telefono",
-                    "Colors map routes & widgets · app UI follows your wallpaper",
-                )
-                isExpressive -> tr(
-                    "Colora linee, fermate sulla mappa, widget Home e tonalità dell'app.",
-                    "Colors map routes, stops, Home widgets and adaptive app tones.",
-                )
-                else -> tr(
-                    "Tonalità di interfaccia, percorsi, fermate e widget.",
-                    "Color theme for interface, routes, stops and widgets.",
-                )
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSubtitle,
         )
         Spacer(modifier = Modifier.height(10.dp))
         Row(

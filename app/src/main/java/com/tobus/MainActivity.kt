@@ -90,7 +90,9 @@ import com.tobus.data.model.AppLocale
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.VehicleFreshness
+import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
@@ -615,7 +617,7 @@ private fun ToBusApp(
         !showLinePicker &&
         !showStartupGlassOverlay
     val isExpressiveLightUi = uiState.settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE &&
-        !systemDark
+        !effectiveMapStyle.isDark
     val hasLightExpressiveFullOverlay = currentTab != AppDestination.MAP ||
         showStartupGlassOverlay ||
         showArrivalAlertsScreen ||
@@ -685,6 +687,7 @@ private fun ToBusApp(
     ToBusTheme(
         palette = uiState.settings.routeColorPalette,
         visualStyle = uiState.settings.appVisualStyle,
+        darkThemeOverride = effectiveMapStyle.isDark,
     ) {
     Box(
         modifier = Modifier
@@ -757,14 +760,19 @@ private fun ToBusApp(
                 ) {
                     if (isExpressive) {
                         val cs = MaterialTheme.colorScheme
+                        val toastChrome = expressiveMapControlChrome(
+                            tone = ExpressiveMapChromeTone.NEUTRAL,
+                            isLightBasemap = isLightMapVisible,
+                            shadowElevationOverride = 8.dp,
+                        )
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = cs.surfaceContainerHighest,
+                            color = toastChrome.containerColor,
                             border = androidx.compose.foundation.BorderStroke(
-                                width = 1.dp,
-                                color = cs.outlineVariant.copy(alpha = 0.50f),
+                                width = toastChrome.borderWidth,
+                                color = toastChrome.borderColor,
                             ),
-                            shadowElevation = 6.dp,
+                            shadowElevation = toastChrome.shadowElevation,
                             modifier = Modifier.widthIn(max = 320.dp),
                         ) {
                             Row(

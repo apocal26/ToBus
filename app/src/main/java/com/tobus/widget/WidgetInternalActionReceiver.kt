@@ -11,6 +11,7 @@ import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.WidgetStopConfig
+import com.tobus.data.model.WidgetThemeMode
 import com.tobus.data.preferences.ToBusPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,12 +59,14 @@ class WidgetInternalActionReceiver : BroadcastReceiver() {
                         val camExtra = intent.getStringExtra(BusMapWidgetProvider.EXTRA_PINNED_CAMERA_MODE)
                         val radExtra = intent.getStringExtra(BusMapWidgetProvider.EXTRA_PINNED_RADIUS)
                         val stopExtra = intent.getStringExtra(BusMapWidgetProvider.EXTRA_PINNED_ANCHOR_STOP)
+                        val themeExtra = intent.getStringExtra(BusMapWidgetProvider.EXTRA_PINNED_THEME)
                         WidgetMapConfig(
                             lineCode = pinnedLine,
                             directionFilter = WidgetDirectionFilter.fromId(dirExtra),
                             cameraMode = camExtra?.takeIf { it.isNotBlank() }?.let { WidgetCameraMode.fromId(it) },
                             framingRadius = radExtra?.takeIf { it.isNotBlank() }?.let { WidgetFramingRadius.fromId(it) },
                             anchorStopId = stopExtra?.takeIf { it.isNotBlank() },
+                            themeMode = WidgetThemeMode.fromId(themeExtra),
                         )
                     }
                     prefs.setMapWidgetConfig(appWidgetId, configToSave)

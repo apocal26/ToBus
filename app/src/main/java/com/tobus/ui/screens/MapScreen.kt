@@ -407,19 +407,30 @@ fun MapScreen(
         )
 
         val isLightBasemap = !effectiveMapStyle.isDark
-        val isExpressiveLightUi = ToBusThemeTokens.isExpressive && !ToBusThemeTokens.isDarkSurface
+        val isExpressive = ToBusThemeTokens.isExpressive
+        val isExpressiveDarkSurface = ToBusThemeTokens.isDarkSurface
+        val isExpressiveLightUi = isExpressive && !isExpressiveDarkSurface
         val mapSurfaceColor = MaterialTheme.colorScheme.surface
 
-        // 2. Calibrated Top & Bottom Scrims (soft light veil in Expressive Light map for crisp status bar legibility)
-        val topScrimBrush = remember(isLightBasemap, isExpressiveLightUi, mapSurfaceColor) {
-            if (isExpressiveLightUi && isLightBasemap) {
-                Brush.verticalGradient(
-                    0.0f to mapSurfaceColor.copy(alpha = 0.80f),
-                    0.38f to mapSurfaceColor.copy(alpha = 0.34f),
+        // 2. Calibrated Top & Bottom Scrims (gentle map edge contrast for Expressive HUD pills, Glass untouched)
+        val topScrimBrush = remember(isLightBasemap, isExpressive, isExpressiveLightUi, mapSurfaceColor) {
+            when {
+                isExpressiveLightUi && isLightBasemap -> Brush.verticalGradient(
+                    0.0f to mapSurfaceColor.copy(alpha = 0.82f),
+                    0.46f to mapSurfaceColor.copy(alpha = 0.36f),
                     1.0f to Color.Transparent,
                 )
-            } else {
-                Brush.verticalGradient(
+                isExpressive && isLightBasemap -> Brush.verticalGradient(
+                    0.0f to LightMapScrimTop.copy(alpha = 0.16f),
+                    0.58f to LightMapScrimTop.copy(alpha = 0.06f),
+                    1.0f to Color.Transparent,
+                )
+                isExpressive -> Brush.verticalGradient(
+                    0.0f to Color(0xBA000000),
+                    0.56f to Color(0x52000000),
+                    1.0f to Color.Transparent,
+                )
+                else -> Brush.verticalGradient(
                     listOf(
                         if (isLightBasemap) LightMapScrimTop else ScrimTopStart,
                         Color.Transparent,
@@ -427,18 +438,41 @@ fun MapScreen(
                 )
             }
         }
-        val bottomScrimBrush = remember(isLightBasemap) {
-            Brush.verticalGradient(
-                listOf(
-                    Color.Transparent,
-                    if (isLightBasemap) LightMapScrimBottom else ScrimBottomEnd,
-                ),
-            )
+        val bottomScrimBrush = remember(isLightBasemap, isExpressive) {
+            if (isExpressive) {
+                if (isLightBasemap) {
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.55f to Color(0x160F172A),
+                        1.0f to LightMapScrimBottom,
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.45f to Color(0x64000000),
+                        1.0f to Color(0xCC000000),
+                    )
+                }
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.Transparent,
+                        if (isLightBasemap) LightMapScrimBottom else ScrimBottomEnd,
+                    ),
+                )
+            }
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isWideScreen) 104.dp else 124.dp)
+                .height(
+                    when {
+                        isExpressive && isWideScreen -> 120.dp
+                        isExpressive -> 154.dp
+                        isWideScreen -> 104.dp
+                        else -> 124.dp
+                    },
+                )
                 .align(Alignment.TopCenter)
                 .background(topScrimBrush),
         )

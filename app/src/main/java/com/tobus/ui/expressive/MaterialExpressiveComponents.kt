@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -45,12 +46,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.glass.HeroEntranceText
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.theme.ToBusThemeTokens
 
 /**
  * Material You tonal triad roles for balanced Material 3 Expressive color-blocking.
@@ -651,6 +654,117 @@ fun ExpressiveLoadingCard(
             color = cs.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+internal enum class ExpressiveMapChromeTone {
+    NEUTRAL,
+    MUTED_NEUTRAL,
+    PRIMARY_TONAL,
+    TERTIARY_TONAL,
+    PRIMARY_SOLID,
+    INSPECTOR_SURFACE,
+}
+
+internal data class ExpressiveMapChromeSpec(
+    val containerColor: Color,
+    val borderColor: Color,
+    val borderWidth: Dp,
+    val shadowElevation: Dp,
+)
+
+/**
+ * Calibrated Material 3 Expressive surface, hairline border, and elevation spec for floating
+ * interactive pills, chips, and docks rendered directly over map basemaps (Light, Dark, Satellite).
+ * Keeps surfaces 100% opaque and framed with a restrained tonal hairline so interactive controls
+ * separate crisply from map roads, labels, and satellite imagery in both Light & Dark system themes.
+ */
+@Composable
+internal fun expressiveMapControlChrome(
+    tone: ExpressiveMapChromeTone,
+    isLightBasemap: Boolean,
+    shadowElevationOverride: Dp? = null,
+): ExpressiveMapChromeSpec {
+    val cs = MaterialTheme.colorScheme
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    return remember(cs, isDarkSurface, isLightBasemap, tone, shadowElevationOverride) {
+        val container = when (tone) {
+            ExpressiveMapChromeTone.NEUTRAL -> if (isDarkSurface) {
+                lerp(cs.surfaceContainerHigh, cs.secondaryContainer, 0.18f)
+            } else {
+                lerp(cs.surfaceContainerLowest, cs.primaryContainer, 0.14f)
+            }
+
+            ExpressiveMapChromeTone.MUTED_NEUTRAL -> if (isDarkSurface) {
+                lerp(cs.surfaceContainerHigh, cs.surfaceContainer, 0.30f)
+            } else {
+                lerp(cs.surfaceContainerLow, cs.surfaceContainer, 0.25f)
+            }
+
+            ExpressiveMapChromeTone.PRIMARY_TONAL -> cs.primaryContainer
+            ExpressiveMapChromeTone.TERTIARY_TONAL -> cs.tertiaryContainer
+            ExpressiveMapChromeTone.PRIMARY_SOLID -> cs.primary
+            ExpressiveMapChromeTone.INSPECTOR_SURFACE -> cs.surfaceContainerLow
+        }
+
+        val border = when (tone) {
+            ExpressiveMapChromeTone.NEUTRAL -> when {
+                isDarkSurface && !isLightBasemap ->
+                    lerp(cs.outlineVariant, cs.onSurface, 0.28f).copy(alpha = 0.64f)
+                isDarkSurface ->
+                    cs.outlineVariant.copy(alpha = 0.80f)
+                isLightBasemap ->
+                    lerp(cs.outlineVariant, cs.outline, 0.38f).copy(alpha = 0.78f)
+                else ->
+                    cs.outlineVariant.copy(alpha = 0.72f)
+            }
+
+            ExpressiveMapChromeTone.MUTED_NEUTRAL -> if (isDarkSurface) {
+                lerp(cs.outlineVariant, cs.onSurface, 0.18f).copy(alpha = 0.48f)
+            } else {
+                cs.outlineVariant.copy(alpha = 0.70f)
+            }
+
+            ExpressiveMapChromeTone.PRIMARY_TONAL -> if (isDarkSurface) {
+                lerp(cs.outline, cs.primary, 0.48f).copy(alpha = 0.62f)
+            } else {
+                cs.primary.copy(alpha = 0.32f)
+            }
+
+            ExpressiveMapChromeTone.TERTIARY_TONAL -> if (isDarkSurface) {
+                lerp(cs.outline, cs.tertiary, 0.48f).copy(alpha = 0.62f)
+            } else {
+                cs.tertiary.copy(alpha = 0.34f)
+            }
+
+            ExpressiveMapChromeTone.PRIMARY_SOLID -> lerp(
+                cs.primary,
+                cs.onPrimary,
+                0.28f,
+            ).copy(alpha = if (isDarkSurface) 0.56f else 0.36f)
+
+            ExpressiveMapChromeTone.INSPECTOR_SURFACE -> if (isDarkSurface) {
+                lerp(cs.outlineVariant, cs.onSurface, 0.22f).copy(alpha = 0.56f)
+            } else {
+                cs.outlineVariant.copy(alpha = 0.78f)
+            }
+        }
+
+        val defaultShadow = when (tone) {
+            ExpressiveMapChromeTone.NEUTRAL -> 8.dp
+            ExpressiveMapChromeTone.MUTED_NEUTRAL -> 4.dp
+            ExpressiveMapChromeTone.PRIMARY_TONAL -> 9.dp
+            ExpressiveMapChromeTone.TERTIARY_TONAL -> 8.dp
+            ExpressiveMapChromeTone.PRIMARY_SOLID -> 9.dp
+            ExpressiveMapChromeTone.INSPECTOR_SURFACE -> 16.dp
+        }
+
+        ExpressiveMapChromeSpec(
+            containerColor = container,
+            borderColor = border,
+            borderWidth = 1.dp,
+            shadowElevation = shadowElevationOverride ?: defaultShadow,
         )
     }
 }

@@ -226,6 +226,59 @@ enum class WidgetDirectionFilter(
     }
 }
 
+enum class WidgetThemeMode(
+    val id: String,
+    private val itLabel: String,
+    private val enLabel: String,
+) {
+    AUTO(
+        id = "auto",
+        itLabel = "Auto",
+        enLabel = "Auto",
+    ),
+    DARK(
+        id = "dark",
+        itLabel = "Scuro",
+        enLabel = "Dark",
+    ),
+    LIGHT(
+        id = "light",
+        itLabel = "Chiaro",
+        enLabel = "Light",
+    ),
+    CLASSIC(
+        id = "classic",
+        itLabel = "Classico",
+        enLabel = "Classic",
+    ),
+    SATELLITE(
+        id = "satellite",
+        itLabel = "Satellite",
+        enLabel = "Satellite",
+    );
+
+    val labelIt: String
+        get() = tr(itLabel, enLabel)
+
+    fun resolveMapStyle(isSystemDark: Boolean): MapStyle = when (this) {
+        AUTO -> if (isSystemDark) MapStyle.DARK else MapStyle.VOYAGER
+        DARK -> MapStyle.DARK
+        LIGHT -> MapStyle.POSITRON
+        CLASSIC -> MapStyle.VOYAGER
+        SATELLITE -> MapStyle.SATELLITE
+    }
+
+    fun resolveIsDark(isSystemDark: Boolean): Boolean =
+        resolveMapStyle(isSystemDark).isDark
+
+    companion object {
+        fun fromId(id: String?): WidgetThemeMode {
+            val clean = id?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.id == clean } ?: AUTO
+        }
+    }
+}
+
 @Immutable
 data class WidgetMapConfig(
     val lineCode: String = "",
@@ -233,6 +286,7 @@ data class WidgetMapConfig(
     val cameraMode: WidgetCameraMode? = null,
     val framingRadius: WidgetFramingRadius? = null,
     val anchorStopId: String? = null,
+    val themeMode: WidgetThemeMode = WidgetThemeMode.AUTO,
 )
 
 @Immutable
@@ -505,4 +559,15 @@ data class UserWidgetSettings(
         } else {
             mapStyle
         }
+
+    /**
+     * Effective basemap style for Home Screen Map Widgets and their previews.
+     * In [WidgetThemeMode.AUTO] (default), always stays coherent with the device's OS night mode
+     * (`DARK` at night, `VOYAGER` during day), regardless of the in-app theme selection.
+     * When the user explicitly selects a theme on a widget, honors that override directly.
+     */
+    fun resolvedWidgetMapStyle(
+        isSystemDark: Boolean,
+        widgetTheme: WidgetThemeMode = WidgetThemeMode.AUTO,
+    ): MapStyle = widgetTheme.resolveMapStyle(isSystemDark)
 }

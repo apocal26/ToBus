@@ -348,7 +348,7 @@ internal fun ToBusViewModel.setColorByDirectionImpl(enabled: Boolean) {
     val updated = preferences.updateSettings { it.copy(colorByDirection = enabled) }
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
-    requestWidgetUpdatesAsync(includeMap = true, includeStops = true)
+    requestWidgetUpdatesAsync(includeMap = true, includeStops = true, immediateThemeSync = true)
 }
 
 internal fun ToBusViewModel.setRouteColorPaletteImpl(palette: RouteColorPalette) {
@@ -356,7 +356,7 @@ internal fun ToBusViewModel.setRouteColorPaletteImpl(palette: RouteColorPalette)
     val updated = preferences.updateSettings { it.copy(routeColorPalette = palette) }
     _uiState.update { it.copy(settings = updated) }
     regenerateWidgetPreview()
-    requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true)
+    requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true, immediateThemeSync = true)
 }
 
 internal fun ToBusViewModel.setAppVisualStyleImpl(style: AppVisualStyle) {
@@ -376,7 +376,7 @@ internal fun ToBusViewModel.setAppVisualStyleImpl(style: AppVisualStyle) {
         )
     }
     regenerateWidgetPreview()
-    requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true)
+    requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true, immediateThemeSync = true)
 }
 
 internal fun ToBusViewModel.setShowRouteInWidgetImpl(show: Boolean) {

@@ -172,8 +172,8 @@ internal fun SelectedStopArrivalsCard(
         Column(
             modifier = Modifier.padding(
                 start = 15.dp,
-                end = if (ToBusThemeTokens.isExpressive) 8.dp else 12.dp,
-                top = 6.dp,
+                end = 10.dp,
+                top = 10.dp,
                 bottom = 14.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -199,9 +199,7 @@ internal fun SelectedStopArrivalsCard(
                 onRefresh = onRefresh,
                 onClose = onClose,
             )
-            if (!canOpenInMaps) {
-                Spacer(modifier = Modifier.height(8.dp))
-            }
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Grouped arrivals content (one crisp card per line with time + minutes + Live/Stimato)
             val stopContentState = when {
@@ -229,13 +227,17 @@ internal fun SelectedStopArrivalsCard(
                 when (bodyState) {
                     "loading" -> {
                         if (ToBusThemeTokens.isExpressive) {
-                            ExpressiveLoadingCard(
-                                message = tr("Caricamento arrivi…", "Loading arrivals…"),
-                            )
+                            Box(modifier = Modifier.padding(end = 5.dp)) {
+                                ExpressiveLoadingCard(
+                                    message = tr("Caricamento arrivi…", "Loading arrivals…"),
+                                )
+                            }
                         } else {
                             val shimmerBrush = rememberGlassShimmerBrush()
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 5.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 repeat(2) { rowIdx ->
@@ -314,6 +316,7 @@ internal fun SelectedStopArrivalsCard(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(end = 5.dp)
                                 .then(
                                     if (isExpressiveEmpty) {
                                         Modifier.background(cs.surfaceContainerHigh, emptyShape)
@@ -483,7 +486,7 @@ internal fun SelectedStopArrivalsCard(
                                     }
                                     .verticalScroll(scrollState)
                                     .padding(
-                                        end = 8.dp,
+                                        end = 6.dp,
                                         bottom = if (groupedLines.size >= 2) 22.dp else 0.dp,
                                     ),
                                 verticalArrangement = Arrangement.spacedBy(if (isExpressiveScroll) 3.dp else 8.dp),
@@ -667,15 +670,16 @@ private fun StopArrivalsCardHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(headerDragModifier),
+            .then(headerDragModifier)
+            .padding(end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.padding(bottom = if (canOpenInMaps) 4.dp else 0.dp)) {
+        Box(modifier = Modifier.testTag("selected_stop_icon_badge")) {
             if (isExpressiveHeader && expressiveDirColors != null) {
                 ExpressiveOrganicBadge(
                     shape = ExpressiveSquircleShape,
                     containerColor = expressiveDirColors.container,
-                    size = 38.dp,
+                    size = 40.dp,
                     animateKey = displayCode,
                 ) {
                     Icon(
@@ -697,9 +701,9 @@ private fun StopArrivalsCardHeader(
         Spacer(modifier = Modifier.width(if (isExpressiveHeader) 8.dp else 10.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            // Line 1: Stop name (2 lines in Expressive for long Turin stop names) + utility actions
+            // Line 1: Stop name (up to 2 lines in Expressive for long Turin stop names) + compact utility actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -716,17 +720,18 @@ private fun StopArrivalsCardHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(top = if (isExpressiveHeader) 2.dp else 4.dp)
                         .testTag("selected_stop_title"),
                 )
-                Spacer(modifier = Modifier.width(2.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StopHeaderGhostActionButton(
                         icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
                         contentDescription = stringResource(R.string.cd_favorite_stop),
                         tint = if (isFavorite) favoriteAccent else TextSubtitle.copy(alpha = 0.78f),
                         iconSize = 18.dp,
-                        buttonSize = 40.dp,
+                        buttonWidth = 34.dp,
+                        buttonHeight = 28.dp,
+                        discSize = 28.dp,
                         activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
                         iconScaleProvider = { favIconBounceScale.value },
                         onClick = onToggleFavorite,
@@ -741,7 +746,9 @@ private fun StopArrivalsCardHeader(
                             TextSubtitle.copy(alpha = 0.78f)
                         },
                         iconSize = 18.dp,
-                        buttonSize = 40.dp,
+                        buttonWidth = 34.dp,
+                        buttonHeight = 28.dp,
+                        discSize = 28.dp,
                         spinning = isLoading,
                         onClick = onRefresh,
                         modifier = Modifier.testTag("refresh_stop_arrivals_button"),
@@ -751,7 +758,9 @@ private fun StopArrivalsCardHeader(
                         contentDescription = stringResource(R.string.cd_close),
                         tint = TextSubtitle.copy(alpha = 0.88f),
                         iconSize = 16.dp,
-                        buttonSize = 40.dp,
+                        buttonWidth = 34.dp,
+                        buttonHeight = 28.dp,
+                        discSize = 28.dp,
                         showSubtleBackdrop = true,
                         onClick = onClose,
                         modifier = Modifier.testTag("close_stop_card_button"),
@@ -759,33 +768,28 @@ private fun StopArrivalsCardHeader(
                 }
             }
 
-            // Line 2: Stop code + direction badge + discreet inline Maps pill with enlarged 44x38dp hit area
+            // Line 2: Stop code + direction badge + compact inline Maps pill aligned cleanly on the same centerline
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("selected_stop_meta_row"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .padding(top = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "#$displayCode",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSubtitle,
-                        maxLines = 1,
-                        softWrap = false,
+                Text(
+                    text = "#$displayCode",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSubtitle,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (shortTerminus != null) {
+                    DirectionColorBadge(
+                        label = shortTerminus,
+                        accent = badgeAccent,
+                        prefix = "→",
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (shortTerminus != null) {
-                        DirectionColorBadge(
-                            label = shortTerminus,
-                            accent = badgeAccent,
-                            prefix = "→",
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
                 }
                 if (canOpenInMaps) {
                     StopMapsPillButton(
@@ -819,39 +823,32 @@ private fun StopMapsPillButton(
         else -> Color(0x28FFFFFF)
     }
 
-    // Generous 44x38dp touch target around the compact 32x24dp visual pill (zero visual bloat)
+    // Compact pill aligned cleanly to Line 2 height (24dp) without invisible vertical bloat
     Box(
         modifier = modifier
-            .size(width = 44.dp, height = 38.dp)
-            .glassInteractive(interactionSource = interactionSource, onClick = onClick),
-        contentAlignment = Alignment.TopCenter,
+            .size(width = 34.dp, height = 24.dp)
+            .glassInteractive(interactionSource = interactionSource, onClick = onClick)
+            .background(fill, RoundedCornerShape(999.dp))
+            .then(
+                if (isExpressive) Modifier else Modifier.border(1.dp, border, RoundedCornerShape(999.dp)),
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 3.dp)
-                .background(fill, RoundedCornerShape(999.dp))
-                .then(
-                    if (isExpressive) Modifier else Modifier.border(1.dp, border, RoundedCornerShape(999.dp)),
-                )
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = ToBusIcons.Directions,
-                contentDescription = stringResource(R.string.cd_open_stop_in_maps),
-                tint = when {
-                    isExpressive && pressed -> colorScheme.onPrimaryContainer
-                    isExpressive -> colorScheme.onSurfaceVariant
-                    else -> TextPrimary.copy(alpha = 0.86f)
-                },
-                modifier = Modifier.size(15.dp),
-            )
-        }
+        Icon(
+            imageVector = ToBusIcons.Directions,
+            contentDescription = stringResource(R.string.cd_open_stop_in_maps),
+            tint = when {
+                isExpressive && pressed -> colorScheme.onPrimaryContainer
+                isExpressive -> colorScheme.onSurfaceVariant
+                else -> TextPrimary.copy(alpha = 0.86f)
+            },
+            modifier = Modifier.size(15.dp),
+        )
     }
 }
 
 /**
- * Low-profile, visually calm header icon button with a full 48dp accessibility touch target.
+ * Low-profile, visually calm header icon button with configurable hit-box dimensions around a 30dp visual disc.
  */
 @Composable
 internal fun StopHeaderGhostActionButton(
@@ -862,6 +859,9 @@ internal fun StopHeaderGhostActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     buttonSize: Dp = 48.dp,
+    buttonWidth: Dp = buttonSize,
+    buttonHeight: Dp = buttonSize,
+    discSize: Dp = 30.dp,
     showSubtleBackdrop: Boolean = false,
     activeHaloColor: Color = Color.Unspecified,
     spinning: Boolean = false,
@@ -932,13 +932,13 @@ internal fun StopHeaderGhostActionButton(
 
     Box(
         modifier = modifier
-            .size(buttonSize)
+            .size(width = buttonWidth, height = buttonHeight)
             .glassInteractive(interactionSource = interactionSource, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(30.dp)
+                .size(discSize)
                 .graphicsLayer {
                     val activeScale = activeScaleState.value
                     scaleX = activeScale

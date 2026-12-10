@@ -145,6 +145,13 @@ internal object BusMapWidgetUpdater {
                     fetchFailed = false,
                     patternsByLine = patternsByLine,
                 )
+            } else if (!BusMapWidgetProvider.isNetworkReadyForWidget(context)) {
+                val patternsByLine = fetchPatternsForLines(repo, cleanLines, null)
+                return MultiLineWidgetFetchBundle(
+                    snapshot = null,
+                    fetchFailed = true,
+                    patternsByLine = patternsByLine,
+                )
             }
         }
 
@@ -227,6 +234,7 @@ internal object BusMapWidgetUpdater {
         showLoadingFeedback: Boolean,
         useCachedOnly: Boolean,
         timeoutMs: Long = 7_500L,
+        forceThemeSync: Boolean = false,
     ) = BusMapWidgetProvider.widgetRefreshMutex.withLock {
         val manager = AppWidgetManager.getInstance(context)
         val wideIds = manager.getAppWidgetIds(ComponentName(context, BusMapWidgetProvider::class.java))
@@ -313,6 +321,7 @@ internal object BusMapWidgetUpdater {
                                 fetchFailed = bundle.fetchFailed,
                                 isManualOrInitial = showLoadingFeedback || !alreadyRendered,
                                 useCachedOnly = useCachedOnly,
+                                forceThemeSync = forceThemeSync,
                             )
                         }
                         for (id in squareIds) {
@@ -330,6 +339,7 @@ internal object BusMapWidgetUpdater {
                                 fetchFailed = bundle.fetchFailed,
                                 isManualOrInitial = showLoadingFeedback || !alreadyRendered,
                                 useCachedOnly = useCachedOnly,
+                                forceThemeSync = forceThemeSync,
                             )
                         }
                     }
@@ -339,8 +349,10 @@ internal object BusMapWidgetUpdater {
                 val stopsJob = if (stopIds.isNotEmpty()) {
                     async {
                         StopArrivalsWidgetProvider.refreshAllStopWidgets(
-                            context,
+                            context = context,
                             showLoading = showLoadingFeedback,
+                            useCachedOnly = useCachedOnly,
+                            forceThemeSync = forceThemeSync,
                         )
                     }
                 } else {
@@ -357,6 +369,8 @@ internal object BusMapWidgetUpdater {
                             context = context,
                             showLoading = showLoadingFeedback,
                             preloadedAlerts = cachedAlerts,
+                            useCachedOnly = useCachedOnly,
+                            forceThemeSync = forceThemeSync,
                         )
                     }
                 } else {
@@ -385,6 +399,7 @@ internal object BusMapWidgetUpdater {
         fetchFailed: Boolean = false,
         isManualOrInitial: Boolean = false,
         useCachedOnly: Boolean = false,
+        forceThemeSync: Boolean = false,
     ) {
         val prefs = ToBusPreferences.getInstance(context)
         val settings = prefs.currentSettings()
@@ -528,8 +543,9 @@ internal object BusMapWidgetUpdater {
             settings.dataSourceMode == DataSourceMode.AUTO &&
             snapshot != null &&
             !snapshot.healthyOfficialGtfsOnline
+        val diskMaxAgeMillis = if (forceThemeSync || useCachedOnly) 2L * 60L * 60_000L else 5L * 60_000L
         if (vehicles.isEmpty() && (failed || snapshot == null || onlineSourceCount == 0 || partialOfficialTimeoutPre)) {
-            val diskCached = repo.loadFreshWidgetLineVehicles(lineCode)
+            val diskCached = repo.loadFreshWidgetLineVehicles(lineCode, maxAgeMillis = diskMaxAgeMillis)
             if (diskCached != null) {
                 effectiveTimestampMillis = diskCached.first
                 vehicles = diskCached.second
@@ -549,7 +565,7 @@ internal object BusMapWidgetUpdater {
             !usedDiskCacheFallback
         if (totalBackgroundFailure || partialOfficialTimeoutZero) {
             WidgetRefreshJobScheduler.scheduleNetworkRetry(context)
-            if (!isManualOrInitial && alreadyRenderedThisLine) {
+            if (!forceThemeSync && !isManualOrInitial && alreadyRenderedThisLine) {
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.WIDGET,
                     message = "Map #$appWidgetId preserva UI precedente (L.$lineCode)",
@@ -669,16 +685,13 @@ internal object BusMapWidgetUpdater {
                 context = context,
                 views = views,
                 useSecondaryBadge = useSecondaryBadge,
+                themeMode = effectiveWidgetConfig.themeMode,
             )
         } else {
-            views.setInt(
-                R.id.widget_line_badge,
-                "setBackgroundResource",
-                if (useSecondaryBadge) palette.widgetSecondaryBadgeRes else palette.widgetPrimaryBadgeRes,
-            )
-            views.setTextColor(
-                R.id.widget_line_badge,
-                if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb,
+            WidgetExpressiveTheme.restoreLiquidGlassMapChrome(
+                views = views,
+                palette = palette,
+                useSecondaryBadge = useSecondaryBadge,
             )
         }
 
