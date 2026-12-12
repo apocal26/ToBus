@@ -457,13 +457,23 @@ internal fun AppVisualStylePickerSection(
                         }
                     }
 
+                    val cardTitleColor = if (isExpressiveActive && isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        TextPrimary
+                    }
+                    val cardSubtitleColor = if (isExpressiveActive && isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f)
+                    } else {
+                        TextSubtitle
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = styleOption.labelIt,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                             ),
-                            color = TextPrimary,
+                            color = cardTitleColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -478,7 +488,7 @@ internal fun AppVisualStylePickerSection(
                                 tr("Vetro scuro traslucido", "Dark translucent glass")
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSubtitle,
+                            color = cardSubtitleColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

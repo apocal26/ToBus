@@ -196,6 +196,9 @@ fun WidgetAnchorStopSelector(
     }
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
 
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -206,11 +209,17 @@ fun WidgetAnchorStopSelector(
             color = TextPrimary,
         )
         if (lineFavs.isEmpty()) {
+            val emptyShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(14.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                    .background(
+                        if (isExpressive) colorScheme.surfaceContainerHigh else GlassRowFill,
+                        emptyShape,
+                    )
+                    .then(
+                        if (isExpressive) Modifier else Modifier.border(1.dp, GlassRowBorder, emptyShape),
+                    )
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Text(
@@ -255,15 +264,37 @@ fun WidgetAnchorStopSelector(
                     }
                     val chipInt = remember(fav.stopId) { MutableInteractionSource() }
                     val chipShape = RoundedCornerShape(999.dp)
+                    val chipFill = when {
+                        isExpressive && isSelected -> colorScheme.secondaryContainer
+                        isExpressive -> colorScheme.surfaceContainerHigh
+                        isSelected -> GlassRowActiveFill
+                        else -> GlassRowFill
+                    }
+                    val chipTitleColor = when {
+                        isExpressive && isSelected -> colorScheme.onSecondaryContainer
+                        isSelected -> TextPrimary
+                        else -> TextBody
+                    }
+                    val chipSubColor = if (isExpressive && isSelected) {
+                        colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                    } else {
+                        TextSubtitle
+                    }
                     Row(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .glassInteractive(chipInt) { onSelectStopId(fav.stopId) }
-                            .background(if (isSelected) GlassRowActiveFill else GlassRowFill, chipShape)
-                            .border(
-                                width = if (isSelected) 1.3.dp else 1.dp,
-                                color = if (isSelected) secondaryAccent.copy(alpha = 0.65f) else GlassRowBorder,
-                                shape = chipShape,
+                            .background(chipFill, chipShape)
+                            .then(
+                                if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(
+                                        width = if (isSelected) 1.3.dp else 1.dp,
+                                        color = if (isSelected) secondaryAccent.copy(alpha = 0.65f) else GlassRowBorder,
+                                        shape = chipShape,
+                                    )
+                                },
                             )
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("${tagPrefix}_${fav.stopId}"),
@@ -279,7 +310,7 @@ fun WidgetAnchorStopSelector(
                             Text(
                                 text = shortTurinPlaceName(fav.name),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isSelected) TextPrimary else TextBody,
+                                color = chipTitleColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -288,7 +319,7 @@ fun WidgetAnchorStopSelector(
                                 Text(
                                     text = "→ $terminus",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSubtitle,
+                                    color = chipSubColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -389,22 +420,36 @@ fun WidgetDirectionFilterSelector(
                     WidgetDirectionFilter.DIR_1 -> secondaryColor
                     WidgetDirectionFilter.BOTH -> ToBusThemeTokens.secondaryAccent
                 }
-                val shape = RoundedCornerShape(14.dp)
+                val shape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
                 val rowInt = remember(filter) { MutableInteractionSource() }
+                val rowFill = when {
+                    isExpressive && isSelected -> colorScheme.secondaryContainer
+                    isExpressive -> colorScheme.surfaceContainerHigh
+                    isSelected -> GlassRowActiveFill
+                    else -> GlassRowFill
+                }
+                val rowTitleColor = if (isExpressive && isSelected) colorScheme.onSecondaryContainer else TextPrimary
+                val rowSubtitleColor = if (isExpressive && isSelected) {
+                    colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                } else {
+                    TextSubtitle
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
                         .glassInteractive(rowInt) { onSelectFilter(filter) }
-                        .background(if (isSelected) GlassRowActiveFill else GlassRowFill, shape)
-                        .border(
-                            width = if (isSelected) 1.3.dp else 1.dp,
-                            color = if (isSelected) {
-                                if (isExpressive) colorScheme.primary else activeAccent.copy(alpha = 0.58f)
+                        .background(rowFill, shape)
+                        .then(
+                            if (isExpressive) {
+                                Modifier
                             } else {
-                                GlassRowBorder
+                                Modifier.border(
+                                    width = if (isSelected) 1.3.dp else 1.dp,
+                                    color = if (isSelected) activeAccent.copy(alpha = 0.58f) else GlassRowBorder,
+                                    shape = shape,
+                                )
                             },
-                            shape = shape,
                         )
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .testTag("${tagPrefix}_${filter.id}"),
@@ -464,14 +509,14 @@ fun WidgetDirectionFilterSelector(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary,
+                            color = rowTitleColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSubtitle,
+                            color = rowSubtitleColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -730,10 +775,21 @@ fun WidgetMapConfigStep(
                         modifier = Modifier.testTag("widget_config_back_button"),
                     )
                 }
+                val isExpressiveHeader = ToBusThemeTokens.isExpressive
+                val headerScheme = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
-                        .background(secondaryAccent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                        .border(1.dp, secondaryAccent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        .background(
+                            if (isExpressiveHeader) headerScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f),
+                            RoundedCornerShape(999.dp),
+                        )
+                        .then(
+                            if (isExpressiveHeader) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.dp, secondaryAccent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                            },
+                        )
                         .padding(horizontal = 11.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -741,13 +797,13 @@ fun WidgetMapConfigStep(
                     Icon(
                         imageVector = ToBusIcons.Widgets,
                         contentDescription = null,
-                        tint = secondaryAccent,
+                        tint = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
                         modifier = Modifier.size(14.dp),
                     )
                     Text(
                         text = widgetSizeBadge,
                         style = MaterialTheme.typography.labelMedium,
-                        color = secondaryAccent,
+                        color = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
                     )
                 }
             }
@@ -791,12 +847,24 @@ fun WidgetMapConfigStep(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Selected Line Hero Row
+            val isExpressiveStep = ToBusThemeTokens.isExpressive
+            val stepScheme = MaterialTheme.colorScheme
+            val heroShape = RoundedCornerShape(if (isExpressiveStep) 22.dp else 16.dp)
             val changeLineInt = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(16.dp))
-                    .border(1.dp, badgeBg.copy(alpha = 0.40f), RoundedCornerShape(16.dp))
+                    .background(
+                        if (isExpressiveStep) stepScheme.surfaceContainerHigh else GlassRowFill,
+                        heroShape,
+                    )
+                    .then(
+                        if (isExpressiveStep) {
+                            Modifier
+                        } else {
+                            Modifier.border(1.dp, badgeBg.copy(alpha = 0.40f), heroShape)
+                        },
+                    )
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -839,8 +907,17 @@ fun WidgetMapConfigStep(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .glassInteractive(changeLineInt, onClick = onChangeLine)
-                        .background(GlassPillFill, RoundedCornerShape(999.dp))
-                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .background(
+                            if (isExpressiveStep) stepScheme.secondaryContainer else GlassPillFill,
+                            RoundedCornerShape(999.dp),
+                        )
+                        .then(
+                            if (isExpressiveStep) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                            },
+                        )
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("widget_config_change_line_button"),
                     contentAlignment = Alignment.Center,
@@ -848,7 +925,7 @@ fun WidgetMapConfigStep(
                     Text(
                         text = tr("Cambia", "Change"),
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
+                        color = if (isExpressiveStep) stepScheme.onSecondaryContainer else TextPrimary,
                     )
                 }
             }
@@ -954,17 +1031,39 @@ fun WidgetMapConfigStep(
                 selectableModes.forEach { mode ->
                     val isSelected = cameraMode == mode
                     val modeInt = remember(mode) { MutableInteractionSource() }
-                    val shape = RoundedCornerShape(14.dp)
+                    val shape = RoundedCornerShape(if (isExpressiveStep) 18.dp else 14.dp)
+                    val modeFill = when {
+                        isExpressiveStep && isSelected -> stepScheme.secondaryContainer
+                        isExpressiveStep -> stepScheme.surfaceContainerHigh
+                        isSelected -> GlassRowActiveFill
+                        else -> GlassRowFill
+                    }
+                    val modeTitleColor = if (isExpressiveStep && isSelected) {
+                        stepScheme.onSecondaryContainer
+                    } else {
+                        TextPrimary
+                    }
+                    val modeDescColor = if (isExpressiveStep && isSelected) {
+                        stepScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                    } else {
+                        TextSubtitle
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .glassInteractive(modeInt) { cameraMode = mode }
-                            .background(if (isSelected) GlassRowActiveFill else GlassRowFill, shape)
-                            .border(
-                                width = if (isSelected) 1.3.dp else 1.dp,
-                                color = if (isSelected) secondaryAccent.copy(alpha = 0.55f) else GlassRowBorder,
-                                shape = shape,
+                            .background(modeFill, shape)
+                            .then(
+                                if (isExpressiveStep) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(
+                                        width = if (isSelected) 1.3.dp else 1.dp,
+                                        color = if (isSelected) secondaryAccent.copy(alpha = 0.55f) else GlassRowBorder,
+                                        shape = shape,
+                                    )
+                                },
                             )
                             .padding(12.dp)
                             .testTag("widget_config_camera_${mode.id}"),
@@ -972,7 +1071,11 @@ fun WidgetMapConfigStep(
                     ) {
                         AccentIconBadge(
                             icon = widgetCameraModeIcon(mode),
-                            accent = if (isSelected) secondaryAccent else TextSubtitle,
+                            accent = when {
+                                isExpressiveStep && isSelected -> stepScheme.onSecondaryContainer
+                                isSelected -> secondaryAccent
+                                else -> TextSubtitle
+                            },
                             size = 36.dp,
                             iconSize = 18.dp,
                         )
@@ -981,12 +1084,12 @@ fun WidgetMapConfigStep(
                             Text(
                                 text = mode.labelIt,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = TextPrimary,
+                                color = modeTitleColor,
                             )
                             Text(
                                 text = mode.descriptionIt,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSubtitle,
+                                color = modeDescColor,
                             )
                         }
                     }

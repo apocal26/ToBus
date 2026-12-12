@@ -8,6 +8,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
@@ -90,6 +91,7 @@ import com.tobus.data.model.AppLocale
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.VehicleFreshness
+import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
@@ -151,9 +153,23 @@ class MainActivity : ComponentActivity() {
         // avoiding cold-boot races during rapid app close/reopen cycles.
         runCatching { MapLibre.getInstance(applicationContext) }
         consumeLaunchIntent(intent)
+        val initialSettings = ToBusPreferences.getInstance(applicationContext).currentSettings()
+        val isInitialSystemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val initialMapIsDark = initialSettings.resolvedMapStyle(isInitialSystemDark).isDark
+        val isInitialExpressiveLight = initialSettings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE &&
+            !initialMapIsDark
+        window.decorView.setBackgroundColor(
+            if (isInitialExpressiveLight) 0xFFFAF8FF.toInt() else 0xFF0C1117.toInt(),
+        )
+        val initialBarStyle = if (!initialMapIsDark) {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        }
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            statusBarStyle = initialBarStyle,
+            navigationBarStyle = initialBarStyle,
         )
         setContent {
             ToBusApp(

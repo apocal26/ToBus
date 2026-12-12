@@ -142,9 +142,7 @@ internal fun StopSearchTabletMasterDetailContent(
         (recentSearchedStops.isNotEmpty() || favoriteStops.isNotEmpty())
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
         // Full-width discovery strips above both columns — fold smoothly with spring physics
         // when the software keyboard opens so landscape tablet typing keeps spacious results.
@@ -157,6 +155,7 @@ internal fun StopSearchTabletMasterDetailContent(
                 if (recentSearchedStops.isNotEmpty()) {
                     RecentSearchedStopsSection(
                         recentStops = recentSearchedStops,
+                        horizontalPadding = 24.dp,
                         onSelectStop = onSelectStop,
                         onClear = {
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -173,6 +172,7 @@ internal fun StopSearchTabletMasterDetailContent(
                         starPath = starPath,
                         starOutlineStroke = starOutlineStroke,
                         cardWidthDp = 248.dp,
+                        horizontalPadding = 24.dp,
                         onSelectStop = onSelectStop,
                         onToggleFavoriteStop = onToggleFavoriteStop,
                     )
@@ -212,7 +212,7 @@ internal fun StopSearchTabletMasterDetailContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 6.dp),
+                        .padding(start = 24.dp, end = 24.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -250,7 +250,8 @@ internal fun StopSearchTabletMasterDetailContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // Left Master Pane (~46%)

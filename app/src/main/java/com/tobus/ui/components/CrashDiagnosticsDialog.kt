@@ -473,18 +473,22 @@ internal fun CrashDiagnosticsContent(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
-                val exitLogBg = if (ToBusThemeTokens.isExpressive) {
+                val isExpressiveExits = ToBusThemeTokens.isExpressive
+                val exitLogBg = if (isExpressiveExits) {
                     MaterialTheme.colorScheme.surfaceContainerLowest
                 } else {
                     Color(0xD6080C15)
                 }
                 val redInk = ToBusThemeTokens.redInk
                 val orangeInk = ToBusThemeTokens.orangeInk
+                val exitLogShape = RoundedCornerShape(if (isExpressiveExits) 16.dp else 12.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(exitLogBg, RoundedCornerShape(12.dp))
-                        .border(1.dp, GlassPillBorder, RoundedCornerShape(12.dp))
+                        .background(exitLogBg, exitLogShape)
+                        .then(
+                            if (isExpressiveExits) Modifier else Modifier.border(1.dp, GlassPillBorder, exitLogShape),
+                        )
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -539,17 +543,29 @@ private fun CrashRecordCard(
     onToggleExpand: () -> Unit,
     onCopyRecord: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val accent = crashKindAccent(record.kind)
     val toggleInteraction = remember { MutableInteractionSource() }
+    val cardShape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(GlassRowFill, RoundedCornerShape(16.dp))
-            .border(
-                1.dp,
-                if (isExpanded) accent.copy(alpha = 0.55f) else GlassRowBorder,
-                RoundedCornerShape(16.dp),
+            .background(
+                if (isExpressive) colorScheme.surfaceContainerHigh else GlassRowFill,
+                cardShape,
+            )
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(
+                        1.dp,
+                        if (isExpanded) accent.copy(alpha = 0.55f) else GlassRowBorder,
+                        cardShape,
+                    )
+                },
             )
             .padding(12.dp)
             .testTag("crash_record_card_${record.id}"),
@@ -573,8 +589,17 @@ private fun CrashRecordCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .background(accent.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
-                            .border(1.dp, accent.copy(alpha = 0.50f), RoundedCornerShape(999.dp))
+                            .background(
+                                accent.copy(alpha = if (isExpressive) 0.16f else 0.20f),
+                                RoundedCornerShape(999.dp),
+                            )
+                            .then(
+                                if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(1.dp, accent.copy(alpha = 0.50f), RoundedCornerShape(999.dp))
+                                },
+                            )
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         Text(
@@ -631,16 +656,19 @@ private fun CrashRecordCard(
                     ),
                     color = ToBusThemeTokens.cyanInk,
                 )
-                val traceBg = if (ToBusThemeTokens.isExpressive) {
-                    MaterialTheme.colorScheme.surfaceContainerLowest
+                val traceBg = if (isExpressive) {
+                    colorScheme.surfaceContainerLowest
                 } else {
                     Color(0xD9080C15)
                 }
+                val traceShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(traceBg, RoundedCornerShape(12.dp))
-                        .border(1.dp, GlassPillBorder, RoundedCornerShape(12.dp))
+                        .background(traceBg, traceShape)
+                        .then(
+                            if (isExpressive) Modifier else Modifier.border(1.dp, GlassPillBorder, traceShape),
+                        )
                         .padding(10.dp),
                 ) {
                     SelectionContainer {
@@ -770,6 +798,8 @@ fun PostCrashAlertBanner(
             }
         }
 
+        val isExpressiveBanner = ToBusThemeTokens.isExpressive
+        val bannerScheme = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -779,8 +809,17 @@ fun PostCrashAlertBanner(
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .glassInteractive(copyInteraction, enableHoverScale = false, onClick = onCopy)
-                    .background(accent.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
-                    .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                    .background(
+                        if (isExpressiveBanner) bannerScheme.errorContainer else accent.copy(alpha = 0.22f),
+                        RoundedCornerShape(999.dp),
+                    )
+                    .then(
+                        if (isExpressiveBanner) {
+                            Modifier
+                        } else {
+                            Modifier.border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                        },
+                    )
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("post_crash_copy_button"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -789,14 +828,14 @@ fun PostCrashAlertBanner(
                 Icon(
                     imageVector = ToBusIcons.ContentCopy,
                     contentDescription = null,
-                    tint = TextHero,
+                    tint = if (isExpressiveBanner) bannerScheme.onErrorContainer else TextHero,
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = tr("Copia crash", "Copy crash"),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextHero,
+                    color = if (isExpressiveBanner) bannerScheme.onErrorContainer else TextHero,
                     maxLines = 1,
                 )
             }
@@ -805,8 +844,17 @@ fun PostCrashAlertBanner(
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .glassInteractive(openInteraction, enableHoverScale = false, onClick = onOpenDetails)
-                    .background(GlassPillFill, RoundedCornerShape(999.dp))
-                    .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                    .background(
+                        if (isExpressiveBanner) bannerScheme.surfaceContainerHighest else GlassPillFill,
+                        RoundedCornerShape(999.dp),
+                    )
+                    .then(
+                        if (isExpressiveBanner) {
+                            Modifier
+                        } else {
+                            Modifier.border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        },
+                    )
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("post_crash_open_button"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -815,7 +863,7 @@ fun PostCrashAlertBanner(
                 Text(
                     text = tr("Apri dettagli", "View details"),
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
+                    color = if (isExpressiveBanner) bannerScheme.onSurface else TextPrimary,
                     maxLines = 1,
                 )
             }
@@ -832,7 +880,10 @@ private fun CrashActionPill(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
+    val pillShape = RoundedCornerShape(if (isExpressive) 999.dp else 14.dp)
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -840,8 +891,17 @@ private fun CrashActionPill(
             .glassInteractive(interaction, enableHoverScale = false) {
                 if (enabled) onClick()
             }
-            .background(GlassPillFill, RoundedCornerShape(14.dp))
-            .border(1.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(14.dp))
+            .background(
+                if (isExpressive) colorScheme.surfaceContainerHigh else GlassPillFill,
+                pillShape,
+            )
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(1.dp, accent.copy(alpha = 0.42f), pillShape)
+                },
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -856,7 +916,7 @@ private fun CrashActionPill(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = TextPrimary,
+            color = if (isExpressive) colorScheme.onSurface else TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

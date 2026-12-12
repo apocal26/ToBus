@@ -608,12 +608,27 @@ internal fun SelectedBusInspectorCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Signal freshness pill (borderless tonal pill in Expressive)
+                // Signal freshness pill (borderless semantic/neutral tonal pill in Expressive)
+                val expressiveSignalBg = if (health.showBlockedWarningOnMap) {
+                    colorScheme.errorContainer
+                } else {
+                    colorScheme.surfaceContainerHighest
+                }
+                val expressiveSignalFg = if (health.showBlockedWarningOnMap) {
+                    colorScheme.onErrorContainer
+                } else {
+                    colorScheme.onSurface
+                }
+                val expressiveSignalDot = if (health.showBlockedWarningOnMap) {
+                    colorScheme.error
+                } else {
+                    freshnessColor
+                }
                 Row(
                     modifier = Modifier
                         .then(
                             if (isExpressive) {
-                                Modifier.background(colorScheme.primaryContainer, RoundedCornerShape(999.dp))
+                                Modifier.background(expressiveSignalBg, RoundedCornerShape(999.dp))
                             } else {
                                 Modifier
                                     .background(freshnessColor.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
@@ -638,29 +653,29 @@ internal fun SelectedBusInspectorCard(
                                         scaleY = s
                                         alpha = pulseAlphaState?.value ?: 0.28f
                                     }
-                                    .background(freshnessColor, CircleShape),
+                                    .background(if (isExpressive) expressiveSignalDot else freshnessColor, CircleShape),
                             )
                         }
                         Box(
                             modifier = Modifier
                                 .size(if (isExpressive) 7.dp else 6.5.dp)
-                                .background(freshnessColor, CircleShape),
+                                .background(if (isExpressive) expressiveSignalDot else freshnessColor, CircleShape),
                         )
                     }
                     Text(
                         text = signalLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isExpressive) colorScheme.onPrimaryContainer else freshnessColor,
+                        color = if (isExpressive) expressiveSignalFg else freshnessColor,
                     )
                     Text(
                         text = "·",
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isExpressive) colorScheme.onPrimaryContainer.copy(alpha = 0.70f) else TextSubtitle,
+                        color = if (isExpressive) expressiveSignalFg.copy(alpha = 0.65f) else TextSubtitle,
                     )
                     Text(
                         text = ageDisplay,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isExpressive) colorScheme.onPrimaryContainer else TextBody,
+                        color = if (isExpressive) expressiveSignalFg else TextBody,
                         modifier = Modifier.testTag("selected_bus_age_text"),
                     )
                 }
@@ -676,8 +691,8 @@ internal fun SelectedBusInspectorCard(
                     if (isExpressive) {
                         ExpressiveStatusPill(
                             text = moveLabel,
-                            containerColor = colorScheme.secondaryContainer,
-                            contentColor = colorScheme.onSecondaryContainer,
+                            containerColor = colorScheme.surfaceContainerHighest,
+                            contentColor = colorScheme.onSurface,
                             dotColor = moveDotColor,
                         )
                     } else {

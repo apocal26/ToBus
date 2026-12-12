@@ -145,7 +145,11 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
         val isInitialDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         val effectiveInitialDark = currentSettings.resolvedMapStyle(isInitialDark).isDark
-        val initialBarStyle = if (appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveInitialDark) {
+        val isInitialExpressiveLight = appVisualStyle == com.tobus.data.model.AppVisualStyle.MATERIAL_EXPRESSIVE && !effectiveInitialDark
+        window.decorView.setBackgroundColor(
+            if (isInitialExpressiveLight) 0xFFFAF8FF.toInt() else 0xFF0C1117.toInt(),
+        )
+        val initialBarStyle = if (isInitialExpressiveLight) {
             SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         } else {
             SystemBarStyle.dark(AndroidColor.TRANSPARENT)

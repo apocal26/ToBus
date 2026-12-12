@@ -174,6 +174,19 @@ internal fun MapLiveWidgetPreviewCard(
             )
             .border(1.dp, mapFrameBorderColor, RoundedCornerShape(mapCornerRadius)),
     ) {
+        val mapShimmerBrush = if (isExpressive) {
+            Brush.linearGradient(
+                colors = listOf(
+                    colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                    colorScheme.surfaceContainerHigh,
+                    colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                ),
+            )
+        } else if (isDarkSurface) {
+            rememberGlassShimmerBrush()
+        } else {
+            WidgetDarkShimmer
+        }
         if (bitmap != null && !bitmap.isRecycled) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
@@ -185,11 +198,11 @@ internal fun MapLiveWidgetPreviewCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(if (isDarkSurface) rememberGlassShimmerBrush() else WidgetDarkShimmer),
+                        .background(mapShimmerBrush),
                 )
             }
         } else {
-            val shimmerBrush = if (isDarkSurface) rememberGlassShimmerBrush() else WidgetDarkShimmer
+            val shimmerBrush = mapShimmerBrush
             Box(
                 modifier = Modifier
                     .fillMaxSize()

@@ -432,6 +432,8 @@ private fun DeleteArrivalRuleConfirmDialog(
 
         Spacer(modifier = Modifier.height(18.dp))
 
+        val isExpressive = ToBusThemeTokens.isExpressive
+        val colorScheme = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -444,14 +446,14 @@ private fun DeleteArrivalRuleConfirmDialog(
                     .glassInteractive(cancelInt, onClick = dismissModal)
                     .testTag("confirm_delete_rule_cancel"),
                 shape = RoundedCornerShape(999.dp),
-                color = GlassPillFill,
-                border = BorderStroke(1.dp, GlassPillBorder),
+                color = if (isExpressive) colorScheme.surfaceContainerHighest else GlassPillFill,
+                border = if (isExpressive) null else BorderStroke(1.dp, GlassPillBorder),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = tr("Annulla", "Cancel"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary,
+                        color = if (isExpressive) colorScheme.onSurface else TextPrimary,
                     )
                 }
             }
@@ -464,13 +466,13 @@ private fun DeleteArrivalRuleConfirmDialog(
                     .glassInteractive(confirmInt, onClick = onConfirmDelete)
                     .testTag("confirm_delete_rule_confirm"),
                 shape = RoundedCornerShape(999.dp),
-                color = redInk,
+                color = if (isExpressive) colorScheme.error else redInk,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = tr("Elimina", "Delete"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = if (isExpressive) colorScheme.onError else Color.White,
                     )
                 }
             }
@@ -513,22 +515,24 @@ private fun LiveUpdatesPromotionBanner(
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
+        val isExpressive = ToBusThemeTokens.isExpressive
+        val colorScheme = MaterialTheme.colorScheme
         val btnInt = remember { MutableInteractionSource() }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(48.dp)
                 .glassInteractive(btnInt, onClick = onOpenSystemSettings)
                 .testTag("enable_promoted_live_updates_button"),
             shape = RoundedCornerShape(999.dp),
-            color = orangeInk.copy(alpha = 0.22f),
-            border = BorderStroke(1.dp, orangeInk.copy(alpha = 0.60f)),
+            color = if (isExpressive) colorScheme.primaryContainer else orangeInk.copy(alpha = 0.22f),
+            border = if (isExpressive) null else BorderStroke(1.dp, orangeInk.copy(alpha = 0.60f)),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = tr("Apri impostazioni Live Updates", "Open Live Updates settings"),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary,
+                    color = if (isExpressive) colorScheme.onPrimaryContainer else TextPrimary,
                 )
             }
         }
@@ -570,6 +574,8 @@ private fun ExactAlarmPermissionBanner(
             }
         }
         Spacer(modifier = Modifier.height(10.dp))
+        val isExpressive = ToBusThemeTokens.isExpressive
+        val colorScheme = MaterialTheme.colorScheme
         val btnInt = remember { MutableInteractionSource() }
         Surface(
             modifier = Modifier
@@ -578,14 +584,14 @@ private fun ExactAlarmPermissionBanner(
                 .glassInteractive(btnInt, onClick = onOpenSystemSettings)
                 .testTag("enable_exact_alarms_button"),
             shape = RoundedCornerShape(999.dp),
-            color = secondaryAccent.copy(alpha = 0.20f),
-            border = BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.58f)),
+            color = if (isExpressive) colorScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.20f),
+            border = if (isExpressive) null else BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.58f)),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = tr("Attiva sveglie esatte", "Enable exact alarms"),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary,
+                    color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                 )
             }
         }
@@ -596,6 +602,8 @@ private fun ExactAlarmPermissionBanner(
 private fun ArrivalAlertsEmptyState(
     onCreateFirst: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
@@ -606,11 +614,17 @@ private fun ArrivalAlertsEmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Mini visual preview of the Live Update bus -> stop progress bar
+            val previewShape = RoundedCornerShape(if (isExpressive) 22.dp else 18.dp)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(18.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(18.dp))
+                    .background(
+                        if (isExpressive) colorScheme.surfaceContainerLowest else GlassRowFill,
+                        previewShape,
+                    )
+                    .then(
+                        if (isExpressive) Modifier else Modifier.border(1.dp, GlassRowBorder, previewShape),
+                    )
                     .padding(14.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

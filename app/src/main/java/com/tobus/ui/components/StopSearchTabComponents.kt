@@ -309,8 +309,6 @@ internal fun StopSearchTabContent(
                         .testTag("stop_search_results_list"),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                     contentPadding = PaddingValues(
-                        start = horizontalPad,
-                        end = horizontalPad,
                         top = 2.dp,
                         bottom = phoneListBottomPad,
                     ),
@@ -320,6 +318,7 @@ internal fun StopSearchTabContent(
                         item(key = "stop_recent_section", contentType = "recent_strip") {
                             RecentSearchedStopsSection(
                                 recentStops = recentSearchedStops,
+                                horizontalPadding = horizontalPad,
                                 onSelectStop = selectStopAndDismiss,
                                 onClear = {
                                     performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -349,6 +348,7 @@ internal fun StopSearchTabContent(
                                 starPath = starPath,
                                 starOutlineStroke = starOutlineStroke,
                                 cardWidthDp = 240.dp,
+                                horizontalPadding = horizontalPad,
                                 onSelectStop = selectStopAndDismiss,
                                 onToggleFavoriteStop = latestOnToggleFavoriteStop,
                                 modifier = Modifier
@@ -414,6 +414,8 @@ internal fun StopSearchTabContent(
                                         ),
                                     )
                                     .padding(
+                                        start = horizontalPad,
+                                        end = horizontalPad,
                                         top = if (showDiscoverySections && (recentSearchedStops.isNotEmpty() || favoriteStops.isNotEmpty())) {
                                             4.dp
                                         } else {
@@ -428,15 +430,17 @@ internal fun StopSearchTabContent(
                             key = { it.groupKey },
                             contentType = { if (it.isMultiPole) "stop_hub_card" else "single_stop_card" },
                         ) { hub ->
-                            val itemAnimModifier = Modifier.animateItem(
-                                fadeInSpec = tween(140),
-                                fadeOutSpec = tween(100),
-                                placementSpec = spring(
-                                    dampingRatio = 0.88f,
-                                    stiffness = 440f,
-                                    visibilityThreshold = IntOffset.VisibilityThreshold,
-                                ),
-                            )
+                            val itemAnimModifier = Modifier
+                                .animateItem(
+                                    fadeInSpec = tween(140),
+                                    fadeOutSpec = tween(100),
+                                    placementSpec = spring(
+                                        dampingRatio = 0.88f,
+                                        stiffness = 440f,
+                                        visibilityThreshold = IntOffset.VisibilityThreshold,
+                                    ),
+                                )
+                                .padding(horizontal = horizontalPad)
                             if (hub.isMultiPole) {
                                 val isExpanded = expandedByHubKey[hub.groupKey]
                                     ?: (hub.groupKey == autoExpandedTopKey)
@@ -657,6 +661,7 @@ internal fun RecentSearchedStopsSection(
     recentStops: List<StopSearchEntry>,
     onSelectStop: (StopSearchEntry) -> Unit,
     onClear: () -> Unit,
+    horizontalPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
@@ -665,7 +670,9 @@ internal fun RecentSearchedStopsSection(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -686,8 +693,9 @@ internal fun RecentSearchedStopsSection(
             )
         }
         LazyRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(end = 4.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
         ) {
             items(
                 items = recentStops,
@@ -746,6 +754,7 @@ internal fun FavoriteStopsHorizontalSection(
     cardWidthDp: Dp,
     onSelectStop: (StopSearchEntry) -> Unit,
     onToggleFavoriteStop: (TransitStop) -> Unit,
+    horizontalPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val primaryAccent = ToBusThemeTokens.primaryAccent
@@ -758,10 +767,12 @@ internal fun FavoriteStopsHorizontalSection(
             iconTint = primaryAccent,
             title = tr("Fermate preferite", "Favorite stops"),
             badgeText = "${favoriteStops.size}",
+            modifier = Modifier.padding(horizontal = horizontalPadding),
         )
         LazyRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(end = 4.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding),
         ) {
             items(
                 items = favoriteStops,
