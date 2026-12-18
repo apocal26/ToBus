@@ -31,12 +31,15 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -1221,14 +1224,15 @@ class MaterialExpressiveStyleTest {
             stopMapsHeight <= 26f,
         )
         val stopRow1ToRow2Gap = stopMeta.top.value - stopClose.bottom.value
+        val expectedGapRange = if (visualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE) 6f..12f else 4f..10f
         assertTrue(
-            "[$visualStyle] Stop Line 1 to Line 2 gap should be tight (<= 2dp), got $stopRow1ToRow2Gap",
-            stopRow1ToRow2Gap in 0f..2f,
+            "[$visualStyle] Stop Line 1 to Line 2 gap should breathe cleanly ($expectedGapRange dp), got $stopRow1ToRow2Gap",
+            stopRow1ToRow2Gap in expectedGapRange,
         )
         val stopTotalHeaderHeight = stopMeta.bottom.value - stopClose.top.value
         assertTrue(
-            "[$visualStyle] Stop total header height should stay compact (<= 56dp), got $stopTotalHeaderHeight",
-            stopTotalHeaderHeight <= 56f,
+            "[$visualStyle] Stop total header height should stay compact (<= 66dp), got $stopTotalHeaderHeight",
+            stopTotalHeaderHeight <= 66f,
         )
         val stopIconCenterY = (stopIcon.top.value + stopIcon.bottom.value) / 2f
         val stopHeaderCenterY = (stopClose.top.value + stopMeta.bottom.value) / 2f
@@ -1348,6 +1352,13 @@ class MaterialExpressiveStyleTest {
                                 assertTrue(
                                     "Live emerald contrast on NEUTRAL map pill too low (dark=$isDarkMode, lightMap=$isLightBasemap): $liveContrast",
                                     liveContrast >= 4.2,
+                                )
+                            }
+                            if (tone == ExpressiveMapChromeTone.INSPECTOR_SURFACE) {
+                                val innerLineCardSurface = if (isDarkMode) cs.surfaceContainerHigh else cs.surfaceContainerLow
+                                assertTrue(
+                                    "INSPECTOR_SURFACE must stay tonally distinct from inner StopArrivalLineCard surface (dark=$isDarkMode)",
+                                    spec.containerColor != innerLineCardSurface,
                                 )
                             }
                         }
@@ -1574,8 +1585,10 @@ class MaterialExpressiveStyleTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_studio_scroll_list").performScrollToNode(hasTestTag("widget_live_preview_card"))
         composeRule.onNodeWithTag("widget_live_preview_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("12").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("widget_studio_scroll_list").performScrollToNode(hasText("12"))
+        composeRule.onNodeWithText("12").assertIsDisplayed()
     }
 
     @Test
@@ -1788,7 +1801,7 @@ class MaterialExpressiveStyleTest {
             .getUnclippedBoundsInRoot()
         assertTrue(
             "Stop header favorite star bottom (${favBounds.bottom}) must stay cleanly above Maps pill top (${mapsBounds.top})",
-            mapsBounds.top - favBounds.bottom >= 2.dp,
+            mapsBounds.top - favBounds.bottom >= 6.dp,
         )
 
         val starContrast = wcagContrastRatio(darkOnTertiaryContainer, darkTertiaryContainer)

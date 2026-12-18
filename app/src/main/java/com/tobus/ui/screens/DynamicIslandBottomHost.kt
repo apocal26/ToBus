@@ -36,6 +36,8 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleHealthAssessment
 import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.ToBusThemeTokens
@@ -310,6 +312,8 @@ fun CompactDynamicIslandDockAndInspector(
         },
         dockContent = dockContent,
         expandedContent = {
+            val isExpressiveHost = ToBusThemeTokens.isExpressive
+            val isReducedMotionHost = LocalToBusReducedMotion.current
             AnimatedContent(
                 targetState = renderedTarget,
                 contentAlignment = Alignment.TopCenter,
@@ -323,13 +327,17 @@ fun CompactDynamicIslandDockAndInspector(
                     }
                 },
                 transitionSpec = {
-                    if (initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None) {
+                    if (isReducedMotionHost || initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None) {
                         EnterTransition.None togetherWith ExitTransition.None
                     } else {
                         val enterAnim = fadeIn(tween(150, delayMillis = 15, easing = FastOutSlowInEasing)) +
                             scaleIn(
-                                initialScale = 0.94f,
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 480f),
+                                initialScale = if (isExpressiveHost) 0.94f else 0.955f,
+                                animationSpec = if (isExpressiveHost) {
+                                    spring(dampingRatio = 0.72f, stiffness = 480f)
+                                } else {
+                                    LiquidGlassMotion.silkyFast()
+                                },
                             )
                         val exitAnim = fadeOut(tween(90))
                         enterAnim.togetherWith(exitAnim).using(
@@ -427,7 +435,7 @@ fun CompactDynamicIslandDockAndInspector(
                                 val willBeFav = !stopFav
                                 performLightHaptic(
                                     view,
-                                    if (willBeFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                                    if (willBeFav) LightHapticKind.FAVORITE_ADD else LightHapticKind.TOGGLE_OFF,
                                 )
                                 onToggleFavoriteStop(stop)
                             },

@@ -10,6 +10,10 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -51,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -72,9 +77,13 @@ import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveGroupedShape
+import androidx.compose.ui.draw.clip
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
@@ -108,6 +117,7 @@ internal fun StopArrivalLineCard(
     onArrivalTap: (StopArrival, Int) -> Unit,
     indexInList: Int = 0,
     totalLineCount: Int = 1,
+    highlightQuickAlertBell: Boolean = false,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val colorScheme = MaterialTheme.colorScheme
@@ -142,15 +152,28 @@ internal fun StopArrivalLineCard(
             null
         }
     }
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val cardShape = if (isExpressive) {
         expressiveGroupedShape(
             index = indexInList,
             count = totalLineCount,
-            outerRadius = 24.dp,
-            innerRadius = 6.dp,
+            outerRadius = 22.dp,
+            innerRadius = 8.dp,
         )
     } else {
         RoundedCornerShape(16.dp)
+    }
+    val expressiveCardBg = when {
+        !isExpressive -> Color.Unspecified
+        isDarkSurface && isTrackedLine -> lerp(colorScheme.surfaceContainerHighest, colorScheme.primaryContainer, 0.18f)
+        isDarkSurface -> colorScheme.surfaceContainerHigh
+        isTrackedLine -> lerp(colorScheme.surfaceContainerHigh, colorScheme.primaryContainer, 0.20f)
+        else -> colorScheme.surfaceContainerLow
+    }
+    val expressiveCardBorderColor = when {
+        !isExpressive -> Color.Transparent
+        isTrackedLine -> colorScheme.primary.copy(alpha = if (isDarkSurface) 0.42f else 0.36f)
+        else -> colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.36f else 0.40f)
     }
 
     Column(
@@ -158,13 +181,33 @@ internal fun StopArrivalLineCard(
             .fillMaxWidth()
             .then(
                 if (isExpressive) {
-                    Modifier.background(
-                        color = if (isTrackedLine) colorScheme.surfaceContainerHighest else colorScheme.surfaceContainerHigh,
-                        shape = cardShape,
-                    )
-                } else {
                     Modifier
+                        .background(
+                            color = expressiveCardBg,
+                            shape = cardShape,
+                        )
+                        .border(
+                            width = if (isTrackedLine) 1.dp else 0.85.dp,
+                            color = expressiveCardBorderColor,
+                            shape = cardShape,
+                        )
+                } else {
+                    val glassLineRim = remember(isTrackedLine, badgeAccent) {
+                        if (isTrackedLine) {
+                            liquidGlassTintedRimBrush(
+                                accent = badgeAccent,
+                                topWhiteAlpha = 0.56f,
+                                midAccentAlpha = 0.30f,
+                                bottomAccentAlpha = 0.48f,
+                            )
+                        } else {
+                            LiquidGlassBrushes.SubtleRowRimBrush
+                        }
+                    }
+                    Modifier
+                        .clip(cardShape)
                         .background(lineCardBaseBrush, cardShape)
+                        .background(LiquidGlassBrushes.CardTopSheenBrush, cardShape)
                         .then(
                             if (lineCardTintBrush != null) {
                                 Modifier.background(lineCardTintBrush, cardShape)
@@ -174,13 +217,18 @@ internal fun StopArrivalLineCard(
                         )
                         .border(
                             width = 1.dp,
-                            color = if (isTrackedLine) badgeAccent.copy(alpha = 0.46f) else Color(0x28FFFFFF),
+                            brush = glassLineRim,
                             shape = cardShape,
                         )
                 },
             )
-            .padding(start = 12.dp, end = 6.dp, top = if (isExpressive) 6.dp else 2.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isExpressive) 6.dp else 3.dp),
+            .padding(
+                start = if (isExpressive) 13.dp else 12.dp,
+                end = if (isExpressive) 8.dp else 6.dp,
+                top = if (isExpressive) 8.dp else 2.dp,
+                bottom = if (isExpressive) 12.dp else 10.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(if (isExpressive) 8.dp else 3.dp),
     ) {
         val supportsLiveQuickAlert = !GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
         val activeOneShot = if (supportsLiveQuickAlert) {
@@ -222,6 +270,19 @@ internal fun StopArrivalLineCard(
                                 else -> Color(0x28FFFFFF)
                             },
                             shape = RoundedCornerShape(999.dp),
+                        )
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = Color.White.copy(alpha = if (isTrackedLine) 0.34f else 0.18f),
+                                        shape = RoundedCornerShape(999.dp),
+                                    )
+                            },
                         )
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 },
@@ -265,7 +326,7 @@ internal fun StopArrivalLineCard(
                     label = "quick_bell_accent",
                 )
                 val bellStatusText = when {
-                    isOneShotLive -> "Live"
+                    isOneShotLive -> tr("Attivo", "Active")
                     activeOneShot != null -> {
                         if (nowMillis < activeOneShot.oneShotStartEpochMillis) {
                             val cal = Calendar.getInstance().apply {
@@ -343,16 +404,36 @@ internal fun StopArrivalLineCard(
                         label = "quick_bell_state",
                     ) { isBellActive ->
                         if (isBellActive) {
+                            val activeBellRim = remember(bellAccent) {
+                                liquidGlassTintedRimBrush(
+                                    accent = bellAccent,
+                                    topWhiteAlpha = 0.56f,
+                                    midAccentAlpha = 0.36f,
+                                    bottomAccentAlpha = 0.58f,
+                                )
+                            }
                             Row(
                                 modifier = Modifier
                                     .background(
                                         color = bellAccent.copy(alpha = 0.18f),
                                         shape = RoundedCornerShape(999.dp),
                                     )
-                                    .border(
-                                        width = 1.dp,
-                                        color = bellAccent.copy(alpha = 0.58f),
-                                        shape = RoundedCornerShape(999.dp),
+                                    .then(
+                                        if (isExpressive) {
+                                            Modifier.border(
+                                                width = 1.dp,
+                                                color = bellAccent.copy(alpha = 0.58f),
+                                                shape = RoundedCornerShape(999.dp),
+                                            )
+                                        } else {
+                                            Modifier
+                                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                                .border(
+                                                    width = 1.dp,
+                                                    brush = activeBellRim,
+                                                    shape = RoundedCornerShape(999.dp),
+                                                )
+                                        },
                                     )
                                     .padding(horizontal = 9.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -376,6 +457,50 @@ internal fun StopArrivalLineCard(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = bellAccent,
                                         maxLines = 1,
+                                    )
+                                }
+                            }
+                        } else if (highlightQuickAlertBell) {
+                            val infinite = rememberInfiniteTransition(label = "highlight_bell_ring")
+                            val ringProgress by infinite.animateFloat(
+                                initialValue = 0f,
+                                targetValue = 1f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(durationMillis = 1_450, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Restart,
+                                ),
+                                label = "highlight_bell_ring_progress",
+                            )
+                            val highlightAccent = if (isExpressive) colorScheme.primary else badgeAccent
+                            Box(
+                                modifier = Modifier.size(38.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (!isReducedMotion) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .graphicsLayer {
+                                                val s = 0.86f + ringProgress * 0.42f
+                                                scaleX = s
+                                                scaleY = s
+                                                alpha = (1f - ringProgress) * 0.65f
+                                            }
+                                            .border(1.75.dp, highlightAccent, CircleShape),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .background(highlightAccent.copy(alpha = 0.22f), CircleShape)
+                                        .border(1.5.dp, highlightAccent, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = ToBusIcons.NotificationsNone,
+                                        contentDescription = bellContentDescription,
+                                        tint = highlightAccent,
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                             }
@@ -432,15 +557,18 @@ private fun StopLineTimetableEntryChip(
     onClick: () -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember(lineCode) { MutableInteractionSource() }
     val chipBg = when {
+        isExpressive && isDarkSurface -> colorScheme.surfaceContainer
         isExpressive -> colorScheme.surfaceContainerLowest
         isTrackedLine -> accent.copy(alpha = 0.14f)
         else -> Color(0x9C151B28)
     }
     val chipBorder = when {
-        isExpressive -> Color.Transparent
+        isExpressive && isTrackedLine -> colorScheme.primary.copy(alpha = if (isDarkSurface) 0.42f else 0.34f)
+        isExpressive -> colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.52f else 0.46f)
         isTrackedLine -> accent.copy(alpha = 0.44f)
         else -> Color(0x32FFFFFF)
     }
@@ -453,12 +581,40 @@ private fun StopLineTimetableEntryChip(
     val cdText = stringResource(R.string.cd_open_line_timetable)
     val chipShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
 
+    val glassTimetableRim = remember(isTrackedLine, accent) {
+        if (isTrackedLine) {
+            liquidGlassTintedRimBrush(
+                accent = accent,
+                topWhiteAlpha = 0.56f,
+                midAccentAlpha = 0.30f,
+                bottomAccentAlpha = 0.48f,
+            )
+        } else {
+            LiquidGlassBrushes.SubtleRowRimBrush
+        }
+    }
+
     Column(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .glassInteractive(interactionSource, hapticKind = LightHapticKind.TAP_SOFT, onClick = onClick)
-            .background(chipBg, chipShape)
-            .then(if (isExpressive) Modifier else Modifier.border(1.dp, chipBorder, chipShape))
+            .then(
+                if (isExpressive) {
+                    Modifier
+                        .background(chipBg, chipShape)
+                        .border(0.85.dp, chipBorder, chipShape)
+                } else {
+                    Modifier
+                        .clip(chipShape)
+                        .background(chipBg, chipShape)
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, chipShape)
+                        .liquidGlassSpecularPress(
+                            interactionSource = interactionSource,
+                            tint = if (isTrackedLine) accent else Color.White,
+                        )
+                        .border(1.dp, glassTimetableRim, chipShape)
+                },
+            )
             .padding(horizontal = 10.dp, vertical = 7.dp)
             .semantics { contentDescription = "$cdText $lineCode" }
             .testTag("line_timetable_chip_$lineCode"),
@@ -506,6 +662,7 @@ private fun StopArrivalChipItem(
     onClick: () -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val colorScheme = MaterialTheme.colorScheme
     val liveEmerald = ToBusThemeTokens.liveEmerald
     val mins = arrival.minutesUntil(nowMillis).coerceAtLeast(0)
@@ -521,12 +678,15 @@ private fun StopArrivalChipItem(
     val chipBg = when {
         isImminentExpressive -> colorScheme.primary
         isExpressive && arrival.isRealtime -> colorScheme.primaryContainer
+        isExpressive && isDarkSurface -> colorScheme.surfaceContainer
         isExpressive -> colorScheme.surfaceContainerLowest
         arrival.isRealtime -> Color(0xB80E221E)
         else -> Color(0xA8141A26)
     }
     val chipBorder = when {
-        isExpressive -> Color.Transparent
+        isImminentExpressive -> Color.Transparent
+        isExpressive && arrival.isRealtime -> colorScheme.primary.copy(alpha = if (isDarkSurface) 0.32f else 0.24f)
+        isExpressive -> colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.48f else 0.45f)
         arrival.isRealtime -> AccentEmerald.copy(alpha = 0.54f)
         else -> Color(0x2CFFFFFF)
     }
@@ -555,12 +715,46 @@ private fun StopArrivalChipItem(
     val chipInteraction = remember { MutableInteractionSource() }
     val chipShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
 
+    val glassArrivalRim = remember(arrival.isRealtime) {
+        if (arrival.isRealtime) {
+            liquidGlassTintedRimBrush(
+                accent = AccentEmerald,
+                topWhiteAlpha = 0.58f,
+                midAccentAlpha = 0.36f,
+                bottomAccentAlpha = 0.54f,
+            )
+        } else {
+            LiquidGlassBrushes.SubtleRowRimBrush
+        }
+    }
+
     Column(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .glassInteractive(chipInteraction, onClick = onClick)
-            .background(chipBg, chipShape)
-            .then(if (isExpressive) Modifier else Modifier.border(1.dp, chipBorder, chipShape))
+            .then(
+                if (isExpressive) {
+                    Modifier
+                        .background(chipBg, chipShape)
+                        .then(
+                            if (chipBorder == Color.Transparent) {
+                                Modifier
+                            } else {
+                                Modifier.border(0.85.dp, chipBorder, chipShape)
+                            },
+                        )
+                } else {
+                    Modifier
+                        .clip(chipShape)
+                        .background(chipBg, chipShape)
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, chipShape)
+                        .liquidGlassSpecularPress(
+                            interactionSource = chipInteraction,
+                            tint = if (arrival.isRealtime) AccentEmerald else Color.White,
+                        )
+                        .border(1.dp, glassArrivalRim, chipShape)
+                },
+            )
             .padding(horizontal = if (isExpressive) 11.dp else 10.dp, vertical = 7.dp)
             .testTag("arrival_chip_${lineCode}_$indexInLine"),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),

@@ -143,6 +143,11 @@ internal fun ToBusPreferences.readSettings(): UserWidgetSettings {
             prefs.getString(ToBusPreferences.KEY_WIDGET_DIRECTION_FILTER, WidgetDirectionFilter.BOTH.id),
         ),
         widgetAnchorStopId = prefs.getString(ToBusPreferences.KEY_WIDGET_ANCHOR_STOP_ID, null)?.trim()?.takeIf { it.isNotEmpty() },
+        hasCompletedOnboarding = if (prefs.contains(ToBusPreferences.KEY_HAS_COMPLETED_ONBOARDING)) {
+            prefs.getBoolean(ToBusPreferences.KEY_HAS_COMPLETED_ONBOARDING, false)
+        } else {
+            migratedSelected.isNotEmpty()
+        },
     )
 }
 
@@ -194,6 +199,7 @@ internal fun ToBusPreferences.saveSettings(s: UserWidgetSettings) {
         .putString(ToBusPreferences.KEY_WIDGET_FRAMING_RADIUS, s.widgetFramingRadius.id)
         .putString(ToBusPreferences.KEY_WIDGET_DIRECTION_FILTER, s.widgetDirectionFilter.id)
         .putString(ToBusPreferences.KEY_WIDGET_ANCHOR_STOP_ID, s.widgetAnchorStopId.orEmpty())
+        .putBoolean(ToBusPreferences.KEY_HAS_COMPLETED_ONBOARDING, s.hasCompletedOnboarding)
         .apply()
 }
 

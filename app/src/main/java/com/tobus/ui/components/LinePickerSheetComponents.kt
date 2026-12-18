@@ -64,12 +64,17 @@ import androidx.compose.ui.unit.dp
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.draw.clip
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.glassSpring
-import com.tobus.ui.glass.glassTactileSpring
+import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassRimBrush
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import androidx.compose.runtime.ReadOnlyComposable
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSquircleShape
@@ -136,7 +141,242 @@ internal enum class PickerTab {
 internal data class LineRowItems(
     val key: String,
     val items: List<LineSummary>,
+    val countLabels: List<String>? = null,
+    val isNonLiveFlags: List<Boolean>? = null,
 )
+
+internal fun formatLineTileCountLabel(
+    summary: LineSummary,
+    isNonLiveLine: Boolean,
+    isGlobalCountsUnavailable: Boolean,
+): String {
+    val isTramLine = isTurinTramLine(summary.lineCode)
+    return when {
+        isNonLiveLine -> tr("Orari stimati", "Scheduled")
+        summary.activeVehicleCount == 0 && isGlobalCountsUnavailable -> tr("N/D · MaTO", "N/A · MaTO")
+        isTramLine && summary.activeVehicleCount == 0 -> tr("0 tram", "0 trams")
+        isTramLine && summary.activeVehicleCount == 1 -> tr("1 tram", "1 tram")
+        isTramLine -> "${summary.activeVehicleCount} ${tr("tram", "trams")}"
+        summary.activeVehicleCount == 0 -> tr("0 mezzi", "0 buses")
+        summary.activeVehicleCount == 1 -> tr("1 mezzo", "1 bus")
+        else -> "${summary.activeVehicleCount} ${tr("mezzi", "buses")}"
+    }
+}
+
+/**
+ * Shared immutable style, brush, typography, and pixel-metric cache hoisted ONCE above the
+ * Lines LazyColumn so individual tiles perform zero CompositionLocal reads and zero Brush
+ * or Stroke allocations during 90/120Hz flings (especially critical on 7-column tablets).
+ */
+@androidx.compose.runtime.Immutable
+internal class LineTileStyleCache(
+    val isExpressive: Boolean,
+    val isReducedMotion: Boolean,
+    val titleStyle: androidx.compose.ui.text.TextStyle,
+    val countStyle: androidx.compose.ui.text.TextStyle,
+    val minHeightDp: androidx.compose.ui.unit.Dp,
+    val regularCornerRadius: CornerRadius,
+    val selectedCornerRadius: CornerRadius,
+    val strokeRegular: Stroke,
+    val strokeHighlighted: Stroke,
+    val strokeReordering: Stroke,
+    val dotRadiusPx: Float,
+    val dotCenterXPx: Float,
+    // Fill colors
+    val fillRegular: Color,
+    val fillSelected: Color,
+    val fillFavorite: Color,
+    val fillFavoriteSelected: Color,
+    val fillInactive: Color,
+    val fillReorder: Color,
+    val fillReordering: Color,
+    // Expressive reordering border
+    val expressiveReorderingBorder: Color,
+    // Pre-allocated Liquid Glass sheen & rim brushes (null in Expressive)
+    val glassSheenRegular: Brush?,
+    val glassSheenFavorite: Brush?,
+    val glassSheenSelected: Brush?,
+    val glassSheenInactive: Brush?,
+    val glassRimRegular: Brush?,
+    val glassRimFavorite: Brush?,
+    val glassRimSelected: Brush?,
+    val glassRimInactive: Brush?,
+    val glassRimReorder: Brush?,
+    val glassRimReordering: Brush?,
+    // Title colors
+    val titleRegular: Color,
+    val titleSelected: Color,
+    val titleFavorite: Color,
+    val titleInactive: Color,
+    val titleReorder: Color,
+    val titleReordering: Color,
+    // Count colors
+    val countActive: Color,
+    val countZero: Color,
+    val countBoldPrimary: Color,
+    val countExpressiveReorder: Color,
+    val countExpressiveFavorite: Color,
+    // Dot colors
+    val dotLive: Color,
+    val dotNonLive: Color,
+    val dotZero: Color,
+    val dotBoldPrimaryLive: Color,
+    val dotBoldPrimaryZero: Color,
+    // Star colors
+    val starIdleDefault: Color,
+    val starIdleFavorite: Color,
+    val starIdleBoldPrimary: Color,
+    val starActiveDefault: Color,
+    val starActiveFavorite: Color,
+    val starActiveBoldPrimary: Color,
+    // Reorder badge colors
+    val badgeBgNormal: Color,
+    val badgeBgReordering: Color,
+    val badgeFgNormal: Color,
+    val badgeFgReordering: Color,
+)
+
+@Composable
+internal fun rememberLineTileStyleCache(): LineTileStyleCache {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val colorScheme = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val textPrimary = TextPrimary
+    val textBody = TextBody
+    val textSubtitle = TextSubtitle
+    val textTertiary = TextTertiary
+    val density = androidx.compose.ui.platform.LocalDensity.current
+
+    return remember(
+        isExpressive,
+        isReducedMotion,
+        colorScheme,
+        typography,
+        primaryAccent,
+        onPrimaryAccent,
+        secondaryAccent,
+        liveEmerald,
+        textPrimary,
+        textBody,
+        textSubtitle,
+        textTertiary,
+        density,
+    ) {
+        val regCornerPx = with(density) { (if (isExpressive) 20.dp else 14.dp).toPx() }
+        val selCornerPx = with(density) { (if (isExpressive) 24.dp else 14.dp).toPx() }
+        val stroke1 = with(density) { Stroke(width = 1.dp.toPx()) }
+        val stroke12 = with(density) { Stroke(width = 1.2.dp.toPx()) }
+        val stroke2 = with(density) { Stroke(width = 2.dp.toPx()) }
+        val dotR = with(density) { 3.dp.toPx() }
+
+        val glassTileH = with(density) { 74.dp.toPx() }
+        val sheenEndY = (glassTileH * 0.56f).coerceAtLeast(1f)
+
+        LineTileStyleCache(
+            isExpressive = isExpressive,
+            isReducedMotion = isReducedMotion,
+            titleStyle = typography.titleLarge,
+            countStyle = typography.labelSmall,
+            minHeightDp = if (isExpressive) 82.dp else 74.dp,
+            regularCornerRadius = CornerRadius(regCornerPx, regCornerPx),
+            selectedCornerRadius = CornerRadius(selCornerPx, selCornerPx),
+            strokeRegular = stroke1,
+            strokeHighlighted = stroke12,
+            strokeReordering = stroke2,
+            dotRadiusPx = dotR,
+            dotCenterXPx = dotR,
+            fillRegular = if (isExpressive) colorScheme.surfaceContainerHigh else RawRegularTileFill,
+            fillSelected = if (isExpressive) colorScheme.primary else RawRegularTileSelectedFill,
+            fillFavorite = if (isExpressive) colorScheme.tertiaryContainer else primaryAccent.copy(alpha = 0.12f),
+            fillFavoriteSelected = if (isExpressive) colorScheme.primary else primaryAccent.copy(alpha = 0.22f),
+            fillInactive = if (isExpressive) colorScheme.surfaceContainerLow else RawInactiveTileFill,
+            fillReorder = if (isExpressive) colorScheme.secondaryContainer else primaryAccent.copy(alpha = 0.08f),
+            fillReordering = if (isExpressive) colorScheme.primary else primaryAccent.copy(alpha = 0.28f),
+            expressiveReorderingBorder = colorScheme.onPrimary.copy(alpha = 0.75f),
+            glassSheenRegular = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.075f), Color.Transparent),
+                startY = 0f,
+                endY = sheenEndY,
+            ),
+            glassSheenFavorite = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.11f), Color.Transparent),
+                startY = 0f,
+                endY = sheenEndY,
+            ),
+            glassSheenSelected = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
+                startY = 0f,
+                endY = sheenEndY,
+            ),
+            glassSheenInactive = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.04f), Color.Transparent),
+                startY = 0f,
+                endY = sheenEndY,
+            ),
+            glassRimRegular = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.28f), RawRegularTileBorder),
+                startY = 0f,
+                endY = glassTileH,
+            ),
+            glassRimFavorite = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.48f), primaryAccent.copy(alpha = 0.55f)),
+                startY = 0f,
+                endY = glassTileH,
+            ),
+            glassRimSelected = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.58f), primaryAccent.copy(alpha = 0.72f)),
+                startY = 0f,
+                endY = glassTileH,
+            ),
+            glassRimInactive = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.16f), RawInactiveTileBorder),
+                startY = 0f,
+                endY = glassTileH,
+            ),
+            glassRimReorder = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.36f), primaryAccent.copy(alpha = 0.34f)),
+                startY = 0f,
+                endY = glassTileH,
+            ),
+            glassRimReordering = if (isExpressive) null else Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.72f), primaryAccent),
+                startY = 0f,
+                endY = glassTileH,
+            ),
+            titleRegular = if (isExpressive) colorScheme.onSurface else textPrimary,
+            titleSelected = if (isExpressive) colorScheme.onPrimary else primaryAccent,
+            titleFavorite = if (isExpressive) colorScheme.onTertiaryContainer else primaryAccent,
+            titleInactive = textBody,
+            titleReorder = if (isExpressive) colorScheme.onSecondaryContainer else primaryAccent,
+            titleReordering = if (isExpressive) colorScheme.onPrimary else primaryAccent,
+            countActive = textSubtitle,
+            countZero = textTertiary,
+            countBoldPrimary = colorScheme.onPrimary.copy(alpha = 0.86f),
+            countExpressiveReorder = colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
+            countExpressiveFavorite = colorScheme.onTertiaryContainer.copy(alpha = 0.82f),
+            dotLive = liveEmerald,
+            dotNonLive = secondaryAccent,
+            dotZero = textTertiary,
+            dotBoldPrimaryLive = colorScheme.onPrimary,
+            dotBoldPrimaryZero = colorScheme.onPrimary.copy(alpha = 0.65f),
+            starIdleDefault = if (isExpressive) colorScheme.onSurfaceVariant.copy(alpha = 0.52f) else textTertiary,
+            starIdleFavorite = if (isExpressive) colorScheme.onTertiaryContainer.copy(alpha = 0.68f) else textTertiary,
+            starIdleBoldPrimary = colorScheme.onPrimary.copy(alpha = 0.68f),
+            starActiveDefault = primaryAccent,
+            starActiveFavorite = if (isExpressive) colorScheme.onTertiaryContainer else primaryAccent,
+            starActiveBoldPrimary = colorScheme.onPrimary,
+            badgeBgNormal = if (isExpressive) colorScheme.surfaceContainerHighest else Color(0x22FFFFFF),
+            badgeBgReordering = if (isExpressive) colorScheme.primaryContainer else primaryAccent,
+            badgeFgNormal = if (isExpressive) colorScheme.onSurfaceVariant else textSubtitle,
+            badgeFgReordering = if (isExpressive) colorScheme.onPrimaryContainer else onPrimaryAccent,
+        )
+    }
+}
 
 internal fun buildSharedStarPath(boxSizePx: Float, outerR: Float): Path {
     val cx = boxSizePx * 0.5f
@@ -165,11 +405,24 @@ internal fun PickerSegmentedToggle(
     val colorScheme = MaterialTheme.colorScheme
     val tabs = PickerTab.entries
     val selectedIdx = tabs.indexOf(selected).coerceAtLeast(0)
+    val selectedTabAccent = if (selected == PickerTab.LINES) {
+        ToBusThemeTokens.primaryAccent
+    } else {
+        ToBusThemeTokens.secondaryAccent
+    }
+    val glassSliderRim = remember(selectedTabAccent) {
+        liquidGlassTintedRimBrush(
+            accent = selectedTabAccent,
+            topWhiteAlpha = 0.62f,
+            midAccentAlpha = 0.28f,
+            bottomAccentAlpha = 0.44f,
+        )
+    }
     Surface(
         modifier = modifier.height(if (isExpressive) 52.dp else 48.dp),
         shape = PillShape,
         color = if (isExpressive) colorScheme.primaryContainer else RegularTileFill,
-        border = if (isExpressive) null else BorderStroke(1.dp, RegularTileBorder),
+        border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -177,18 +430,19 @@ internal fun PickerSegmentedToggle(
                 .padding(4.dp),
         ) {
             val slotW = maxWidth / tabs.size
-            val indicatorX by animateDpAsState(
-                targetValue = slotW * selectedIdx,
+            val slotWPx = with(androidx.compose.ui.platform.LocalDensity.current) { slotW.toPx() }
+            val indicatorFraction by animateFloatAsState(
+                targetValue = selectedIdx.toFloat(),
                 animationSpec = when {
                     isReducedMotion -> snap()
                     isExpressive -> ExpressiveMotion.fastSpatial()
-                    else -> glassSpring()
+                    else -> LiquidGlassMotion.silkySpatial()
                 },
-                label = "picker_tab_slider_x",
+                label = "picker_tab_slider_fraction",
             )
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorX)
+                    .graphicsLayer { translationX = indicatorFraction * slotWPx }
                     .width(slotW)
                     .fillMaxHeight()
                     .then(
@@ -203,9 +457,13 @@ internal fun PickerSegmentedToggle(
                                     brush = PickerSliderBrush,
                                     shape = PillShape,
                                 )
+                                .background(
+                                    brush = LiquidGlassBrushes.PillSpecularSheenBrush,
+                                    shape = PillShape,
+                                )
                                 .border(
-                                    width = 1.dp,
-                                    brush = PickerSliderRimBrush,
+                                    width = 1.1.dp,
+                                    brush = glassSliderRim,
                                     shape = PillShape,
                                 )
                         },
@@ -215,10 +473,15 @@ internal fun PickerSegmentedToggle(
                 tabs.forEach { tab ->
                     val isSelected = tab == selected
                     val interaction = remember { MutableInteractionSource() }
+                    val tabGlassAccent = if (tab == PickerTab.LINES) {
+                        ToBusThemeTokens.primaryAccent
+                    } else {
+                        ToBusThemeTokens.secondaryAccent
+                    }
                     val activeTint = if (isExpressive) {
                         colorScheme.onPrimary
                     } else {
-                        if (tab == PickerTab.LINES) ToBusThemeTokens.primaryAccent else ToBusThemeTokens.secondaryAccent
+                        tabGlassAccent
                     }
                     val inactiveTint = if (isExpressive) {
                         colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
@@ -244,17 +507,25 @@ internal fun PickerSegmentedToggle(
                                 Icons.Rounded.Place
                             },
                             contentDescription = null,
-                            tint = if (isSelected) activeTint else inactiveTint,
+                            tint = if (isExpressive) {
+                                if (isSelected) activeTint else inactiveTint
+                            } else if (isSelected) {
+                                tabGlassAccent
+                            } else {
+                                TextSubtitle
+                            },
                             modifier = Modifier.size(if (isExpressive) 18.dp else 16.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) {
-                                if (isExpressive) activeTint else TextPrimary
+                            color = if (isExpressive) {
+                                if (isSelected) activeTint else inactiveTint
+                            } else if (isSelected) {
+                                TextPrimary
                             } else {
-                                inactiveTint
+                                TextSubtitle
                             },
                         )
                     }
@@ -392,18 +663,28 @@ internal fun FavoriteLineReorderBar(
     val canMoveLeft = currentIndex > 0
     val canMoveRight = currentIndex in 0 until (totalCount - 1)
     val barShape = if (isExpressive) RoundedCornerShape(22.dp) else LineTileShape
+    val reorderBarRim = remember(primaryAccent) {
+        liquidGlassTintedRimBrush(
+            accent = primaryAccent,
+            topWhiteAlpha = 0.52f,
+            midAccentAlpha = 0.28f,
+            bottomAccentAlpha = 0.44f,
+        )
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(
-                color = if (isExpressive) colorScheme.primaryContainer else primaryAccent.copy(alpha = 0.10f),
+                color = if (isExpressive) colorScheme.primaryContainer else primaryAccent.copy(alpha = 0.12f),
                 shape = barShape,
             )
             .then(
                 if (isExpressive) {
                     Modifier
                 } else {
-                    Modifier.border(1.dp, primaryAccent.copy(alpha = 0.36f), barShape)
+                    Modifier
+                        .background(LiquidGlassBrushes.CardTopSheenBrush, barShape)
+                        .border(1.dp, reorderBarRim, barShape)
                 },
             )
             .padding(start = 12.dp, end = 4.dp, top = if (isExpressive) 4.dp else 2.dp, bottom = if (isExpressive) 4.dp else 2.dp),
@@ -540,7 +821,7 @@ internal fun InactiveLinesSectionHeader(
         animationSpec = when {
             isReducedMotion -> snap()
             isExpressive -> ExpressiveMotion.fastSpatial()
-            else -> glassTactileSpring()
+            else -> LiquidGlassMotion.silkyFast()
         },
         label = "inactive_lines_chevron",
     )
@@ -657,12 +938,15 @@ internal fun LineTileRow(
     onSelectLine: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onLongPressFavorite: ((String) -> Unit)? = null,
+    styleCache: LineTileStyleCache = rememberLineTileStyleCache(),
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val items = row.items
+        val labels = row.countLabels
+        val nonLiveFlags = row.isNonLiveFlags
         for (idx in 0 until columnCount) {
             val item = items.getOrNull(idx)
             if (item != null) {
@@ -676,18 +960,24 @@ internal fun LineTileRow(
                 } else {
                     null
                 }
+                val isNonLiveLine = nonLiveFlags?.getOrNull(idx)
+                    ?: (GtfsRtProtobufParser.isNonLiveTrackedLine(item.lineCode) && item.activeVehicleCount == 0)
+                val countLabel = labels?.getOrNull(idx)
+                    ?: formatLineTileCountLabel(item, isNonLiveLine, isGlobalCountsUnavailable)
                 GlassLineTile(
                     summary = item,
+                    countLabel = countLabel,
+                    isNonLiveLine = isNonLiveLine,
                     isSelected = isSelected,
                     isFavorite = isFavoriteRow,
                     highlightedFavorite = isFavoriteRow,
                     isInactive = isInactiveRow,
-                    isGlobalCountsUnavailable = isGlobalCountsUnavailable,
                     isReorderMode = isFavoriteRow && isReorderMode,
                     isBeingReordered = isBeingReordered,
                     reorderPositionNumber = orderNumber,
                     starPath = starPath,
                     starOutlineStroke = starOutlineStroke,
+                    styleCache = styleCache,
                     onToggleFavorite = onToggleFavorite,
                     onSelectLine = onSelectLine,
                     onLongPressFavorite = if (isFavoriteRow) onLongPressFavorite else null,
@@ -703,137 +993,131 @@ internal fun LineTileRow(
 /**
  * Ultra-lightweight line tile engineered for locked 90/120fps first-pass scrolling:
  * - Zero `.clip()` hardware outline masks.
- * - Zero `Icon` / `VectorPainter` allocations (shared pre-built star Path & live status dot rendered directly via Canvas).
- * - Zero `MutableInteractionSource` or Material Ripple allocations during flings.
+ * - Zero `Icon` / `VectorPainter` allocations (shared pre-built star Path & live status dot via Canvas).
+ * - Zero `MutableInteractionSource`, `Animatable`, or `GraphicsLayer` allocations during normal flings.
+ * - Zero per-tile CompositionLocal reads or `Brush.verticalGradient` shader allocations (all hoisted in [LineTileStyleCache]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GlassLineTile(
     summary: LineSummary,
+    countLabel: String,
+    isNonLiveLine: Boolean,
     isSelected: Boolean,
     isFavorite: Boolean,
     highlightedFavorite: Boolean,
     isInactive: Boolean,
-    isGlobalCountsUnavailable: Boolean,
     isReorderMode: Boolean,
     isBeingReordered: Boolean,
     reorderPositionNumber: Int?,
     starPath: Path,
     starOutlineStroke: Stroke,
+    styleCache: LineTileStyleCache,
     onToggleFavorite: (String) -> Unit,
     onSelectLine: (String) -> Unit,
     onLongPressFavorite: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val isNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(summary.lineCode) &&
-        summary.activeVehicleCount == 0
-    val isTramLine = isTurinTramLine(summary.lineCode)
-    val countLabel = when {
-        isNonLiveLine -> tr("Orari stimati", "Scheduled")
-        summary.activeVehicleCount == 0 && isGlobalCountsUnavailable -> tr("N/D · MaTO", "N/A · MaTO")
-        isTramLine && summary.activeVehicleCount == 0 -> tr("0 tram", "0 trams")
-        isTramLine && summary.activeVehicleCount == 1 -> tr("1 tram", "1 tram")
-        isTramLine -> "${summary.activeVehicleCount} ${tr("tram", "trams")}"
-        summary.activeVehicleCount == 0 -> tr("0 mezzi", "0 buses")
-        summary.activeVehicleCount == 1 -> tr("1 mezzo", "1 bus")
-        else -> "${summary.activeVehicleCount} ${tr("mezzi", "buses")}"
-    }
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val colorScheme = MaterialTheme.colorScheme
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    val fillColor = if (isExpressive) {
-        when {
-            isBeingReordered || isSelected -> colorScheme.primary
-            isReorderMode -> colorScheme.secondaryContainer
-            highlightedFavorite -> colorScheme.tertiaryContainer
-            isInactive -> colorScheme.surfaceContainerLow
-            else -> colorScheme.surfaceContainerHigh
-        }
-    } else {
-        when {
-            isBeingReordered -> primaryAccent.copy(alpha = 0.28f)
-            isReorderMode -> primaryAccent.copy(alpha = 0.08f)
-            highlightedFavorite && isSelected -> primaryAccent.copy(alpha = 0.22f)
-            highlightedFavorite -> primaryAccent.copy(alpha = 0.12f)
-            isSelected -> RegularTileSelectedFill
-            isInactive -> InactiveTileFill
-            else -> RegularTileFill
-        }
+    val isExpressive = styleCache.isExpressive
+    val fillColor = when {
+        isBeingReordered -> styleCache.fillReordering
+        isReorderMode -> styleCache.fillReorder
+        highlightedFavorite && isSelected -> styleCache.fillFavoriteSelected
+        isSelected -> styleCache.fillSelected
+        highlightedFavorite -> styleCache.fillFavorite
+        isInactive -> styleCache.fillInactive
+        else -> styleCache.fillRegular
     }
     val drawExpressiveStroke = isExpressive && isBeingReordered
-    val borderColor = if (isExpressive) {
-        if (isBeingReordered) colorScheme.onPrimary.copy(alpha = 0.75f) else Color.Transparent
+    val stroke = when {
+        isBeingReordered -> styleCache.strokeReordering
+        isSelected || highlightedFavorite -> styleCache.strokeHighlighted
+        else -> styleCache.strokeRegular
+    }
+    val corner = if (isSelected || isBeingReordered) styleCache.selectedCornerRadius else styleCache.regularCornerRadius
+    val glassSheen = if (isExpressive) {
+        null
     } else {
         when {
-            isBeingReordered -> primaryAccent
-            isReorderMode -> primaryAccent.copy(alpha = 0.34f)
-            isSelected -> primaryAccent.copy(alpha = 0.72f)
-            highlightedFavorite -> primaryAccent.copy(alpha = 0.55f)
-            isInactive -> InactiveTileBorder
-            else -> RegularTileBorder
+            isBeingReordered || isSelected -> styleCache.glassSheenSelected
+            highlightedFavorite -> styleCache.glassSheenFavorite
+            isInactive -> styleCache.glassSheenInactive
+            else -> styleCache.glassSheenRegular
         }
     }
-    val borderWidthDp = when {
-        isBeingReordered -> 2.dp
-        isSelected || highlightedFavorite -> 1.2.dp
-        else -> 1.dp
+    val glassRim = if (isExpressive) {
+        null
+    } else {
+        when {
+            isBeingReordered -> styleCache.glassRimReordering
+            isReorderMode -> styleCache.glassRimReorder
+            isSelected -> styleCache.glassRimSelected
+            highlightedFavorite -> styleCache.glassRimFavorite
+            isInactive -> styleCache.glassRimInactive
+            else -> styleCache.glassRimRegular
+        }
     }
     val isBoldPrimaryExpressive = isExpressive && (isSelected || isBeingReordered)
     val dotColor = when {
-        isBoldPrimaryExpressive && summary.activeVehicleCount > 0 -> colorScheme.onPrimary
-        isBoldPrimaryExpressive -> colorScheme.onPrimary.copy(alpha = 0.65f)
-        summary.activeVehicleCount > 0 -> ToBusThemeTokens.liveEmerald
-        isNonLiveLine -> secondaryAccent
-        else -> TextTertiary
+        isBoldPrimaryExpressive && summary.activeVehicleCount > 0 -> styleCache.dotBoldPrimaryLive
+        isBoldPrimaryExpressive -> styleCache.dotBoldPrimaryZero
+        summary.activeVehicleCount > 0 -> styleCache.dotLive
+        isNonLiveLine -> styleCache.dotNonLive
+        else -> styleCache.dotZero
     }
     val titleText = if (isSelected && !isReorderMode) "${summary.lineCode} ✓" else summary.lineCode
-    val titleColor = if (isExpressive) {
-        when {
-            isBeingReordered || isSelected -> colorScheme.onPrimary
-            isReorderMode -> colorScheme.onSecondaryContainer
-            highlightedFavorite -> colorScheme.onTertiaryContainer
-            isInactive -> TextBody
-            else -> colorScheme.onSurface
-        }
-    } else {
-        when {
-            isBeingReordered || isSelected || highlightedFavorite -> primaryAccent
-            isInactive -> TextBody
-            else -> TextPrimary
-        }
+    val titleColor = when {
+        isBeingReordered -> styleCache.titleReordering
+        isSelected -> styleCache.titleSelected
+        isReorderMode -> styleCache.titleReorder
+        highlightedFavorite -> styleCache.titleFavorite
+        isInactive -> styleCache.titleInactive
+        else -> styleCache.titleRegular
+    }
+    val countColor = when {
+        isBoldPrimaryExpressive -> styleCache.countBoldPrimary
+        isExpressive && isReorderMode -> styleCache.countExpressiveReorder
+        isExpressive && highlightedFavorite -> styleCache.countExpressiveFavorite
+        summary.activeVehicleCount > 0 -> styleCache.countActive
+        else -> styleCache.countZero
     }
     val starIdleColor = when {
-        isBoldPrimaryExpressive -> colorScheme.onPrimary.copy(alpha = 0.68f)
-        isExpressive && highlightedFavorite -> colorScheme.onTertiaryContainer.copy(alpha = 0.68f)
-        isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
-        else -> TextTertiary
+        isBoldPrimaryExpressive -> styleCache.starIdleBoldPrimary
+        highlightedFavorite -> styleCache.starIdleFavorite
+        else -> styleCache.starIdleDefault
     }
     val starActiveColor = when {
-        isBoldPrimaryExpressive -> colorScheme.onPrimary
-        isExpressive && highlightedFavorite -> colorScheme.onTertiaryContainer
-        else -> primaryAccent
+        isBoldPrimaryExpressive -> styleCache.starActiveBoldPrimary
+        highlightedFavorite -> styleCache.starActiveFavorite
+        else -> styleCache.starActiveDefault
     }
     val starContentDesc = if (isFavorite) {
         tr("Rimuovi linea ${summary.lineCode} dalle preferite", "Remove line ${summary.lineCode} from favorites")
     } else {
         tr("Aggiungi linea ${summary.lineCode} alle preferite", "Add line ${summary.lineCode} to favorites")
     }
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val reorderScale by animateFloatAsState(
-        targetValue = if (isBeingReordered) 1.045f else 1f,
-        animationSpec = when {
-            isReducedMotion -> snap()
-            isExpressive -> ExpressiveMotion.fastSpatial()
-            else -> glassTactileSpring()
-        },
-        label = "favorite_tile_reorder_scale_${summary.lineCode}",
-    )
-    val tileCornerDp = if (isExpressive) {
-        if (isSelected || isBeingReordered) 24.dp else 20.dp
+
+    // Only instantiate Animatable + graphicsLayer when actively reordering favorites;
+    // normal 90/120Hz scrolling tiles allocate ZERO animation coroutines or graphics layers.
+    val reorderModifier = if (isReorderMode) {
+        val reorderScale by animateFloatAsState(
+            targetValue = if (isBeingReordered) 1.045f else 1f,
+            animationSpec = when {
+                styleCache.isReducedMotion -> snap()
+                isExpressive -> ExpressiveMotion.fastSpatial()
+                else -> LiquidGlassMotion.silkyFast()
+            },
+            label = "favorite_tile_reorder_scale_${summary.lineCode}",
+        )
+        Modifier.graphicsLayer {
+            scaleX = reorderScale
+            scaleY = reorderScale
+            alpha = if (!isBeingReordered) 0.76f else 1f
+        }
     } else {
-        14.dp
+        Modifier
     }
+
     val tileInteractionModifier = if (onLongPressFavorite != null) {
         Modifier.combinedClickable(
             interactionSource = null,
@@ -857,23 +1141,23 @@ private fun GlassLineTile(
         )
     }
 
+    val expressiveReorderingBorder = styleCache.expressiveReorderingBorder
+    val dotRadiusPx = styleCache.dotRadiusPx
+    val dotCenterXPx = styleCache.dotCenterXPx
+
     Box(
         modifier = modifier
-            .heightIn(min = if (isExpressive) 82.dp else 74.dp)
-            .graphicsLayer {
-                scaleX = reorderScale
-                scaleY = reorderScale
-                alpha = if (isReorderMode && !isBeingReordered) 0.76f else 1f
-            }
-            .drawWithCache {
-                val radiusPx = tileCornerDp.toPx()
-                val corner = CornerRadius(radiusPx, radiusPx)
-                val stroke = Stroke(width = borderWidthDp.toPx())
-                onDrawBehind {
-                    drawRoundRect(color = fillColor, cornerRadius = corner)
-                    if (!isExpressive || drawExpressiveStroke) {
-                        drawRoundRect(color = borderColor, cornerRadius = corner, style = stroke)
-                    }
+            .heightIn(min = styleCache.minHeightDp)
+            .then(reorderModifier)
+            .drawBehind {
+                drawRoundRect(color = fillColor, cornerRadius = corner)
+                if (glassSheen != null) {
+                    drawRoundRect(brush = glassSheen, cornerRadius = corner)
+                }
+                if (glassRim != null) {
+                    drawRoundRect(brush = glassRim, cornerRadius = corner, style = stroke)
+                } else if (drawExpressiveStroke) {
+                    drawRoundRect(color = expressiveReorderingBorder, cornerRadius = corner, style = stroke)
                 }
             }
             .then(tileInteractionModifier)
@@ -885,27 +1169,20 @@ private fun GlassLineTile(
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         ) {
             Text(
                 text = titleText,
-                style = MaterialTheme.typography.titleLarge,
+                style = styleCache.titleStyle,
                 color = titleColor,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = countLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = when {
-                    isBoldPrimaryExpressive -> colorScheme.onPrimary.copy(alpha = 0.86f)
-                    isExpressive && isReorderMode -> colorScheme.onSecondaryContainer.copy(alpha = 0.82f)
-                    isExpressive && highlightedFavorite -> colorScheme.onTertiaryContainer.copy(alpha = 0.82f)
-                    summary.activeVehicleCount > 0 -> TextSubtitle
-                    else -> TextTertiary
-                },
+                style = styleCache.countStyle,
+                color = countColor,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -913,8 +1190,8 @@ private fun GlassLineTile(
                     .drawBehind {
                         drawCircle(
                             color = dotColor,
-                            radius = 3.dp.toPx(),
-                            center = Offset(3.dp.toPx(), size.height * 0.5f),
+                            radius = dotRadiusPx,
+                            center = Offset(dotCenterXPx, size.height * 0.5f),
                         )
                     }
                     .padding(start = 10.dp),
@@ -922,20 +1199,8 @@ private fun GlassLineTile(
         }
 
         if (isReorderMode && reorderPositionNumber != null) {
-            // During reorder mode, replace the star toggle with a calm ordinal badge so users
-            // can see exact order at a glance and never accidentally unfavorite a line.
-            val badgeBg = when {
-                isExpressive && isBeingReordered -> colorScheme.primaryContainer
-                isExpressive -> colorScheme.surfaceContainerHighest
-                isBeingReordered -> primaryAccent
-                else -> Color(0x22FFFFFF)
-            }
-            val badgeFg = when {
-                isExpressive && isBeingReordered -> colorScheme.onPrimaryContainer
-                isExpressive -> colorScheme.onSurfaceVariant
-                isBeingReordered -> ToBusThemeTokens.onPrimaryAccent
-                else -> TextSubtitle
-            }
+            val badgeBg = if (isBeingReordered) styleCache.badgeBgReordering else styleCache.badgeBgNormal
+            val badgeFg = if (isBeingReordered) styleCache.badgeFgReordering else styleCache.badgeFgNormal
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -950,13 +1215,11 @@ private fun GlassLineTile(
             ) {
                 Text(
                     text = reorderPositionNumber.toString(),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = styleCache.countStyle,
                     color = badgeFg,
                 )
             }
         } else {
-            // Top-right favorite star toggle — crisp 32dp corner hit target matching sharedStarPath
-            // so it never overlaps the centered line number or steals line-selection taps.
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)

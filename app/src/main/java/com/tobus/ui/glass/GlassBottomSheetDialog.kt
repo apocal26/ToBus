@@ -3,8 +3,10 @@ package com.tobus.ui.glass
 import android.os.Build
 import android.view.Gravity
 import android.view.WindowManager
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -69,6 +71,8 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.core.view.WindowCompat
 import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.expressiveDefaultEffects
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.theme.ToBusThemeTokens
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
@@ -89,9 +93,9 @@ private val ExpressiveBottomSheetTopShape = RoundedCornerShape(
 
 private val BottomSheetGlassSurfaceBrush = Brush.verticalGradient(
     colors = listOf(
-        Color(0xF7191F2C),
-        Color(0xF6111520),
-        Color(0xFA0B0E16),
+        Color(0xFA161C29),
+        Color(0xFC0E121C),
+        Color(0xFE090C13),
     ),
 )
 
@@ -128,10 +132,11 @@ fun GlassBottomSheetDialog(
     val dragOffsetPx = remember { Animatable(0f) }
     var measuredSheetHeightPx by remember { mutableFloatStateOf(1_600f) }
 
-    val triggerAnimatedDismiss: () -> Unit = remember(isReducedMotion) {
+    val triggerAnimatedDismiss: () -> Unit = remember(isReducedMotion, view) {
         {
             if (!isDismissing) {
                 isDismissing = true
+                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
                 if (isReducedMotion) {
                     scope.launch {
                         scrimAlpha.snapTo(0f)
@@ -218,7 +223,7 @@ fun GlassBottomSheetDialog(
                             } else {
                                 dragOffsetPx.animateTo(
                                     targetValue = 0f,
-                                    animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.78f, stiffness = 460f),
+                                    animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
                                 )
                             }
                         }
@@ -237,7 +242,7 @@ fun GlassBottomSheetDialog(
                                 } else {
                                     dragOffsetPx.animateTo(
                                         targetValue = 0f,
-                                        animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.76f, stiffness = 460f),
+                                        animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
                                     )
                                 }
                             }
@@ -303,8 +308,9 @@ fun GlassBottomSheetDialog(
                 }
                 WindowCompat.setDecorFitsSystemWindows(win, false)
                 WindowCompat.getInsetsController(win, win.decorView).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = isExpressive && !isDarkSurface
+                    val lightBars = isExpressive && !isDarkSurface
+                    isAppearanceLightStatusBars = lightBars
+                    isAppearanceLightNavigationBars = lightBars
                 }
             }
             onDispose {}
@@ -360,7 +366,7 @@ fun GlassBottomSheetDialog(
                         animationSpec = if (isExpressive) {
                             ExpressiveMotion.defaultSpatial()
                         } else {
-                            spring(dampingRatio = 0.82f, stiffness = 410f)
+                            LiquidGlassMotion.silkySpatial()
                         },
                     )
                 }
@@ -372,8 +378,8 @@ fun GlassBottomSheetDialog(
         val topInset = barInsets.calculateTopPadding()
         val startInset = barInsets.calculateStartPadding(layoutDirection)
         val endInset = barInsets.calculateEndPadding(layoutDirection)
-        val scrimColor = if (isExpressive) colorScheme.scrim else Color.Black
-        val maxScrimAlpha = if (isExpressive && !isDarkSurface) 0.44f else 0.68f
+        val scrimColor = if (isExpressive) colorScheme.scrim else Color(0xFF04060B)
+        val maxScrimAlpha = if (isExpressive && !isDarkSurface) 0.36f else 0.78f
 
         Box(modifier = Modifier.fillMaxSize()) {
             // Synchronized translucent scrim that lightens smoothly as the user drags down
@@ -431,12 +437,13 @@ fun GlassBottomSheetDialog(
                                 translationY = slideInOffset + dragOffsetPx.value
                                 alpha = (p * 1.15f).coerceIn(0f, 1f)
                             }
-                            .clip(activeSheetShape)
                             .then(
                                 if (isExpressive) {
                                     Modifier.background(colorScheme.surfaceContainerLow, activeSheetShape)
                                 } else {
-                                    Modifier.background(BottomSheetGlassSurfaceBrush, activeSheetShape)
+                                    Modifier
+                                        .background(BottomSheetGlassSurfaceBrush, activeSheetShape)
+                                        .background(LiquidGlassBrushes.BandTopCatchlightBrush, activeSheetShape)
                                 },
                             )
                             .then(
@@ -471,22 +478,32 @@ fun GlassBottomSheetDialog(
                                     .padding(top = 12.dp, bottom = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                val handleColor = if (isExpressive) {
+                                val targetHandleColor = if (isExpressive) {
                                     colorScheme.onSurfaceVariant.copy(alpha = if (isDragging) 0.72f else 0.42f)
                                 } else if (isDragging) {
-                                    Color.White.copy(alpha = 0.44f)
+                                    Color.White.copy(alpha = 0.72f)
                                 } else {
-                                    Color.White.copy(alpha = 0.24f)
+                                    Color.White.copy(alpha = 0.30f)
                                 }
+                                val handleColor by animateColorAsState(
+                                    targetValue = targetHandleColor,
+                                    animationSpec = if (isExpressive) expressiveDefaultEffects() else liquidGlassEffectsSpec(180),
+                                    label = "sheet_handle_color",
+                                )
+                                val handleWidth by animateDpAsState(
+                                    targetValue = when {
+                                        isExpressive && isDragging -> 54.dp
+                                        isExpressive -> 36.dp
+                                        isDragging -> 50.dp
+                                        else -> 38.dp
+                                    },
+                                    animationSpec = if (isExpressive) expressiveFastSpatial() else liquidGlassFastSpec(),
+                                    label = "sheet_handle_width",
+                                )
                                 Box(
                                     modifier = Modifier
                                         .size(
-                                            width = when {
-                                                isExpressive && isDragging -> 52.dp
-                                                isExpressive -> 40.dp
-                                                isDragging -> 46.dp
-                                                else -> 38.dp
-                                            },
+                                            width = handleWidth,
                                             height = 4.dp,
                                         )
                                         .background(

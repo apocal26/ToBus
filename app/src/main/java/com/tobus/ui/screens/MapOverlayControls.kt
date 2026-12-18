@@ -84,14 +84,23 @@ import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSoftBurstShape
 import com.tobus.ui.expressive.ExpressiveWavyRingProgress
+import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.GlassProgressBar
 import com.tobus.ui.glass.GlassShimmerBox
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassElevation
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassFastSpec
 import com.tobus.ui.glass.liquidGlassRimBrush
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
@@ -247,8 +256,8 @@ internal fun StartupGlassLoadingOverlay(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0x14FFFFFF), RoundedCornerShape(18.dp))
-                                .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(18.dp))
+                                .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, RoundedCornerShape(18.dp))
+                                .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(18.dp))
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -328,14 +337,35 @@ private fun StartupStepChip(
     val colorScheme = MaterialTheme.colorScheme
     val liveEmerald = ToBusThemeTokens.liveEmerald
     val accent = if (done) liveEmerald else ToBusThemeTokens.primaryAccent
+    val glassStepBg by animateColorAsState(
+        targetValue = if (done) AccentEmerald.copy(alpha = 0.16f) else Color(0x14FFFFFF),
+        animationSpec = liquidGlassEffectsSpec(),
+        label = "startup_step_bg_$label",
+    )
+    val glassStepTextColor by animateColorAsState(
+        targetValue = if (done) TextPrimary else TextSubtitle,
+        animationSpec = liquidGlassEffectsSpec(),
+        label = "startup_step_text_$label",
+    )
+    val glassStepBorderBrush = remember(done) {
+        if (done) {
+            liquidGlassTintedRimBrush(
+                accent = AccentEmerald,
+                topWhiteAlpha = 0.56f,
+                midAccentAlpha = 0.34f,
+                bottomAccentAlpha = 0.50f,
+            )
+        } else {
+            LiquidGlassBrushes.SubtleRowRimBrush
+        }
+    }
     Row(
         modifier = modifier
             .background(
                 color = when {
                     isExpressive && done -> colorScheme.primaryContainer
                     isExpressive -> colorScheme.surfaceContainerHighest
-                    done -> AccentEmerald.copy(alpha = 0.14f)
-                    else -> Color(0x14FFFFFF)
+                    else -> glassStepBg
                 },
                 shape = RoundedCornerShape(999.dp),
             )
@@ -343,11 +373,13 @@ private fun StartupStepChip(
                 if (isExpressive) {
                     Modifier
                 } else {
-                    Modifier.border(
-                        width = 1.dp,
-                        color = if (done) AccentEmerald.copy(alpha = 0.45f) else Color(0x22FFFFFF),
-                        shape = RoundedCornerShape(999.dp),
-                    )
+                    Modifier
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                        .border(
+                            width = 1.dp,
+                            brush = glassStepBorderBrush,
+                            shape = RoundedCornerShape(999.dp),
+                        )
                 },
             )
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -360,6 +392,13 @@ private fun StartupStepChip(
                 contentDescription = null,
                 tint = if (isExpressive) colorScheme.onPrimaryContainer else liveEmerald,
                 modifier = Modifier.size(14.dp),
+            )
+        } else if (isExpressive) {
+            ExpressiveMorphingLoader(
+                size = 14.dp,
+                containerColor = Color.Transparent,
+                indicatorColor = colorScheme.primary,
+                showContainer = false,
             )
         } else {
             CircularProgressIndicator(
@@ -374,8 +413,8 @@ private fun StartupStepChip(
             style = MaterialTheme.typography.labelSmall,
             color = when {
                 isExpressive && done -> colorScheme.onPrimaryContainer
-                done -> TextPrimary
-                else -> TextSubtitle
+                isExpressive -> TextSubtitle
+                else -> glassStepTextColor
             },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -408,19 +447,20 @@ internal fun ActiveBusDirectionGlassPill(
         freshness == VehicleFreshness.LIVE -> liveEmerald
         else -> amberInk
     }
-    val statusTag = when {
+    val statusTag: String? = when {
         health.isInDepot -> tr("Deposito", "Depot")
         health.isOffRoute -> tr("Fuori linea", "Off-route")
         health.isStuck -> health.stationarySeconds?.let {
-            tr("fermo ${formatCompactAge(it)}", "stalled ${formatCompactAge(it)}")
-        } ?: tr("bloccato", "stalled")
+            tr("Fermo ${formatCompactAge(it)}", "Stalled ${formatCompactAge(it)}")
+        } ?: tr("Fermo", "Stalled")
         health.showBlockedWarningOnMap -> bus.gpsAgeSeconds(nowMillis)?.let {
-            tr("agg. ${formatCompactAge(it)} fa", "upd. ${formatCompactAge(it)} ago")
+            tr("GPS ${formatCompactAge(it)}", "GPS ${formatCompactAge(it)}")
         } ?: tr("GPS fermo", "GPS frozen")
         health.isAtTerminus -> tr("Capolinea", "Terminus")
-        else -> bus.gpsAgeSeconds(nowMillis)?.let {
-            tr("agg. ${formatCompactAge(it)} fa", "upd. ${formatCompactAge(it)} ago")
-        } ?: tr("agg. N/D", "upd. N/A")
+        freshness != VehicleFreshness.LIVE -> bus.gpsAgeSeconds(nowMillis)?.let {
+            formatCompactAge(it)
+        }
+        else -> null
     }
 
     val isDimmed = health.isInDepot || health.showBlockedWarningOnMap || health.isOffRoute
@@ -452,12 +492,31 @@ internal fun ActiveBusDirectionGlassPill(
             isDimmed -> colorScheme.onSurfaceVariant
             else -> colorScheme.onSurface
         }
+        val animatedBg by animateColorAsState(
+            targetValue = chrome.containerColor,
+            animationSpec = expressiveDefaultEffects(),
+            label = "exp_bus_chip_bg_${bus.vehicleId}",
+        )
+        val animatedBorder by animateColorAsState(
+            targetValue = chrome.borderColor,
+            animationSpec = expressiveDefaultEffects(),
+            label = "exp_bus_chip_border_${bus.vehicleId}",
+        )
+        val animatedLabel by animateColorAsState(
+            targetValue = labelColor,
+            animationSpec = expressiveDefaultEffects(),
+            label = "exp_bus_chip_label_${bus.vehicleId}",
+        )
         Box(
             modifier = modifier
-                .glassInteractive(interaction, onClick = onClick)
+                .glassInteractive(
+                    interactionSource = interaction,
+                    hapticKind = LightHapticKind.SELECT_BUS,
+                    onClick = onClick,
+                )
                 .shadow(elevation = chrome.shadowElevation, shape = expShape, clip = false)
-                .background(chrome.containerColor, expShape)
-                .border(chrome.borderWidth, chrome.borderColor, expShape)
+                .background(animatedBg, expShape)
+                .border(chrome.borderWidth, animatedBorder, expShape)
                 .testTag("bus_chip_${bus.vehicleId}"),
         ) {
             Row(
@@ -488,18 +547,20 @@ internal fun ActiveBusDirectionGlassPill(
                 Text(
                     text = "#${bus.label}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = labelColor,
+                    color = animatedLabel,
                 )
-                val statusTextColor = when {
-                    isSelected -> colorScheme.onPrimary.copy(alpha = 0.88f)
-                    health.isAtTerminus -> colorScheme.onSurfaceVariant
-                    else -> indicatorColor
+                if (statusTag != null) {
+                    val statusTextColor = when {
+                        isSelected -> colorScheme.onPrimary.copy(alpha = 0.88f)
+                        health.isAtTerminus -> colorScheme.onSurfaceVariant
+                        else -> indicatorColor
+                    }
+                    Text(
+                        text = "· $statusTag",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusTextColor,
+                    )
                 }
-                Text(
-                    text = "· $statusTag",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = statusTextColor,
-                )
             }
         }
         return
@@ -557,27 +618,48 @@ internal fun ActiveBusDirectionGlassPill(
                 midAlpha = 0.16f,
                 bottomAlpha = 0.26f,
             )
-            isSelected -> Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.85f),
-                    directionAccent.copy(alpha = 0.82f),
-                ),
+            isSelected -> liquidGlassTintedRimBrush(
+                accent = directionAccent,
+                topWhiteAlpha = 0.85f,
+                midAccentAlpha = 0.48f,
+                bottomAccentAlpha = 0.82f,
             )
-            else -> Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = if (isDimmed) 0.28f else if (isLightBasemap) 0.58f else 0.46f),
-                    directionAccent.copy(alpha = if (isDimmed) 0.18f else 0.44f),
-                ),
+            else -> liquidGlassTintedRimBrush(
+                accent = directionAccent,
+                topWhiteAlpha = if (isDimmed) 0.30f else if (isLightBasemap) 0.60f else 0.48f,
+                midAccentAlpha = if (isDimmed) 0.14f else 0.28f,
+                bottomAccentAlpha = if (isDimmed) 0.20f else 0.46f,
             )
         }
     }
+    val pillElevation by animateDpAsState(
+        targetValue = if (isSelected) 9.dp else LiquidGlassElevation.MapChip,
+        animationSpec = liquidGlassFastSpec(),
+        label = "glass_bus_pill_elevation_${bus.vehicleId}",
+    )
+    val pillAlpha by animateFloatAsState(
+        targetValue = if (isDimmed && !isSelected) 0.72f else 1f,
+        animationSpec = liquidGlassEffectsSpec(),
+        label = "glass_bus_pill_alpha_${bus.vehicleId}",
+    )
 
     Box(
         modifier = modifier
-            .graphicsLayer { alpha = if (isDimmed && !isSelected) 0.68f else 1f }
-            .glassInteractive(interaction, onClick = onClick)
+            .graphicsLayer { alpha = pillAlpha }
+            .glassInteractive(
+                interactionSource = interaction,
+                hapticKind = LightHapticKind.SELECT_BUS,
+                onClick = onClick,
+            )
+            .shadow(elevation = pillElevation, shape = pillShape, clip = false)
+            .clip(pillShape)
             .background(smokedBaseBrush, pillShape)
             .background(glassTintBrush, pillShape)
+            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+            .liquidGlassSpecularPress(
+                interactionSource = interaction,
+                tint = directionAccent ?: Color.White,
+            )
             .border(
                 width = if (isSelected) 1.5.dp else 1.dp,
                 brush = borderBrush,
@@ -600,11 +682,13 @@ internal fun ActiveBusDirectionGlassPill(
                 style = MaterialTheme.typography.labelLarge,
                 color = if (health.isInDepot) TextSubtitle else TextPrimary,
             )
-            Text(
-                text = "· $statusTag",
-                style = MaterialTheme.typography.labelSmall,
-                color = indicatorColor,
-            )
+            if (statusTag != null) {
+                Text(
+                    text = "· $statusTag",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = indicatorColor,
+                )
+            }
         }
     }
 }
@@ -657,12 +741,16 @@ internal fun GttAlertsGlassButton(
         hasUnreadGeneralAlerts -> colorScheme.onTertiaryContainer
         else -> lerp(colorScheme.onSurface, colorScheme.onSurfaceVariant, 0.25f)
     }
-    val iconTint = when {
-        isExpressive -> expressiveAlertOnContainer
-        lineStyle != null -> lineStyle.softText
-        hasUnreadGeneralAlerts -> TextPrimary.copy(alpha = 0.90f)
-        else -> TextSubtitle
-    }
+    val glassIconTint by animateColorAsState(
+        targetValue = when {
+            lineStyle != null -> lineStyle.softText
+            hasUnreadGeneralAlerts -> TextPrimary.copy(alpha = 0.92f)
+            else -> TextSubtitle
+        },
+        animationSpec = liquidGlassEffectsSpec(),
+        label = "glass_alerts_icon_tint",
+    )
+    val iconTint = if (isExpressive) expressiveAlertOnContainer else glassIconTint
 
     var displayedBadgeCount by remember { mutableIntStateOf(badgeCount.coerceAtLeast(1)) }
     if (badgeCount > 0) {
@@ -672,7 +760,11 @@ internal fun GttAlertsGlassButton(
     Box(
         modifier = modifier
             .size(48.dp)
-            .glassInteractive(interaction, onClick = onClick)
+            .glassInteractive(
+                interactionSource = interaction,
+                hapticKind = LightHapticKind.SHEET_OPEN,
+                onClick = onClick,
+            )
             .testTag("gtt_alerts_button"),
         contentAlignment = Alignment.Center,
     ) {
@@ -683,17 +775,27 @@ internal fun GttAlertsGlassButton(
                 animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
                 label = "alerts_btn_corner",
             )
+            val animatedContainer by animateColorAsState(
+                targetValue = expressiveAlertContainer,
+                animationSpec = expressiveDefaultEffects(),
+                label = "alerts_btn_container",
+            )
+            val animatedBorder by animateColorAsState(
+                targetValue = expressiveAlertBorder,
+                animationSpec = expressiveDefaultEffects(),
+                label = "alerts_btn_border",
+            )
             val expressiveShape = RoundedCornerShape(expressiveCorner)
             Modifier
                 .size(46.dp)
                 .shadow(elevation = neutralBellChrome.shadowElevation, shape = expressiveShape, clip = false)
                 .background(
-                    color = expressiveAlertContainer,
+                    color = animatedContainer,
                     shape = expressiveShape,
                 )
                 .border(
                     width = neutralBellChrome.borderWidth,
-                    color = expressiveAlertBorder,
+                    color = animatedBorder,
                     shape = expressiveShape,
                 )
         } else {
@@ -707,14 +809,26 @@ internal fun GttAlertsGlassButton(
             }
             val borderBrush = remember(lineStyle, hasUnreadGeneralAlerts) {
                 when {
-                    lineStyle != null -> Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), lineStyle.accent))
-                    hasUnreadGeneralAlerts -> liquidGlassRimBrush(topAlpha = 0.56f, midAlpha = 0.22f, bottomAlpha = 0.36f)
-                    else -> liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
+                    lineStyle != null -> liquidGlassTintedRimBrush(
+                        accent = lineStyle.accent,
+                        topWhiteAlpha = 0.56f,
+                        midAccentAlpha = 0.48f,
+                        bottomAccentAlpha = 0.90f,
+                    )
+                    hasUnreadGeneralAlerts -> liquidGlassRimBrush(topAlpha = 0.58f, midAlpha = 0.22f, bottomAlpha = 0.36f)
+                    else -> liquidGlassRimBrush(topAlpha = 0.48f, midAlpha = 0.16f, bottomAlpha = 0.28f)
                 }
             }
             Modifier
                 .size(44.dp)
+                .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
+                .clip(CircleShape)
                 .background(bgBrush, CircleShape)
+                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                .liquidGlassSpecularPress(
+                    interactionSource = interaction,
+                    tint = lineStyle?.accent ?: Color.White,
+                )
                 .border(
                     width = if (hasLineAlert) 1.5.dp else 1.dp,
                     brush = borderBrush,
@@ -744,7 +858,7 @@ internal fun GttAlertsGlassButton(
             } else {
                 scaleIn(
                     initialScale = 0.6f,
-                    animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.72f, stiffness = 520f),
+                    animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
                 ) + fadeIn(tween(140))
             },
             exit = if (isReducedMotion) {
@@ -855,7 +969,11 @@ internal fun UserLocationGlassButton(
     Box(
         modifier = modifier
             .size(48.dp)
-            .glassInteractive(interaction, onClick = onClick)
+            .glassInteractive(
+                interactionSource = interaction,
+                hapticKind = if (isEnabled) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
+                onClick = onClick,
+            )
             .testTag("user_location_button"),
         contentAlignment = Alignment.Center,
     ) {
@@ -876,16 +994,26 @@ internal fun UserLocationGlassButton(
                 isLightBasemap = isLightBasemap,
                 shadowElevationOverride = 8.dp,
             )
+            val animatedGpsBg by animateColorAsState(
+                targetValue = gpsChrome.containerColor,
+                animationSpec = expressiveDefaultEffects(),
+                label = "gps_btn_bg",
+            )
+            val animatedGpsBorder by animateColorAsState(
+                targetValue = gpsChrome.borderColor,
+                animationSpec = expressiveDefaultEffects(),
+                label = "gps_btn_border",
+            )
             Modifier
                 .size(46.dp)
                 .shadow(elevation = gpsChrome.shadowElevation, shape = expressiveShape, clip = false)
                 .background(
-                    color = gpsChrome.containerColor,
+                    color = animatedGpsBg,
                     shape = expressiveShape,
                 )
                 .border(
                     width = gpsChrome.borderWidth,
-                    color = gpsChrome.borderColor,
+                    color = animatedGpsBorder,
                     shape = expressiveShape,
                 )
         } else {
@@ -922,13 +1050,20 @@ internal fun UserLocationGlassButton(
             }
             Modifier
                 .size(44.dp)
+                .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
+                .clip(CircleShape)
                 .background(baseFill, CircleShape)
+                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
                 .then(
                     if (activeSheenBrush != null) {
                         Modifier.background(activeSheenBrush, CircleShape)
                     } else {
                         Modifier
                     },
+                )
+                .liquidGlassSpecularPress(
+                    interactionSource = interaction,
+                    tint = if (isEnabled) secondaryAccent else Color.White,
                 )
                 .border(
                     width = if (isEnabled) 1.35.dp else 1.dp,
@@ -1067,23 +1202,26 @@ internal fun RefreshProgressGlassButton(
             .glassInteractive(interaction, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val topSpecularBrush = remember {
-            Brush.verticalGradient(
-                listOf(
-                    Color(0x16FFFFFF),
-                    Color.Transparent,
-                ),
-            )
-        }
         val secondaryAccent = ToBusThemeTokens.secondaryAccent
-        val trackRimColor = Color.White.copy(alpha = 0.16f)
-        val sweepColor = Color.White.copy(alpha = 0.86f)
-        val tipColor = Color.White.copy(alpha = 0.90f)
+        val refreshIconTint by animateColorAsState(
+            targetValue = if (isRefreshing) secondaryAccent else TextPrimary,
+            animationSpec = liquidGlassEffectsSpec(),
+            label = "glass_refresh_icon_tint",
+        )
+        val trackRimColor = Color.White.copy(alpha = 0.20f)
+        val sweepColor = Color.White.copy(alpha = 0.88f)
+        val tipColor = Color.White.copy(alpha = 0.94f)
         Box(
             modifier = Modifier
                 .size(44.dp)
+                .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
+                .clip(CircleShape)
                 .background(fillColor, CircleShape)
-                .background(topSpecularBrush, CircleShape),
+                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                .liquidGlassSpecularPress(
+                    interactionSource = interaction,
+                    tint = if (isRefreshing) secondaryAccent else Color.White,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1149,7 +1287,7 @@ internal fun RefreshProgressGlassButton(
             Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = stringResource(R.string.cd_refresh_map),
-                tint = if (isRefreshing) secondaryAccent else TextPrimary,
+                tint = refreshIconTint,
                 modifier = Modifier
                     .size(20.dp)
                     .graphicsLayer { rotationZ = rotationState?.value ?: 0f },

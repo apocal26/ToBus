@@ -92,11 +92,15 @@ import com.tobus.util.runSuspendCatching
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassBottomSheetDialog
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.glassSpring
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
@@ -391,6 +395,14 @@ internal fun StopLineTimetableContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
+                        val linePillRim = remember(lineAccent) {
+                            liquidGlassTintedRimBrush(
+                                accent = lineAccent,
+                                topWhiteAlpha = 0.68f,
+                                midAccentAlpha = 0.28f,
+                                bottomAccentAlpha = 0.34f,
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
@@ -400,8 +412,8 @@ internal fun StopLineTimetableContent(
                                         Modifier
                                     } else {
                                         Modifier
-                                            .background(LinePillSpecularBrush)
-                                            .border(0.8.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(999.dp))
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                            .border(0.85.dp, linePillRim, RoundedCornerShape(999.dp))
                                     },
                                 )
                                 .padding(horizontal = 11.dp, vertical = 3.dp),
@@ -495,15 +507,13 @@ internal fun StopLineTimetableContent(
             Row(
                 modifier = Modifier
                     .padding(start = if (isInlineWidePanel) 10.dp else 0.dp, end = 10.dp)
-                    .background(
-                        if (isExpressive) cs.surfaceContainerHighest else Color(0x0EFFFFFF),
-                        RoundedCornerShape(999.dp),
-                    )
                     .then(
                         if (isExpressive) {
-                            Modifier
+                            Modifier.background(cs.surfaceContainerHighest, RoundedCornerShape(999.dp))
                         } else {
-                            Modifier.border(0.65.dp, Color(0x18FFFFFF), RoundedCornerShape(999.dp))
+                            Modifier
+                                .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, RoundedCornerShape(999.dp))
+                                .border(0.75.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(999.dp))
                         },
                     )
                     .padding(horizontal = 9.dp, vertical = 4.dp)
@@ -703,15 +713,13 @@ internal fun StopLineTimetableContent(
                         Box(
                             modifier = Modifier
                                 .height(30.dp)
-                                .background(
-                                    if (isExpressive) cs.surfaceContainerHighest else Color(0x13FFFFFF),
-                                    RoundedCornerShape(999.dp),
-                                )
                                 .then(
                                     if (isExpressive) {
-                                        Modifier
+                                        Modifier.background(cs.surfaceContainerHighest, RoundedCornerShape(999.dp))
                                     } else {
-                                        Modifier.border(0.65.dp, Color(0x1DFFFFFF), RoundedCornerShape(999.dp))
+                                        Modifier
+                                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, RoundedCornerShape(999.dp))
+                                            .border(0.75.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(999.dp))
                                     },
                                 )
                                 .padding(horizontal = 10.dp),
@@ -735,15 +743,13 @@ internal fun StopLineTimetableContent(
                         Box(
                             modifier = Modifier
                                 .height(30.dp)
-                                .background(
-                                    if (isExpressive) cs.surfaceContainerHighest else Color(0x13FFFFFF),
-                                    RoundedCornerShape(999.dp),
-                                )
                                 .then(
                                     if (isExpressive) {
-                                        Modifier
+                                        Modifier.background(cs.surfaceContainerHighest, RoundedCornerShape(999.dp))
                                     } else {
-                                        Modifier.border(0.65.dp, Color(0x1DFFFFFF), RoundedCornerShape(999.dp))
+                                        Modifier
+                                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, RoundedCornerShape(999.dp))
+                                            .border(0.75.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(999.dp))
                                     },
                                 )
                                 .padding(horizontal = 10.dp),
@@ -763,19 +769,35 @@ internal fun StopLineTimetableContent(
                     if (existingOneShotRule != null && supportsQuickAlert) {
                         val badgeColor = if (isExistingOneShotLive) ToBusThemeTokens.liveEmerald else lineAccent
                         val activeInt = remember { MutableInteractionSource() }
+                        val alertBadgeRim = remember(badgeColor) {
+                            liquidGlassTintedRimBrush(
+                                accent = badgeColor,
+                                topWhiteAlpha = 0.56f,
+                                midAccentAlpha = 0.44f,
+                                bottomAccentAlpha = 0.52f,
+                            )
+                        }
                         Surface(
                             modifier = Modifier
                                 .heightIn(min = 30.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .liquidGlassSpecularPress(activeInt, tint = badgeColor)
                                 .glassInteractive(activeInt) {
                                     onOpenQuickAlertForDeparture(null)
                                 }
                                 .testTag("timetable_existing_alert_badge"),
                             shape = RoundedCornerShape(999.dp),
                             color = badgeColor.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.54f)),
+                            border = if (isExpressive) {
+                                BorderStroke(1.dp, badgeColor.copy(alpha = 0.54f))
+                            } else {
+                                BorderStroke(1.dp, alertBadgeRim)
+                            },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .then(if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
@@ -987,12 +1009,29 @@ internal fun StopLineTimetableContent(
                             ) {
                                 if (pageAllTodayFinished) {
                                     item(key = "today_finished_banner") {
+                                        val finishedRim = remember(lineAccent) {
+                                            liquidGlassTintedRimBrush(
+                                                accent = lineAccent,
+                                                topWhiteAlpha = 0.44f,
+                                                midAccentAlpha = 0.28f,
+                                                bottomAccentAlpha = 0.34f,
+                                            )
+                                        }
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp, vertical = 8.dp)
+                                                .clip(RoundedCornerShape(18.dp))
                                                 .background(lineAccent.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
-                                                .border(1.dp, lineAccent.copy(alpha = 0.36f), RoundedCornerShape(18.dp))
+                                                .then(
+                                                    if (isExpressiveTimetable) {
+                                                        Modifier.border(1.dp, lineAccent.copy(alpha = 0.36f), RoundedCornerShape(18.dp))
+                                                    } else {
+                                                        Modifier
+                                                            .background(LiquidGlassBrushes.CardTopSheenBrush, RoundedCornerShape(18.dp))
+                                                            .border(1.dp, finishedRim, RoundedCornerShape(18.dp))
+                                                    },
+                                                )
                                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1010,15 +1049,20 @@ internal fun StopLineTimetableContent(
                                             Surface(
                                                 modifier = Modifier
                                                     .heightIn(min = 36.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .liquidGlassSpecularPress(tomorrowInt, tint = lineAccent)
                                                     .glassInteractive(tomorrowInt) {
                                                         selectedDay = TimetableDayTab.TOMORROW
                                                     }
                                                     .testTag("timetable_switch_tomorrow_button"),
                                                 shape = RoundedCornerShape(999.dp),
                                                 color = lineAccent,
+                                                border = if (isExpressiveTimetable) null else BorderStroke(0.85.dp, Color.White.copy(alpha = 0.34f)),
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                    modifier = Modifier
+                                                        .then(if (isExpressiveTimetable) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
+                                                        .padding(horizontal = 12.dp, vertical = 7.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                                                 ) {
@@ -1163,14 +1207,16 @@ internal fun StopLineTimetableContent(
                                 fadeIn(snap()) togetherWith fadeOut(snap())
                             } else if (targetState) {
                                 // Expanding from guidance pill → Dynamic Island alert capsule
+                                val dockEnterSpring = if (isExpressiveTimetable) glassSpring() else LiquidGlassMotion.silkySpatial<androidx.compose.ui.unit.IntOffset>()
+                                val dockScaleSpring = if (isExpressiveTimetable) glassSpring() else LiquidGlassMotion.silkySpatial<Float>()
                                 (fadeIn(tween(180)) +
                                     slideInVertically(
-                                        animationSpec = glassSpring(),
+                                        animationSpec = dockEnterSpring,
                                         initialOffsetY = { (it * 0.40f).toInt() },
                                     ) +
                                     scaleIn(
                                         initialScale = 0.92f,
-                                        animationSpec = glassSpring(),
+                                        animationSpec = dockScaleSpring,
                                     ))
                                     .togetherWith(
                                         fadeOut(tween(100)) +
@@ -1210,14 +1256,22 @@ internal fun StopLineTimetableContent(
                         } else {
                             Row(
                                 modifier = Modifier
-                                    .background(
-                                        if (isExpressiveTimetable) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xD8151B2A),
-                                        RoundedCornerShape(999.dp),
-                                    )
-                                    .border(
-                                        0.8.dp,
-                                        if (isExpressiveTimetable) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f) else Color(0x2AFFFFFF),
-                                        RoundedCornerShape(999.dp),
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .then(
+                                        if (isExpressiveTimetable) {
+                                            Modifier
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(999.dp))
+                                                .border(
+                                                    0.8.dp,
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                                    RoundedCornerShape(999.dp),
+                                                )
+                                        } else {
+                                            Modifier
+                                                .background(Color(0xDE141A29), RoundedCornerShape(999.dp))
+                                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                                .border(0.9.dp, LiquidGlassBrushes.CardRimBrush, RoundedCornerShape(999.dp))
+                                        },
                                     )
                                     .padding(horizontal = 15.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1291,6 +1345,15 @@ private fun TimetableEmptyStateCard(
     applyNavBarPadding: Boolean = true,
     onAction: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val actionRim = remember(accent) {
+        liquidGlassTintedRimBrush(
+            accent = accent,
+            topWhiteAlpha = 0.56f,
+            midAccentAlpha = 0.44f,
+            bottomAccentAlpha = 0.52f,
+        )
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1301,8 +1364,19 @@ private fun TimetableEmptyStateCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(GlassRowFill, RoundedCornerShape(22.dp))
-                .border(1.dp, GlassRowBorder, RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(22.dp))
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                            .background(GlassRowFill, RoundedCornerShape(22.dp))
+                            .border(1.dp, GlassRowBorder, RoundedCornerShape(22.dp))
+                    } else {
+                        Modifier
+                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, RoundedCornerShape(22.dp))
+                            .background(LiquidGlassBrushes.CardTopSheenBrush, RoundedCornerShape(22.dp))
+                            .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(22.dp))
+                    },
+                )
                 .padding(horizontal = 22.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1329,14 +1403,22 @@ private fun TimetableEmptyStateCard(
                 Surface(
                     modifier = Modifier
                         .height(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .liquidGlassSpecularPress(actionInt, tint = accent)
                         .glassInteractive(actionInt, onClick = onAction)
                         .testTag("timetable_empty_action_button"),
                     shape = RoundedCornerShape(999.dp),
                     color = accent.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+                    border = if (isExpressive) {
+                        BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                    } else {
+                        BorderStroke(1.dp, actionRim)
+                    },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 18.dp),
+                        modifier = Modifier
+                            .then(if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
+                            .padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

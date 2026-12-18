@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -77,9 +78,14 @@ import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.GlassCard
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentOrange
@@ -222,6 +228,7 @@ fun StopArrivalAlertsScreen(
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
+                val isExpressiveHeader = ToBusThemeTokens.isExpressive
                 val addInt = remember { MutableInteractionSource() }
                 Surface(
                     modifier = Modifier
@@ -235,9 +242,20 @@ fun StopArrivalAlertsScreen(
                         .testTag("arrival_alerts_add_button"),
                     shape = RoundedCornerShape(999.dp),
                     color = primaryAccent,
+                    border = if (isExpressiveHeader) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier
+                            .then(
+                                if (isExpressiveHeader) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                        .liquidGlassSpecularPress(addInt, tint = Color.White, pressAlpha = 0.24f)
+                                },
+                            )
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -338,10 +356,22 @@ fun StopArrivalAlertsScreen(
         }
 
         // Full-screen guided 3-block editor overlay
+        val isExpressiveScreen = ToBusThemeTokens.isExpressive
+        val isReducedMotionScreen = LocalToBusReducedMotion.current
         AnimatedVisibility(
             visible = isEditorVisible,
-            enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 5 },
-            exit = fadeOut(tween(140)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 5 },
+            enter = if (!isExpressiveScreen && !isReducedMotionScreen) {
+                fadeIn(LiquidGlassMotion.silkyEffects(190)) +
+                    slideInVertically(LiquidGlassMotion.silkySpatial()) { it / 5 }
+            } else {
+                fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 5 }
+            },
+            exit = if (!isExpressiveScreen && !isReducedMotionScreen) {
+                fadeOut(LiquidGlassMotion.silkyEffects(150)) +
+                    slideOutVertically(LiquidGlassMotion.silkySpatial()) { it / 5 }
+            } else {
+                fadeOut(tween(140)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 5 }
+            },
             modifier = Modifier.fillMaxSize(),
         ) {
             StopArrivalAlertEditorSheet(
@@ -447,9 +477,18 @@ private fun DeleteArrivalRuleConfirmDialog(
                     .testTag("confirm_delete_rule_cancel"),
                 shape = RoundedCornerShape(999.dp),
                 color = if (isExpressive) colorScheme.surfaceContainerHighest else GlassPillFill,
-                border = if (isExpressive) null else BorderStroke(1.dp, GlassPillBorder),
+                border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                            .liquidGlassSpecularPress(cancelInt)
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = tr("Annulla", "Cancel"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -467,8 +506,18 @@ private fun DeleteArrivalRuleConfirmDialog(
                     .testTag("confirm_delete_rule_confirm"),
                 shape = RoundedCornerShape(999.dp),
                 color = if (isExpressive) colorScheme.error else redInk,
+                border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                            .liquidGlassSpecularPress(confirmInt, tint = Color.White, pressAlpha = 0.24f)
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = tr("Elimina", "Delete"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -518,6 +567,7 @@ private fun LiveUpdatesPromotionBanner(
         val isExpressive = ToBusThemeTokens.isExpressive
         val colorScheme = MaterialTheme.colorScheme
         val btnInt = remember { MutableInteractionSource() }
+        val orangeRim = remember(orangeInk) { liquidGlassTintedRimBrush(orangeInk) }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -526,9 +576,18 @@ private fun LiveUpdatesPromotionBanner(
                 .testTag("enable_promoted_live_updates_button"),
             shape = RoundedCornerShape(999.dp),
             color = if (isExpressive) colorScheme.primaryContainer else orangeInk.copy(alpha = 0.22f),
-            border = if (isExpressive) null else BorderStroke(1.dp, orangeInk.copy(alpha = 0.60f)),
+            border = if (isExpressive) null else BorderStroke(1.dp, orangeRim),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                        .liquidGlassSpecularPress(btnInt, tint = orangeInk)
+                },
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = tr("Apri impostazioni Live Updates", "Open Live Updates settings"),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -577,6 +636,7 @@ private fun ExactAlarmPermissionBanner(
         val isExpressive = ToBusThemeTokens.isExpressive
         val colorScheme = MaterialTheme.colorScheme
         val btnInt = remember { MutableInteractionSource() }
+        val secondaryRim = remember(secondaryAccent) { liquidGlassTintedRimBrush(secondaryAccent) }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -585,9 +645,18 @@ private fun ExactAlarmPermissionBanner(
                 .testTag("enable_exact_alarms_button"),
             shape = RoundedCornerShape(999.dp),
             color = if (isExpressive) colorScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.20f),
-            border = if (isExpressive) null else BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.58f)),
+            border = if (isExpressive) null else BorderStroke(1.dp, secondaryRim),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                        .liquidGlassSpecularPress(btnInt, tint = secondaryAccent)
+                },
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = tr("Attiva sveglie esatte", "Enable exact alarms"),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -615,15 +684,20 @@ private fun ArrivalAlertsEmptyState(
         ) {
             // Mini visual preview of the Live Update bus -> stop progress bar
             val previewShape = RoundedCornerShape(if (isExpressive) 22.dp else 18.dp)
+            val previewPillRim = remember(primaryAccent) { liquidGlassTintedRimBrush(primaryAccent) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        if (isExpressive) colorScheme.surfaceContainerLowest else GlassRowFill,
-                        previewShape,
-                    )
+                    .clip(previewShape)
                     .then(
-                        if (isExpressive) Modifier else Modifier.border(1.dp, GlassRowBorder, previewShape),
+                        if (isExpressive) {
+                            Modifier.background(colorScheme.surfaceContainerLowest, previewShape)
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, previewShape)
+                                .background(LiquidGlassBrushes.CardTopSheenBrush, previewShape)
+                                .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, previewShape)
+                        },
                     )
                     .padding(14.dp),
             ) {
@@ -641,14 +715,22 @@ private fun ArrivalAlertsEmptyState(
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = primaryAccent.copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.55f)),
+                            border = if (isExpressive) {
+                                BorderStroke(1.dp, primaryAccent.copy(alpha = 0.55f))
+                            } else {
+                                BorderStroke(1.dp, previewPillRim)
+                            },
                         ) {
-                            Text(
-                                text = "7 min",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = primaryAccent,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
+                            Box(
+                                modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                            ) {
+                                Text(
+                                    text = "7 min",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = primaryAccent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
                     Row(
@@ -718,8 +800,18 @@ private fun ArrivalAlertsEmptyState(
                     .testTag("create_first_arrival_alert_button"),
                 shape = RoundedCornerShape(999.dp),
                 color = primaryAccent,
+                border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                            .liquidGlassSpecularPress(ctaInt, tint = Color.White, pressAlpha = 0.24f)
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = tr("Crea primo avviso", "Create first alert"),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -767,22 +859,46 @@ private fun StopArrivalRuleCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            val primaryRimBrush = remember(primaryAccent) { liquidGlassTintedRimBrush(primaryAccent) }
+            val liveRimBrush = remember(liveEmerald) { liquidGlassTintedRimBrush(liveEmerald) }
+            val secondaryRimBrush = remember(secondaryAccent) {
+                liquidGlassTintedRimBrush(secondaryAccent, topWhiteAlpha = 0.46f, midAccentAlpha = 0.28f, bottomAccentAlpha = 0.38f)
+            }
+            val redRimBrush = remember(redInk) {
+                liquidGlassTintedRimBrush(redInk, topWhiteAlpha = 0.50f, midAccentAlpha = 0.32f, bottomAccentAlpha = 0.44f)
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Line badge
+                val lineBadgeShape = RoundedCornerShape(14.dp)
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .background(
-                            if (rule.enabled) primaryAccent.copy(alpha = 0.20f) else GlassRowFill,
-                            RoundedCornerShape(14.dp),
-                        )
-                        .border(
-                            1.dp,
-                            if (rule.enabled) primaryAccent.copy(alpha = 0.55f) else GlassRowBorder,
-                            RoundedCornerShape(14.dp),
+                        .clip(lineBadgeShape)
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                                    .background(
+                                        if (rule.enabled) primaryAccent.copy(alpha = 0.20f) else GlassRowFill,
+                                        lineBadgeShape,
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (rule.enabled) primaryAccent.copy(alpha = 0.55f) else GlassRowBorder,
+                                        lineBadgeShape,
+                                    )
+                            } else if (rule.enabled) {
+                                Modifier
+                                    .background(primaryAccent.copy(alpha = 0.20f), lineBadgeShape)
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, lineBadgeShape)
+                                    .border(1.dp, primaryRimBrush, lineBadgeShape)
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, lineBadgeShape)
+                                    .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, lineBadgeShape)
+                            },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -811,14 +927,22 @@ private fun StopArrivalRuleCard(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = liveEmerald.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, liveEmerald.copy(alpha = 0.7f)),
+                                border = if (isExpressive) {
+                                    BorderStroke(1.dp, liveEmerald.copy(alpha = 0.7f))
+                                } else {
+                                    BorderStroke(1.dp, liveRimBrush)
+                                },
                             ) {
-                                Text(
-                                    text = "LIVE",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = liveEmerald,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                )
+                                Box(
+                                    modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                                ) {
+                                    Text(
+                                        text = "LIVE",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = liveEmerald,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -857,11 +981,21 @@ private fun StopArrivalRuleCard(
             }
 
             // Schedule & lead-time summary strip
+            val summaryStripShape = RoundedCornerShape(12.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(12.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(12.dp))
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                                .background(GlassRowFill, summaryStripShape)
+                                .border(1.dp, GlassRowBorder, summaryStripShape)
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, summaryStripShape)
+                                .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, summaryStripShape)
+                        },
+                    )
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -879,10 +1013,17 @@ private fun StopArrivalRuleCard(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = if (isHighlightedModePill) primaryAccent.copy(alpha = 0.18f) else GlassPillFill,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isHighlightedModePill) primaryAccent.copy(alpha = 0.50f) else GlassPillBorder,
-                    ),
+                    border = if (isExpressive) {
+                        BorderStroke(
+                            1.dp,
+                            if (isHighlightedModePill) primaryAccent.copy(alpha = 0.50f) else GlassPillBorder,
+                        )
+                    } else {
+                        BorderStroke(
+                            0.95.dp,
+                            if (isHighlightedModePill) primaryRimBrush else LiquidGlassBrushes.TrackRimBrush,
+                        )
+                    },
                 ) {
                     Text(
                         text = when {
@@ -901,7 +1042,11 @@ private fun StopArrivalRuleCard(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = secondaryAccent.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.40f)),
+                    border = if (isExpressive) {
+                        BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.40f))
+                    } else {
+                        BorderStroke(0.95.dp, secondaryRimBrush)
+                    },
                 ) {
                     Text(
                         text = "≤ ${rule.leadMinutes} min",
@@ -928,12 +1073,26 @@ private fun StopArrivalRuleCard(
                             .testTag("arrival_rule_live_action_${rule.id}"),
                         shape = RoundedCornerShape(999.dp),
                         color = redInk.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, redInk.copy(alpha = 0.55f)),
+                        border = if (isExpressive) {
+                            BorderStroke(1.dp, redInk.copy(alpha = 0.55f))
+                        } else {
+                            BorderStroke(1.dp, redRimBrush)
+                        },
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                            .liquidGlassSpecularPress(stopInt, tint = redInk)
+                                    },
+                                )
+                                .padding(horizontal = 10.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
@@ -962,12 +1121,26 @@ private fun StopArrivalRuleCard(
                             .testTag("arrival_rule_edit_${rule.id}"),
                         shape = RoundedCornerShape(999.dp),
                         color = GlassPillFill,
-                        border = BorderStroke(1.dp, GlassPillBorder),
+                        border = if (isExpressive) {
+                            BorderStroke(1.dp, GlassPillBorder)
+                        } else {
+                            BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush)
+                        },
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp),
+                            modifier = Modifier
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                            .liquidGlassSpecularPress(editInt)
+                                    },
+                                )
+                                .padding(horizontal = 12.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
@@ -998,12 +1171,26 @@ private fun StopArrivalRuleCard(
                         .testTag("arrival_rule_delete_${rule.id}"),
                     shape = RoundedCornerShape(999.dp),
                     color = GlassPillFill,
-                    border = BorderStroke(1.dp, redInk.copy(alpha = 0.35f)),
+                    border = if (isExpressive) {
+                        BorderStroke(1.dp, redInk.copy(alpha = 0.35f))
+                    } else {
+                        BorderStroke(1.dp, redRimBrush)
+                    },
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp),
+                        modifier = Modifier
+                            .then(
+                                if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                        .liquidGlassSpecularPress(delInt, tint = redInk)
+                                },
+                            )
+                            .padding(horizontal = 14.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Delete,

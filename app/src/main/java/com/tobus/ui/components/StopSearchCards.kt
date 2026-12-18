@@ -1,17 +1,11 @@
 package com.tobus.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,8 +13,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +34,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,9 +53,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -69,20 +68,23 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.tr
+import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.glassSpring
+import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.performLightHaptic
-import androidx.compose.runtime.ReadOnlyComposable
-import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
@@ -91,12 +93,12 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import java.util.Locale
 
 internal val HubCardShape = RoundedCornerShape(18.dp)
-private val EmblemShape = RoundedCornerShape(12.dp)
 internal val PoleCodePillShape = RoundedCornerShape(7.dp)
 
 private val RawHubCardFill = Color(0xFF141925)
 private val RawHubCardExpandedFill = Color(0xFF192132)
 private val RawHubCardHighlightFill = Color(0xFF181F2E)
+private val RawHubCardSelectedFill = Color(0xFF1D273B)
 private val RawHubCardBorderIdle = Color(0x26FFFFFF)
 private val RawHubDividerColor = Color(0x18FFFFFF)
 
@@ -133,6 +135,206 @@ private val RawRegularChipBorder = Color(0x1EFFFFFF)
 
 private const val MAX_INITIAL_POLES_IN_HUB = 4
 
+/**
+ * Hoisted immutable style, typography, brush, and pixel-metric cache shared across all
+ * scrolling stop cards and line badges in a Stops tab so individual LazyColumn rows perform
+ * zero redundant CompositionLocal reads and zero Stroke/Brush allocations during 120Hz flings.
+ */
+@Immutable
+internal class StopCardStyleCache(
+    val isExpressive: Boolean,
+    val isDarkSurface: Boolean,
+    val isReducedMotion: Boolean,
+    val primaryAccent: Color,
+    val onPrimaryAccent: Color,
+    val secondaryAccent: Color,
+    val onSecondaryAccent: Color,
+    val textPrimary: Color,
+    val textBody: Color,
+    val textSubtitle: Color,
+    val textTertiary: Color,
+    val titleMediumStyle: TextStyle,
+    val bodyMediumStyle: TextStyle,
+    val bodySmallStyle: TextStyle,
+    val labelSmallStyle: TextStyle,
+    val hubCardFill: Color,
+    val hubCardExpandedFill: Color,
+    val hubCardHighlightFill: Color,
+    val hubCardSelectedFill: Color,
+    val hubCardBorderIdle: Color,
+    val hubDividerColor: Color,
+    val polePillFill: Color,
+    val polePillBorder: Color,
+    val chevronIdleBg: Color,
+    val chevronIdleBorder: Color,
+    val idleStarColor: Color,
+    val railLineColor: Color,
+    val subDividerColor: Color,
+    val regularChipFill: Color,
+    val regularChipBorder: Color,
+    val metroChipText: Color,
+    val tramChipText: Color,
+    val favoriteChipFill: Color,
+    val favoriteChipBorder: Color,
+    val oneDpStroke: Stroke,
+    val chipCornerRegular: CornerRadius,
+    val chipCornerCompact: CornerRadius,
+    val polePillCorner: CornerRadius,
+    val emblemCorner: CornerRadius,
+    val emblemPrimaryBrush: Brush,
+    val emblemSecondaryBrush: Brush,
+    val starBoxPx: Float,
+)
+
+@Composable
+internal fun rememberStopCardStyleCache(): StopCardStyleCache {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val colorScheme = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
+    val textPrimary = TextPrimary
+    val textBody = TextBody
+    val textSubtitle = TextSubtitle
+    val textTertiary = TextTertiary
+    val density = LocalDensity.current
+
+    return remember(
+        isExpressive,
+        isDarkSurface,
+        isReducedMotion,
+        colorScheme,
+        typography,
+        primaryAccent,
+        onPrimaryAccent,
+        secondaryAccent,
+        onSecondaryAccent,
+        textPrimary,
+        textBody,
+        textSubtitle,
+        textTertiary,
+        density,
+    ) {
+        with(density) {
+            val oneDp = 1.dp.toPx()
+            val chipRegularR = 7.5.dp.toPx()
+            val chipCompactR = 6.dp.toPx()
+            val polePillR = 7.dp.toPx()
+            val emblemR = 12.dp.toPx()
+            StopCardStyleCache(
+                isExpressive = isExpressive,
+                isDarkSurface = isDarkSurface,
+                isReducedMotion = isReducedMotion,
+                primaryAccent = primaryAccent,
+                onPrimaryAccent = onPrimaryAccent,
+                secondaryAccent = secondaryAccent,
+                onSecondaryAccent = onSecondaryAccent,
+                textPrimary = textPrimary,
+                textBody = textBody,
+                textSubtitle = textSubtitle,
+                textTertiary = textTertiary,
+                titleMediumStyle = typography.titleMedium,
+                bodyMediumStyle = typography.bodyMedium,
+                bodySmallStyle = typography.bodySmall,
+                labelSmallStyle = typography.labelSmall,
+                hubCardFill = if (isExpressive) colorScheme.surfaceContainerHigh else RawHubCardFill,
+                hubCardExpandedFill = if (isExpressive) colorScheme.surfaceContainerHighest else RawHubCardExpandedFill,
+                hubCardHighlightFill = if (isExpressive) colorScheme.surfaceContainerHighest else RawHubCardHighlightFill,
+                hubCardSelectedFill = if (isExpressive) colorScheme.secondaryContainer.copy(alpha = 0.55f) else RawHubCardSelectedFill,
+                hubCardBorderIdle = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.45f) else RawHubCardBorderIdle,
+                hubDividerColor = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.45f) else RawHubDividerColor,
+                polePillFill = if (isExpressive) colorScheme.surfaceContainerHighest else Color(0x16FFFFFF),
+                polePillBorder = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.48f) else Color(0x1EFFFFFF),
+                chevronIdleBg = if (isExpressive) colorScheme.surfaceContainerHighest else Color(0x24FFFFFF),
+                chevronIdleBorder = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.50f) else Color(0x3AFFFFFF),
+                idleStarColor = if (isExpressive) colorScheme.onSurfaceVariant.copy(alpha = 0.50f) else Color(0x55FFFFFF),
+                railLineColor = if (isExpressive) colorScheme.outlineVariant else Color(0x28FFFFFF),
+                subDividerColor = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.45f) else Color(0x12FFFFFF),
+                regularChipFill = if (isExpressive) colorScheme.surfaceContainerHighest else RawRegularChipFill,
+                regularChipBorder = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.45f) else RawRegularChipBorder,
+                metroChipText = if (isDarkSurface) MetroChipText else MetroChipTextLight,
+                tramChipText = if (isDarkSurface) TramChipText else TramChipTextLight,
+                favoriteChipFill = primaryAccent.copy(alpha = 0.14f),
+                favoriteChipBorder = primaryAccent.copy(alpha = 0.55f),
+                oneDpStroke = Stroke(width = oneDp),
+                chipCornerRegular = CornerRadius(chipRegularR, chipRegularR),
+                chipCornerCompact = CornerRadius(chipCompactR, chipCompactR),
+                polePillCorner = CornerRadius(polePillR, polePillR),
+                emblemCorner = CornerRadius(emblemR, emblemR),
+                emblemPrimaryBrush = Brush.linearGradient(
+                    colors = listOf(primaryAccent.copy(alpha = 0.26f), primaryAccent.copy(alpha = 0.08f)),
+                ),
+                emblemSecondaryBrush = Brush.linearGradient(
+                    colors = listOf(secondaryAccent.copy(alpha = 0.26f), secondaryAccent.copy(alpha = 0.08f)),
+                ),
+                starBoxPx = 32.dp.toPx(),
+            )
+        }
+    }
+}
+
+/**
+ * Single-pass wrap layout for compact transit line chips inside scrolling stop cards.
+ * Eliminates the intrinsic measurement overhead of Material/Foundation FlowRow during 120Hz flings.
+ */
+@Composable
+internal fun FastWrapChipRow(
+    horizontalSpacing: Dp,
+    verticalSpacing: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = content,
+        modifier = modifier,
+    ) { measurables, constraints ->
+        if (measurables.isEmpty()) {
+            return@Layout layout(constraints.minWidth, constraints.minHeight) {}
+        }
+        val hGap = horizontalSpacing.roundToPx()
+        val vGap = verticalSpacing.roundToPx()
+        val maxWidth = constraints.maxWidth
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+
+        val placeables = ArrayList<Placeable>(measurables.size)
+        val xPositions = IntArray(measurables.size)
+        val yPositions = IntArray(measurables.size)
+
+        var cursorX = 0
+        var cursorY = 0
+        var rowHeight = 0
+        var usedWidth = 0
+
+        for (i in measurables.indices) {
+            val p = measurables[i].measure(childConstraints)
+            placeables.add(p)
+            if (cursorX > 0 && cursorX + p.width > maxWidth) {
+                cursorX = 0
+                cursorY += rowHeight + vGap
+                rowHeight = 0
+            }
+            xPositions[i] = cursorX
+            yPositions[i] = cursorY
+            cursorX += p.width
+            if (cursorX > usedWidth) usedWidth = cursorX
+            cursorX += hGap
+            if (p.height > rowHeight) rowHeight = p.height
+        }
+
+        val totalWidth = usedWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val totalHeight = (cursorY + rowHeight).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(totalWidth, totalHeight) {
+            for (i in placeables.indices) {
+                placeables[i].placeRelative(xPositions[i], yPositions[i])
+            }
+        }
+    }
+}
+
 internal fun formatPoleCountLabel(count: Int): String = if (count == 1) {
     tr("1 palina", "1 pole")
 } else {
@@ -146,7 +348,87 @@ internal fun formatLineCountLabel(count: Int): String = if (count == 1) {
 }
 
 /**
- * Lightweight Liquid Glass / Material Expressive card chrome designed for 90/120fps scrolling.
+ * Zero-clip, cached-shader Liquid Glass / Material Expressive card chrome engineered for locked
+ * 90/120fps scrolling:
+ * - Zero `.clip(shape)` hardware outline masks on scrolling cards.
+ * - Caches vertical sheen and specular rim gradients inside `drawWithCache` (zero per-frame
+ *   Brush or Stroke allocations).
+ */
+internal fun Modifier.cachedGlassCardSurface(
+    shape: Shape,
+    baseFill: Color,
+    rimColor: Color,
+    isExpressive: Boolean,
+    topSheenAlpha: Float = 0.085f,
+): Modifier = this.drawWithCache {
+    val stroke = Stroke(width = 1.dp.toPx())
+    val roundedRadius = if (shape is RoundedCornerShape) {
+        val raw = shape.topStart.toPx(size, this)
+        val clamped = raw.coerceAtMost(minOf(size.width, size.height) * 0.5f)
+        CornerRadius(clamped, clamped)
+    } else {
+        null
+    }
+    val fallbackOutline = if (roundedRadius == null) {
+        shape.createOutline(size, layoutDirection, this)
+    } else {
+        null
+    }
+    val sheenBrush = if (!isExpressive && topSheenAlpha > 0f && size.height > 0f) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.White.copy(alpha = (topSheenAlpha * 1.15f).coerceAtMost(0.22f)),
+                0.36f to Color.White.copy(alpha = topSheenAlpha * 0.24f),
+                0.68f to Color.Transparent,
+            ),
+            startY = 0f,
+            endY = size.height,
+        )
+    } else {
+        null
+    }
+    val rimBrush = if (!isExpressive) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = (rimColor.alpha * 1.18f).coerceIn(0.24f, 0.56f)),
+                rimColor,
+                rimColor.copy(alpha = (rimColor.alpha * 0.45f).coerceIn(0.08f, 0.45f)),
+            ),
+            startY = 0f,
+            endY = size.height,
+        )
+    } else {
+        null
+    }
+
+    onDrawBehind {
+        if (roundedRadius != null) {
+            drawRoundRect(color = baseFill, cornerRadius = roundedRadius)
+            if (sheenBrush != null) {
+                drawRoundRect(brush = sheenBrush, cornerRadius = roundedRadius)
+            }
+            if (rimBrush != null) {
+                drawRoundRect(brush = rimBrush, cornerRadius = roundedRadius, style = stroke)
+            } else {
+                drawRoundRect(color = rimColor, cornerRadius = roundedRadius, style = stroke)
+            }
+        } else if (fallbackOutline != null) {
+            drawOutline(outline = fallbackOutline, color = baseFill)
+            if (sheenBrush != null) {
+                drawOutline(outline = fallbackOutline, brush = sheenBrush)
+            }
+            if (rimBrush != null) {
+                drawOutline(outline = fallbackOutline, brush = rimBrush, style = stroke)
+            } else {
+                drawOutline(outline = fallbackOutline, color = rimColor, style = stroke)
+            }
+        }
+    }
+}
+
+/**
+ * Composable wrapper over [cachedGlassCardSurface] for call sites that do not hold a hoisted
+ * [StopCardStyleCache].
  */
 @Composable
 internal fun Modifier.liquidGlassCardSurface(
@@ -154,44 +436,13 @@ internal fun Modifier.liquidGlassCardSurface(
     baseFill: Color,
     rimColor: Color,
     topSheenAlpha: Float = 0.085f,
-): Modifier {
-    val isExpressive = ToBusThemeTokens.isExpressive
-    return if (isExpressive) {
-        this
-            .clip(shape)
-            .background(baseFill, shape)
-            .border(width = 1.dp, color = rimColor, shape = shape)
-    } else {
-        this
-            .clip(shape)
-            .background(baseFill, shape)
-            .drawBehind {
-                if (topSheenAlpha > 0f && size.height > 0f) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.White.copy(alpha = topSheenAlpha),
-                                0.38f to Color.White.copy(alpha = topSheenAlpha * 0.22f),
-                                0.68f to Color.Transparent,
-                            ),
-                            startY = 0f,
-                            endY = size.height,
-                        ),
-                    )
-                }
-            }
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        rimColor,
-                        rimColor.copy(alpha = (rimColor.alpha * 0.42f).coerceIn(0.06f, 0.45f)),
-                    ),
-                ),
-                shape = shape,
-            )
-    }
-}
+): Modifier = cachedGlassCardSurface(
+    shape = shape,
+    baseFill = baseFill,
+    rimColor = rimColor,
+    isExpressive = ToBusThemeTokens.isExpressive,
+    topSheenAlpha = topSheenAlpha,
+)
 
 /**
  * Highlights query tokens inside a stop name so users scan matching results effortlessly.
@@ -226,7 +477,6 @@ internal fun buildHighlightedStopTitle(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StopHubAccordionCard(
     hub: StopHubUiModel,
@@ -238,46 +488,27 @@ internal fun StopHubAccordionCard(
     onSelectStop: (StopSearchEntry) -> Unit,
     onToggleFavoriteStop: (TransitStop) -> Unit,
     modifier: Modifier = Modifier,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
 ) {
     val view = LocalView.current
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val primaryAccent = styleCache.primaryAccent
+    val secondaryAccent = styleCache.secondaryAccent
     val accentTint = if (hub.hasActiveLine) primaryAccent else secondaryAccent
     var showAllPoles by remember(hub.groupKey, hub.poles.size) { mutableStateOf(false) }
     var selectedHubLine by remember(hub.groupKey) { mutableStateOf<String?>(null) }
+    var hasToggled by remember(hub.groupKey) { mutableStateOf(false) }
 
-    LaunchedEffect(isExpanded, hub.allLineChips) {
-        if (!isExpanded) {
-            selectedHubLine = null
-        } else if (selectedHubLine != null && hub.allLineChips.none { it.code.equals(selectedHubLine, ignoreCase = true) }) {
-            selectedHubLine = null
-        }
+    val cardFill = when {
+        isExpanded -> styleCache.hubCardExpandedFill
+        hub.hasActiveLine || hub.hasQueryLineMatch -> styleCache.hubCardHighlightFill
+        else -> styleCache.hubCardFill
     }
-
-    val cardFill by animateColorAsState(
-        targetValue = when {
-            isExpanded -> HubCardExpandedFill
-            hub.hasActiveLine || hub.hasQueryLineMatch -> HubCardHighlightFill
-            else -> HubCardFill
-        },
-        animationSpec = tween(180),
-        label = "hub_fill",
-    )
-    val cardBorder by animateColorAsState(
-        targetValue = when {
-            isExpanded -> accentTint.copy(alpha = 0.50f)
-            hub.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.44f)
-            hub.hasActiveLine -> primaryAccent.copy(alpha = 0.36f)
-            else -> HubCardBorderIdle
-        },
-        animationSpec = tween(180),
-        label = "hub_border",
-    )
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = glassSpring(),
-        label = "hub_chevron_rot",
-    )
+    val cardBorder = when {
+        isExpanded -> accentTint.copy(alpha = 0.50f)
+        hub.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.44f)
+        hub.hasActiveLine -> primaryAccent.copy(alpha = 0.36f)
+        else -> styleCache.hubCardBorderIdle
+    }
 
     val titleAnnotated = remember(hub.displayName, highlightTokens, secondaryAccent) {
         buildHighlightedStopTitle(hub.displayName, highlightTokens, secondaryAccent)
@@ -286,10 +517,11 @@ internal fun StopHubAccordionCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .liquidGlassCardSurface(
+            .cachedGlassCardSurface(
                 shape = HubCardShape,
                 baseFill = cardFill,
                 rimColor = cardBorder,
+                isExpressive = styleCache.isExpressive,
                 topSheenAlpha = if (isExpanded) 0.11f else 0.075f,
             ),
     ) {
@@ -298,8 +530,15 @@ internal fun StopHubAccordionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable {
+                .clickable(
+                    interactionSource = null,
+                    indication = null,
+                ) {
                     performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    hasToggled = true
+                    if (isExpanded) {
+                        selectedHubLine = null
+                    }
                     onToggleExpand()
                 }
                 .testTag("stop_hub_${hub.groupKey}"),
@@ -316,6 +555,7 @@ internal fun StopHubAccordionCard(
                     isMultiPole = true,
                     accentColor = accentTint,
                     hasFavorite = hub.hasFavoriteStop,
+                    styleCache = styleCache,
                 )
 
                 Column(
@@ -324,8 +564,8 @@ internal fun StopHubAccordionCard(
                 ) {
                     Text(
                         text = titleAnnotated,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
+                        style = styleCache.titleMediumStyle,
+                        color = styleCache.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -333,13 +573,21 @@ internal fun StopHubAccordionCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        val poleBadgeBg = accentTint.copy(alpha = 0.15f)
+                        val poleBadgeBorder = accentTint.copy(alpha = 0.25f)
                         Text(
                             text = formatPoleCountLabel(hub.poles.size),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = styleCache.labelSmallStyle,
                             color = accentTint,
                             modifier = Modifier
-                                .background(accentTint.copy(alpha = 0.15f), PoleCodePillShape)
-                                .border(1.dp, accentTint.copy(alpha = 0.25f), PoleCodePillShape)
+                                .drawBehind {
+                                    drawRoundRect(color = poleBadgeBg, cornerRadius = styleCache.polePillCorner)
+                                    drawRoundRect(
+                                        color = poleBadgeBorder,
+                                        cornerRadius = styleCache.polePillCorner,
+                                        style = styleCache.oneDpStroke,
+                                    )
+                                }
                                 .padding(horizontal = 6.dp, vertical = 1.5.dp),
                         )
                         if (hub.distanceLabel != null) {
@@ -350,38 +598,51 @@ internal fun StopHubAccordionCard(
                             }
                             Text(
                                 text = distText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSubtitle,
+                                style = styleCache.labelSmallStyle,
+                                color = styleCache.textSubtitle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         } else if (hub.totalDistinctLines > 0) {
                             Text(
                                 text = formatLineCountLabel(hub.totalDistinctLines),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSubtitle,
+                                style = styleCache.labelSmallStyle,
+                                color = styleCache.textSubtitle,
                             )
                         }
                     }
                 }
 
-                val isExpressive = ToBusThemeTokens.isExpressive
+                val chevronBg = if (isExpanded) accentTint.copy(alpha = 0.16f) else styleCache.chevronIdleBg
+                val chevronBorder = if (isExpanded) accentTint.copy(alpha = 0.36f) else styleCache.chevronIdleBorder
+                val chevronIconModifier = if (hasToggled && !styleCache.isReducedMotion) {
+                    val animatedRot by animateFloatAsState(
+                        targetValue = if (isExpanded) 180f else 0f,
+                        animationSpec = if (styleCache.isExpressive) {
+                            ExpressiveMotion.fastSpatial()
+                        } else {
+                            LiquidGlassMotion.silkyFast()
+                        },
+                        label = "hub_chevron_rot",
+                    )
+                    Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = animatedRot }
+                } else if (isExpanded) {
+                    Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = 180f }
+                } else {
+                    Modifier.size(18.dp)
+                }
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .background(
-                            if (isExpanded) accentTint.copy(alpha = 0.16f)
-                            else if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest
-                            else Color(0x14FFFFFF),
-                            CircleShape,
-                        )
-                        .border(
-                            1.dp,
-                            if (isExpanded) accentTint.copy(alpha = 0.36f)
-                            else if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
-                            else Color(0x1EFFFFFF),
-                            CircleShape,
-                        ),
+                        .drawBehind {
+                            val r = size.minDimension * 0.5f
+                            drawCircle(color = chevronBg, radius = r)
+                            drawCircle(color = chevronBorder, radius = r, style = styleCache.oneDpStroke)
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -391,51 +652,40 @@ internal fun StopHubAccordionCard(
                         } else {
                             tr("Mostra paline", "Expand poles")
                         },
-                        tint = if (isExpanded) accentTint else TextSubtitle,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .graphicsLayer { rotationZ = chevronRotation },
+                        tint = if (isExpanded) accentTint else styleCache.textBody.copy(alpha = 0.88f),
+                        modifier = chevronIconModifier,
                     )
                 }
             }
 
-            // Collapsed compact line preview (smoothly folds away with matching spring when individual poles expand)
-            AnimatedVisibility(
-                visible = !isExpanded && hub.previewLines.isNotEmpty(),
-                enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 440f)) + fadeIn(tween(150)),
-                exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 540f)) + fadeOut(tween(100)),
-            ) {
-                FlowRow(
+            // Collapsed compact line preview (zero idle AnimatedVisibility controllers while scrolling)
+            if (!isExpanded && hub.previewLines.isNotEmpty()) {
+                FastWrapChipRow(
+                    horizontalSpacing = 5.dp,
+                    verticalSpacing = 5.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 60.dp, end = 14.dp, bottom = 11.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     for (chip in hub.previewLines) {
-                        StopLineChipBadge(chip = chip)
+                        StopLineChipBadge(chip = chip, styleCache = styleCache)
                     }
                     if (hub.overflowLineCount > 0) {
-                        StopLineOverflowPill(count = hub.overflowLineCount)
+                        StopLineOverflowPill(count = hub.overflowLineCount, styleCache = styleCache)
                     }
                 }
             }
         }
 
         // Expanded physical poles connected by a transit stem rail + optional in-hub line filter pills
-        AnimatedVisibility(
-            visible = isExpanded,
-            enter = expandVertically(
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
-            ) + fadeIn(tween(170)),
-            exit = shrinkVertically(
-                animationSpec = spring(dampingRatio = 0.92f, stiffness = 540f),
-            ) + fadeOut(tween(115)),
-        ) {
-            val filteredPoles = remember(hub, selectedHubLine) {
-                StopSearchGrouping.filterHubPolesForLine(hub, selectedHubLine)
+        if (isExpanded) {
+            val activeHubLine = selectedHubLine?.takeIf { sel ->
+                hub.allLineChips.any { it.code.equals(sel, ignoreCase = true) }
             }
-            val visiblePoles = if (showAllPoles || selectedHubLine != null || filteredPoles.size <= MAX_INITIAL_POLES_IN_HUB) {
+            val filteredPoles = remember(hub, activeHubLine) {
+                StopSearchGrouping.filterHubPolesForLine(hub, activeHubLine)
+            }
+            val visiblePoles = if (showAllPoles || activeHubLine != null || filteredPoles.size <= MAX_INITIAL_POLES_IN_HUB) {
                 filteredPoles
             } else {
                 filteredPoles.subList(0, MAX_INITIAL_POLES_IN_HUB)
@@ -453,16 +703,16 @@ internal fun StopHubAccordionCard(
                         .fillMaxWidth()
                         .padding(horizontal = 13.dp)
                         .height(1.dp)
-                        .background(HubDividerColor),
+                        .background(styleCache.hubDividerColor),
                 )
                 if (hub.allLineChips.size >= 2) {
                     HubInCardLineFilterRow(
                         hubGroupKey = hub.groupKey,
                         lines = hub.allLineChips,
-                        selectedLine = selectedHubLine,
+                        selectedLine = activeHubLine,
                         onSelectLine = { next ->
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                            selectedHubLine = if (selectedHubLine.equals(next, ignoreCase = true)) null else next
+                            selectedHubLine = if (activeHubLine.equals(next, ignoreCase = true)) null else next
                         },
                         contentPadding = PaddingValues(start = 13.dp, end = 13.dp, top = 8.dp, bottom = 4.dp),
                     )
@@ -478,24 +728,21 @@ internal fun StopHubAccordionCard(
                         starOutlineStroke = starOutlineStroke,
                         onSelect = { onSelectStop(pole.entry) },
                         onToggleFavorite = { onToggleFavoriteStop(pole.entry.toTransitStop()) },
+                        styleCache = styleCache,
                     )
                 }
                 if (hiddenPolesCount > 0) {
-                    val isExpressive = ToBusThemeTokens.isExpressive
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 42.dp, end = 13.dp, top = 4.dp, bottom = 2.dp)
                             .heightIn(min = 44.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(
-                                if (isExpressive) MaterialTheme.colorScheme.surfaceContainer else Color(0x14FFFFFF),
-                                RoundedCornerShape(11.dp),
-                            )
-                            .border(
-                                1.dp,
-                                if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f) else Color(0x22FFFFFF),
-                                RoundedCornerShape(11.dp),
+                            .cachedGlassCardSurface(
+                                shape = RoundedCornerShape(11.dp),
+                                baseFill = if (styleCache.isExpressive) MaterialTheme.colorScheme.surfaceContainer else Color(0x14FFFFFF),
+                                rimColor = if (styleCache.isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f) else Color(0x22FFFFFF),
+                                isExpressive = styleCache.isExpressive,
+                                topSheenAlpha = 0f,
                             )
                             .clickable {
                                 performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -550,30 +797,28 @@ internal fun HubInCardLineFilterRow(
     ) {
         item(key = "hub_line_all") {
             val isAll = selectedLine == null
-            val interaction = remember { MutableInteractionSource() }
-            val allFill by animateColorAsState(
-                targetValue = if (isAll) secondaryAccent.copy(alpha = 0.22f) else idleChipFill,
-                animationSpec = tween(150),
-                label = "hub_line_all_fill",
-            )
-            val allBorder by animateColorAsState(
-                targetValue = if (isAll) secondaryAccent.copy(alpha = 0.65f) else idleChipBorder,
-                animationSpec = tween(150),
-                label = "hub_line_all_border",
-            )
-            val allText by animateColorAsState(
-                targetValue = if (isAll) secondaryAccent else TextSubtitle,
-                animationSpec = tween(150),
-                label = "hub_line_all_text",
-            )
+            val allFill = if (isAll) secondaryAccent.copy(alpha = 0.22f) else idleChipFill
+            val allBorder = if (isAll) secondaryAccent.copy(alpha = 0.65f) else idleChipBorder
+            val allText = if (isAll) secondaryAccent else TextSubtitle
             Box(
                 modifier = Modifier
                     .heightIn(min = 32.dp)
-                    .glassInteractive(interactionSource = interaction, hapticKind = null) {
-                        onSelectLine(null)
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = { onSelectLine(null) },
+                    )
+                    .drawBehind {
+                        val r = size.height * 0.5f
+                        val corner = CornerRadius(r, r)
+                        drawRoundRect(color = allFill, cornerRadius = corner)
+                        drawRoundRect(
+                            color = allBorder,
+                            cornerRadius = corner,
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
                     }
-                    .background(allFill, RoundedCornerShape(999.dp))
-                    .border(1.dp, allBorder, RoundedCornerShape(999.dp))
                     .padding(horizontal = 10.dp, vertical = 5.dp)
                     .testTag("hub_line_filter_${hubGroupKey}_all"),
                 contentAlignment = Alignment.Center,
@@ -591,44 +836,42 @@ internal fun HubInCardLineFilterRow(
             key = { "hub_line_${it.code}" },
         ) { chip ->
             val isSelected = selectedLine != null && selectedLine.equals(chip.code, ignoreCase = true)
-            val interaction = remember { MutableInteractionSource() }
-            val pillFill by animateColorAsState(
-                targetValue = when {
-                    isSelected -> secondaryAccent
-                    chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.20f)
-                    chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.13f)
-                    else -> idleChipFill
-                },
-                animationSpec = tween(150),
-                label = "hub_line_pill_fill",
-            )
-            val pillBorder by animateColorAsState(
-                targetValue = when {
-                    isSelected -> secondaryAccent
-                    chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.62f)
-                    chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.42f)
-                    else -> idleChipBorder
-                },
-                animationSpec = tween(150),
-                label = "hub_line_pill_border",
-            )
-            val pillTextColor by animateColorAsState(
-                targetValue = when {
-                    isSelected -> onSecondaryAccent
-                    chip.tier == StopLineChipTier.ACTIVE -> primaryAccent
-                    else -> TextPrimary
-                },
-                animationSpec = tween(150),
-                label = "hub_line_pill_text",
-            )
+            val pillFill = when {
+                isSelected -> secondaryAccent
+                chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.20f)
+                chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.13f)
+                else -> idleChipFill
+            }
+            val pillBorder = when {
+                isSelected -> secondaryAccent
+                chip.tier == StopLineChipTier.ACTIVE -> primaryAccent.copy(alpha = 0.62f)
+                chip.tier == StopLineChipTier.FAVORITE -> primaryAccent.copy(alpha = 0.42f)
+                else -> idleChipBorder
+            }
+            val pillTextColor = when {
+                isSelected -> onSecondaryAccent
+                chip.tier == StopLineChipTier.ACTIVE -> primaryAccent
+                else -> TextPrimary
+            }
             Box(
                 modifier = Modifier
                     .heightIn(min = 32.dp)
-                    .glassInteractive(interactionSource = interaction, hapticKind = null) {
-                        onSelectLine(chip.code)
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = { onSelectLine(chip.code) },
+                    )
+                    .drawBehind {
+                        val r = size.height * 0.5f
+                        val corner = CornerRadius(r, r)
+                        drawRoundRect(color = pillFill, cornerRadius = corner)
+                        drawRoundRect(
+                            color = pillBorder,
+                            cornerRadius = corner,
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
                     }
-                    .background(pillFill, RoundedCornerShape(999.dp))
-                    .border(1.dp, pillBorder, RoundedCornerShape(999.dp))
                     .padding(horizontal = 10.dp, vertical = 5.dp)
                     .testTag("hub_line_filter_${hubGroupKey}_${chip.code}"),
                 contentAlignment = Alignment.Center,
@@ -648,7 +891,6 @@ internal fun HubInCardLineFilterRow(
  * Compact selectable master-list card for multi-pole hubs in the tablet 2-pane layout.
  * Tapping selects this hub into the live right-hand Detail Inspector without accordion shifting.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StopHubTabletMasterRow(
     hub: StopHubUiModel,
@@ -656,33 +898,24 @@ internal fun StopHubTabletMasterRow(
     highlightTokens: List<String>,
     onSelectHub: () -> Unit,
     modifier: Modifier = Modifier,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
 ) {
     val view = LocalView.current
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val primaryAccent = styleCache.primaryAccent
+    val secondaryAccent = styleCache.secondaryAccent
     val accentTint = if (hub.hasActiveLine) primaryAccent else secondaryAccent
 
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val selectedCardFill = if (isExpressive) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f) else Color(0xFF1D273B)
-    val cardFill by animateColorAsState(
-        targetValue = when {
-            isSelected -> selectedCardFill
-            hub.hasActiveLine || hub.hasQueryLineMatch -> HubCardHighlightFill
-            else -> HubCardFill
-        },
-        animationSpec = tween(160),
-        label = "tablet_hub_fill",
-    )
-    val cardBorder by animateColorAsState(
-        targetValue = when {
-            isSelected -> accentTint.copy(alpha = 0.65f)
-            hub.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.38f)
-            hub.hasActiveLine -> primaryAccent.copy(alpha = 0.32f)
-            else -> HubCardBorderIdle
-        },
-        animationSpec = tween(160),
-        label = "tablet_hub_border",
-    )
+    val cardFill = when {
+        isSelected -> styleCache.hubCardSelectedFill
+        hub.hasActiveLine || hub.hasQueryLineMatch -> styleCache.hubCardHighlightFill
+        else -> styleCache.hubCardFill
+    }
+    val cardBorder = when {
+        isSelected -> accentTint.copy(alpha = 0.65f)
+        hub.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.38f)
+        hub.hasActiveLine -> primaryAccent.copy(alpha = 0.32f)
+        else -> styleCache.hubCardBorderIdle
+    }
     val titleAnnotated = remember(hub.displayName, highlightTokens, secondaryAccent) {
         buildHighlightedStopTitle(hub.displayName, highlightTokens, secondaryAccent)
     }
@@ -690,25 +923,33 @@ internal fun StopHubTabletMasterRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .liquidGlassCardSurface(
+            .cachedGlassCardSurface(
                 shape = HubCardShape,
                 baseFill = cardFill,
                 rimColor = cardBorder,
+                isExpressive = styleCache.isExpressive,
                 topSheenAlpha = if (isSelected) 0.13f else 0.07f,
             )
-            .drawBehind {
+            .then(
                 if (isSelected) {
-                    val barW = 3.5.dp.toPx()
-                    val vPad = 12.dp.toPx()
-                    drawRoundRect(
-                        color = accentTint,
-                        topLeft = Offset(0f, vPad),
-                        size = Size(barW, (size.height - vPad * 2f).coerceAtLeast(16f)),
-                        cornerRadius = CornerRadius(barW, barW),
-                    )
-                }
-            }
-            .clickable {
+                    Modifier.drawBehind {
+                        val barW = 3.5.dp.toPx()
+                        val vPad = 12.dp.toPx()
+                        drawRoundRect(
+                            color = accentTint,
+                            topLeft = Offset(0f, vPad),
+                            size = Size(barW, (size.height - vPad * 2f).coerceAtLeast(16f)),
+                            cornerRadius = CornerRadius(barW, barW),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(
+                interactionSource = null,
+                indication = null,
+            ) {
                 performLightHaptic(view, LightHapticKind.TAP_SOFT)
                 onSelectHub()
             }
@@ -725,6 +966,7 @@ internal fun StopHubTabletMasterRow(
                 isMultiPole = true,
                 accentColor = accentTint,
                 hasFavorite = hub.hasFavoriteStop,
+                styleCache = styleCache,
             )
 
             Column(
@@ -733,8 +975,8 @@ internal fun StopHubTabletMasterRow(
             ) {
                 Text(
                     text = titleAnnotated,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    style = styleCache.titleMediumStyle,
+                    color = styleCache.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -742,13 +984,21 @@ internal fun StopHubTabletMasterRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val poleBadgeBg = accentTint.copy(alpha = 0.15f)
+                    val poleBadgeBorder = accentTint.copy(alpha = 0.25f)
                     Text(
                         text = formatPoleCountLabel(hub.poles.size),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = styleCache.labelSmallStyle,
                         color = accentTint,
                         modifier = Modifier
-                            .background(accentTint.copy(alpha = 0.15f), PoleCodePillShape)
-                            .border(1.dp, accentTint.copy(alpha = 0.25f), PoleCodePillShape)
+                            .drawBehind {
+                                drawRoundRect(color = poleBadgeBg, cornerRadius = styleCache.polePillCorner)
+                                drawRoundRect(
+                                    color = poleBadgeBorder,
+                                    cornerRadius = styleCache.polePillCorner,
+                                    style = styleCache.oneDpStroke,
+                                )
+                            }
                             .padding(horizontal = 6.dp, vertical = 1.5.dp),
                     )
                     if (hub.distanceLabel != null) {
@@ -758,16 +1008,16 @@ internal fun StopHubTabletMasterRow(
                             } else {
                                 hub.distanceLabel
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSubtitle,
+                            style = styleCache.labelSmallStyle,
+                            color = styleCache.textSubtitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     } else if (hub.totalDistinctLines > 0) {
                         Text(
                             text = formatLineCountLabel(hub.totalDistinctLines),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSubtitle,
+                            style = styleCache.labelSmallStyle,
+                            color = styleCache.textSubtitle,
                         )
                     }
                 }
@@ -776,31 +1026,30 @@ internal fun StopHubTabletMasterRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = if (isSelected) accentTint else TextTertiary,
+                tint = if (isSelected) accentTint else styleCache.textBody.copy(alpha = 0.84f),
                 modifier = Modifier.size(18.dp),
             )
         }
 
         if (hub.previewLines.isNotEmpty()) {
-            FlowRow(
+            FastWrapChipRow(
+                horizontalSpacing = 5.dp,
+                verticalSpacing = 5.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 46.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 for (chip in hub.previewLines) {
-                    StopLineChipBadge(chip = chip)
+                    StopLineChipBadge(chip = chip, styleCache = styleCache)
                 }
                 if (hub.overflowLineCount > 0) {
-                    StopLineOverflowPill(count = hub.overflowLineCount)
+                    StopLineOverflowPill(count = hub.overflowLineCount, styleCache = styleCache)
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HubPoleSubRow(
     pole: StopPoleUiModel,
@@ -811,10 +1060,11 @@ internal fun HubPoleSubRow(
     onSelect: () -> Unit,
     onToggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
 ) {
     val view = LocalView.current
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val primaryAccent = styleCache.primaryAccent
+    val secondaryAccent = styleCache.secondaryAccent
     val nodeColor = when {
         pole.hasQueryLineMatch -> secondaryAccent
         pole.hasActiveLine -> primaryAccent
@@ -824,10 +1074,8 @@ internal fun HubPoleSubRow(
     val remainingLines = remember(pole) {
         StopSearchGrouping.remainingLinesWithoutFocus(pole)
     }
-
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val railLineColor = if (isExpressive) MaterialTheme.colorScheme.outlineVariant else Color(0x28FFFFFF)
-    val subDividerColor = if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f) else Color(0x12FFFFFF)
+    val railLineColor = styleCache.railLineColor
+    val subDividerColor = styleCache.subDividerColor
 
     Row(
         modifier = modifier
@@ -894,15 +1142,16 @@ internal fun HubPoleSubRow(
                     StopLineChipBadge(
                         chip = StopLineChipData(pole.focusLineCode, pole.focusLineTier),
                         compact = true,
+                        styleCache = styleCache,
                     )
                 }
                 val dirText = pole.primaryDirectionLabel?.let { "→ $it" }
                     ?: tr("Palina #${pole.entry.stopCode}", "Pole #${pole.entry.stopCode}")
                 Text(
                     text = dirText,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = styleCache.bodyMediumStyle,
                     fontWeight = FontWeight.Medium,
-                    color = TextPrimary,
+                    color = styleCache.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -910,26 +1159,29 @@ internal fun HubPoleSubRow(
             }
 
             // Second row: #code badge + capolinea tag + deduplicated remaining lines on this exact pole
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+            FastWrapChipRow(
+                horizontalSpacing = 5.dp,
+                verticalSpacing = 5.dp,
             ) {
-                PoleCodeMicroPill(code = pole.entry.stopCode)
+                PoleCodeMicroPill(code = pole.entry.stopCode, styleCache = styleCache)
                 if (pole.isCapolinea) {
+                    val capBg = primaryAccent.copy(alpha = 0.14f)
                     Text(
                         text = tr("Capolinea", "Terminus"),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = styleCache.labelSmallStyle,
                         color = primaryAccent,
                         modifier = Modifier
-                            .background(primaryAccent.copy(alpha = 0.14f), PoleCodePillShape)
+                            .drawBehind {
+                                drawRoundRect(color = capBg, cornerRadius = styleCache.polePillCorner)
+                            }
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
                 for (chip in remainingLines) {
-                    StopLineChipBadge(chip = chip)
+                    StopLineChipBadge(chip = chip, styleCache = styleCache)
                 }
                 if (pole.overflowLineCount > 0) {
-                    StopLineOverflowPill(count = pole.overflowLineCount)
+                    StopLineOverflowPill(count = pole.overflowLineCount, styleCache = styleCache)
                 }
             }
         }
@@ -948,11 +1200,12 @@ internal fun HubPoleSubRow(
                 )
                 onToggleFavorite()
             },
+            styleCache = styleCache,
         )
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = TextTertiary,
+            tint = styleCache.textTertiary,
             modifier = Modifier
                 .padding(end = 4.dp)
                 .size(16.dp),
@@ -960,7 +1213,6 @@ internal fun HubPoleSubRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SingleStopGlassCard(
     pole: StopPoleUiModel,
@@ -971,32 +1223,23 @@ internal fun SingleStopGlassCard(
     onToggleFavoriteStop: (TransitStop) -> Unit,
     isHighlightedSelection: Boolean = false,
     modifier: Modifier = Modifier,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
 ) {
     val view = LocalView.current
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val primaryAccent = styleCache.primaryAccent
+    val secondaryAccent = styleCache.secondaryAccent
     val accentTint = if (pole.hasActiveLine) primaryAccent else secondaryAccent
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val highlightedFill = if (isExpressive) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f) else Color(0xFF1D273B)
-    val cardFill by animateColorAsState(
-        targetValue = when {
-            isHighlightedSelection -> highlightedFill
-            pole.hasActiveLine || pole.hasQueryLineMatch -> HubCardHighlightFill
-            else -> HubCardFill
-        },
-        animationSpec = tween(160),
-        label = "single_stop_fill",
-    )
-    val cardBorder by animateColorAsState(
-        targetValue = when {
-            isHighlightedSelection -> accentTint.copy(alpha = 0.62f)
-            pole.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.44f)
-            pole.hasActiveLine -> primaryAccent.copy(alpha = 0.36f)
-            else -> HubCardBorderIdle
-        },
-        animationSpec = tween(160),
-        label = "single_stop_border",
-    )
+    val cardFill = when {
+        isHighlightedSelection -> styleCache.hubCardSelectedFill
+        pole.hasActiveLine || pole.hasQueryLineMatch -> styleCache.hubCardHighlightFill
+        else -> styleCache.hubCardFill
+    }
+    val cardBorder = when {
+        isHighlightedSelection -> accentTint.copy(alpha = 0.62f)
+        pole.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.44f)
+        pole.hasActiveLine -> primaryAccent.copy(alpha = 0.36f)
+        else -> styleCache.hubCardBorderIdle
+    }
     val titleAnnotated = remember(pole.entry.displayName, highlightTokens, secondaryAccent) {
         buildHighlightedStopTitle(pole.entry.displayName, highlightTokens, secondaryAccent)
     }
@@ -1008,13 +1251,17 @@ internal fun SingleStopGlassCard(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 68.dp)
-            .liquidGlassCardSurface(
+            .cachedGlassCardSurface(
                 shape = HubCardShape,
                 baseFill = cardFill,
                 rimColor = cardBorder,
+                isExpressive = styleCache.isExpressive,
                 topSheenAlpha = if (isHighlightedSelection) 0.12f else 0.075f,
             )
-            .clickable { onSelect(pole.entry) }
+            .clickable(
+                interactionSource = null,
+                indication = null,
+            ) { onSelect(pole.entry) }
             .padding(start = 13.dp, end = 4.dp, top = 11.dp, bottom = 11.dp)
             .testTag("stop_search_item_${pole.entry.stopId}"),
         verticalAlignment = Alignment.Top,
@@ -1023,6 +1270,7 @@ internal fun SingleStopGlassCard(
             isMultiPole = false,
             accentColor = accentTint,
             hasFavorite = pole.isFavoriteStop,
+            styleCache = styleCache,
             modifier = Modifier.padding(top = 1.dp),
         )
 
@@ -1039,8 +1287,8 @@ internal fun SingleStopGlassCard(
             ) {
                 Text(
                     text = titleAnnotated,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    style = styleCache.titleMediumStyle,
+                    color = styleCache.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -1048,7 +1296,7 @@ internal fun SingleStopGlassCard(
                 if (pole.distanceLabel != null) {
                     Text(
                         text = pole.distanceLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = styleCache.labelSmallStyle,
                         color = secondaryAccent,
                     )
                 }
@@ -1060,18 +1308,19 @@ internal fun SingleStopGlassCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                PoleCodeMicroPill(code = pole.entry.stopCode)
+                PoleCodeMicroPill(code = pole.entry.stopCode, styleCache = styleCache)
                 if (pole.focusLineCode != null && pole.focusLineTier != null && pole.primaryDirectionLabel != null) {
                     StopLineChipBadge(
                         chip = StopLineChipData(pole.focusLineCode, pole.focusLineTier),
                         compact = true,
+                        styleCache = styleCache,
                     )
                 }
                 if (pole.primaryDirectionLabel != null) {
                     Text(
                         text = "→ ${pole.primaryDirectionLabel}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextBody,
+                        style = styleCache.bodySmallStyle,
+                        color = styleCache.textBody,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -1079,22 +1328,22 @@ internal fun SingleStopGlassCard(
                 } else if (pole.isCapolinea) {
                     Text(
                         text = tr("Capolinea", "Terminus"),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = styleCache.labelSmallStyle,
                         color = primaryAccent,
                     )
                 }
             }
 
             if (remainingLines.isNotEmpty() || pole.overflowLineCount > 0) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                FastWrapChipRow(
+                    horizontalSpacing = 5.dp,
+                    verticalSpacing = 5.dp,
                 ) {
                     for (chip in remainingLines) {
-                        StopLineChipBadge(chip = chip)
+                        StopLineChipBadge(chip = chip, styleCache = styleCache)
                     }
                     if (pole.overflowLineCount > 0) {
-                        StopLineOverflowPill(count = pole.overflowLineCount)
+                        StopLineOverflowPill(count = pole.overflowLineCount, styleCache = styleCache)
                     }
                 }
             }
@@ -1113,6 +1362,7 @@ internal fun SingleStopGlassCard(
                 )
                 onToggleFavoriteStop(pole.entry.toTransitStop())
             },
+            styleCache = styleCache,
         )
     }
 }
@@ -1123,20 +1373,41 @@ internal fun StopHubEmblem(
     accentColor: Color,
     hasFavorite: Boolean,
     modifier: Modifier = Modifier,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
 ) {
-    val emblemBrush = remember(accentColor) {
-        Brush.linearGradient(
-            colors = listOf(
-                accentColor.copy(alpha = 0.26f),
-                accentColor.copy(alpha = 0.08f),
-            ),
-        )
+    val emblemBrush = if (accentColor == styleCache.primaryAccent) {
+        styleCache.emblemPrimaryBrush
+    } else {
+        styleCache.emblemSecondaryBrush
     }
+    val borderColor = accentColor.copy(alpha = 0.36f)
+    val favDotColor = styleCache.primaryAccent
     Box(
         modifier = modifier
             .size(36.dp)
-            .background(emblemBrush, EmblemShape)
-            .border(1.dp, accentColor.copy(alpha = 0.36f), EmblemShape),
+            .drawBehind {
+                drawRoundRect(brush = emblemBrush, cornerRadius = styleCache.emblemCorner)
+                drawRoundRect(
+                    color = borderColor,
+                    cornerRadius = styleCache.emblemCorner,
+                    style = styleCache.oneDpStroke,
+                )
+                if (isMultiPole) {
+                    val pad = 7.dp.toPx()
+                    drawCircle(
+                        color = accentColor,
+                        radius = 3.dp.toPx(),
+                        center = Offset(size.width - pad, size.height - pad),
+                    )
+                } else if (hasFavorite) {
+                    val pad = 7.dp.toPx()
+                    drawCircle(
+                        color = favDotColor,
+                        radius = 3.dp.toPx(),
+                        center = Offset(size.width - pad, pad),
+                    )
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -1145,43 +1416,27 @@ internal fun StopHubEmblem(
             tint = accentColor,
             modifier = Modifier.size(18.dp),
         )
-        if (isMultiPole) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(4.dp)
-                    .size(6.dp)
-                    .background(accentColor, CircleShape),
-            )
-        } else if (hasFavorite) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-                    .size(6.dp)
-                    .background(ToBusThemeTokens.primaryAccent, CircleShape),
-            )
-        }
     }
 }
 
 @Composable
-internal fun PoleCodeMicroPill(code: String) {
-    val isExpressive = ToBusThemeTokens.isExpressive
+internal fun PoleCodeMicroPill(
+    code: String,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
+) {
     Text(
         text = "#$code",
-        style = MaterialTheme.typography.labelSmall,
-        color = TextSubtitle,
+        style = styleCache.labelSmallStyle,
+        color = styleCache.textSubtitle,
         modifier = Modifier
-            .background(
-                if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else Color(0x16FFFFFF),
-                PoleCodePillShape,
-            )
-            .border(
-                1.dp,
-                if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f) else Color(0x1EFFFFFF),
-                PoleCodePillShape,
-            )
+            .drawBehind {
+                drawRoundRect(color = styleCache.polePillFill, cornerRadius = styleCache.polePillCorner)
+                drawRoundRect(
+                    color = styleCache.polePillBorder,
+                    cornerRadius = styleCache.polePillCorner,
+                    style = styleCache.oneDpStroke,
+                )
+            }
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
@@ -1190,14 +1445,8 @@ internal fun PoleCodeMicroPill(code: String) {
 internal fun StopLineChipBadge(
     chip: StopLineChipData,
     compact: Boolean = false,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
 ) {
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val isDarkSurface = ToBusThemeTokens.isDarkSurface
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
-
     val fillColor: Color
     val borderColor: Color
     val textColor: Color
@@ -1205,54 +1454,53 @@ internal fun StopLineChipBadge(
 
     when (chip.tier) {
         StopLineChipTier.QUERY_MATCH -> {
-            fillColor = secondaryAccent
-            borderColor = secondaryAccent
-            textColor = onSecondaryAccent
+            fillColor = styleCache.secondaryAccent
+            borderColor = styleCache.secondaryAccent
+            textColor = styleCache.onSecondaryAccent
             weight = FontWeight.Bold
         }
         StopLineChipTier.ACTIVE -> {
-            fillColor = primaryAccent
-            borderColor = primaryAccent
-            textColor = onPrimaryAccent
+            fillColor = styleCache.primaryAccent
+            borderColor = styleCache.primaryAccent
+            textColor = styleCache.onPrimaryAccent
             weight = FontWeight.Bold
         }
         StopLineChipTier.FAVORITE -> {
-            fillColor = primaryAccent.copy(alpha = 0.14f)
-            borderColor = primaryAccent.copy(alpha = 0.55f)
-            textColor = TextPrimary
+            fillColor = styleCache.favoriteChipFill
+            borderColor = styleCache.favoriteChipBorder
+            textColor = styleCache.textPrimary
             weight = FontWeight.SemiBold
         }
         StopLineChipTier.METRO -> {
             fillColor = MetroChipFill
             borderColor = MetroChipBorder
-            textColor = if (isDarkSurface) MetroChipText else MetroChipTextLight
+            textColor = styleCache.metroChipText
             weight = FontWeight.Bold
         }
         StopLineChipTier.TRAM -> {
             fillColor = TramChipFill
             borderColor = TramChipBorder
-            textColor = if (isDarkSurface) TramChipText else TramChipTextLight
+            textColor = styleCache.tramChipText
             weight = FontWeight.Medium
         }
         StopLineChipTier.REGULAR -> {
-            fillColor = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else RawRegularChipFill
-            borderColor = if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f) else RawRegularChipBorder
-            textColor = TextBody
+            fillColor = styleCache.regularChipFill
+            borderColor = styleCache.regularChipBorder
+            textColor = styleCache.textBody
             weight = FontWeight.Medium
         }
     }
 
+    val corner = if (compact) styleCache.chipCornerCompact else styleCache.chipCornerRegular
     Text(
         text = chip.code,
-        style = MaterialTheme.typography.labelSmall,
+        style = styleCache.labelSmallStyle,
         fontWeight = weight,
         color = textColor,
         modifier = Modifier
             .drawBehind {
-                val r = (if (compact) 6.dp else 7.5.dp).toPx()
-                val cr = CornerRadius(r, r)
-                drawRoundRect(color = fillColor, cornerRadius = cr)
-                drawRoundRect(color = borderColor, cornerRadius = cr, style = Stroke(width = 1.dp.toPx()))
+                drawRoundRect(color = fillColor, cornerRadius = corner)
+                drawRoundRect(color = borderColor, cornerRadius = corner, style = styleCache.oneDpStroke)
             }
             .padding(
                 horizontal = if (compact) 5.5.dp else 7.dp,
@@ -1262,11 +1510,14 @@ internal fun StopLineChipBadge(
 }
 
 @Composable
-internal fun StopLineOverflowPill(count: Int) {
+internal fun StopLineOverflowPill(
+    count: Int,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
+) {
     Text(
         text = "+$count",
-        style = MaterialTheme.typography.labelSmall,
-        color = TextTertiary,
+        style = styleCache.labelSmallStyle,
+        color = styleCache.textTertiary,
         modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
     )
 }
@@ -1280,25 +1531,9 @@ internal fun StopStarToggleButton(
     starOutlineStroke: Stroke,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
 ) {
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val idleStar = if (isExpressive) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f) else Color(0x55FFFFFF)
-    val starColor by animateColorAsState(
-        targetValue = if (isFavorite) primaryAccent else idleStar,
-        animationSpec = if (isReducedMotion) snap() else tween(160),
-        label = "stop_star_tint",
-    )
-    val starScale by animateFloatAsState(
-        targetValue = if (isFavorite) 1.08f else 0.96f,
-        animationSpec = when {
-            isReducedMotion -> snap()
-            isExpressive -> ExpressiveMotion.fastSpatial()
-            else -> glassSpring()
-        },
-        label = "stop_star_scale",
-    )
+    val starColor = if (isFavorite) styleCache.primaryAccent else styleCache.idleStarColor
     val starCd = if (isFavorite) {
         tr("Rimuovi $stopName dai preferiti", "Remove $stopName from favorites")
     } else {
@@ -1307,28 +1542,24 @@ internal fun StopStarToggleButton(
     Box(
         modifier = modifier
             .size(48.dp)
-            .clip(CircleShape)
             .clickable(
+                interactionSource = null,
+                indication = null,
                 role = Role.Button,
                 onClick = onToggle,
             )
+            .drawBehind {
+                val dx = (size.width - styleCache.starBoxPx) * 0.5f
+                val dy = (size.height - styleCache.starBoxPx) * 0.5f
+                translate(left = dx, top = dy) {
+                    drawPath(
+                        path = starPath,
+                        color = starColor,
+                        style = if (isFavorite) Fill else starOutlineStroke,
+                    )
+                }
+            }
             .semantics { contentDescription = starCd }
             .testTag("stop_fav_toggle_$stopId"),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(
-            modifier = Modifier
-                .size(32.dp)
-                .graphicsLayer {
-                    scaleX = starScale
-                    scaleY = starScale
-                },
-        ) {
-            drawPath(
-                path = starPath,
-                color = starColor,
-                style = if (isFavorite) Fill else starOutlineStroke,
-            )
-        }
-    }
+    )
 }

@@ -477,7 +477,6 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
             isLoadingStopArrivals = false,
             camera = nextCamera,
             cameraFlyRequest = selectFlyReq ?: it.cameraFlyRequest,
-            statusToast = tr("Linea $cleaned attiva", "Line $cleaned active"),
         )
     }
     syncLinePickerState()

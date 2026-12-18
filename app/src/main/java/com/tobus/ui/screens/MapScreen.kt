@@ -98,6 +98,8 @@ fun MapScreen(
     openAlertsRequestSeq: Long = 0L,
     onAlertsDialogOpened: () -> Unit = {},
     onRefreshAlerts: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {},
     onBusFollowStateChange: (Boolean) -> Unit = {},
     onOpenQuickAlert: (QuickOneShotAlertRequest) -> Unit = {},
     onOpenLineTimetable: (StopLineTimetableRequest) -> Unit = {},
@@ -233,10 +235,11 @@ fun MapScreen(
             bus.vehicleId to GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
         }
     }
+    val healthBucketMillis = (uiState.nowMillis / 5_000L) * 5_000L
     val healthByVehicleId = remember(
         uiState.lineVehicles,
         spatialByVehicleId,
-        uiState.nowMillis,
+        healthBucketMillis,
         uiState.terminusHeldVehicleIds,
     ) {
         uiState.lineVehicles.associate { bus ->
@@ -245,7 +248,7 @@ fun MapScreen(
             bus.vehicleId to GttFleetAnalyzer.assessWithSpatial(
                 bus = bus,
                 spatial = spatial,
-                nowMillis = uiState.nowMillis,
+                nowMillis = healthBucketMillis,
                 wasAtTerminus = bus.vehicleId in uiState.terminusHeldVehicleIds,
             )
         }
@@ -319,6 +322,9 @@ fun MapScreen(
             }
         }
     }
+    val lastRecordedHideState = remember {
+        mutableStateOf<Triple<String, Boolean, List<Pair<String, String>>>?>(null)
+    }
     LaunchedEffect(
         uiState.settings.selectedLine,
         uiState.settings.hideInactiveOnMap,
@@ -335,11 +341,15 @@ fun MapScreen(
                     else -> null
                 }
             }
-            com.tobus.data.network.GttRealtimeRepository.getInstance(context).recordMapUiHideState(
-                lineCode = line,
-                hideInactiveOnMap = uiState.settings.hideInactiveOnMap,
-                hiddenEntries = hiddenEntries,
-            )
+            val nextSnapshot = Triple(line, uiState.settings.hideInactiveOnMap, hiddenEntries)
+            if (lastRecordedHideState.value != nextSnapshot) {
+                lastRecordedHideState.value = nextSnapshot
+                com.tobus.data.network.GttRealtimeRepository.getInstance(context).recordMapUiHideState(
+                    lineCode = line,
+                    hideInactiveOnMap = uiState.settings.hideInactiveOnMap,
+                    hiddenEntries = hiddenEntries,
+                )
+            }
         }
     }
     val sortedVehicles = remember(
@@ -529,6 +539,8 @@ fun MapScreen(
             onUserLocationTap = handleUserLocationTap,
             onRefresh = onRefresh,
             onOpenFavoriteStop = handleOpenFavoriteStop,
+            onOpenUpdateDialog = onOpenUpdateDialog,
+            onDismissUpdateBanner = onDismissUpdateBanner,
             topToastSlot = topToastSlot,
         )
 
@@ -557,8 +569,17 @@ fun MapScreen(
                     val health = if (isExternal) {
                         GttFleetAnalyzer.assess(selBus, activePatterns, uiState.nowMillis)
                     } else {
-                        healthByVehicleId[selBus.vehicleId]
-                            ?: GttFleetAnalyzer.assess(selBus, activePatterns, uiState.nowMillis)
+                        val spatial = spatialByVehicleId[selBus.vehicleId]
+                        if (spatial != null) {
+                            GttFleetAnalyzer.assessWithSpatial(
+                                bus = selBus,
+                                spatial = spatial,
+                                nowMillis = uiState.nowMillis,
+                                wasAtTerminus = selBus.vehicleId in uiState.terminusHeldVehicleIds,
+                            )
+                        } else {
+                            GttFleetAnalyzer.assess(selBus, activePatterns, uiState.nowMillis)
+                        }
                     }
                     val terminusName = if (isExternal) {
                         uiState.focusedExternalTerminus
@@ -713,8 +734,8 @@ fun MapScreen(
             // - Active bus chips float above the dock bar and tuck cleanly down out of the way as the Dynamic Island expands.
             AnimatedVisibility(
                 visible = !isInspectingCard,
-                enter = fadeIn(tween(180, delayMillis = 105)) +
-                    slideInVertically(tween(200, delayMillis = 105, easing = FastOutSlowInEasing)) { it / 3 },
+                enter = fadeIn(tween(180, delayMillis = 210)) +
+                    slideInVertically(tween(200, delayMillis = 210, easing = FastOutSlowInEasing)) { it / 3 },
                 exit = fadeOut(tween(100)) +
                     slideOutVertically(tween(130, easing = FastOutSlowInEasing)) { it / 3 },
                 modifier = Modifier

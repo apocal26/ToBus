@@ -17,6 +17,7 @@ import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.MapStyle
+import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.WidgetCameraMode
@@ -288,11 +289,175 @@ object TransitMapBitmapRenderer {
         return bitmap
     }
 
+    /**
+     * Renders a crisp, real-tile Turin city-center map preview (Porta Nuova · Piazza Castello · Via Po)
+     * in the requested [mapStyle] with a real central transit axis colored by [routePalette] and
+     * two directional bus markers. Used in onboarding so users preview genuine ToBus map themes.
+     */
+    suspend fun renderOnboardingMapPreview(
+        context: Context,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+        mapStyle: MapStyle,
+        routePalette: RouteColorPalette,
+    ): Bitmap {
+        val safeW = widthPx.coerceIn(320, 1080)
+        val safeH = heightPx.coerceIn(220, 720)
+        val scale = density.coerceIn(1.5f, 3.0f)
+        val camera = CameraState(
+            centerLat = 45.0676,
+            centerLon = 7.6864,
+            zoom = 14.25,
+        )
+
+        val previewPatterns = listOf(
+            // Real Turin central axis: Porta Nuova -> Via Roma -> Piazza Castello -> Via Po -> Piazza Vittorio
+            RoutePattern(
+                id = "onboarding_axis_primary",
+                name = "Via Roma - Via Po",
+                directionId = 0,
+                segments = listOf(
+                    listOf(
+                        GeoPoint(45.0616, 7.6776),
+                        GeoPoint(45.0627, 7.6791),
+                        GeoPoint(45.0655, 7.6809),
+                        GeoPoint(45.0679, 7.6824),
+                        GeoPoint(45.0709, 7.6857),
+                        GeoPoint(45.0695, 7.6881),
+                        GeoPoint(45.0678, 7.6908),
+                        GeoPoint(45.0652, 7.6952),
+                    ),
+                ),
+            ),
+            // Real Turin cross axis: Corso Vittorio Emanuele II
+            RoutePattern(
+                id = "onboarding_axis_secondary",
+                name = "Corso Vittorio Emanuele II",
+                directionId = 1,
+                segments = listOf(
+                    listOf(
+                        GeoPoint(45.0660, 7.6708),
+                        GeoPoint(45.0642, 7.6752),
+                        GeoPoint(45.0627, 7.6791),
+                        GeoPoint(45.0605, 7.6844),
+                        GeoPoint(45.0585, 7.6894),
+                    ),
+                ),
+            ),
+        )
+
+        val bitmap = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        // 1. Real map base background + Turin architectural underlay + real detailed Turin map tiles
+        drawBaseCanvas(canvas, safeW, safeH, mapStyle, drawTurinUnderlay = true)
+        drawCleanMapTiles(
+            context = context,
+            canvas = canvas,
+            widthPx = safeW,
+            heightPx = safeH,
+            camera = camera,
+            style = mapStyle,
+            preferDetailedStreetTiles = true,
+        )
+
+        // 2. Real Turin transit polylines in user's selected route palette
+        drawRoutePolylines(
+            canvas = canvas,
+            widthPx = safeW,
+            heightPx = safeH,
+            camera = camera,
+            patterns = previewPatterns,
+            isDark = mapStyle.isDark,
+            colorByDirection = true,
+            primaryArgb = routePalette.primaryArgb,
+            secondaryArgb = routePalette.secondaryArgb,
+            routeGlowAlpha = if (mapStyle.isDark) 62 else 36,
+            scale = scale,
+        )
+
+        // 3. Crisp directional bus markers on Piazza Castello & Corso Vittorio
+        drawOnboardingPreviewBusMarker(
+            canvas = canvas,
+            widthPx = safeW,
+            heightPx = safeH,
+            camera = camera,
+            lat = 45.0695,
+            lon = 7.6881,
+            bearingDeg = 128f,
+            accentArgb = routePalette.primaryArgb,
+            isMapDark = mapStyle.isDark,
+            scale = scale,
+        )
+        drawOnboardingPreviewBusMarker(
+            canvas = canvas,
+            widthPx = safeW,
+            heightPx = safeH,
+            camera = camera,
+            lat = 45.0627,
+            lon = 7.6791,
+            bearingDeg = 32f,
+            accentArgb = routePalette.secondaryArgb,
+            isMapDark = mapStyle.isDark,
+            scale = scale,
+        )
+
+        return bitmap
+    }
+
+    private fun drawOnboardingPreviewBusMarker(
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        camera: CameraState,
+        lat: Double,
+        lon: Double,
+        bearingDeg: Float,
+        accentArgb: Int,
+        isMapDark: Boolean,
+        scale: Float,
+    ) {
+        val (sx, sy) = WebMercator.latLonToScreenOffset(
+            lat,
+            lon,
+            camera,
+            widthPx.toFloat(),
+            heightPx.toFloat(),
+        )
+        val radius = 7.4f * scale
+        val ringRadius = radius + 2.0f * scale
+        val haloRadius = radius * 1.95f
+
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = (accentArgb and 0x00FFFFFF) or (if (isMapDark) 0x42000000 else 0x30000000)
+        }
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = if (isMapDark) COLOR_DARK_RING else COLOR_WHITE
+        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = accentArgb
+        }
+        val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = COLOR_INK_DARK
+        }
+
+        canvas.drawCircle(sx, sy, haloRadius, haloPaint)
+        canvas.drawCircle(sx, sy, ringRadius, ringPaint)
+        canvas.drawCircle(sx, sy, radius, fillPaint)
+        drawDirectionalChevron(canvas, sx, sy, bearingDeg, radius * 0.62f, arrowPaint)
+    }
+
     private fun drawBaseCanvas(
         canvas: Canvas,
         widthPx: Int,
         heightPx: Int,
         style: MapStyle,
+        drawTurinUnderlay: Boolean = false,
     ) {
         val bg = when (style) {
             // Harmonize with Esri Dark Gray Canvas (#2E3033 composited at alpha 215)
@@ -303,6 +468,66 @@ object TransitMapBitmapRenderer {
             MapStyle.SATELLITE -> 0xFF0B1218.toInt()
         }
         canvas.drawColor(bg)
+        if (!drawTurinUnderlay) return
+
+        val isDark = style.isDark
+        val gridColor = when (style) {
+            MapStyle.DARK -> 0xFF2F3440.toInt()
+            MapStyle.POSITRON -> 0xFFD9DFE9.toInt()
+            MapStyle.VOYAGER -> 0xFFE3DED4.toInt()
+            MapStyle.SATELLITE -> 0xFF16242E.toInt()
+        }
+        val waterColor = if (isDark) 0xFF172738.toInt() else 0xFFBFD7EC.toInt()
+        val parkColor = if (isDark) 0xFF1A2922.toInt() else 0xFFD7E6D5.toInt()
+
+        val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.style = Paint.Style.STROKE
+            color = gridColor
+            strokeWidth = (widthPx * 0.0045f).coerceAtLeast(1.4f)
+        }
+        val majorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.style = Paint.Style.STROKE
+            color = gridColor
+            strokeWidth = (widthPx * 0.0095f).coerceAtLeast(2.4f)
+        }
+
+        // Po river diagonal ribbon on east edge
+        val riverPath = Path().apply {
+            moveTo(widthPx * 0.78f, heightPx * 1.05f)
+            cubicTo(
+                widthPx * 0.80f, heightPx * 0.70f,
+                widthPx * 0.90f, heightPx * 0.35f,
+                widthPx * 0.97f, -heightPx * 0.05f,
+            )
+        }
+        val waterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.style = Paint.Style.STROKE
+            color = waterColor
+            strokeWidth = widthPx * 0.075f
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawPath(riverPath, waterPaint)
+
+        // Parco del Valentino hint on SE bank
+        val parkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.style = Paint.Style.FILL
+            color = parkColor
+        }
+        canvas.drawOval(
+            RectF(widthPx * 0.68f, heightPx * 0.56f, widthPx * 0.86f, heightPx * 0.96f),
+            parkPaint,
+        )
+
+        // Characteristic Roman cardo-decumano grid of central Turin
+        for (i in 1..6) {
+            val f = i / 7f
+            canvas.drawLine(0f, heightPx * (f + 0.06f), widthPx.toFloat(), heightPx * (f - 0.14f), gridPaint)
+            canvas.drawLine(widthPx * (f - 0.05f), 0f, widthPx * (f + 0.12f), heightPx.toFloat(), gridPaint)
+        }
+        // Major axes (Via Roma / Corso Vittorio / Via Po)
+        canvas.drawLine(widthPx * 0.24f, heightPx * 0.95f, widthPx * 0.52f, heightPx * 0.10f, majorPaint)
+        canvas.drawLine(widthPx * 0.05f, heightPx * 0.78f, widthPx * 0.90f, heightPx * 0.42f, majorPaint)
+        canvas.drawLine(widthPx * 0.46f, heightPx * 0.40f, widthPx * 0.88f, heightPx * 0.56f, majorPaint)
     }
 
     internal data class WidgetAutoFitPadding(
@@ -406,6 +631,7 @@ object TransitMapBitmapRenderer {
         heightPx: Int,
         camera: CameraState,
         style: MapStyle,
+        preferDetailedStreetTiles: Boolean = false,
     ) {
         val tileManager = MapTileManager.getInstance(context)
         val grid = computeVisibleTileGrid(camera = camera, widthPx = widthPx, heightPx = heightPx)
@@ -425,7 +651,16 @@ object TransitMapBitmapRenderer {
             coords.map { (tx, ty) ->
                 async {
                     val loaded = withTimeoutOrNull(2_800L) {
-                        tileManager.loadCleanWidgetTile(tileZoom, tx, ty, style)
+                        if (preferDetailedStreetTiles && style != MapStyle.SATELLITE) {
+                            val osm = tileManager.loadTile(tileZoom, tx, ty)
+                            if (osm != null) {
+                                osm to (style != MapStyle.VOYAGER)
+                            } else {
+                                tileManager.loadCleanWidgetTile(tileZoom, tx, ty, style)
+                            }
+                        } else {
+                            tileManager.loadCleanWidgetTile(tileZoom, tx, ty, style)
+                        }
                     }
                     QuadTile(tx, ty, loaded?.first, loaded?.second ?: false)
                 }

@@ -121,21 +121,32 @@ internal object StopSearchGrouping {
         return lower.endsWith(" cap") || lower.endsWith(" cap.") || lower.contains("capolinea")
     }
 
+    private fun normUpper(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        var hasSpace = false
+        for (i in trimmed.indices) {
+            if (trimmed[i] == ' ') {
+                hasSpace = true
+                break
+            }
+        }
+        val up = trimmed.uppercase(Locale.ROOT)
+        return if (hasSpace) up.replace(" ", "") else up
+    }
+
     private fun classifyLineTier(
-        code: String,
+        codeUpper: String,
         queryLineTokensUpper: Set<String>,
         selectedLineUpper: String,
         favoriteLinesUpper: Set<String>,
-    ): StopLineChipTier {
-        val upper = code.trim().uppercase().replace(" ", "")
-        return when {
-            upper in queryLineTokensUpper -> StopLineChipTier.QUERY_MATCH
-            selectedLineUpper.isNotEmpty() && upper == selectedLineUpper -> StopLineChipTier.ACTIVE
-            upper in favoriteLinesUpper -> StopLineChipTier.FAVORITE
-            isMetroLine(upper) -> StopLineChipTier.METRO
-            isTurinTramLine(upper) -> StopLineChipTier.TRAM
-            else -> StopLineChipTier.REGULAR
-        }
+    ): StopLineChipTier = when {
+        codeUpper in queryLineTokensUpper -> StopLineChipTier.QUERY_MATCH
+        selectedLineUpper.isNotEmpty() && codeUpper == selectedLineUpper -> StopLineChipTier.ACTIVE
+        codeUpper in favoriteLinesUpper -> StopLineChipTier.FAVORITE
+        isMetroLine(codeUpper) -> StopLineChipTier.METRO
+        isTurinTramLine(codeUpper) -> StopLineChipTier.TRAM
+        else -> StopLineChipTier.REGULAR
     }
 
     private fun tierPriority(tier: StopLineChipTier): Int = when (tier) {
@@ -159,12 +170,12 @@ internal object StopSearchGrouping {
         val ranked = ArrayList<StopLineChipData>(lines.size)
         for (raw in lines) {
             val clean = raw.trim()
-            val upper = clean.uppercase().replace(" ", "")
+            val upper = normUpper(clean)
             if (upper.isEmpty() || !seen.add(upper)) continue
             ranked.add(
                 StopLineChipData(
                     code = clean,
-                    tier = classifyLineTier(clean, queryLineTokensUpper, selectedLineUpper, favoriteLinesUpper),
+                    tier = classifyLineTier(upper, queryLineTokensUpper, selectedLineUpper, favoriteLinesUpper),
                 ),
             )
         }
@@ -193,12 +204,16 @@ internal object StopSearchGrouping {
         } else {
             null
         }
-        val queryMatchedLine = entry.lines.firstOrNull { code ->
-            code.trim().uppercase().replace(" ", "") in queryLineTokensUpper
+        val queryMatchedLine = if (queryLineTokensUpper.isEmpty()) {
+            null
+        } else {
+            entry.lines.firstOrNull { code -> normUpper(code) in queryLineTokensUpper }
         }
         val hasActive = selectedLineUpper.isNotEmpty() && selectedLineUpper in entry.searchLinesUpper
-        val matchedFavoriteLine = entry.lines.firstOrNull { code ->
-            code.trim().uppercase().replace(" ", "") in favoriteLinesUpper
+        val matchedFavoriteLine = if (favoriteLinesUpper.isEmpty()) {
+            null
+        } else {
+            entry.lines.firstOrNull { code -> normUpper(code) in favoriteLinesUpper }
         }
         val hasFavorite = matchedFavoriteLine != null
 
@@ -208,7 +223,7 @@ internal object StopSearchGrouping {
             (filterMode == GtfsStaticScheduleAndSearch.StopSearchFilterMode.ACTIVE_LINE || hasActive) &&
                 hasActive -> {
                 val exactCode = entry.lines.firstOrNull {
-                    it.trim().uppercase().replace(" ", "") == selectedLineUpper
+                    normUpper(it) == selectedLineUpper
                 } ?: selectedLineUpper
                 exactCode to StopLineChipTier.ACTIVE
             }
@@ -217,15 +232,15 @@ internal object StopSearchGrouping {
             }
             entry.lines.size == 1 -> {
                 val only = entry.lines.first()
-                only to classifyLineTier(only, queryLineTokensUpper, selectedLineUpper, favoriteLinesUpper)
+                only to classifyLineTier(normUpper(only), queryLineTokensUpper, selectedLineUpper, favoriteLinesUpper)
             }
             else -> null
         }
 
         val specificDir = candidateFocusLine?.first?.let { line ->
-            val norm = line.trim().uppercase().replace(" ", "")
+            val norm = normUpper(line)
             entry.lineHeadsigns.entries.firstOrNull {
-                it.key.trim().uppercase().replace(" ", "") == norm
+                normUpper(it.key) == norm
             }?.value
         }
 
@@ -289,20 +304,23 @@ internal object StopSearchGrouping {
     ): List<StopHubUiModel> {
         if (entries.isEmpty()) return emptyList()
 
-        val selectedUpper = selectedLine.trim().uppercase().replace(" ", "")
+        val selectedUpper = normUpper(selectedLine)
         val favLinesUpper = favoriteLines
-            .map { it.trim().uppercase().replace(" ", "") }
-            .filter { it.isNotEmpty() }
+            .mapNotNull { normUpper(it).takeIf { n -> n.isNotEmpty() } }
             .toHashSet()
         val queryTokens = extractQueryTokens(query)
-        val allKnownLinesUpper = HashSet<String>(64)
-        for (e in entries) {
-            allKnownLinesUpper.addAll(e.searchLinesUpper)
+        val queryLineTokensUpper = if (queryTokens.isEmpty()) {
+            emptySet()
+        } else {
+            val allKnownLinesUpper = HashSet<String>(64)
+            for (e in entries) {
+                allKnownLinesUpper.addAll(e.searchLinesUpper)
+            }
+            queryTokens
+                .map { normUpper(it) }
+                .filter { it in allKnownLinesUpper }
+                .toHashSet()
         }
-        val queryLineTokensUpper = queryTokens
-            .map { it.uppercase().replace(" ", "") }
-            .filter { it in allKnownLinesUpper }
-            .toHashSet()
 
         class MutableHub(
             val normalizedName: String,
@@ -408,19 +426,19 @@ internal object StopSearchGrouping {
     ): List<StopPoleUiModel> {
         val clean = lineCode?.trim().orEmpty()
         if (clean.isEmpty()) return hub.poles
-        val targetUpper = clean.uppercase().replace(" ", "")
+        val targetUpper = normUpper(clean)
         return hub.poles.mapNotNull { pole ->
             if (targetUpper !in pole.entry.searchLinesUpper) return@mapNotNull null
             val exactCode = pole.entry.lines.firstOrNull {
-                it.trim().uppercase().replace(" ", "") == targetUpper
+                normUpper(it) == targetUpper
             } ?: clean
             val specificDir = pole.entry.lineHeadsigns.entries.firstOrNull {
-                it.key.trim().uppercase().replace(" ", "") == targetUpper
+                normUpper(it.key) == targetUpper
             }?.value?.takeIf { it.isNotBlank() }
             val reorderedLines = pole.visibleLines.sortedByDescending {
-                it.code.trim().uppercase().replace(" ", "") == targetUpper
+                normUpper(it.code) == targetUpper
             }.map { chip ->
-                if (chip.code.trim().uppercase().replace(" ", "") == targetUpper) {
+                if (normUpper(chip.code) == targetUpper) {
                     chip.copy(tier = StopLineChipTier.QUERY_MATCH)
                 } else {
                     chip

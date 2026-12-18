@@ -27,6 +27,7 @@ import com.tobus.data.model.LineSummary
 import com.tobus.ui.components.LinePickerSheet
 import com.tobus.ui.components.WidgetLinePickerSheet
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.onboarding.ToBusOnboardingScreen
 import com.tobus.ui.screens.WidgetStudioScreen
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.viewmodel.ToBusUiState
@@ -113,9 +114,9 @@ class UiInteractionRegressionTest {
         composeRule.waitForIdle()
         val beforeTop = composeRule.onNodeWithTag("toggle_route_line").getUnclippedBoundsInRoot().top
 
-        // Swipe up repeatedly on Settings — must actually scroll!
+        // Drag smoothly upward on Settings so LazyColumn scrolls past 40dp while keeping the row visible
         composeRule.onNodeWithTag("settings_root").performTouchInput {
-            swipeUp(startY = bottom * 0.75f, endY = top + 120f, durationMillis = 200)
+            swipeUp(startY = bottom * 0.65f, endY = bottom * 0.48f, durationMillis = 450)
         }
         composeRule.waitForIdle()
         val afterTop = composeRule.onNodeWithTag("toggle_route_line").getUnclippedBoundsInRoot().top
@@ -280,5 +281,43 @@ class UiInteractionRegressionTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("widget_picker_line_44", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun onboardingStep5_draggingTicketUpIntoValidatorSlot_validatesAndFinishes() {
+        var finished = false
+        var skipped = false
+
+        composeRule.setContent {
+            ToBusTheme {
+                ToBusOnboardingScreen(
+                    uiState = ToBusUiState(),
+                    onSelectAppVisualStyle = {},
+                    onSelectMapStyle = {},
+                    onToggleAutoMapStyle = {},
+                    onSelectRouteColorPalette = {},
+                    onToggleFavoriteLine = {},
+                    onEnsureLineCatalogLoaded = {},
+                    onFinishOnboarding = { finished = true },
+                    onSkipOnboarding = { skipped = true },
+                )
+            }
+        }
+
+        repeat(5) {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("onboarding_next_button", useUnmergedTree = true).performClick()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("onboarding_draggable_ticket", useUnmergedTree = true)
+            .assertExists()
+            .performTouchInput {
+                swipeUp(startY = centerY + 60f, endY = centerY - 260f, durationMillis = 180)
+            }
+
+        composeRule.waitUntil(timeoutMillis = 3_000L) { finished }
+        assertTrue("Dragging ticket up into validator slot must validate and finish onboarding", finished)
+        assertTrue("Skip must not be triggered", !skipped)
     }
 }

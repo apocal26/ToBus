@@ -2,7 +2,9 @@ package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -30,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -42,14 +45,22 @@ import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.tr
+import com.tobus.ui.expressive.expressiveDefaultEffects
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.GlassBand
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassSwitch
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.glassSpring
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.ToBusThemeTokens
 
 internal data class ActiveTimePickerRequest(
     val title: String,
@@ -92,6 +103,10 @@ internal fun AlertScheduleAndLeadSections(
     onRequestTimePicker: (ActiveTimePickerRequest) -> Unit,
     onClearValidationError: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val cs = MaterialTheme.colorScheme
+
     // ═════════════════════════════════════════════════════════════════
     // BLOCCO 2: GIORNI E FASCE ORARIE
     // ═════════════════════════════════════════════════════════════════
@@ -103,6 +118,7 @@ internal fun AlertScheduleAndLeadSections(
         )
         Spacer(modifier = Modifier.height(12.dp))
 
+        val secondaryRimBrush = remember(secondaryAccent) { liquidGlassTintedRimBrush(secondaryAccent) }
         // Animated circular weekday chips (L M M G V S D)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -112,25 +128,32 @@ internal fun AlertScheduleAndLeadSections(
                 val isActive = isoDay in selectedDays
                 val scale by animateFloatAsState(
                     targetValue = if (isActive) 1.04f else 0.96f,
-                    animationSpec = glassSpring(),
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> expressiveFastSpatial()
+                        else -> LiquidGlassMotion.silkyFast()
+                    },
                     label = "day_chip_scale",
                 )
                 val fill by animateColorAsState(
-                    targetValue = if (isActive) secondaryAccent.copy(alpha = 0.28f) else GlassRowFill,
-                    animationSpec = tween(180),
+                    targetValue = if (isExpressive) {
+                        if (isActive) cs.secondaryContainer else cs.surfaceContainerLowest
+                    } else {
+                        if (isActive) secondaryAccent.copy(alpha = 0.28f) else GlassRowFill
+                    },
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> expressiveDefaultEffects()
+                        else -> LiquidGlassMotion.silkyEffects(190)
+                    },
                     label = "day_chip_fill",
                 )
-                val border by animateColorAsState(
-                    targetValue = if (isActive) secondaryAccent else GlassRowBorder,
-                    animationSpec = tween(180),
-                    label = "day_chip_border",
-                )
-                val dayInt = remember { MutableInteractionSource() }
+                val dayInt = remember(isoDay) { MutableInteractionSource() }
                 val dayFullLabel = StopArrivalAlertRule.isoDayFullLabel(isoDay)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .sizeIn(maxWidth = 42.dp, maxHeight = 42.dp)
+                        .sizeIn(maxWidth = 44.dp, maxHeight = 44.dp)
                         .aspectRatio(1f)
                         .semantics(mergeDescendants = true) {
                             contentDescription = dayFullLabel
@@ -140,7 +163,26 @@ internal fun AlertScheduleAndLeadSections(
                             scaleX = scale
                             scaleY = scale
                         }
-                        .glassInteractive(dayInt) {
+                        .clip(CircleShape)
+                        .background(fill, CircleShape)
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .then(if (isActive) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape) else Modifier)
+                                    .border(
+                                        width = if (isActive) 1.2.dp else 0.95.dp,
+                                        brush = if (isActive) secondaryRimBrush else LiquidGlassBrushes.SubtleCircleRimBrush,
+                                        shape = CircleShape,
+                                    )
+                                    .liquidGlassSpecularPress(dayInt, tint = secondaryAccent)
+                            },
+                        )
+                        .glassInteractive(
+                            interactionSource = dayInt,
+                            hapticKind = if (isActive) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
+                        ) {
                             val nextDays = if (isActive) {
                                 selectedDays - isoDay
                             } else {
@@ -152,8 +194,6 @@ internal fun AlertScheduleAndLeadSections(
                             onSelectDays(nextDays)
                             onClearValidationError()
                         }
-                        .background(fill, CircleShape)
-                        .border(1.2.dp, border, CircleShape)
                         .testTag("editor_day_$isoDay"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -162,7 +202,11 @@ internal fun AlertScheduleAndLeadSections(
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                         ),
-                        color = if (isActive) TextPrimary else TextSubtitle,
+                        color = if (isExpressive) {
+                            if (isActive) cs.onSecondaryContainer else cs.onSurfaceVariant
+                        } else {
+                            if (isActive) TextPrimary else TextSubtitle
+                        },
                     )
                 }
             }
@@ -240,12 +284,20 @@ internal fun AlertScheduleAndLeadSections(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Optional toggle: "Orari diversi per giorno"
+        val perDayToggleShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(GlassRowFill, RoundedCornerShape(14.dp))
-                .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .then(
+                    if (isExpressive) {
+                        Modifier.background(cs.surfaceContainerLowest, perDayToggleShape)
+                    } else {
+                        Modifier
+                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, perDayToggleShape)
+                            .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, perDayToggleShape)
+                    },
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -284,20 +336,28 @@ internal fun AlertScheduleAndLeadSections(
                 modifier = Modifier.padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val perDayCardShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
                 selectedDays.sorted().forEach { isoDay ->
                     val dayWin = perDayWindows[isoDay] ?: defaultWindow
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(GlassRowFill, RoundedCornerShape(14.dp))
-                            .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                            .padding(10.dp),
+                            .then(
+                                if (isExpressive) {
+                                    Modifier.background(cs.surfaceContainerLowest, perDayCardShape)
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, perDayCardShape)
+                                        .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, perDayCardShape)
+                                },
+                            )
+                            .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
                             text = StopArrivalAlertRule.isoDayFullLabel(isoDay),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = secondaryAccent,
+                            color = if (isExpressive) cs.primary else secondaryAccent,
                         )
                         TimeWindowRangeRow(
                             window = dayWin,
@@ -360,27 +420,62 @@ internal fun AlertScheduleAndLeadSections(
         ) {
             StopArrivalAlertRule.LEAD_MINUTE_OPTIONS.forEach { mins ->
                 val isSelected = leadMinutes == mins
-                val chipInt = remember { MutableInteractionSource() }
+                val chipInt = remember(mins) { MutableInteractionSource() }
+                val leadCorner by animateDpAsState(
+                    targetValue = if (isExpressive) (if (isSelected) 22.dp else 14.dp) else 14.dp,
+                    animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
+                    label = "editor_lead_corner_$mins",
+                )
+                val leadBg by animateColorAsState(
+                    targetValue = if (isExpressive) {
+                        if (isSelected) cs.primary else cs.surfaceContainerLowest
+                    } else {
+                        if (isSelected) primaryAccent else GlassRowFill
+                    },
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> expressiveDefaultEffects()
+                        else -> LiquidGlassMotion.silkyEffects(200)
+                    },
+                    label = "editor_lead_bg_$mins",
+                )
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
-                        .glassInteractive(chipInt) { onSelectLeadMinutes(mins) }
+                        .height(48.dp)
+                        .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP) { onSelectLeadMinutes(mins) }
                         .testTag("editor_lead_$mins"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) primaryAccent else GlassRowFill,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) primaryAccent else GlassRowBorder,
-                    ),
+                    shape = RoundedCornerShape(leadCorner),
+                    color = leadBg,
+                    border = if (isExpressive) {
+                        null
+                    } else {
+                        BorderStroke(
+                            1.dp,
+                            if (isSelected) LiquidGlassBrushes.HighContrastCircleRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                        )
+                    },
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .then(if (isSelected) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
+                                .liquidGlassSpecularPress(chipInt, tint = if (isSelected) Color.White else primaryAccent)
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
                             text = "$mins min",
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             ),
-                            color = if (isSelected) onPrimaryAccent else TextPrimary,
+                            color = if (isExpressive) {
+                                if (isSelected) cs.onPrimary else cs.onSurface
+                            } else {
+                                if (isSelected) onPrimaryAccent else TextPrimary
+                            },
                         )
                     }
                 }

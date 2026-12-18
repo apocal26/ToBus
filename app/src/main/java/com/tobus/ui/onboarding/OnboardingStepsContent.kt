@@ -1,0 +1,1626 @@
+package com.tobus.ui.onboarding
+
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.LineSummary
+import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.tr
+import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.theme.GlassCardBorder
+import com.tobus.ui.theme.GlassCardFill
+import com.tobus.ui.theme.GlassPillBorder
+import com.tobus.ui.theme.GlassPillFill
+import com.tobus.ui.theme.TextHero
+import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.ToBusThemeTokens
+import androidx.compose.ui.graphics.lerp
+import com.tobus.ui.theme.buildFallbackExpressiveScheme
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val CURATED_POPULAR_TURIN_LINES = listOf(
+    "4", "10", "13", "15", "16", "18",
+    "3", "9", "11", "12", "33", "42",
+    "55", "56", "68", "METRO",
+)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 0: BENVENUTO A BORDO
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+internal fun OnboardingWelcomeStepContent(
+    haptics: OnboardingHaptics,
+    onFeatureCardPulse: (Color) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val isReducedMotion = LocalToBusReducedMotion.current
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = tr("Sali a bordo di ToBus", "Welcome aboard ToBus"),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.4).sp,
+            ),
+            color = TextHero,
+        )
+        Text(
+            text = tr(
+                "Tutto il trasporto pubblico di Torino in tempo reale. Personalizza il tuo pass in pochi secondi o entra subito.",
+                "All of Turin public transit in real time. Personalize your pass in seconds or jump right in.",
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSubtitle,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            WelcomeFeatureHighlightRow(
+                index = 0,
+                icon = ToBusIcons.DirectionsBus,
+                accent = primaryAccent,
+                title = tr("Mezzi live su mappa", "Live vehicles on map"),
+                subtitle = tr("Posizione GPS, capolinea e affollamento", "GPS position, terminus & crowding"),
+                isExpressive = isExpressive,
+                isReducedMotion = isReducedMotion,
+                containerColor = if (isExpressive) colorScheme.surfaceContainerLow else GlassCardFill,
+                onClick = {
+                    haptics.playFeatureCardPop(0)
+                    onFeatureCardPulse(primaryAccent)
+                },
+            )
+            WelcomeFeatureHighlightRow(
+                index = 1,
+                icon = ToBusIcons.Schedule,
+                accent = secondaryAccent,
+                title = tr("Fermate, tabelloni e alert", "Stops, timetables & alerts"),
+                subtitle = tr("Passaggi in tempo reale e avvisi di arrivo", "Real-time arrivals and stop arrival alerts"),
+                isExpressive = isExpressive,
+                isReducedMotion = isReducedMotion,
+                containerColor = if (isExpressive) colorScheme.surfaceContainerLow else GlassCardFill,
+                onClick = {
+                    haptics.playFeatureCardPop(1)
+                    onFeatureCardPulse(secondaryAccent)
+                },
+            )
+            WelcomeFeatureHighlightRow(
+                index = 2,
+                icon = ToBusIcons.Widgets,
+                accent = liveEmerald,
+                title = tr("Widget sempre aggiornati", "Always-live Home widgets"),
+                subtitle = tr("Mappa, fermate preferite e deviazioni GTT", "Map, favorite stops & GTT diversions"),
+                isExpressive = isExpressive,
+                isReducedMotion = isReducedMotion,
+                containerColor = if (isExpressive) colorScheme.surfaceContainerLow else GlassCardFill,
+                onClick = {
+                    haptics.playFeatureCardPop(2)
+                    onFeatureCardPulse(liveEmerald)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WelcomeFeatureHighlightRow(
+    index: Int,
+    icon: ImageVector,
+    accent: Color,
+    title: String,
+    subtitle: String,
+    isExpressive: Boolean,
+    isReducedMotion: Boolean,
+    containerColor: Color,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
+    val interaction = remember(index) { MutableInteractionSource() }
+    val scope = rememberCoroutineScope()
+
+    val enterProgress = remember(index) { Animatable(if (isReducedMotion) 1f else 0f) }
+    val tapScale = remember(index) { Animatable(1f) }
+    val iconWiggle = remember(index) { Animatable(0f) }
+
+    LaunchedEffect(index, isReducedMotion) {
+        if (isReducedMotion) {
+            enterProgress.snapTo(1f)
+        } else {
+            delay(index * 70L)
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f),
+            )
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val p = enterProgress.value
+                alpha = p.coerceIn(0f, 1f)
+                translationY = (1f - p) * 28f
+                val s = (0.93f + 0.07f * p) * tapScale.value
+                scaleX = s
+                scaleY = s
+            }
+            .glassInteractive(
+                interactionSource = interaction,
+                enableHoverScale = false,
+                hapticKind = null,
+            ) {
+                onClick()
+                if (!isReducedMotion) {
+                    scope.launch {
+                        tapScale.snapTo(0.94f)
+                        tapScale.animateTo(1.035f, spring(dampingRatio = 0.45f, stiffness = 620f))
+                        tapScale.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f))
+                    }
+                    scope.launch {
+                        iconWiggle.snapTo(if (index % 2 == 0) -14f else 14f)
+                        iconWiggle.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 460f))
+                    }
+                }
+            }
+            .background(containerColor, shape)
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(1.dp, GlassCardBorder, shape)
+                },
+            )
+            .padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .graphicsLayer {
+                    rotationZ = iconWiggle.value
+                }
+                .background(accent.copy(alpha = 0.16f), RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 1: SCEGLI LO STILE (LIVE THEME MORPH)
+// ═══════════════════════════════════════════════════════════════════════════
+
+@Composable
+internal fun OnboardingStyleStepContent(
+    selectedStyle: AppVisualStyle,
+    selectedPalette: RouteColorPalette,
+    isDarkTheme: Boolean,
+    haptics: OnboardingHaptics,
+    onSelectStyle: (AppVisualStyle) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+
+    val previewMaterialYou = remember(context, configuration, isDarkTheme, selectedPalette) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (isDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            buildFallbackExpressiveScheme(selectedPalette, isDarkTheme)
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = tr("Scegli il tuo stile", "Choose your style"),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.4).sp,
+            ),
+            color = TextHero,
+        )
+        Text(
+            text = tr(
+                "Tocca uno stile per vedere trasformarsi subito l'interfaccia e il tuo pass. Potrai cambiarlo in qualsiasi momento.",
+                "Tap a style to transform the interface and your pass live. Change it anytime.",
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSubtitle,
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Card 1: Liquid Glass
+            OnboardingStyleOptionCard(
+                title = "Liquid Glass",
+                subtitle = tr("Vetro scuro, riflessi e glow", "Dark glass, reflections & glow"),
+                selected = selectedStyle == AppVisualStyle.LIQUID_GLASS,
+                isExpressiveActive = isExpressive,
+                isReducedMotion = isReducedMotion,
+                testTag = "onboarding_style_liquid_glass",
+                previewBg = Color(0xFF0E1422),
+                previewChipA = Color(selectedPalette.primaryArgb),
+                previewChipB = Color(selectedPalette.secondaryArgb),
+                previewLineColor = Color.White.copy(alpha = 0.24f),
+                onClick = {
+                    haptics.playThemeMorph()
+                    onSelectStyle(AppVisualStyle.LIQUID_GLASS)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+
+            // Card 2: Material Expressive
+            OnboardingStyleOptionCard(
+                title = "Material Expressive",
+                subtitle = tr("Material You e forme morbide", "Material You & expressive shapes"),
+                selected = selectedStyle == AppVisualStyle.MATERIAL_EXPRESSIVE,
+                isExpressiveActive = isExpressive,
+                isReducedMotion = isReducedMotion,
+                testTag = "onboarding_style_material_expressive",
+                previewBg = previewMaterialYou.surfaceContainerHigh,
+                previewChipA = previewMaterialYou.primary,
+                previewChipB = previewMaterialYou.tertiary,
+                previewLineColor = previewMaterialYou.onSurfaceVariant.copy(alpha = 0.30f),
+                onClick = {
+                    haptics.playThemeMorph()
+                    onSelectStyle(AppVisualStyle.MATERIAL_EXPRESSIVE)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnboardingStyleOptionCard(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    isExpressiveActive: Boolean,
+    isReducedMotion: Boolean,
+    testTag: String,
+    previewBg: Color,
+    previewChipA: Color,
+    previewChipB: Color,
+    previewLineColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val interaction = remember { MutableInteractionSource() }
+    val selectScale = remember { Animatable(1f) }
+    var wasSelected by remember { mutableStateOf(selected) }
+    LaunchedEffect(selected, isReducedMotion) {
+        if (selected && !wasSelected && !isReducedMotion) {
+            selectScale.snapTo(1.045f)
+            selectScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
+            )
+        }
+        wasSelected = selected
+    }
+    val corner by animateDpAsState(
+        targetValue = if (selected) 22.dp else 16.dp,
+        animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+        label = "style_card_corner",
+    )
+    val shape = RoundedCornerShape(corner)
+    val cardBg by animateColorAsState(
+        targetValue = when {
+            selected && isExpressiveActive -> colorScheme.primaryContainer.copy(alpha = 0.62f)
+            isExpressiveActive -> colorScheme.surfaceContainerLow
+            selected -> primaryAccent.copy(alpha = 0.16f)
+            else -> GlassCardFill
+        },
+        animationSpec = if (isReducedMotion) snap() else tween(200),
+        label = "style_card_bg",
+    )
+    val cardBorder by animateColorAsState(
+        targetValue = when {
+            selected && isExpressiveActive -> colorScheme.primary
+            selected -> primaryAccent.copy(alpha = 0.84f)
+            isExpressiveActive -> colorScheme.outlineVariant.copy(alpha = 0.50f)
+            else -> GlassCardBorder
+        },
+        animationSpec = if (isReducedMotion) snap() else tween(200),
+        label = "style_card_border",
+    )
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = selectScale.value
+                scaleY = selectScale.value
+            }
+            .semantics(mergeDescendants = true) {
+                role = Role.RadioButton
+                this.selected = selected
+            }
+            .glassInteractive(interaction, enableHoverScale = false, hapticKind = null, onClick = onClick)
+            .background(cardBg, shape)
+            .border(if (selected) 1.75.dp else 1.dp, cardBorder, shape)
+            .padding(12.dp)
+            .testTag(testTag),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Mini UI preview swatch
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(previewBg)
+                .border(1.dp, previewLineColor, RoundedCornerShape(12.dp))
+                .padding(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.align(Alignment.TopStart),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(26.dp)
+                        .height(10.dp)
+                        .background(previewChipA, RoundedCornerShape(999.dp)),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(16.dp)
+                        .height(10.dp)
+                        .background(previewChipB, RoundedCornerShape(999.dp)),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth(0.72f)
+                    .height(7.dp)
+                    .background(previewLineColor, RoundedCornerShape(999.dp)),
+            )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(20.dp)
+                        .background(
+                            color = if (isExpressiveActive) colorScheme.primary else primaryAccent,
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = ToBusThemeTokens.onPrimaryAccent,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 2: LE TUE LINEE PREFERITE (OPZIONALE)
+// ═══════════════════════════════════════════════════════════════════════════
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun OnboardingLinesStepContent(
+    allActiveLines: List<LineSummary>,
+    favoriteLines: List<String>,
+    haptics: OnboardingHaptics,
+    onToggleFavoriteLine: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val isReducedMotion = LocalToBusReducedMotion.current
+
+    var query by remember { mutableStateOf("") }
+
+    val activeCountByCode = remember(allActiveLines) {
+        allActiveLines.associate {
+            val upper = it.lineCode.trim().uppercase()
+            (if (upper == "M1") "METRO" else upper) to it.activeVehicleCount
+        }
+    }
+
+    val initialFavorites = remember {
+        favoriteLines.map {
+            val upper = it.trim().uppercase()
+            if (upper == "M1") "METRO" else upper
+        }
+    }
+
+    val displayedLines = remember(query, allActiveLines, initialFavorites) {
+        val cleanQuery = query.trim().uppercase()
+        val canonicalQuery = if (cleanQuery == "M1") "METRO" else cleanQuery
+        val catalogCodes = allActiveLines.map {
+            val upper = it.lineCode.trim().uppercase()
+            if (upper == "M1") "METRO" else upper
+        }
+        val pool = LinkedHashSet<String>()
+        initialFavorites.forEach { pool.add(it) }
+        CURATED_POPULAR_TURIN_LINES.forEach { pool.add(it) }
+        catalogCodes.forEach { pool.add(it) }
+
+        val list = if (canonicalQuery.isEmpty()) {
+            pool.take(18)
+        } else {
+            val matches = pool.filter { code ->
+                code.contains(canonicalQuery, ignoreCase = true)
+            }.sortedWith(
+                compareBy<String>(
+                    { !it.equals(canonicalQuery, ignoreCase = true) },
+                    { !it.startsWith(canonicalQuery, ignoreCase = true) },
+                    { it.length },
+                    { it },
+                ),
+            )
+            if (matches.isEmpty() && canonicalQuery.length <= 6 && canonicalQuery.all { it.isLetterOrDigit() }) {
+                listOf(canonicalQuery)
+            } else {
+                matches.take(18)
+            }
+        }
+        list
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = tr("Le tue linee preferite", "Your favorite lines"),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.4).sp,
+                ),
+                color = TextHero,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .background(
+                        color = if (isExpressive) colorScheme.secondaryContainer else GlassPillFill,
+                        shape = RoundedCornerShape(999.dp),
+                    )
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = tr("Facoltativo", "Optional"),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isExpressive) colorScheme.onSecondaryContainer else TextSubtitle,
+                )
+            }
+        }
+        Text(
+            text = tr(
+                "Tocca le linee che prendi più spesso: le stampiamo sul pass e la prima si apre subito sulla mappa.",
+                "Tap the lines you ride most: we'll print them on your pass and open the first one on the map.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSubtitle,
+        )
+
+        // Compact search bar
+        val searchShape = RoundedCornerShape(999.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .background(
+                    color = if (isExpressive) colorScheme.surfaceContainerHigh else GlassPillFill,
+                    shape = searchShape,
+                )
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier.border(1.dp, GlassPillBorder, searchShape)
+                    },
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = TextSubtitle,
+                modifier = Modifier.size(18.dp),
+            )
+            Box(modifier = Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = tr("Cerca linea (es. 4, 13, 55, METRO…)", "Search line (e.g. 4, 13, 55, METRO…)"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSubtitle.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = { if (it.length <= 10) query = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    cursorBrush = SolidColor(primaryAccent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboarding_line_search_input"),
+                )
+            }
+            if (query.isNotEmpty()) {
+                val clearInt = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .glassInteractive(clearInt, enableHoverScale = false) { query = "" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = tr("Cancella ricerca", "Clear search"),
+                        tint = TextSubtitle,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+
+        // Tactile line picker FlowRow
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            displayedLines.forEach { code ->
+                val isFav = favoriteLines.any { it.equals(code, ignoreCase = true) }
+                val activeBuses = activeCountByCode[code] ?: 0
+                val interaction = remember(code) { MutableInteractionSource() }
+                val chipScale = remember(code) { Animatable(1f) }
+                var prevFav by remember(code) { mutableStateOf(isFav) }
+                LaunchedEffect(isFav, isReducedMotion) {
+                    if (isFav != prevFav && !isReducedMotion) {
+                        chipScale.snapTo(if (isFav) 1.14f else 0.91f)
+                        chipScale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(dampingRatio = 0.48f, stiffness = 540f),
+                        )
+                    }
+                    prevFav = isFav
+                }
+                val chipShape = RoundedCornerShape(14.dp)
+                val bg by animateColorAsState(
+                    targetValue = when {
+                        isFav && isExpressive -> colorScheme.primaryContainer
+                        isFav -> primaryAccent.copy(alpha = 0.22f)
+                        isExpressive -> colorScheme.surfaceContainerLow
+                        else -> GlassCardFill
+                    },
+                    animationSpec = if (isReducedMotion) snap() else tween(160),
+                    label = "onboarding_line_bg_$code",
+                )
+                val border by animateColorAsState(
+                    targetValue = when {
+                        isFav && isExpressive -> colorScheme.primary
+                        isFav -> primaryAccent.copy(alpha = 0.82f)
+                        isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        else -> GlassCardBorder
+                    },
+                    animationSpec = if (isReducedMotion) snap() else tween(160),
+                    label = "onboarding_line_border_$code",
+                )
+
+                Row(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 66.dp, minHeight = 48.dp)
+                        .graphicsLayer {
+                            scaleX = chipScale.value
+                            scaleY = chipScale.value
+                        }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Checkbox
+                            selected = isFav
+                        }
+                        .glassInteractive(interaction, enableHoverScale = false, hapticKind = null) {
+                            haptics.playLineStamp(added = !isFav)
+                            onToggleFavoriteLine(code)
+                        }
+                        .background(bg, chipShape)
+                        .border(if (isFav) 1.5.dp else 1.dp, border, chipShape)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("onboarding_line_chip_$code"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isFav) Icons.Rounded.Star else ToBusIcons.vehicleForLine(code),
+                        contentDescription = null,
+                        tint = when {
+                            isFav && isExpressive -> colorScheme.onPrimaryContainer
+                            isFav -> primaryAccent
+                            else -> TextSubtitle
+                        },
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                        ),
+                        color = if (isFav && isExpressive) colorScheme.onPrimaryContainer else TextPrimary,
+                    )
+                    if (activeBuses > 0 && !isFav) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(liveEmerald, CircleShape),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP 5: OBLITERATRICE — CONTROLLER + MODULAR VALIDATOR HOUSING & SPARKS
+// ═══════════════════════════════════════════════════════════════════════════
+
+internal class OnboardingValidatorController(
+    val isActive: Boolean,
+    val isValidated: Boolean,
+    val maxTravelPx: Float,
+    val maxDownStretchPx: Float,
+    val slideOffsetPx: Animatable<Float, *>,
+    val housingRecoilY: Animatable<Float, *>,
+    val housingScale: Animatable<Float, *>,
+    val burstProgress: Animatable<Float, *>,
+    val showStampState: androidx.compose.runtime.State<Boolean>,
+    val validationTriggeredState: androidx.compose.runtime.State<Boolean>,
+    val dragModifier: Modifier,
+) {
+    val showStamp: Boolean get() = showStampState.value
+    val validationTriggered: Boolean get() = validationTriggeredState.value
+    val progress: Float get() = ((-slideOffsetPx.value) / maxTravelPx).coerceIn(0f, 1f)
+    val resistanceTension: Float get() = (slideOffsetPx.value / maxDownStretchPx).coerceIn(0f, 1f)
+    val isArmed: Boolean get() = progress >= 0.55f && !validationTriggered && !isValidated
+}
+
+@Composable
+internal fun rememberOnboardingValidatorController(
+    isActive: Boolean,
+    isValidated: Boolean,
+    isReducedMotion: Boolean,
+    haptics: OnboardingHaptics,
+    onValidated: () -> Unit,
+): OnboardingValidatorController {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val maxTravelPx = with(density) { 128.dp.toPx() }
+    val maxDownStretchPx = with(density) { 46.dp.toPx() }
+    val armThreshold = 0.55f
+    val slideOffsetPx = remember { Animatable(0f) }
+    val housingRecoilY = remember { Animatable(0f) }
+    val housingScale = remember { Animatable(1f) }
+    val burstProgress = remember { Animatable(0f) }
+    var lastDetentIndex by remember { mutableIntStateOf(-1) }
+    var lastResistanceBucket by remember { mutableIntStateOf(0) }
+    var rawDownPullPx by remember { mutableStateOf(0f) }
+    var currentDragOffsetPx by remember { mutableStateOf(0f) }
+    var thresholdLocked by remember { mutableStateOf(false) }
+    val validationTriggered = remember { mutableStateOf(isValidated) }
+    val showStamp = remember { mutableStateOf(false) }
+
+    val progress = ((-slideOffsetPx.value) / maxTravelPx).coerceIn(0f, 1f)
+    val isArmed = isActive && progress >= armThreshold && !validationTriggered.value && !isValidated
+
+    // Reset offset cleanly when navigating away from validator before stamping
+    LaunchedEffect(isActive, isValidated) {
+        if (!isActive && !isValidated) {
+            rawDownPullPx = 0f
+            currentDragOffsetPx = 0f
+            lastResistanceBucket = 0
+            lastDetentIndex = -1
+            thresholdLocked = false
+            slideOffsetPx.animateTo(
+                targetValue = 0f,
+                animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.74f, stiffness = 320f),
+            )
+        }
+    }
+
+    // Subtle armed magnetic heartbeat while holding the ticket inside the armed stamp zone
+    LaunchedEffect(isArmed, isReducedMotion) {
+        if (isArmed && !isReducedMotion) {
+            delay(240L)
+            while (true) {
+                haptics.playArmedHeartbeat()
+                delay(270L)
+            }
+        }
+    }
+
+    fun fireStampImpactTheatrics() {
+        haptics.playValidatorStamp()
+        showStamp.value = true
+        if (!isReducedMotion) {
+            scope.launch {
+                housingRecoilY.snapTo(13f)
+                housingRecoilY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f),
+                )
+            }
+            scope.launch {
+                housingScale.snapTo(1.045f)
+                housingScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.46f, stiffness = 480f),
+                )
+            }
+            scope.launch {
+                burstProgress.snapTo(0.01f)
+                burstProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing),
+                )
+            }
+        }
+    }
+
+    // When triggered programmatically (e.g. via the 1-tap accessible button), animate the ticket sliding in & stamping!
+    LaunchedEffect(isValidated) {
+        if (isValidated && !validationTriggered.value) {
+            validationTriggered.value = true
+            if (isReducedMotion) {
+                haptics.playValidatorStamp()
+                showStamp.value = true
+                slideOffsetPx.snapTo(-maxTravelPx * 0.28f)
+            } else {
+                slideOffsetPx.animateTo(
+                    targetValue = -maxTravelPx * 0.96f,
+                    animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing),
+                )
+                fireStampImpactTheatrics()
+                delay(150L)
+                slideOffsetPx.animateTo(
+                    targetValue = -maxTravelPx * 0.20f,
+                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 340f),
+                )
+            }
+        }
+    }
+
+    val dragModifier = if (isActive && !isValidated && !validationTriggered.value) {
+        Modifier.pointerInput(isActive, isValidated, validationTriggered.value) {
+            val velocityTracker = VelocityTracker()
+            detectVerticalDragGestures(
+                onDragStart = {
+                    velocityTracker.resetTracking()
+                    lastDetentIndex = -1
+                    lastResistanceBucket = 0
+                    rawDownPullPx = 0f
+                    currentDragOffsetPx = slideOffsetPx.value
+                    thresholdLocked = false
+                    haptics.playTicketPickup()
+                },
+                onVerticalDrag = { change, dragAmount ->
+                    if (validationTriggered.value) return@detectVerticalDragGestures
+                    change.consume()
+                    val currentVal = currentDragOffsetPx
+                    val next: Float
+                    if (rawDownPullPx > 0f || (currentVal >= 0f && dragAmount > 0f)) {
+                        val updatedRaw = rawDownPullPx + dragAmount
+                        if (updatedRaw <= 0f) {
+                            rawDownPullPx = 0f
+                            lastResistanceBucket = 0
+                            next = updatedRaw.coerceIn(-maxTravelPx, 0f)
+                        } else {
+                            rawDownPullPx = updatedRaw.coerceAtMost(maxDownStretchPx * 4.5f)
+                            next = maxDownStretchPx * (1f - exp(-rawDownPullPx / (maxDownStretchPx * 1.45f)))
+                            val tension = (next / maxDownStretchPx).coerceIn(0f, 1f)
+                            val resBucket = (tension * 6.5f).toInt()
+                            if (resBucket > lastResistanceBucket && tension > 0.14f) {
+                                lastResistanceBucket = resBucket
+                                haptics.playResistanceCreak(tension)
+                            } else if (resBucket < lastResistanceBucket) {
+                                lastResistanceBucket = resBucket
+                            }
+                        }
+                    } else {
+                        next = (currentVal + dragAmount).coerceIn(-maxTravelPx, 0f)
+                    }
+                    currentDragOffsetPx = next
+                    velocityTracker.addPosition(
+                        change.uptimeMillis,
+                        Offset(0f, next),
+                    )
+
+                    val nextProgress = ((-next) / maxTravelPx).coerceIn(0f, 1f)
+                    val detentBucket = (nextProgress * 12f).toInt()
+                    if (detentBucket != lastDetentIndex && nextProgress > 0.06f) {
+                        if (detentBucket > lastDetentIndex) {
+                            haptics.playSlideDetent(nextProgress)
+                        }
+                        lastDetentIndex = detentBucket
+                    }
+                    if (nextProgress >= armThreshold && !thresholdLocked) {
+                        thresholdLocked = true
+                        haptics.playThresholdLock()
+                    } else if (nextProgress < armThreshold - 0.10f && thresholdLocked) {
+                        thresholdLocked = false
+                    }
+                    scope.launch { slideOffsetPx.snapTo(next) }
+                },
+                onDragEnd = {
+                    if (validationTriggered.value) return@detectVerticalDragGestures
+                    val currentOffset = currentDragOffsetPx
+                    val currentProgress = ((-currentOffset) / maxTravelPx).coerceIn(0f, 1f)
+                    val vy = velocityTracker.calculateVelocity().y
+                    val isUpwardFlick = vy < -with(density) { 650.dp.toPx() } && currentProgress >= 0.28f
+                    rawDownPullPx = 0f
+                    lastResistanceBucket = 0
+                    if (currentProgress >= armThreshold || isUpwardFlick) {
+                        validationTriggered.value = true
+                        scope.launch {
+                            slideOffsetPx.animateTo(
+                                targetValue = -maxTravelPx * 0.96f,
+                                animationSpec = tween(95, easing = FastOutSlowInEasing),
+                            )
+                            fireStampImpactTheatrics()
+                            onValidated()
+                            delay(150L)
+                            slideOffsetPx.animateTo(
+                                targetValue = -maxTravelPx * 0.20f,
+                                animationSpec = spring(dampingRatio = 0.56f, stiffness = 340f),
+                            )
+                        }
+                    } else if (currentOffset > 4f) {
+                        val tension = (currentOffset / maxDownStretchPx).coerceIn(0f, 1f)
+                        thresholdLocked = false
+                        haptics.playRubberSnapBack(tension)
+                        scope.launch {
+                            slideOffsetPx.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.38f, stiffness = 420f),
+                            )
+                        }
+                    } else {
+                        thresholdLocked = false
+                        if (currentProgress > 0.10f) {
+                            haptics.playSnapBack()
+                        }
+                        scope.launch {
+                            slideOffsetPx.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.54f, stiffness = 380f),
+                            )
+                        }
+                    }
+                },
+                onDragCancel = {
+                    if (validationTriggered.value) return@detectVerticalDragGestures
+                    val wasDown = slideOffsetPx.value > 4f
+                    rawDownPullPx = 0f
+                    currentDragOffsetPx = 0f
+                    lastResistanceBucket = 0
+                    thresholdLocked = false
+                    scope.launch {
+                        slideOffsetPx.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = if (wasDown) 0.40f else 0.58f,
+                                stiffness = 400f,
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
+
+    return OnboardingValidatorController(
+        isActive = isActive,
+        isValidated = isValidated,
+        maxTravelPx = maxTravelPx,
+        maxDownStretchPx = maxDownStretchPx,
+        slideOffsetPx = slideOffsetPx,
+        housingRecoilY = housingRecoilY,
+        housingScale = housingScale,
+        burstProgress = burstProgress,
+        showStampState = showStamp,
+        validationTriggeredState = validationTriggered,
+        dragModifier = dragModifier,
+    )
+}
+
+@Composable
+internal fun OnboardingValidatorSlotBackplate(
+    controller: OnboardingValidatorController,
+    isReducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val progress = controller.progress
+    val validationTriggered = controller.validationTriggered
+    val isValidated = controller.isValidated
+    val ledColor by animateColorAsState(
+        targetValue = when {
+            isValidated || validationTriggered -> liveEmerald
+            progress >= 0.55f -> liveEmerald
+            progress > 0.08f -> lerp(primaryAccent, liveEmerald, ((progress - 0.08f) / 0.47f).coerceIn(0f, 1f))
+            else -> primaryAccent.copy(alpha = 0.78f)
+        },
+        animationSpec = if (isReducedMotion) snap() else tween(110),
+        label = "validator_slot_backplate_led",
+    )
+
+    // Deep recessed cavity rendered behind the ticket (zIndex 0f) so the narrower card
+    // visibly slides inside an open dark throat with glowing interior walls on both sides.
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .height(26.dp)
+            .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
+            .background(Color(0xFF04060B))
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        ledColor.copy(alpha = (0.28f + progress * 0.48f).coerceIn(0.28f, 0.85f)),
+                    ),
+                ),
+                shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp),
+            ),
+    ) {
+        // Vertical interior throat depth shadow & scanner glow from upper mouth down into pocket
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(10.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            ledColor.copy(alpha = (0.24f + progress * 0.34f).coerceIn(0.24f, 0.65f)),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+    }
+}
+
+@Composable
+internal fun OnboardingValidatorHousingBlock(
+    controller: OnboardingValidatorController,
+    isReducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    val density = LocalDensity.current
+
+    val progress = controller.progress
+    val validationTriggered = controller.validationTriggered
+    val isValidated = controller.isValidated
+    val isArmed = controller.isArmed
+
+    val infinite = rememberInfiniteTransition(label = "validator_housing")
+    val tensionJitter by infinite.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 46, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "validator_tension_jitter",
+    )
+
+    val chargeGlowColor = when {
+        isValidated || validationTriggered -> liveEmerald
+        progress >= 0.55f -> liveEmerald
+        progress > 0.08f -> lerp(primaryAccent, liveEmerald, ((progress - 0.08f) / 0.47f).coerceIn(0f, 1f))
+        else -> primaryAccent.copy(alpha = 0.78f)
+    }
+    val ledColor by animateColorAsState(
+        targetValue = chargeGlowColor,
+        animationSpec = if (isReducedMotion) snap() else tween(110),
+        label = "validator_led_color",
+    )
+
+    val housingBg = when {
+        !isExpressive -> Color(0xFF141B2B)
+        isDarkSurface -> colorScheme.surfaceContainerHigh
+        else -> colorScheme.surfaceContainerHighest
+    }
+    val housingBorder = when {
+        isValidated || validationTriggered -> liveEmerald.copy(alpha = 0.92f)
+        progress >= 0.55f -> liveEmerald.copy(alpha = 0.88f)
+        progress > 0.08f -> ledColor.copy(alpha = 0.45f + progress * 0.48f)
+        isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.70f)
+        else -> Color.White.copy(alpha = 0.18f)
+    }
+
+    val chargeTremorFactor = if (!validationTriggered && !isValidated && !isReducedMotion) {
+        ((progress - 0.22f) / 0.36f).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val jitterPx = with(density) { (tensionJitter * 2.6f * chargeTremorFactor).dp.toPx() }
+    val magneticSwell = if (!validationTriggered && !isValidated && !isReducedMotion) {
+        1f + progress * 0.022f
+    } else {
+        1f
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                translationX = jitterPx
+                translationY = with(density) { controller.housingRecoilY.value.dp.toPx() }
+                scaleX = controller.housingScale.value * magneticSwell
+                scaleY = controller.housingScale.value * magneticSwell
+            },
+    ) {
+        // Upper front validator casing (zIndex 3f) — covers the ticket cleanly ABOVE the mouth opening,
+        // ending with the glowing upper scanner lip and NO solid wall sealing the bottom center!
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                .background(housingBg)
+                .border(
+                    width = if (isValidated || isArmed) 1.6.dp else (1.1f + progress * 0.55f).dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(housingBorder, housingBorder.copy(alpha = 0.35f)),
+                    ),
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size((12f + progress * 3f).dp)
+                                .background(ledColor.copy(alpha = 0.26f + progress * 0.34f), CircleShape)
+                                .padding(2.dp)
+                                .background(ledColor, CircleShape),
+                        )
+                        Text(
+                            text = tr("OBLITERATRICE", "VALIDATOR"),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.1.sp,
+                            ),
+                            color = TextSubtitle,
+                        )
+                    }
+
+                    val pillStage = when {
+                        isValidated || validationTriggered -> 3
+                        progress >= 0.55f -> 2
+                        progress >= 0.10f -> 1
+                        else -> 0
+                    }
+                    val chargePct = ((progress / 0.55f) * 100f).roundToInt().coerceIn(5, 99)
+                    AnimatedContent(
+                        targetState = pillStage,
+                        transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
+                        label = "validator_status_pill",
+                    ) { stage ->
+                        val activeColor = when (stage) {
+                            3, 2 -> liveEmerald
+                            1 -> ledColor
+                            else -> primaryAccent
+                        }
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = activeColor.copy(alpha = if (stage >= 2) 0.24f else 0.16f),
+                                    shape = RoundedCornerShape(999.dp),
+                                )
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = when (stage) {
+                                    3 -> tr("BUON VIAGGIO", "HAVE A GOOD RIDE")
+                                    2 -> tr("RILASCIA ORA!", "RELEASE NOW!")
+                                    1 -> tr("CARICA $chargePct%", "CHARGING $chargePct%")
+                                    else -> tr("IN ATTESA", "READY")
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 10.sp,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = activeColor,
+                            )
+                        }
+                    }
+                }
+
+                // Glowing upper scanner laser beam right on the front entry lip
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(
+                                fraction = if (isValidated || validationTriggered) {
+                                    1f
+                                } else {
+                                    (0.22f + progress * 0.78f).coerceIn(0.22f, 1f)
+                                },
+                            )
+                            .height((2.5f + progress * 2f).dp)
+                            .background(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        ledColor.copy(alpha = 0.85f),
+                                        lerp(ledColor, Color.White, progress * 0.55f),
+                                        ledColor.copy(alpha = 0.85f),
+                                        Color.Transparent,
+                                    ),
+                                ),
+                                shape = RoundedCornerShape(999.dp),
+                            ),
+                    )
+                }
+            }
+        }
+
+        // Open-center mouth jaws (Left cheek + OPEN transparent pass-through + Right cheek)
+        // Because the center has ZERO front wall or border, the ticket glides straight INTO
+        // the black recessed slot cavity cleanly between both jaws and under the scanner lip!
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(18.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(12.dp)
+                    .fillMaxHeight()
+                    .background(
+                        color = housingBg,
+                        shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 3.dp),
+                    )
+                    .border(
+                        width = 1.25.dp,
+                        color = housingBorder.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 3.dp),
+                    ),
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .width(12.dp)
+                    .fillMaxHeight()
+                    .background(
+                        color = housingBg,
+                        shape = RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 12.dp),
+                    )
+                    .border(
+                        width = 1.25.dp,
+                        color = housingBorder.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 12.dp),
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun OnboardingValidatorDragHint(
+    controller: OnboardingValidatorController,
+    isReducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val infinite = rememberInfiniteTransition(label = "validator_chevrons")
+    val chevronBob by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = -6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 780, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "validator_chevron_bob",
+    )
+    val guideAlpha = (1f - controller.progress * 2.6f).coerceIn(0f, 1f)
+    if (!controller.isValidated && !controller.validationTriggered && guideAlpha > 0.02f) {
+        Row(
+            modifier = modifier.graphicsLayer {
+                alpha = guideAlpha
+                translationY = if (isReducedMotion) {
+                    0f
+                } else {
+                    chevronBob - controller.resistanceTension * 8f
+                }
+                val hintScale = 1f + controller.resistanceTension * 0.08f
+                scaleX = hintScale
+                scaleY = hintScale
+            },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowUp,
+                contentDescription = null,
+                tint = primaryAccent,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = tr("Trascina il biglietto nella fessura", "Slide ticket up into the slot"),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = primaryAccent,
+                textAlign = TextAlign.Center,
+            )
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowUp,
+                contentDescription = null,
+                tint = primaryAccent,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    } else {
+        Spacer(modifier = Modifier.height(18.dp))
+    }
+}
+
+@Composable
+internal fun OnboardingValidatorSparksOverlay(
+    controller: OnboardingValidatorController,
+    isReducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+
+    if (controller.burstProgress.value in 0.005f..0.995f && !isReducedMotion) {
+        Canvas(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(220.dp),
+        ) {
+            val p = controller.burstProgress.value
+            val alpha = (1f - p).coerceIn(0f, 1f)
+            val origin = Offset(size.width * 0.5f, 48.dp.toPx())
+            val sparkCount = 18
+            for (i in 0 until sparkCount) {
+                val frac = i.toFloat() / (sparkCount - 1).toFloat()
+                val angleDeg = -30f + frac * 240f
+                val rad = (angleDeg * PI / 180.0).toFloat()
+                val speed = if (i % 3 == 0) 1.18f else if (i % 2 == 0) 0.92f else 0.72f
+                val dist = (18.dp.toPx() + size.width * 0.44f * p * speed)
+                val gravityY = p * p * 34.dp.toPx()
+                val tip = Offset(
+                    x = origin.x + cos(rad) * dist,
+                    y = origin.y + sin(rad) * dist + gravityY,
+                )
+                val tailDist = (dist - (18.dp.toPx() * (1f - p * 0.6f))).coerceAtLeast(0f)
+                val tail = Offset(
+                    x = origin.x + cos(rad) * tailDist,
+                    y = origin.y + sin(rad) * tailDist + gravityY * 0.85f,
+                )
+                val sparkColor = when (i % 4) {
+                    0 -> liveEmerald
+                    1 -> primaryAccent
+                    2 -> Color.White
+                    else -> secondaryAccent
+                }
+                drawLine(
+                    color = sparkColor.copy(alpha = alpha * 0.92f),
+                    start = tail,
+                    end = tip,
+                    strokeWidth = (3.2.dp.toPx() * (1f - p * 0.45f)).coerceAtLeast(1.2f),
+                    cap = StrokeCap.Round,
+                )
+                if (i % 2 == 0) {
+                    drawCircle(
+                        color = sparkColor.copy(alpha = alpha * 0.95f),
+                        radius = (2.8.dp.toPx() * (1f - p * 0.35f)).coerceAtLeast(1f),
+                        center = tip,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OnboardingValidatorStage(
+    visualStyle: AppVisualStyle,
+    routePalette: RouteColorPalette,
+    favoriteLines: List<String>,
+    nowMillis: Long,
+    isValidated: Boolean,
+    haptics: OnboardingHaptics,
+    onValidated: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val density = LocalDensity.current
+    val controller = rememberOnboardingValidatorController(
+        isActive = true,
+        isValidated = isValidated,
+        isReducedMotion = isReducedMotion,
+        haptics = haptics,
+        onValidated = onValidated,
+    )
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        OnboardingValidatorSlotBackplate(
+            controller = controller,
+            isReducedMotion = isReducedMotion,
+            modifier = Modifier
+                .padding(top = 40.dp)
+                .zIndex(0f),
+        )
+
+        OnboardingValidatorHousingBlock(
+            controller = controller,
+            isReducedMotion = isReducedMotion,
+            modifier = Modifier.zIndex(3f),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 46.dp)
+                .zIndex(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .padding(top = 24.dp, bottom = 10.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                TurinBoardingPassCard(
+                    visualStyle = visualStyle,
+                    routePalette = routePalette,
+                    favoriteLines = favoriteLines,
+                    nowMillis = nowMillis,
+                    stepIndex = 5,
+                    isCompact = false,
+                    showInsertCue = true,
+                    isValidated = controller.showStamp,
+                    enableTouchTilt = false,
+                    insertProgress = controller.progress,
+                    haptics = haptics,
+                    modifier = Modifier
+                        .padding(horizontal = 18.dp)
+                        .then(controller.dragModifier)
+                        .graphicsLayer {
+                            translationY = controller.slideOffsetPx.value
+                            if (!isReducedMotion && controller.resistanceTension > 0.005f) {
+                                rotationX = -controller.resistanceTension * 10.5f
+                                scaleX = 1f - controller.resistanceTension * 0.028f
+                                scaleY = 1f + controller.resistanceTension * 0.032f
+                                cameraDistance = 15f * density.density
+                            }
+                        }
+                        .testTag("onboarding_draggable_ticket"),
+                )
+            }
+
+            OnboardingValidatorDragHint(
+                controller = controller,
+                isReducedMotion = isReducedMotion,
+            )
+        }
+
+        OnboardingValidatorSparksOverlay(
+            controller = controller,
+            isReducedMotion = isReducedMotion,
+            modifier = Modifier.zIndex(4f),
+        )
+    }
+}

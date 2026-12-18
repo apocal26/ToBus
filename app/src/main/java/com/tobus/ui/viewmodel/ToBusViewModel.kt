@@ -109,6 +109,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     internal var isLinePickerOpen = false
     @Volatile
+    internal var isStudioTabActiveFlag = false
+    @Volatile
     internal var pendingMatoSyncOnPickerClose = false
     @Volatile
     internal var consecutivePollFailures = 0
@@ -152,6 +154,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         preferences = preferences,
         scope = viewModelScope,
         uiState = _uiState,
+        suppressAutoPromptThisSession = !initialSettings.hasCompletedOnboarding,
     )
     internal val widgetCoordinator = WidgetPreviewCoordinator(
         appContext = appContext,
@@ -312,7 +315,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setStudioTabActive(active: Boolean) {
+        isStudioTabActiveFlag = active
         widgetCoordinator.setStudioTabActive(active)
+        if (!active && !isLinePickerOpen) {
+            _uiState.update { it.copy(nowMillis = System.currentTimeMillis()) }
+        }
     }
 
     fun setLinePickerOpen(open: Boolean) {
@@ -420,16 +427,15 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         if (clockTickerJob?.isActive != true) {
             clockTickerJob = viewModelScope.launch {
                 while (isActive) {
-                    if (!isLinePickerOpen) {
+                    val isPausedOverlay = isLinePickerOpen || isStudioTabActiveFlag
+                    if (!isPausedOverlay) {
                         _uiState.update { it.copy(nowMillis = System.currentTimeMillis()) }
                     }
-                    // Tick every 1s when inspecting a bus or stop so ages/countdowns update live, else every 5s
-                    val interval = if (isLinePickerOpen) {
-                        1000L
-                    } else if (_uiState.value.selectedVehicleId != null || _uiState.value.selectedStop != null) {
-                        1000L
-                    } else {
-                        5000L
+                    // Tick every 1s when inspecting a bus or stop on the active map, 5s idle, 2s paused
+                    val interval = when {
+                        isPausedOverlay -> 2000L
+                        _uiState.value.selectedVehicleId != null || _uiState.value.selectedStop != null -> 1000L
+                        else -> 5000L
                     }
                     delay(interval)
                 }
@@ -573,7 +579,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoMapStyle(enabled: Boolean) = setAutoMapStyleImpl(enabled)
 
-    fun setAppVisualStyle(style: AppVisualStyle) = setAppVisualStyleImpl(style)
+    fun setAppVisualStyle(style: AppVisualStyle, showToast: Boolean = true) =
+        setAppVisualStyleImpl(style, showToast = showToast)
+
+    fun completeOnboarding(preferredInitialLine: String? = null) =
+        completeOnboardingImpl(preferredInitialLine)
 
     fun setShowVehicleLabels(show: Boolean) = setShowVehicleLabelsImpl(show)
 
@@ -651,6 +661,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun regenerateWidgetPreview(force: Boolean = false) = widgetCoordinator.regenerateWidgetPreview(force)
 
     fun checkForUpdatesManually() = updateCoordinator.checkForUpdatesManually()
+
+    fun openUpdateDialog() = updateCoordinator.openUpdateDialog()
 
     fun startInAppUpdateDownload() = updateCoordinator.startInAppUpdateDownload()
 

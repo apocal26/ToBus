@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,9 +58,15 @@ import com.tobus.ui.components.ConfigBackupIcon
 import com.tobus.ui.expressive.ExpressiveActionCard
 import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveGroupedShape
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.draw.clip
 import com.tobus.ui.glass.AccentIconBadge
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentRed
@@ -90,14 +97,123 @@ internal fun SettingsAdvancedSections(
     onImportConfigBackup: () -> Unit = {},
     onReportBug: () -> Unit,
     onOpenCredits: () -> Unit,
+    onReplayOnboarding: () -> Unit = {},
+    widgetShowcaseContent: (@Composable () -> Unit)? = null,
+) {
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
+
+    HomeWidgetsSettingsSection(
+        uiState = uiState,
+        onToggleRouteInWidget = onToggleRouteInWidget,
+        onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
+        onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
+        onSelectRefreshInterval = onSelectRefreshInterval,
+        widgetShowcaseContent = widgetShowcaseContent,
+    )
+
+    AdvancedSettingsSection(
+        uiState = uiState,
+        showAdvanced = showAdvanced,
+        onToggleAdvanced = { showAdvanced = !showAdvanced },
+        onSelectDataSourceMode = onSelectDataSourceMode,
+        onSelectLivePollInterval = onSelectLivePollInterval,
+        onClearAppCaches = onClearAppCaches,
+    )
+
+    AppBackupSupportSettingsSection(
+        uiState = uiState,
+        onOpenHiddenDebugMenu = onOpenHiddenDebugMenu,
+        onCheckUpdates = onCheckUpdates,
+        onExportConfigBackup = onExportConfigBackup,
+        onImportConfigBackup = onImportConfigBackup,
+        onReportBug = onReportBug,
+        onReplayOnboarding = onReplayOnboarding,
+    )
+
+    SettingsCreditsFooter(onOpenCredits = onOpenCredits)
+}
+
+internal fun LazyListScope.settingsAdvancedItems(
+    uiState: ToBusUiState,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
+    onToggleRouteInWidget: (Boolean) -> Unit,
+    onToggleFavoriteStopsInWidget: (Boolean) -> Unit,
+    onToggleHideInactiveInWidget: (Boolean) -> Unit,
+    onSelectRefreshInterval: (RefreshInterval) -> Unit,
+    onSelectDataSourceMode: (DataSourceMode) -> Unit,
+    onSelectLivePollInterval: (LivePollInterval) -> Unit,
+    onOpenHiddenDebugMenu: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onClearAppCaches: () -> Unit,
+    onExportConfigBackup: () -> Unit = {},
+    onImportConfigBackup: () -> Unit = {},
+    onReportBug: () -> Unit,
+    onOpenCredits: () -> Unit,
+    onReplayOnboarding: () -> Unit = {},
+    itemWrapper: (@Composable (@Composable () -> Unit) -> Unit) = { content -> content() },
+    widgetShowcaseContent: (@Composable () -> Unit)? = null,
+) {
+    item(key = "settings_section_widgets", contentType = "settings_section") {
+        itemWrapper {
+            HomeWidgetsSettingsSection(
+                uiState = uiState,
+                onToggleRouteInWidget = onToggleRouteInWidget,
+                onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
+                onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
+                onSelectRefreshInterval = onSelectRefreshInterval,
+                widgetShowcaseContent = widgetShowcaseContent,
+            )
+        }
+    }
+
+    item(key = "settings_section_advanced", contentType = "settings_section") {
+        itemWrapper {
+            AdvancedSettingsSection(
+                uiState = uiState,
+                showAdvanced = showAdvanced,
+                onToggleAdvanced = onToggleAdvanced,
+                onSelectDataSourceMode = onSelectDataSourceMode,
+                onSelectLivePollInterval = onSelectLivePollInterval,
+                onClearAppCaches = onClearAppCaches,
+            )
+        }
+    }
+
+    item(key = "settings_section_backup_support", contentType = "settings_section") {
+        itemWrapper {
+            AppBackupSupportSettingsSection(
+                uiState = uiState,
+                onOpenHiddenDebugMenu = onOpenHiddenDebugMenu,
+                onCheckUpdates = onCheckUpdates,
+                onExportConfigBackup = onExportConfigBackup,
+                onImportConfigBackup = onImportConfigBackup,
+                onReportBug = onReportBug,
+                onReplayOnboarding = onReplayOnboarding,
+            )
+        }
+    }
+
+    item(key = "settings_credits_footer", contentType = "settings_footer") {
+        itemWrapper {
+            SettingsCreditsFooter(onOpenCredits = onOpenCredits)
+        }
+    }
+}
+
+@Composable
+internal fun HomeWidgetsSettingsSection(
+    uiState: ToBusUiState,
+    onToggleRouteInWidget: (Boolean) -> Unit,
+    onToggleFavoriteStopsInWidget: (Boolean) -> Unit,
+    onToggleHideInactiveInWidget: (Boolean) -> Unit,
+    onSelectRefreshInterval: (RefreshInterval) -> Unit,
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     val settings = uiState.settings
     val isExpressive = ToBusThemeTokens.isExpressive
-    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    var showAdvanced by rememberSaveable { mutableStateOf(false) }
 
     // ═══════════════════════════════════════════════════════════════════════
     // 4. WIDGET HOME (anteprima opzionale su smartphone + opzioni globali)
@@ -199,6 +315,22 @@ internal fun SettingsAdvancedSections(
             color = TextSubtitle,
         )
     }
+}
+
+@Composable
+internal fun AdvancedSettingsSection(
+    uiState: ToBusUiState,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
+    onSelectDataSourceMode: (DataSourceMode) -> Unit,
+    onSelectLivePollInterval: (LivePollInterval) -> Unit,
+    onClearAppCaches: () -> Unit,
+) {
+    val settings = uiState.settings
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
 
     // ═══════════════════════════════════════════════════════════════════════
     // 5. IMPOSTAZIONI AVANZATE (card collassabile chiusa di default)
@@ -211,9 +343,14 @@ internal fun SettingsAdvancedSections(
         accent = liveEmerald,
         trailingBadge = if (settings.dataSourceMode.isFixed) tr("Fissa", "Fixed") else "Auto",
     ) {
+        val isReducedMotion = LocalToBusReducedMotion.current
         val chevronRotation by animateFloatAsState(
             targetValue = if (showAdvanced) 180f else 0f,
-            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+            animationSpec = when {
+                isReducedMotion -> snap()
+                isExpressive -> tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                else -> LiquidGlassMotion.silkyFast()
+            },
             label = "advanced_chevron_rotation",
         )
         if (isExpressive) {
@@ -230,7 +367,7 @@ internal fun SettingsAdvancedSections(
                 },
                 restingShape = RoundedCornerShape(24.dp),
                 testTag = "settings_advanced_toggle",
-                onClick = { showAdvanced = !showAdvanced },
+                onClick = onToggleAdvanced,
             )
         } else {
             val advancedInt = remember { MutableInteractionSource() }
@@ -238,7 +375,9 @@ internal fun SettingsAdvancedSections(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
-                    .glassInteractive(advancedInt, enableHoverScale = false) { showAdvanced = !showAdvanced }
+                    .clip(RoundedCornerShape(14.dp))
+                    .liquidGlassSpecularPress(advancedInt, tint = liveEmerald, pressAlpha = 0.14f)
+                    .glassInteractive(advancedInt, enableHoverScale = false) { onToggleAdvanced() }
                     .padding(vertical = 4.dp)
                     .testTag("settings_advanced_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -315,8 +454,16 @@ internal fun SettingsAdvancedSections(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isExpressive) colorScheme.surfaceContainerLowest else GlassRowFill, statusBoxShape)
-                        .then(if (isExpressive) Modifier else Modifier.border(1.dp, GlassRowBorder, statusBoxShape))
+                        .clip(statusBoxShape)
+                        .then(
+                            if (isExpressive) {
+                                Modifier.background(colorScheme.surfaceContainerLowest, statusBoxShape)
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, statusBoxShape)
+                                    .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, statusBoxShape)
+                            },
+                        )
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -445,9 +592,12 @@ internal fun SettingsAdvancedSections(
                             modifier = Modifier
                                 .widthIn(min = 48.dp)
                                 .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .liquidGlassSpecularPress(clearInt)
                                 .glassInteractive(clearInt, enableHoverScale = false, onClick = onClearAppCaches)
                                 .background(GlassPillFill, RoundedCornerShape(999.dp))
-                                .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                .border(1.dp, LiquidGlassBrushes.TrackRimBrush, RoundedCornerShape(999.dp))
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                                 .testTag("clear_cache_button"),
                             contentAlignment = Alignment.Center,
@@ -463,6 +613,22 @@ internal fun SettingsAdvancedSections(
             }
         }
     }
+}
+
+@Composable
+internal fun AppBackupSupportSettingsSection(
+    uiState: ToBusUiState,
+    onOpenHiddenDebugMenu: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onExportConfigBackup: () -> Unit,
+    onImportConfigBackup: () -> Unit,
+    onReportBug: () -> Unit,
+    onReplayOnboarding: () -> Unit,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
 
     // ═══════════════════════════════════════════════════════════════════════
     // 6. APP, BACKUP E SUPPORTO (backup, aggiornamenti + debug 7-tap, segnalazioni)
@@ -481,7 +647,7 @@ internal fun SettingsAdvancedSections(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                val backupShape = expressiveGroupedShape(0, 3, outerRadius = 24.dp, innerRadius = 6.dp)
+                val backupShape = expressiveGroupedShape(0, 4, outerRadius = 24.dp, innerRadius = 6.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -571,7 +737,7 @@ internal fun SettingsAdvancedSections(
                     enabled = !isCheckingUpdate,
                     trailingLabel = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
                     trailingTestTag = "check_updates_button",
-                    restingShape = expressiveGroupedShape(1, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(1, 4, outerRadius = 24.dp, innerRadius = 6.dp),
                     onClick = onCheckUpdates,
                     onTitleClick = {
                         val now = System.currentTimeMillis()
@@ -587,12 +753,22 @@ internal fun SettingsAdvancedSections(
                 )
 
                 ExpressiveActionCard(
+                    title = tr("Guida di benvenuto", "Welcome tour"),
+                    subtitle = tr("Rivedi il pass Torino e le scelte iniziali", "Replay the Turin pass & initial setup"),
+                    icon = ToBusIcons.ConfirmationNumber,
+                    trailingLabel = tr("Apri", "Open"),
+                    trailingTestTag = "settings_replay_onboarding_button",
+                    restingShape = expressiveGroupedShape(2, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                    onClick = onReplayOnboarding,
+                )
+
+                ExpressiveActionCard(
                     title = tr("Hai riscontrato un problema?", "Found a problem?"),
                     subtitle = tr("Invia a tobus.support@gmail.com o GitHub", "Send to tobus.support@gmail.com or GitHub"),
                     icon = ToBusIcons.WarningAmber,
                     trailingLabel = tr("Segnala", "Report"),
                     trailingTestTag = "report_bug_button",
-                    restingShape = expressiveGroupedShape(2, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(3, 4, outerRadius = 24.dp, innerRadius = 6.dp),
                     onClick = onReportBug,
                 )
             }
@@ -637,9 +813,12 @@ internal fun SettingsAdvancedSections(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .liquidGlassSpecularPress(exportInt)
                             .glassInteractive(exportInt, enableHoverScale = false, onClick = onExportConfigBackup)
                             .background(GlassPillFill, RoundedCornerShape(999.dp))
-                            .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                            .border(1.dp, LiquidGlassBrushes.TrackRimBrush, RoundedCornerShape(999.dp))
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                             .testTag("backup_export_button"),
                         contentAlignment = Alignment.Center,
@@ -655,9 +834,12 @@ internal fun SettingsAdvancedSections(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .liquidGlassSpecularPress(importInt)
                             .glassInteractive(importInt, enableHoverScale = false, onClick = onImportConfigBackup)
                             .background(GlassPillFill, RoundedCornerShape(999.dp))
-                            .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                            .border(1.dp, LiquidGlassBrushes.TrackRimBrush, RoundedCornerShape(999.dp))
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                             .testTag("backup_import_button"),
                         contentAlignment = Alignment.Center,
@@ -724,15 +906,19 @@ internal fun SettingsAdvancedSections(
                     modifier = Modifier
                         .widthIn(min = 48.dp)
                         .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(999.dp))
                         .then(
                             if (!isCheckingUpdate) {
-                                Modifier.glassInteractive(checkInt, enableHoverScale = false, onClick = onCheckUpdates)
+                                Modifier
+                                    .liquidGlassSpecularPress(checkInt)
+                                    .glassInteractive(checkInt, enableHoverScale = false, onClick = onCheckUpdates)
                             } else {
                                 Modifier.semantics { disabled() }
                             },
                         )
                         .background(GlassPillFill, RoundedCornerShape(999.dp))
-                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                        .border(1.dp, LiquidGlassBrushes.TrackRimBrush, RoundedCornerShape(999.dp))
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .testTag("check_updates_button"),
                     contentAlignment = Alignment.Center,
@@ -741,6 +927,54 @@ internal fun SettingsAdvancedSections(
                         text = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isCheckingUpdate) TextSubtitle else TextPrimary,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = GlassBandBorder)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AccentIconBadge(
+                    icon = ToBusIcons.ConfirmationNumber,
+                    accent = primaryAccent,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("Guida di benvenuto", "Welcome tour"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = tr("Rivedi il pass Torino e le scelte iniziali", "Replay the Turin pass & initial setup"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                    )
+                }
+                val replayInt = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .widthIn(min = 48.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .liquidGlassSpecularPress(replayInt)
+                        .glassInteractive(replayInt, enableHoverScale = false, onClick = onReplayOnboarding)
+                        .background(GlassPillFill, RoundedCornerShape(999.dp))
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                        .border(1.dp, LiquidGlassBrushes.TrackRimBrush, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("settings_replay_onboarding_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("Apri", "Open"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
                     )
                 }
             }
@@ -775,9 +1009,12 @@ internal fun SettingsAdvancedSections(
                     modifier = Modifier
                         .widthIn(min = 48.dp)
                         .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .liquidGlassSpecularPress(reportInt)
                         .glassInteractive(reportInt, enableHoverScale = false, onClick = onReportBug)
                         .background(GlassPillFill, RoundedCornerShape(999.dp))
-                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                        .border(1.dp, LiquidGlassBrushes.TrackRimBrush, RoundedCornerShape(999.dp))
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .testTag("report_bug_button"),
                     contentAlignment = Alignment.Center,
@@ -791,7 +1028,12 @@ internal fun SettingsAdvancedSections(
             }
         }
     }
+}
 
+@Composable
+internal fun SettingsCreditsFooter(
+    onOpenCredits: () -> Unit,
+) {
     val creditsInt = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier

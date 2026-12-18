@@ -27,9 +27,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import com.tobus.ui.components.FastWrapChipRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -94,13 +93,15 @@ import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveGroupedShape
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.glassTactileSpring
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
-import com.tobus.ui.theme.GlassPillBorder
-import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassSliderBottom
 import com.tobus.ui.theme.GlassSliderMid
 import com.tobus.ui.theme.TextBody
@@ -209,14 +210,28 @@ internal fun AlertsSlidingScopeBar(
     )
     val pillShape = RoundedCornerShape(999.dp)
 
+    val indicatorRimBrush = remember(selectedAccent) {
+        liquidGlassTintedRimBrush(
+            accent = selectedAccent,
+            topWhiteAlpha = 0.62f,
+            midAccentAlpha = 0.34f,
+            bottomAccentAlpha = 0.46f,
+        )
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 42.dp, max = 42.dp)
             .clip(pillShape)
-            .background(if (isExpressive) cs.surfaceContainerHighest else GlassPillFill, pillShape)
             .then(
-                if (isExpressive) Modifier else Modifier.border(1.dp, GlassPillBorder, pillShape),
+                if (isExpressive) {
+                    Modifier.background(cs.surfaceContainerHighest, pillShape)
+                } else {
+                    Modifier
+                        .background(LiquidGlassBrushes.TrackSurfaceBrush, pillShape)
+                        .border(1.dp, LiquidGlassBrushes.TrackRimBrush, pillShape)
+                },
             )
             .padding(3.5.dp),
     ) {
@@ -230,7 +245,7 @@ internal fun AlertsSlidingScopeBar(
             animationSpec = when {
                 isReducedMotion -> snap()
                 isExpressive -> ExpressiveMotion.defaultSpatial()
-                else -> glassSpring()
+                else -> LiquidGlassMotion.silkySpatial()
             },
             label = "alerts_scope_indicator_x",
         )
@@ -259,15 +274,10 @@ internal fun AlertsSlidingScopeBar(
                                 ),
                                 shape = pillShape,
                             )
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
                             .border(
                                 width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        selectedAccent.copy(alpha = 0.64f),
-                                        Color.White.copy(alpha = 0.18f),
-                                        selectedAccent.copy(alpha = 0.34f),
-                                    ),
-                                ),
+                                brush = indicatorRimBrush,
                                 shape = pillShape,
                             )
                     },
@@ -285,7 +295,11 @@ internal fun AlertsSlidingScopeBar(
                         isSelected -> 1.02f
                         else -> 1f
                     },
-                    animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> glassTactileSpring()
+                        else -> LiquidGlassMotion.silkyFast()
+                    },
                     label = "alerts_scope_label_scale",
                 )
                 val labelColor by animateColorAsState(
@@ -311,6 +325,8 @@ internal fun AlertsSlidingScopeBar(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .clip(pillShape)
+                        .liquidGlassSpecularPress(interaction, tint = option.accent, pressAlpha = 0.14f, hoverAlpha = 0.06f)
                         .testTag(option.testTag)
                         .selectable(
                             selected = isSelected,
@@ -319,20 +335,23 @@ internal fun AlertsSlidingScopeBar(
                             role = Role.Tab,
                             onClick = { onSelect(option.scope) },
                         )
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = if (useCompactLabels) 2.dp else 4.dp)
                         .graphicsLayer {
                             val s = labelScaleState.value
                             scaleX = s
                             scaleY = s
                         },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        if (useCompactLabels) 2.dp else 3.dp,
+                        Alignment.CenterHorizontally,
+                    ),
                 ) {
                     Text(
                         text = if (useCompactLabels) option.compactLabel else option.fullLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = if (useCompactLabels) 11.5.sp else 12.sp,
+                            fontSize = if (useCompactLabels) 11.sp else 12.sp,
                         ),
                         color = labelColor,
                         maxLines = 1,
@@ -344,7 +363,7 @@ internal fun AlertsSlidingScopeBar(
                             text = option.count.toString(),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 10.5.sp,
+                                fontSize = if (useCompactLabels) 10.sp else 10.5.sp,
                             ),
                             color = countColor,
                             maxLines = 1,
@@ -367,27 +386,48 @@ internal fun AlertCategoryDotFilter(
     onClick: () -> Unit,
     testTag: String,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
     val interaction = remember(testTag) { MutableInteractionSource() }
     val bgColor by animateColorAsState(
         targetValue = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = if (isExpressive) tween(durationMillis = 180) else liquidGlassEffectsSpec(190),
         label = "cat_filter_bg",
     )
     val labelColor by animateColorAsState(
         targetValue = if (selected) TextPrimary else TextSubtitle.copy(alpha = 0.85f),
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = if (isExpressive) tween(durationMillis = 180) else liquidGlassEffectsSpec(190),
         label = "cat_filter_text",
     )
     val dotScale by animateFloatAsState(
         targetValue = if (selected) 1.25f else 1f,
-        animationSpec = glassTactileSpring(),
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> glassTactileSpring()
+            else -> LiquidGlassMotion.silkyFast()
+        },
         label = "cat_filter_dot_scale",
     )
+    val pillShape = RoundedCornerShape(999.dp)
+    val selectedRim = remember(accent) {
+        liquidGlassTintedRimBrush(accent, topWhiteAlpha = 0.44f, midAccentAlpha = 0.24f, bottomAccentAlpha = 0.34f)
+    }
     Row(
         modifier = Modifier
             .heightIn(min = 34.dp)
             .glassInteractive(interaction, enableHoverScale = false, onClick = onClick)
-            .background(bgColor, RoundedCornerShape(999.dp))
+            .clip(pillShape)
+            .background(bgColor, pillShape)
+            .then(
+                if (!isExpressive && selected) {
+                    Modifier
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                        .border(0.85.dp, selectedRim, pillShape)
+                } else {
+                    Modifier
+                },
+            )
+            .liquidGlassSpecularPress(interaction, tint = accent, pressAlpha = 0.16f, hoverAlpha = 0.07f)
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -463,14 +503,30 @@ internal fun AlertsSearchBar(
     )
 
     val focusManager = LocalFocusManager.current
+    val focusedGlassRim = remember(secondaryAccent) {
+        liquidGlassTintedRimBrush(secondaryAccent, topWhiteAlpha = 0.56f, midAccentAlpha = 0.38f, bottomAccentAlpha = 0.48f)
+    }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(if (isExpressive) cs.surfaceContainerHighest else Color(0x12FFFFFF), shape)
-            .border(0.9.dp, borderColor, shape)
+            .then(
+                if (isExpressive) {
+                    Modifier
+                        .background(cs.surfaceContainerHighest, shape)
+                        .border(0.9.dp, borderColor, shape)
+                } else {
+                    Modifier
+                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, shape)
+                        .border(
+                            width = if (isFocused) 1.1.dp else 0.9.dp,
+                            brush = if (isFocused) focusedGlassRim else LiquidGlassBrushes.SubtleRowRimBrush,
+                            shape = shape,
+                        )
+                },
+            )
             .clickable(
                 interactionSource = rowInteraction,
                 indication = null,
@@ -538,7 +594,6 @@ internal fun AlertsSearchBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AlertItemCard(
     alert: ServiceAlertInfo,
@@ -563,9 +618,9 @@ internal fun AlertItemCard(
         RoundedCornerShape(16.dp)
     }
     val bgColor = when {
-        highlightForLine -> style.accent.copy(alpha = if (isExpressive && !isDarkSurface) 0.11f else 0.13f)
+        highlightForLine -> style.accent.copy(alpha = if (isExpressive && !isDarkSurface) 0.12f else 0.16f)
         isExpressive -> cs.surfaceContainer
-        else -> Color(0x0EFFFFFF)
+        else -> Color(0xF5161C29)
     }
     val borderColor = when {
         highlightForLine -> style.accent.copy(alpha = 0.44f)
@@ -589,36 +644,74 @@ internal fun AlertItemCard(
     val extraLinesCount = (sortedLines.size - visibleLines.size).coerceAtLeast(0)
     val isNetworkWide = remember(alert) { ServiceAlertOrganizer.isNetworkWide(alert) }
 
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val highlightRimBrush = remember(style.accent) {
+        liquidGlassTintedRimBrush(style.accent, topWhiteAlpha = 0.48f, midAccentAlpha = 0.30f, bottomAccentAlpha = 0.40f)
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(cardShape)
-            .background(bgColor, cardShape)
+            .then(
+                if (isExpressive) {
+                    Modifier.background(bgColor, cardShape)
+                } else if (highlightForLine) {
+                    Modifier
+                        .background(Color(0xF5141A26), cardShape)
+                        .background(bgColor, cardShape)
+                        .background(LiquidGlassBrushes.CardTopSheenBrush, cardShape)
+                } else {
+                    Modifier
+                        .background(bgColor, cardShape)
+                        .background(LiquidGlassBrushes.CardTopSheenBrush, cardShape)
+                },
+            )
             .drawBehind {
                 val barWidth = (if (highlightForLine) 3.5.dp else 2.5.dp).toPx()
-                val vInset = 12.dp.toPx().coerceAtMost(size.height * 0.22f)
-                val barHeight = (size.height - vInset * 2f).coerceAtLeast(16.dp.toPx())
+                val vInset = 16.dp.toPx().coerceAtMost(size.height * 0.25f)
+                val barHeight = (size.height - vInset * 2f).coerceAtLeast(14.dp.toPx())
                 drawRoundRect(
                     color = style.accent.copy(alpha = if (highlightForLine) 0.92f else 0.72f),
-                    topLeft = Offset(0f, vInset),
+                    topLeft = Offset(1.dp.toPx(), vInset),
                     size = Size(width = barWidth, height = barHeight),
                     cornerRadius = CornerRadius(barWidth, barWidth),
                 )
             }
             .then(
-                if (isExpressive) Modifier else Modifier.border(0.85.dp, borderColor, cardShape),
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(
+                        width = if (highlightForLine) 1.dp else 0.9.dp,
+                        brush = if (highlightForLine) highlightRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                        shape = cardShape,
+                    )
+                },
             )
             .then(
                 if (canExpand) {
-                    Modifier.clickable {
-                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                        isExpanded = !isExpanded
-                    }
+                    Modifier
+                        .clickable {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            isExpanded = !isExpanded
+                        }
+                        .then(
+                            if (isReducedMotion) {
+                                Modifier
+                            } else {
+                                Modifier.animateContentSize(
+                                    animationSpec = if (isExpressive) {
+                                        spring(dampingRatio = 0.82f, stiffness = 420f)
+                                    } else {
+                                        LiquidGlassMotion.silkySpatial()
+                                    },
+                                )
+                            },
+                        )
                 } else {
                     Modifier
                 },
             )
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f))
             .padding(start = 15.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -671,7 +764,7 @@ internal fun AlertItemCard(
             Text(
                 text = alert.descriptionText,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextBody.copy(alpha = 0.86f),
+                color = TextBody.copy(alpha = 0.94f),
                 maxLines = if (isExpanded) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { result ->
@@ -693,12 +786,12 @@ internal fun AlertItemCard(
         val primaryAccent = ToBusThemeTokens.primaryAccent
         val secondaryAccent = ToBusThemeTokens.secondaryAccent
         if (visibleLines.isNotEmpty()) {
-            FlowRow(
+            FastWrapChipRow(
+                horizontalSpacing = 5.dp,
+                verticalSpacing = 5.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 visibleLines.forEach { line ->
                     val isSelectedLineChip = highlightForLine && line.equals(selectedLine, ignoreCase = true)
@@ -822,14 +915,24 @@ internal fun AlertsHeaderGhostButton(
         Box(
             modifier = Modifier
                 .size(30.dp)
+                .clip(CircleShape)
                 .background(backdropFill, CircleShape)
                 .then(
-                    if (backdropBorder != Color.Transparent) {
+                    if (!isExpressive && (pressed || showSubtleBackdrop)) {
+                        Modifier
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                            .border(
+                                width = 0.85.dp,
+                                brush = if (pressed) LiquidGlassBrushes.SubtleCircleActiveRimBrush else LiquidGlassBrushes.SubtleCircleRimBrush,
+                                shape = CircleShape,
+                            )
+                    } else if (backdropBorder != Color.Transparent) {
                         Modifier.border(0.75.dp, backdropBorder, CircleShape)
                     } else {
                         Modifier
                     },
-                ),
+                )
+                .liquidGlassSpecularPress(interactionSource, pressAlpha = 0.22f, hoverAlpha = 0.10f),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

@@ -128,6 +128,7 @@ data class ToBusUiState(
     val isRenderingPreview: Boolean = false,
     val statusToast: String? = null,
     val availableUpdate: AppUpdateInfo? = null,
+    val isUpdateDialogOpen: Boolean = false,
     val updateInstallState: UpdateInstallState = UpdateInstallState.Idle,
     val isCheckingUpdate: Boolean = false,
     val githubRepoSlug: String = "",

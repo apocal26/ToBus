@@ -7,7 +7,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -65,12 +64,17 @@ import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveCookie7Shape
 import com.tobus.ui.expressive.ExpressiveOrganicBadge
 import com.tobus.ui.expressive.ExpressiveStatusPill
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.DirectionColorBadge
+import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentCyan
 import com.tobus.ui.theme.AccentEmerald
@@ -269,11 +273,12 @@ internal fun SelectedBusInspectorCard(
                                 } else {
                                     tr("Ricentra e segui mezzo", "Recenter and follow bus")
                                 },
-                                tint = if (isFollowingBus) followActiveColor else TextSubtitle.copy(alpha = 0.78f),
+                                tint = if (isFollowingBus) followActiveColor else colorScheme.onSurfaceVariant,
                                 iconSize = 18.dp,
-                                buttonWidth = 38.dp,
-                                buttonHeight = 36.dp,
+                                buttonWidth = 42.dp,
+                                buttonHeight = 48.dp,
                                 activeHaloColor = if (isFollowingBus) followActiveColor else Color.Unspecified,
+                                hapticKind = null,
                                 onClick = onRecenterBus,
                                 modifier = Modifier.testTag("follow_bus_button"),
                             )
@@ -281,11 +286,12 @@ internal fun SelectedBusInspectorCard(
                         StopHeaderGhostActionButton(
                             icon = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.cd_close),
-                            tint = TextSubtitle.copy(alpha = 0.88f),
+                            tint = colorScheme.onSurfaceVariant,
                             iconSize = 16.dp,
-                            buttonWidth = 38.dp,
-                            buttonHeight = 36.dp,
+                            buttonWidth = 42.dp,
+                            buttonHeight = 48.dp,
                             showSubtleBackdrop = true,
+                            hapticKind = null,
                             onClick = onClose,
                             modifier = Modifier.testTag("close_bus_card_button"),
                         )
@@ -326,13 +332,24 @@ internal fun SelectedBusInspectorCard(
                                     .weight(1f, fill = false)
                                     .testTag("selected_bus_title"),
                             )
+                            val badgeRim = remember(badgeAccent) {
+                                liquidGlassTintedRimBrush(
+                                    accent = badgeAccent,
+                                    topWhiteAlpha = 0.58f,
+                                    midAccentAlpha = 0.34f,
+                                    bottomAccentAlpha = 0.52f,
+                                )
+                            }
                             if (onSwitchToLine != null) {
                                 val switchInteraction = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
                                         .glassInteractive(switchInteraction, onClick = onSwitchToLine)
-                                        .background(badgeAccent.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
-                                        .border(0.75.dp, badgeAccent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(badgeAccent.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                        .liquidGlassSpecularPress(switchInteraction, tint = badgeAccent)
+                                        .border(0.85.dp, badgeRim, RoundedCornerShape(999.dp))
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                         .testTag("switch_to_external_line_button"),
                                 ) {
@@ -346,7 +363,8 @@ internal fun SelectedBusInspectorCard(
                                 Box(
                                     modifier = Modifier
                                         .background(badgeAccent.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
-                                        .border(0.75.dp, badgeAccent.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                        .border(0.8.dp, badgeRim, RoundedCornerShape(999.dp))
                                         .padding(horizontal = 7.dp, vertical = 1.dp),
                                 ) {
                                     Text(
@@ -415,14 +433,19 @@ internal fun SelectedBusInspectorCard(
                 }
             }
 
-            // Hairline separator in Glass mode; Expressive relies on borderless tonal blocks
+            // Hairline specular fade separator in Glass mode; Expressive relies on borderless tonal blocks
             if (!isExpressive) {
+                val dividerBrush = remember {
+                    Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, Color(0x2AFFFFFF), Color.Transparent),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .height(0.5.dp)
-                        .background(Color(0x1AFFFFFF)),
+                        .height(0.75.dp)
+                        .background(dividerBrush),
                 )
             }
 
@@ -430,6 +453,14 @@ internal fun SelectedBusInspectorCard(
             if (warningText != null) {
                 val warnColor = if (health.showBlockedWarningOnMap) redInk else amberInk
                 val warnShape = RoundedCornerShape(if (isExpressive) 18.dp else 12.dp)
+                val warnGlassRim = remember(warnColor) {
+                    liquidGlassTintedRimBrush(
+                        accent = warnColor,
+                        topWhiteAlpha = 0.52f,
+                        midAccentAlpha = 0.30f,
+                        bottomAccentAlpha = 0.48f,
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -442,8 +473,9 @@ internal fun SelectedBusInspectorCard(
                                 )
                             } else {
                                 Modifier
-                                    .background(warnColor.copy(alpha = 0.13f), warnShape)
-                                    .border(0.75.dp, warnColor.copy(alpha = 0.42f), warnShape)
+                                    .background(warnColor.copy(alpha = 0.14f), warnShape)
+                                    .background(LiquidGlassBrushes.CardTopSheenBrush, warnShape)
+                                    .border(0.85.dp, warnGlassRim, warnShape)
                             },
                         )
                         .padding(horizontal = 12.dp, vertical = 9.dp)
@@ -481,13 +513,28 @@ internal fun SelectedBusInspectorCard(
                 val departureHint = remember(terminusDeparture, nowMillis / 15_000L) {
                     terminusDeparture?.let { formatTerminusDepartureHint(it, nowMillis) }
                 }
+                val terminusShape = RoundedCornerShape(if (isExpressive) 18.dp else 11.dp)
+                val terminusGlassRim = remember(badgeAccent) {
+                    liquidGlassTintedRimBrush(
+                        accent = badgeAccent,
+                        topWhiteAlpha = 0.44f,
+                        midAccentAlpha = 0.22f,
+                        bottomAccentAlpha = 0.36f,
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .background(
-                            color = if (isExpressive) colorScheme.secondaryContainer else badgeAccent.copy(alpha = 0.10f),
-                            shape = RoundedCornerShape(if (isExpressive) 18.dp else 11.dp),
+                        .then(
+                            if (isExpressive) {
+                                Modifier.background(color = colorScheme.secondaryContainer, shape = terminusShape)
+                            } else {
+                                Modifier
+                                    .background(color = badgeAccent.copy(alpha = 0.12f), shape = terminusShape)
+                                    .background(LiquidGlassBrushes.CardTopSheenBrush, terminusShape)
+                                    .border(0.8.dp, terminusGlassRim, terminusShape)
+                            },
                         )
                         .padding(horizontal = 12.dp, vertical = 9.dp)
                         .testTag("bus_terminus_info"),
@@ -555,7 +602,7 @@ internal fun SelectedBusInspectorCard(
                             MaterialTheme.typography.bodyMedium
                         },
                         color = if (isExpressive) colorScheme.onSurface else TextPrimary,
-                        maxLines = if (isExpressive) 2 else 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -630,9 +677,18 @@ internal fun SelectedBusInspectorCard(
                             if (isExpressive) {
                                 Modifier.background(expressiveSignalBg, RoundedCornerShape(999.dp))
                             } else {
+                                val signalRim = remember(freshnessColor) {
+                                    liquidGlassTintedRimBrush(
+                                        accent = freshnessColor,
+                                        topWhiteAlpha = 0.48f,
+                                        midAccentAlpha = 0.24f,
+                                        bottomAccentAlpha = 0.38f,
+                                    )
+                                }
                                 Modifier
-                                    .background(freshnessColor.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
-                                    .border(0.75.dp, freshnessColor.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+                                    .background(freshnessColor.copy(alpha = 0.13f), RoundedCornerShape(999.dp))
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                    .border(0.85.dp, signalRim, RoundedCornerShape(999.dp))
                             },
                         )
                         .padding(horizontal = if (isExpressive) 11.dp else 9.dp, vertical = if (isExpressive) 5.dp else 4.dp),
@@ -698,8 +754,9 @@ internal fun SelectedBusInspectorCard(
                     } else {
                         Row(
                             modifier = Modifier
-                                .background(Color(0x12FFFFFF), RoundedCornerShape(999.dp))
-                                .border(0.75.dp, Color(0x22FFFFFF), RoundedCornerShape(999.dp))
+                                .background(Color(0x14FFFFFF), RoundedCornerShape(999.dp))
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                .border(0.8.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(999.dp))
                                 .padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -723,6 +780,14 @@ internal fun SelectedBusInspectorCard(
                 if (isCrowded) {
                     val crowdLabel = tr("Mezzo pieno · posti non garantiti", "Crowded · seats not guaranteed")
                     val crowdAccent = ToBusThemeTokens.orangeInk
+                    val crowdRim = remember(crowdAccent) {
+                        liquidGlassTintedRimBrush(
+                            accent = crowdAccent,
+                            topWhiteAlpha = 0.52f,
+                            midAccentAlpha = 0.28f,
+                            bottomAccentAlpha = 0.46f,
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .then(
@@ -730,8 +795,9 @@ internal fun SelectedBusInspectorCard(
                                     Modifier.background(colorScheme.tertiaryContainer, RoundedCornerShape(999.dp))
                                 } else {
                                     Modifier
-                                        .background(crowdAccent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                                        .border(0.75.dp, crowdAccent.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+                                        .background(crowdAccent.copy(alpha = 0.15f), RoundedCornerShape(999.dp))
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                        .border(0.85.dp, crowdRim, RoundedCornerShape(999.dp))
                                 },
                             )
                             .padding(
@@ -759,13 +825,20 @@ internal fun SelectedBusInspectorCard(
                 }
             }
 
-            // Quiet full-width source attribution so multi-feed names never truncate
+            // Compact subtle feed sources footer when available
             if (bus.contributingSources.isNotEmpty()) {
                 Text(
                     text = bus.contributingSources.joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSubtitle.copy(alpha = 0.56f),
-                    maxLines = 2,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
+                    ),
+                    color = if (isExpressive) {
+                        colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    } else {
+                        TextSubtitle.copy(alpha = 0.68f)
+                    },
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()

@@ -468,13 +468,13 @@ enum class RouteColorPalette(
         id = "cobalt_magenta",
         itLabel = "Cobalto",
         enLabel = "Cobalt",
-        primaryHex = "#2563EB",
-        secondaryHex = "#DB2777",
-        primaryGlowRgba = "rgba(37, 99, 235, 0.24)",
-        secondaryGlowRgba = "rgba(219, 39, 119, 0.24)",
-        primaryArgb = 0xFF2563EB.toInt(),
-        secondaryArgb = 0xFFDB2777.toInt(),
-        onPrimaryArgb = 0xFFFFFFFF.toInt(),
+        primaryHex = "#5294FF",
+        secondaryHex = "#EC4899",
+        primaryGlowRgba = "rgba(82, 148, 255, 0.28)",
+        secondaryGlowRgba = "rgba(236, 72, 153, 0.26)",
+        primaryArgb = 0xFF5294FF.toInt(),
+        secondaryArgb = 0xFFEC4899.toInt(),
+        onPrimaryArgb = 0xFF080D18.toInt(),
         onSecondaryArgb = 0xFFFFFFFF.toInt(),
     );
 
@@ -544,6 +544,7 @@ data class UserWidgetSettings(
     val widgetFramingRadius: WidgetFramingRadius = WidgetFramingRadius.BALANCED,
     val widgetDirectionFilter: WidgetDirectionFilter = WidgetDirectionFilter.BOTH,
     val widgetAnchorStopId: String? = null,
+    val hasCompletedOnboarding: Boolean = false,
 ) {
     val hasSelectedLine: Boolean
         get() = selectedLine.isNotBlank()

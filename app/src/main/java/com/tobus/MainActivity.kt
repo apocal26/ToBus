@@ -34,6 +34,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -93,6 +94,7 @@ import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
+import com.tobus.ui.onboarding.ToBusOnboardingScreen
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.AmbientGlowBackground
@@ -123,6 +125,7 @@ import com.tobus.util.CrashDiagnosticsStore
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
@@ -314,9 +317,18 @@ private fun ToBusApp(
     val debugLocaleMode by AppLocale.overrideModeFlow.collectAsStateWithLifecycle()
     var isForegroundActive by remember { mutableStateOf(true) }
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.MAP) }
+    var showOnboarding by rememberSaveable {
+        mutableStateOf(
+            !uiState.settings.hasCompletedOnboarding &&
+                pendingOpenWidgetLine.isNullOrBlank() &&
+                pendingOpenStopId.isNullOrBlank() &&
+                pendingArrivalAlertTarget == null,
+        )
+    }
     var showLinePicker by rememberSaveable {
         mutableStateOf(
-            !uiState.settings.hasSelectedLine &&
+            !showOnboarding &&
+                !uiState.settings.hasSelectedLine &&
                 pendingOpenWidgetLine.isNullOrBlank() &&
                 pendingOpenStopId.isNullOrBlank() &&
                 pendingArrivalAlertTarget == null,
@@ -519,6 +531,7 @@ private fun ToBusApp(
     }
 
     LaunchedEffect(currentTab) {
+        snackbarHostState.currentSnackbarData?.dismiss()
         viewModel.setStudioTabActive(currentTab == AppDestination.WIDGET)
     }
 
@@ -541,7 +554,16 @@ private fun ToBusApp(
             rootView,
             if (isWarningToast) LightHapticKind.ALERT_NOTICE else LightHapticKind.TAP_SOFT,
         )
-        snackbarHostState.showSnackbar(message)
+        snackbarHostState.currentSnackbarData?.dismiss()
+        val autoDismissJob = launch {
+            delay(2_200L)
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+        try {
+            snackbarHostState.showSnackbar(message)
+        } finally {
+            autoDismissJob.cancel()
+        }
         viewModel.clearToast()
     }
 
@@ -625,16 +647,19 @@ private fun ToBusApp(
         overlayGraceElapsed &&
         !overlayTimedOutForKey &&
         currentTab == AppDestination.MAP &&
-        !showLinePicker
+        !showLinePicker &&
+        !showOnboarding
     val systemDark = isSystemInDarkTheme()
     val effectiveMapStyle = uiState.settings.resolvedMapStyle(systemDark)
     val isLightMapVisible = currentTab == AppDestination.MAP &&
         !effectiveMapStyle.isDark &&
         !showLinePicker &&
+        !showOnboarding &&
         !showStartupGlassOverlay
     val isExpressiveLightUi = uiState.settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE &&
         !effectiveMapStyle.isDark
     val hasLightExpressiveFullOverlay = currentTab != AppDestination.MAP ||
+        showOnboarding ||
         showStartupGlassOverlay ||
         showArrivalAlertsScreen ||
         pendingPinMapPreviewSize != null ||
@@ -743,7 +768,7 @@ private fun ToBusApp(
             )
             val leftRailClearance = if (useNavigationRail) 112.dp else 0.dp
 
-            val toastAtTop = !useNavigationRail && isInspectingMapPopup
+            val toastAtTop = !useNavigationRail && (isInspectingMapPopup || currentTab != AppDestination.MAP)
             val renderToastPill: @Composable (String) -> Unit = { message ->
                 val isExpressive = ToBusThemeTokens.isExpressive
                 val isReducedMotion = LocalToBusReducedMotion.current
@@ -838,6 +863,33 @@ private fun ToBusApp(
                 }
             }
 
+            val setMapReady = remember { { ready: Boolean -> isMapStyleReady = ready } }
+            val setBusFollow = remember { { following: Boolean -> isFollowingSelectedBus = following } }
+            val setQuickAlert = remember { { req: QuickOneShotAlertRequest -> quickAlertRequest = req } }
+            val setTimetable = remember { { req: StopLineTimetableRequest -> timetableRequest = req } }
+            val dismissTimetable = remember { { timetableRequest = null } }
+            val clearSelectedVehicle = remember(viewModel) { { viewModel.selectVehicle(null) } }
+            val clearSelectedStop = remember(viewModel) { { viewModel.selectStop(null) } }
+            val getFastTimetable = remember(viewModel) {
+                { req: StopLineTimetableRequest, dayOffset: Int ->
+                    viewModel.getStopLineDayTimetableFast(
+                        stop = req.stop,
+                        lineCode = req.lineCode,
+                        dayOffset = dayOffset,
+                    )
+                }
+            }
+            val loadTimetable: suspend (StopLineTimetableRequest, Int) -> com.tobus.data.model.StopLineDayTimetable =
+                remember(viewModel) {
+                    { req, dayOffset ->
+                        viewModel.loadStopLineDayTimetable(
+                            stop = req.stop,
+                            lineCode = req.lineCode,
+                            dayOffset = dayOffset,
+                        )
+                    }
+                }
+
             val renderMapScreen: @Composable (Boolean) -> Unit = { mapForegroundActive ->
                 MapScreen(
                     uiState = uiState,
@@ -851,7 +903,7 @@ private fun ToBusApp(
                     onCameraChange = viewModel::updateCamera,
                     onViewportSizeChange = viewModel::updateViewportSize,
                     onCameraFlyConsumed = viewModel::consumeCameraFlyRequest,
-                    onMapReadyChanged = { isMapStyleReady = it },
+                    onMapReadyChanged = setMapReady,
                     onOpenLinePicker = openLinePicker,
                     onRefresh = refreshLive,
                     onUserLocationClick = viewModel::onUserLocationButtonClicked,
@@ -869,27 +921,15 @@ private fun ToBusApp(
                     openAlertsRequestSeq = openAlertsRequestSeq,
                     onAlertsDialogOpened = viewModel::markVisibleAlertsAsSeen,
                     onRefreshAlerts = viewModel::refreshServiceAlerts,
-                    onBusFollowStateChange = { isFollowingSelectedBus = it },
-                    onOpenQuickAlert = { quickAlertRequest = it },
-                    onOpenLineTimetable = { timetableRequest = it },
+                    onOpenUpdateDialog = viewModel::openUpdateDialog,
+                    onDismissUpdateBanner = viewModel::dismissUpdateDialog,
+                    onBusFollowStateChange = setBusFollow,
+                    onOpenQuickAlert = setQuickAlert,
+                    onOpenLineTimetable = setTimetable,
                     activeTimetableRequest = if (useNavigationRail) timetableRequest else null,
-                    onDismissTimetable = { timetableRequest = null },
-                    getFastCachedTimetable = { req, dayOffset ->
-                        viewModel.getStopLineDayTimetableFast(
-                            stop = req.stop,
-                            lineCode = req.lineCode,
-                            dayOffset = dayOffset,
-                            nowMillis = uiState.nowMillis,
-                        )
-                    },
-                    loadDayTimetable = { req, dayOffset ->
-                        viewModel.loadStopLineDayTimetable(
-                            stop = req.stop,
-                            lineCode = req.lineCode,
-                            dayOffset = dayOffset,
-                            nowMillis = uiState.nowMillis,
-                        )
-                    },
+                    onDismissTimetable = dismissTimetable,
+                    getFastCachedTimetable = getFastTimetable,
+                    loadDayTimetable = loadTimetable,
                     topToastSlot = if (toastAtTop) {
                         {
                             SnackbarHost(hostState = snackbarHostState) { data ->
@@ -967,6 +1007,10 @@ private fun ToBusApp(
                         viewModel.ensureLineCatalogLoaded(force = false)
                         showArrivalAlertsScreen = true
                     },
+                    onReplayOnboarding = {
+                        viewModel.ensureLineCatalogLoaded(force = false)
+                        showOnboarding = true
+                    },
                 )
             }
 
@@ -993,7 +1037,7 @@ private fun ToBusApp(
                         label = "app_tab_transition",
                     ) { destination ->
                         when (destination) {
-                            AppDestination.MAP -> renderMapScreen(isForegroundActive && !showLinePicker)
+                            AppDestination.MAP -> renderMapScreen(isForegroundActive && !showLinePicker && !showOnboarding)
                             AppDestination.WIDGET -> renderWidgetStudio()
                         }
                     }
@@ -1002,7 +1046,7 @@ private fun ToBusApp(
                     // so returning from Settings to Map is instant with zero style/sprite reload.
                     val isSettingsOverlayVisible = currentTab == AppDestination.WIDGET
                     @OptIn(ExperimentalComposeUiApi::class)
-                    val mapContainerModifier = if (isSettingsOverlayVisible) {
+                    val mapContainerModifier = if (isSettingsOverlayVisible || showOnboarding) {
                         Modifier
                             .fillMaxSize()
                             .focusProperties { canFocus = false }
@@ -1011,7 +1055,7 @@ private fun ToBusApp(
                         Modifier.fillMaxSize()
                     }
                     Box(modifier = mapContainerModifier) {
-                        renderMapScreen(isForegroundActive && !isSettingsOverlayVisible && !showLinePicker)
+                        renderMapScreen(isForegroundActive && !isSettingsOverlayVisible && !showLinePicker && !showOnboarding)
                     }
 
                     AnimatedVisibility(
@@ -1065,14 +1109,14 @@ private fun ToBusApp(
                         isFollowingSelectedBus = isFollowingSelectedBus,
                         maxAvailableHeight = availableHeight,
                         onRecenterBus = viewModel::selectVehicle,
-                        onCloseBus = { viewModel.selectVehicle(null) },
+                        onCloseBus = clearSelectedVehicle,
                         onSwitchToLine = viewModel::selectLine,
                         onToggleFavoriteStop = viewModel::toggleFavoriteStop,
                         onRefreshStopArrivals = refreshStopArrivals,
                         onFocusArrivalBus = viewModel::focusBusForArrival,
-                        onQuickAlertLineClick = { quickAlertRequest = it },
-                        onOpenLineTimetable = { timetableRequest = it },
-                        onCloseStop = { viewModel.selectStop(null) },
+                        onQuickAlertLineClick = setQuickAlert,
+                        onOpenLineTimetable = setTimetable,
+                        onCloseStop = clearSelectedStop,
                         dockContent = { isDockInteractive ->
                             FloatingGlassBottomBarContent(
                                 selected = currentTab,
@@ -1087,8 +1131,20 @@ private fun ToBusApp(
                     )
                 }
 
-                // Compact Liquid Glass Toast Pill when anchored at bottom (Settings or Wide-screen Map)
-                if (!toastAtTop && (currentTab != AppDestination.MAP || useNavigationRail)) {
+                // Compact Liquid Glass / Expressive Toast Pill:
+                // - On compact non-Map screens (Settings), float cleanly under status bar so bottom cards stay unobstructed
+                // - On wide screens or bottom-clear contexts, anchor cleanly at bottom-center
+                if (toastAtTop && currentTab != AppDestination.MAP) {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 10.dp, start = 20.dp, end = 20.dp),
+                    ) { data ->
+                        renderToastPill(data.visuals.message)
+                    }
+                } else if (!toastAtTop && (currentTab != AppDestination.MAP || useNavigationRail)) {
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier
@@ -1124,7 +1180,37 @@ private fun ToBusApp(
                 ensureNotificationPermissionThen = ensureNotificationPermissionThen,
                 onSelectSearchedStop = selectSearchedStop,
                 onCloseLinePicker = closeLinePicker,
+                isOnboardingVisible = showOnboarding,
             )
+
+            AnimatedVisibility(
+                visible = showOnboarding,
+                enter = fadeIn(tween(260, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
+                    scaleOut(targetScale = 1.04f, animationSpec = tween(280, easing = FastOutSlowInEasing)),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                ToBusOnboardingScreen(
+                    uiState = uiState,
+                    onSelectAppVisualStyle = { style ->
+                        viewModel.setAppVisualStyle(style, showToast = false)
+                    },
+                    onSelectMapStyle = viewModel::setMapStyle,
+                    onToggleAutoMapStyle = viewModel::setAutoMapStyle,
+                    onSelectRouteColorPalette = viewModel::setRouteColorPalette,
+                    onToggleFavoriteLine = viewModel::toggleFavoriteLine,
+                    onEnsureLineCatalogLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
+                    onFinishOnboarding = {
+                        viewModel.completeOnboarding()
+                        currentTab = AppDestination.MAP
+                        showOnboarding = false
+                    },
+                    onSkipOnboarding = {
+                        viewModel.completeOnboarding()
+                        showOnboarding = false
+                    },
+                )
+            }
 
             // Non-blocking top banner on reopen right after a real uncaught JVM, native, ANR, or OOM crash
             val activeUnreadCrash = unreadCrash

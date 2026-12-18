@@ -1,6 +1,7 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -15,6 +16,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -78,18 +80,26 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.notifications.FavoriteAlertNotifier
+import com.tobus.ui.components.UpdateAvailableBanner
 import com.tobus.ui.expressive.ExpressiveCookie9Shape
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveOrganicBadge
 import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.expressive.expressiveMapControlChrome
+import androidx.compose.ui.draw.clip
 import com.tobus.ui.glass.HeroEntranceText
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassElevation
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassRimBrush
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
@@ -226,6 +236,8 @@ internal fun MapScreenTopBar(
     onUserLocationTap: () -> Unit,
     onRefresh: () -> Unit,
     onOpenFavoriteStop: (FavoriteStop) -> Unit,
+    onOpenUpdateDialog: () -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {},
     topToastSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -262,8 +274,16 @@ Column(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         // High-contrast Liquid Glass Line Selector Pill (supports horizontal swipe across favorite lines)
+        val isExpressiveSwipe = ToBusThemeTokens.isExpressive
+        val swipeSnapbackSpec = remember(isExpressiveSwipe) {
+            if (isExpressiveSwipe) {
+                spring<Float>(dampingRatio = 0.68f, stiffness = 540f)
+            } else {
+                LiquidGlassMotion.silkyFast()
+            }
+        }
         val swipeModifier = if (canSwipeFavoriteLines) {
-            Modifier.pointerInput(canSwipeFavoriteLines, swipeTriggerPx, maxPillNudgePx) {
+            Modifier.pointerInput(canSwipeFavoriteLines, swipeTriggerPx, maxPillNudgePx, swipeSnapbackSpec) {
                 var accumulatedDragPx = 0f
                 detectHorizontalDragGestures(
                     onDragStart = {
@@ -282,7 +302,7 @@ Column(
                         coroutineScope.launch {
                             pillSwipeOffset.animateTo(
                                 targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 540f),
+                                animationSpec = swipeSnapbackSpec,
                             )
                         }
                     },
@@ -306,7 +326,7 @@ Column(
                         coroutineScope.launch {
                             pillSwipeOffset.animateTo(
                                 targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = 540f),
+                                animationSpec = swipeSnapbackSpec,
                             )
                         }
                     },
@@ -385,7 +405,7 @@ Column(
                                     if (isRecentSwipe) {
                                         val dir = lastSwipeDirection
                                         (fadeIn(tween(150)) + slideInHorizontally(
-                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.72f, stiffness = 520f),
+                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
                                         ) { width -> (width * dir) / 2 })
                                             .togetherWith(
                                                 fadeOut(tween(100)) + slideOutHorizontally(tween(110)) { width ->
@@ -395,8 +415,8 @@ Column(
                                             .using(SizeTransform(clip = false))
                                     } else {
                                         (fadeIn(tween(150)) + scaleIn(
-                                            initialScale = if (isExpressive) 0.74f else 0.84f,
-                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else spring(dampingRatio = 0.62f, stiffness = 520f),
+                                            initialScale = if (isExpressive) 0.74f else 0.88f,
+                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
                                         ))
                                             .togetherWith(fadeOut(tween(100)))
                                             .using(SizeTransform(clip = false))
@@ -435,7 +455,10 @@ Column(
                                     .padding(horizontal = 13.dp, vertical = 7.dp)
                             } else {
                                 Modifier
+                                    .clip(RoundedCornerShape(999.dp))
                                     .background(animatedLineBadgeBg, RoundedCornerShape(999.dp))
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                    .border(0.75.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
                                     .padding(horizontal = 12.dp, vertical = 5.dp)
                             },
                             contentAlignment = Alignment.Center,
@@ -551,7 +574,7 @@ Column(
                             val isActiveDot = dotIndex == favActiveDotIndex
                             val dotWidth by animateDpAsState(
                                 targetValue = if (isActiveDot) 9.dp else 2.5.dp,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+                                animationSpec = if (isExpressive) spring(dampingRatio = 0.78f, stiffness = 520f) else LiquidGlassMotion.silkyFast(),
                                 label = "fav_swipe_dot_width_$dotIndex",
                             )
                             val dotColor by animateColorAsState(
@@ -596,10 +619,7 @@ Column(
                     badgeCount = bellState.badgeCount,
                     isLineAlertBadge = bellState.isLineAlertBadge,
                     isLightBasemap = isLightBasemap,
-                    onClick = {
-                        performLightHaptic(view, LightHapticKind.SHEET_OPEN)
-                        onOpenAlertsDialog()
-                    },
+                    onClick = onOpenAlertsDialog,
                 )
             }
 
@@ -608,10 +628,7 @@ Column(
                 isEnabled = uiState.isUserLocationEnabled,
                 isLocating = uiState.isLocatingUser && isForegroundActive,
                 isLightBasemap = isLightBasemap,
-                onClick = {
-                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                    onUserLocationTap()
-                },
+                onClick = onUserLocationTap,
             )
 
             // Refresh button with integrated circular live-countdown progress ring
@@ -620,10 +637,7 @@ Column(
                 isRefreshing = uiState.isRefreshing && isForegroundActive,
                 isForegroundActive = isForegroundActive,
                 isLightBasemap = isLightBasemap,
-                onClick = {
-                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                    onRefresh()
-                },
+                onClick = onRefresh,
                 modifier = Modifier.testTag("refresh_map_button"),
             )
         }
@@ -702,21 +716,26 @@ Column(
                     } else {
                         null
                     }
-                    val pillBaseFill = when {
-                        expressiveDirChrome != null -> expressiveDirChrome.containerColor
-                        isLightBasemap -> OverlayPillLightMapFill
-                        else -> OverlayPillFill
+                    val pillBaseFill = if (expressiveDirChrome != null) {
+                        expressiveDirChrome.containerColor
+                    } else {
+                        val animatedGlassFill by animateColorAsState(
+                            targetValue = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill,
+                            animationSpec = liquidGlassEffectsSpec(),
+                            label = "glass_dir_chip_fill",
+                        )
+                        animatedGlassFill
                     }
                     val dirBorderStroke = if (expressiveDirChrome != null) {
                         BorderStroke(expressiveDirChrome.borderWidth, expressiveDirChrome.borderColor)
                     } else {
                         val dirBorderBrush = remember(isFiltered, activeAccent) {
                             if (isFiltered) {
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.56f),
-                                        activeAccent.copy(alpha = 0.80f),
-                                    ),
+                                liquidGlassTintedRimBrush(
+                                    accent = activeAccent,
+                                    topWhiteAlpha = 0.64f,
+                                    midAccentAlpha = 0.42f,
+                                    bottomAccentAlpha = 0.76f,
                                 )
                             } else {
                                 neutralPillRim
@@ -733,13 +752,19 @@ Column(
                         val dirFillBrush = remember(isFiltered, activeAccent) {
                             if (isFiltered) {
                                 Brush.verticalGradient(
-                                    listOf(activeAccent.copy(alpha = 0.22f), activeAccent.copy(alpha = 0.05f)),
+                                    listOf(activeAccent.copy(alpha = 0.24f), activeAccent.copy(alpha = 0.06f)),
                                 )
                             } else {
                                 neutralPillFillBrush
                             }
                         }
-                        Modifier.background(dirFillBrush)
+                        Modifier
+                            .background(dirFillBrush)
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                            .liquidGlassSpecularPress(
+                                interactionSource = dirInteraction,
+                                tint = if (isFiltered) activeAccent else Color.White,
+                            )
                     }
                     Surface(
                         modifier = Modifier
@@ -753,7 +778,7 @@ Column(
                             .testTag("direction_focus_chip"),
                         shape = chipShape,
                         color = pillBaseFill,
-                        shadowElevation = expressiveDirChrome?.shadowElevation ?: 0.dp,
+                        shadowElevation = expressiveDirChrome?.shadowElevation ?: LiquidGlassElevation.MapChip,
                         border = dirBorderStroke,
                     ) {
                         Box(
@@ -863,8 +888,11 @@ Column(
                 } else {
                     val favBorderBrush = remember(isSelectedFav, favPrimary) {
                         if (isSelectedFav) {
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.60f), favPrimary.copy(alpha = 0.85f)),
+                            liquidGlassTintedRimBrush(
+                                accent = favPrimary,
+                                topWhiteAlpha = 0.66f,
+                                midAccentAlpha = 0.44f,
+                                bottomAccentAlpha = 0.78f,
                             )
                         } else {
                             neutralPillRim
@@ -881,27 +909,42 @@ Column(
                     val favFillBrush = remember(isSelectedFav, favPrimary) {
                         if (isSelectedFav) {
                             Brush.verticalGradient(
-                                listOf(favPrimary.copy(alpha = 0.24f), favPrimary.copy(alpha = 0.06f)),
+                                listOf(favPrimary.copy(alpha = 0.26f), favPrimary.copy(alpha = 0.06f)),
                             )
                         } else {
                             neutralPillFillBrush
                         }
                     }
-                    Modifier.background(favFillBrush)
+                    Modifier
+                        .background(favFillBrush)
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                        .liquidGlassSpecularPress(
+                            interactionSource = favInteraction,
+                            tint = if (isSelectedFav) favPrimary else Color.White,
+                        )
+                }
+                val favBaseFill = if (expressiveFavChrome != null) {
+                    expressiveFavChrome.containerColor
+                } else {
+                    val animatedGlassFavFill by animateColorAsState(
+                        targetValue = if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill,
+                        animationSpec = liquidGlassEffectsSpec(),
+                        label = "glass_fav_chip_fill_${fav.stopId}",
+                    )
+                    animatedGlassFavFill
                 }
                 Surface(
                     modifier = Modifier
                         .animateItem()
                         .height(if (isExpressiveChips) 36.dp else 32.dp)
-                        .glassInteractive(favInteraction) { onOpenFavoriteStop(fav) }
+                        .glassInteractive(
+                            interactionSource = favInteraction,
+                            hapticKind = LightHapticKind.SWITCH_STOP,
+                        ) { onOpenFavoriteStop(fav) }
                         .testTag("favorite_stop_chip_${fav.stopId}"),
                     shape = favShape,
-                    color = when {
-                        expressiveFavChrome != null -> expressiveFavChrome.containerColor
-                        isLightBasemap -> OverlayPillLightMapFill
-                        else -> OverlayPillFill
-                    },
-                    shadowElevation = expressiveFavChrome?.shadowElevation ?: 0.dp,
+                    color = favBaseFill,
+                    shadowElevation = expressiveFavChrome?.shadowElevation ?: LiquidGlassElevation.MapChip,
                     border = favBorderStroke,
                 ) {
                     Box(
@@ -952,6 +995,35 @@ Column(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    val pendingUpdate = uiState.availableUpdate
+    val showUpdateBanner = pendingUpdate != null &&
+        !uiState.isUpdateDialogOpen &&
+        uiState.selectedVehicle == null &&
+        uiState.selectedStop == null
+    AnimatedVisibility(
+        visible = showUpdateBanner,
+        enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 2 },
+        exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 2 },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        if (pendingUpdate != null) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                UpdateAvailableBanner(
+                    update = pendingUpdate,
+                    isLightBasemap = isLightBasemap,
+                    onOpenDialog = onOpenUpdateDialog,
+                    onDismiss = onDismissUpdateBanner,
+                    modifier = Modifier.widthIn(max = 460.dp),
+                )
             }
         }
     }

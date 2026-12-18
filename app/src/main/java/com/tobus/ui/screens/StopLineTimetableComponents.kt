@@ -71,10 +71,15 @@ import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.glassTactileSpring
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassPillBorder
@@ -271,29 +276,43 @@ internal fun TimetablePastTogglePill(
     val pastInt = remember { MutableInteractionSource() }
     val chevronRotation by animateFloatAsState(
         targetValue = if (showPastDepartures) 180f else 0f,
-        animationSpec = if (isReducedMotion) snap() else glassSpring(),
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> glassSpring()
+            else -> LiquidGlassMotion.silkyFast()
+        },
         label = "timetable_past_chevron",
     )
-    val pillFill = when {
-        isExpressive && showPastDepartures -> cs.secondaryContainer
-        isExpressive -> cs.surfaceContainerHighest
-        showPastDepartures -> Color(0x28FFFFFF)
-        else -> GlassPillFill
-    }
+    val pillFill by animateColorAsState(
+        targetValue = when {
+            isExpressive && showPastDepartures -> cs.secondaryContainer
+            isExpressive -> cs.surfaceContainerHighest
+            showPastDepartures -> Color(0x2AFFFFFF)
+            else -> GlassPillFill
+        },
+        animationSpec = if (isReducedMotion || isExpressive) snap() else liquidGlassEffectsSpec(180),
+        label = "timetable_past_fill",
+    )
     val pillBorder = when {
         isExpressive -> null
-        showPastDepartures -> BorderStroke(0.8.dp, Color(0x48FFFFFF))
-        else -> BorderStroke(0.8.dp, GlassPillBorder)
+        showPastDepartures -> BorderStroke(0.9.dp, LiquidGlassBrushes.TrackRimBrush)
+        else -> BorderStroke(0.85.dp, LiquidGlassBrushes.SubtleRowRimBrush)
     }
-    val pillContentColor = when {
-        isExpressive && showPastDepartures -> cs.onSecondaryContainer
-        isExpressive -> cs.onSurfaceVariant
-        showPastDepartures -> TextPrimary
-        else -> TextPrimary.copy(alpha = 0.78f)
-    }
+    val pillContentColor by animateColorAsState(
+        targetValue = when {
+            isExpressive && showPastDepartures -> cs.onSecondaryContainer
+            isExpressive -> cs.onSurfaceVariant
+            showPastDepartures -> TextPrimary
+            else -> TextPrimary.copy(alpha = 0.78f)
+        },
+        animationSpec = if (isReducedMotion || isExpressive) snap() else liquidGlassEffectsSpec(180),
+        label = "timetable_past_content",
+    )
     Surface(
         modifier = modifier
             .height(30.dp)
+            .clip(JumpChipShape)
+            .liquidGlassSpecularPress(pastInt)
             .glassInteractive(pastInt, hapticKind = LightHapticKind.TAP_SOFT, onClick = onTogglePast)
             .testTag("timetable_toggle_past_button"),
         shape = JumpChipShape,
@@ -301,7 +320,9 @@ internal fun TimetablePastTogglePill(
         border = pillBorder,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
+            modifier = Modifier
+                .then(if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
@@ -378,11 +399,11 @@ internal fun TimetableEditorialHourRow(
     }
     val activeCardBorder = remember(group.isNextActiveHour, accent, isExpressive) {
         if (group.isNextActiveHour && !isExpressive) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accent.copy(alpha = 0.34f),
-                    accent.copy(alpha = 0.10f),
-                ),
+            liquidGlassTintedRimBrush(
+                accent = accent,
+                topWhiteAlpha = 0.44f,
+                midAccentAlpha = 0.24f,
+                bottomAccentAlpha = 0.16f,
             )
         } else {
             null
@@ -402,7 +423,9 @@ internal fun TimetableEditorialHourRow(
                 .background(activeCardFill, ActiveHourCardShape)
                 .then(
                     if (activeCardBorder != null) {
-                        Modifier.border(0.9.dp, activeCardBorder, ActiveHourCardShape)
+                        Modifier
+                            .background(LiquidGlassBrushes.CardTopSheenBrush, ActiveHourCardShape)
+                            .border(0.95.dp, activeCardBorder, ActiveHourCardShape)
                     } else {
                         Modifier
                     },
@@ -588,11 +611,19 @@ private fun TimetableTimeCell(
         )
     }
     val nextCellBorderBrush = remember(accent) {
-        Brush.verticalGradient(
-            colors = listOf(
-                accent.copy(alpha = 0.85f),
-                accent.copy(alpha = 0.42f),
-            ),
+        liquidGlassTintedRimBrush(
+            accent = accent,
+            topWhiteAlpha = 0.72f,
+            midAccentAlpha = 0.56f,
+            bottomAccentAlpha = 0.44f,
+        )
+    }
+    val selectedCellRim = remember(accent) {
+        liquidGlassTintedRimBrush(
+            accent = accent,
+            topWhiteAlpha = 0.68f,
+            midAccentAlpha = 0.28f,
+            bottomAccentAlpha = 0.36f,
         )
     }
 
@@ -614,7 +645,11 @@ private fun TimetableTimeCell(
     )
     val cellScale by animateFloatAsState(
         targetValue = if (isSelected) 1.045f else 1f,
-        animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> glassTactileSpring()
+            else -> LiquidGlassMotion.silkyFast()
+        },
         label = "timetable_cell_scale",
     )
     val selectionGlowAlpha by animateFloatAsState(
@@ -657,10 +692,11 @@ private fun TimetableTimeCell(
                         isSelected -> Modifier
                             .background(selectedBgColor, TimeCellShape)
                             .background(SelectedCellSpecularBrush, TimeCellShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.42f), TimeCellShape)
+                            .border(1.dp, selectedCellRim, TimeCellShape)
 
                         isNext -> Modifier
                             .background(nextCellBrush, TimeCellShape)
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, TimeCellShape)
                             .border(1.15.dp, nextCellBorderBrush, TimeCellShape)
 
                         isPast -> Modifier
@@ -668,17 +704,19 @@ private fun TimetableTimeCell(
 
                         else -> Modifier
                             .background(NormalCellFillBrush, TimeCellShape)
-                            .border(0.75.dp, NormalCellBorderBrush, TimeCellShape)
+                            .border(0.85.dp, LiquidGlassBrushes.SubtleRowRimBrush, TimeCellShape)
                     }
                 },
             )
             .then(
                 if (interactive) {
-                    Modifier.glassInteractive(
-                        interactionSource = interactionSource,
-                        hapticKind = LightHapticKind.TAP_SOFT,
-                        onClick = onClick,
-                    )
+                    Modifier
+                        .liquidGlassSpecularPress(interactionSource, tint = accent)
+                        .glassInteractive(
+                            interactionSource = interactionSource,
+                            hapticKind = LightHapticKind.SWITCH_STOP,
+                            onClick = onClick,
+                        )
                 } else {
                     Modifier
                 },
@@ -756,14 +794,9 @@ internal fun TimetableFloatingAlertCapsule(
     val isReducedMotion = LocalToBusReducedMotion.current
     val isExpressive = ToBusThemeTokens.isExpressive
     val colorScheme = MaterialTheme.colorScheme
-    val capsuleSurface = remember(accent, isExpressive, colorScheme) {
+    val capsuleSurface = remember(isExpressive, colorScheme) {
         if (isExpressive) {
-            Brush.horizontalGradient(
-                colors = listOf(
-                    colorScheme.surfaceContainerHighest,
-                    colorScheme.surfaceContainerHighest,
-                ),
-            )
+            null
         } else {
             Brush.horizontalGradient(
                 colors = listOf(
@@ -776,13 +809,7 @@ internal fun TimetableFloatingAlertCapsule(
     }
     val capsuleAccentAura = remember(accent, isExpressive) {
         if (isExpressive) {
-            Brush.horizontalGradient(
-                colors = listOf(
-                    accent.copy(alpha = 0.08f),
-                    Color.Transparent,
-                    accent.copy(alpha = 0.06f),
-                ),
-            )
+            null
         } else {
             Brush.horizontalGradient(
                 colors = listOf(
@@ -795,21 +822,23 @@ internal fun TimetableFloatingAlertCapsule(
     }
     val capsuleBorder = remember(accent, isExpressive, colorScheme) {
         if (isExpressive) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accent.copy(alpha = 0.55f),
-                    colorScheme.outlineVariant.copy(alpha = 0.55f),
-                ),
-            )
+            null
         } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accent.copy(alpha = 0.62f),
-                    Color(0x30FFFFFF),
-                    accent.copy(alpha = 0.24f),
-                ),
+            liquidGlassTintedRimBrush(
+                accent = accent,
+                topWhiteAlpha = 0.60f,
+                midAccentAlpha = 0.34f,
+                bottomAccentAlpha = 0.28f,
             )
         }
+    }
+    val medallionRim = remember(accent) {
+        liquidGlassTintedRimBrush(
+            accent = accent,
+            topWhiteAlpha = 0.52f,
+            midAccentAlpha = 0.32f,
+            bottomAccentAlpha = 0.42f,
+        )
     }
 
     Box(
@@ -819,12 +848,22 @@ internal fun TimetableFloatingAlertCapsule(
                 elevation = if (isExpressive) 10.dp else 16.dp,
                 shape = FloatingCapsuleShape,
                 ambientColor = Color.Black,
-                spotColor = if (isExpressive) Color.Black.copy(alpha = 0.22f) else accent.copy(alpha = 0.45f),
+                spotColor = if (isExpressive) Color.Black.copy(alpha = 0.18f) else accent.copy(alpha = 0.45f),
             )
             .clip(FloatingCapsuleShape)
-            .background(capsuleSurface, FloatingCapsuleShape)
-            .background(capsuleAccentAura, FloatingCapsuleShape)
-            .border(1.15.dp, capsuleBorder, FloatingCapsuleShape)
+            .then(
+                if (isExpressive) {
+                    Modifier
+                        .background(colorScheme.surfaceContainerHigh, FloatingCapsuleShape)
+                        .border(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.42f), FloatingCapsuleShape)
+                } else {
+                    Modifier
+                        .background(capsuleSurface!!, FloatingCapsuleShape)
+                        .background(capsuleAccentAura!!, FloatingCapsuleShape)
+                        .background(LiquidGlassBrushes.CardTopSheenBrush, FloatingCapsuleShape)
+                        .border(1.15.dp, capsuleBorder!!, FloatingCapsuleShape)
+                },
+            )
             .padding(start = 12.dp, end = 9.dp, top = 9.dp, bottom = 9.dp)
             .testTag("timetable_selected_departure_bar"),
     ) {
@@ -833,18 +872,26 @@ internal fun TimetableFloatingAlertCapsule(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Left glowing clock medallion anchors the Dynamic Island capsule visually
+            // Left clock medallion anchors the capsule visually
             Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .background(accent.copy(alpha = 0.16f), CircleShape)
-                    .border(0.9.dp, accent.copy(alpha = 0.44f), CircleShape),
+                modifier = if (isExpressive) {
+                    Modifier
+                        .size(40.dp)
+                        .background(colorScheme.primaryContainer, com.tobus.ui.expressive.ExpressiveSquircleShape)
+                } else {
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.16f), CircleShape)
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                        .border(0.95.dp, medallionRim, CircleShape)
+                },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = ToBusIcons.Schedule,
                     contentDescription = null,
-                    tint = accent,
+                    tint = if (isExpressive) colorScheme.onPrimaryContainer else accent,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -939,16 +986,18 @@ internal fun TimetableFloatingAlertCapsule(
                 Surface(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
+                        .clip(JumpChipShape)
+                        .liquidGlassSpecularPress(ctaInt, tint = accent)
                         .glassInteractive(ctaInt, hapticKind = LightHapticKind.TOGGLE_ON) {
                             onOpenQuickAlert(departure)
                         }
                         .testTag("timetable_create_quick_alert_button"),
                     shape = JumpChipShape,
                     color = accent,
-                    border = if (isExpressive) null else BorderStroke(0.9.dp, Color.White.copy(alpha = 0.34f)),
+                    border = if (isExpressive) null else BorderStroke(0.95.dp, Color.White.copy(alpha = 0.42f)),
                 ) {
                     Box(
-                        modifier = if (isExpressive) Modifier else Modifier.background(SelectedCellSpecularBrush),
+                        modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(

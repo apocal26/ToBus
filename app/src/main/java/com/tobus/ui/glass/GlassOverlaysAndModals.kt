@@ -100,9 +100,9 @@ private val PillTopSheenBrush = Brush.verticalGradient(
 )
 private val ModalGlassSurfaceBrush = Brush.verticalGradient(
     colors = listOf(
-        Color(0xF51A1F2C),
-        Color(0xF311141E),
-        Color(0xF50C0F17),
+        Color(0xFA161C29),
+        Color(0xFC0E121C),
+        Color(0xFE090C14),
     ),
 )
 
@@ -181,28 +181,53 @@ fun MapOverlayGlassPill(
         return
     }
 
-    val fill = when {
+    val targetFill = when {
         pressed -> OverlayPillPressedFill
         isLightBasemap -> com.tobus.ui.theme.OverlayPillLightMapFill
         else -> OverlayPillFill
     }
-    val borderBrush = remember(pressed, hovered) {
+    val fill by animateColorAsState(
+        targetValue = targetFill,
+        animationSpec = liquidGlassEffectsSpec(160),
+        label = "glass_overlay_pill_fill",
+    )
+    val shadowElevation by animateDpAsState(
+        targetValue = when {
+            pressed -> 4.dp
+            isLightBasemap -> LiquidGlassElevation.MapPillLight
+            else -> LiquidGlassElevation.MapPillDark
+        },
+        animationSpec = liquidGlassFastSpec(),
+        label = "glass_overlay_pill_elevation",
+    )
+    val borderBrush = remember(pressed, hovered, isLightBasemap) {
         if (pressed || hovered) {
-            liquidGlassRimBrush(topAlpha = 0.72f, midAlpha = 0.30f, bottomAlpha = 0.46f)
+            liquidGlassRimBrush(topAlpha = 0.78f, midAlpha = 0.32f, bottomAlpha = 0.48f)
         } else {
-            liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
+            liquidGlassRimBrush(
+                topAlpha = if (isLightBasemap) 0.56f else 0.50f,
+                midAlpha = 0.16f,
+                bottomAlpha = 0.28f,
+            )
         }
     }
-    val borderW = if (pressed) 1.5.dp else 1.dp
+    val borderW = if (pressed) 1.35.dp else 1.05.dp
 
     Surface(
         modifier = baseMod,
         shape = PillShape,
         color = fill,
+        shadowElevation = shadowElevation,
         border = BorderStroke(borderW, borderBrush),
     ) {
         Box(
-            modifier = Modifier.background(PillTopSheenBrush),
+            modifier = Modifier
+                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                .liquidGlassSpecularPress(
+                    interactionSource = interactionSource,
+                    pressAlpha = 0.22f,
+                    hoverAlpha = 0.08f,
+                ),
             content = content,
         )
     }
@@ -233,17 +258,27 @@ fun DirectionColorBadge(
         }
     }
     val shape = if (isExpressive) PillShape else DirectionBadgeShape
+    val glassDirRim = remember(isExpressive, accent) {
+        if (isExpressive) null else liquidGlassTintedRimBrush(
+            accent = accent,
+            topWhiteAlpha = 0.48f,
+            midAccentAlpha = 0.38f,
+            bottomAccentAlpha = 0.52f,
+        )
+    }
     Row(
         modifier = modifier
             .background(
-                color = dirColors?.pillContainer ?: accent.copy(alpha = 0.16f),
+                color = dirColors?.pillContainer ?: accent.copy(alpha = 0.17f),
                 shape = shape,
             )
             .then(
                 if (isExpressive) {
                     Modifier
                 } else {
-                    Modifier.border(1.dp, accent.copy(alpha = 0.50f), shape)
+                    Modifier
+                        .background(PillTopSheenBrush, shape)
+                        .border(1.dp, glassDirRim!!, shape)
                 },
             )
             .padding(horizontal = if (isExpressive) 9.dp else 8.dp, vertical = 4.dp),
@@ -297,6 +332,7 @@ fun GlassModalDialog(
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
     val isReducedMotion = LocalToBusReducedMotion.current
     val latestOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -304,10 +340,11 @@ fun GlassModalDialog(
     val entrance = remember { Animatable(if (isReducedMotion) 1f else 0f) }
     val scrimAlpha = remember { Animatable(if (isReducedMotion) 1f else 0f) }
 
-    val triggerAnimatedDismiss: () -> Unit = remember(isReducedMotion) {
+    val triggerAnimatedDismiss: () -> Unit = remember(isReducedMotion, view) {
         {
             if (!isDismissing) {
                 isDismissing = true
+                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
                 if (isReducedMotion) {
                     scope.launch {
                         scrimAlpha.snapTo(0f)
@@ -347,7 +384,7 @@ fun GlassModalDialog(
         ),
     ) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        DisposableEffect(dialogWindow, isDarkSurface) {
+        DisposableEffect(dialogWindow, isExpressive, isDarkSurface) {
             dialogWindow?.let { win ->
                 win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
                 win.decorView.setPadding(0, 0, 0, 0)
@@ -375,9 +412,10 @@ fun GlassModalDialog(
                     win.attributes = attrs
                 }
                 WindowCompat.setDecorFitsSystemWindows(win, false)
+                val useLightSystemBarIcons = isExpressive && !isDarkSurface
                 WindowCompat.getInsetsController(win, win.decorView).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
+                    isAppearanceLightStatusBars = useLightSystemBarIcons
+                    isAppearanceLightNavigationBars = useLightSystemBarIcons
                 }
             }
             onDispose {}
@@ -419,7 +457,7 @@ fun GlassModalDialog(
                         animationSpec = if (isExpressive) {
                             ExpressiveMotion.defaultSpatial()
                         } else {
-                            spring(dampingRatio = 0.72f, stiffness = 430f)
+                            LiquidGlassMotion.silkySpatial()
                         },
                     )
                 }
@@ -440,7 +478,8 @@ fun GlassModalDialog(
         val endInset = barInsets.calculateEndPadding(layoutDirection)
 
         val expressiveBg = MaterialTheme.colorScheme.surfaceContainerHigh
-        val expressiveScrimMaxAlpha = if (isDarkSurface) 0.68f else 0.58f
+        val expressiveScrimColor = MaterialTheme.colorScheme.scrim
+        val expressiveScrimMaxAlpha = if (isDarkSurface) 0.62f else 0.36f
 
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -449,8 +488,9 @@ fun GlassModalDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind {
-                        val maxAlpha = if (isExpressive) expressiveScrimMaxAlpha else 0.72f
-                        drawRect(Color.Black.copy(alpha = (maxAlpha * scrimAlpha.value).coerceIn(0f, 1f)))
+                        val maxAlpha = if (isExpressive) expressiveScrimMaxAlpha else 0.84f
+                        val baseScrim = if (isExpressive) expressiveScrimColor else Color(0xFF04060B)
+                        drawRect(baseScrim.copy(alpha = (maxAlpha * scrimAlpha.value).coerceIn(0f, 1f)))
                     }
                     .clickable(
                         interactionSource = scrimInteraction,
@@ -503,32 +543,33 @@ fun GlassModalDialog(
                             shape = dialogShape,
                             color = expressiveBg,
                             shadowElevation = 12.dp,
-                            border = BorderStroke(
-                                0.75.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-                            ),
-                        ) {
-                            Box(
-                                modifier = Modifier.then(
-                                    if (accentWashBrush != null) {
-                                        Modifier.background(accentWashBrush, dialogShape)
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .then(if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                                        .padding(contentPadding),
-                                    content = content,
+                            border = if (isDarkSurface) {
+                                BorderStroke(
+                                    0.5.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
                                 )
-                            }
+                            } else {
+                                null
+                            },
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .then(if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                                    .padding(contentPadding),
+                                content = content,
+                            )
                         }
                     } else {
+                        val modalShadowPx = with(density) { LiquidGlassElevation.ModalDialog.toPx() }
                         Box(
                             modifier = containerModifier
+                                .graphicsLayer {
+                                    shadowElevation = modalShadowPx
+                                    shape = dialogShape
+                                    clip = false
+                                }
                                 .background(ModalGlassSurfaceBrush, dialogShape)
+                                .background(LiquidGlassBrushes.BandTopCatchlightBrush, dialogShape)
                                 .then(
                                     if (accentWashBrush != null) {
                                         Modifier.background(accentWashBrush, dialogShape)
@@ -569,31 +610,19 @@ fun LiquidGlassOverlaySurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     if (ToBusThemeTokens.isExpressive) {
-        val cs = MaterialTheme.colorScheme
         val inspectorChrome = expressiveMapControlChrome(
             tone = ExpressiveMapChromeTone.INSPECTOR_SURFACE,
             isLightBasemap = isLightBasemap,
             shadowElevationOverride = 10.dp,
         )
-        val topWash = remember(accentTint) {
-            accentTint?.let { tint ->
-                Brush.verticalGradient(
-                    colors = listOf(tint.copy(alpha = 0.10f), Color.Transparent),
-                    endY = 200f,
-                )
-            }
-        }
         Surface(
             modifier = modifier,
             shape = shape,
-            color = cs.surfaceContainerHigh,
+            color = inspectorChrome.containerColor,
             shadowElevation = inspectorChrome.shadowElevation,
             border = BorderStroke(inspectorChrome.borderWidth, inspectorChrome.borderColor),
         ) {
-            Box(
-                modifier = if (topWash != null) Modifier.background(topWash) else Modifier,
-                content = content,
-            )
+            Box(content = content)
         }
         return
     }
@@ -629,9 +658,22 @@ fun LiquidGlassOverlaySurface(
         }
     }
 
+    val density = LocalDensity.current
+    val overlayShadowPx = remember(density, isLightBasemap) {
+        with(density) {
+            (if (isLightBasemap) LiquidGlassElevation.OverlayCardLight else LiquidGlassElevation.OverlayCardDark).toPx()
+        }
+    }
+
     Box(
         modifier = modifier
+            .graphicsLayer {
+                shadowElevation = overlayShadowPx
+                this.shape = shape
+                clip = true
+            }
             .background(baseBrush, shape)
+            .background(LiquidGlassBrushes.BandTopCatchlightBrush, shape)
             .background(topSheenBrush, shape)
             .border(1.2.dp, borderBrush, shape),
         content = content,

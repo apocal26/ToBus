@@ -1,8 +1,10 @@
 package com.tobus.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +14,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import com.tobus.ui.icons.ToBusIcons
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +51,10 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.BuildConfig
@@ -52,9 +63,16 @@ import com.tobus.data.network.AppUpdateChecker
 import com.tobus.data.network.AppUpdateDownloader
 import com.tobus.data.network.AppUpdateInfo
 import com.tobus.data.network.UpdateInstallState
+import com.tobus.ui.expressive.ExpressiveMapChromeTone
+import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassElevation
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
@@ -141,7 +159,7 @@ fun UpdateAvailableDialog(
                         Text(
                             text = "${update.tagName} · ${tr("installata", "installed")} v${BuildConfig.VERSION_NAME}$abiSuffix",
                             style = MaterialTheme.typography.bodySmall,
-                            color = badgeAccent,
+                            color = if (installState is UpdateInstallState.Idle) TextBody else badgeAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -160,12 +178,23 @@ fun UpdateAvailableDialog(
                         derivedStateOf { notesScrollState.canScrollForward }
                     }
 
+                    val notesShape = RoundedCornerShape(14.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 240.dp)
-                            .background(GlassRowFill, RoundedCornerShape(14.dp))
-                            .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                            .clip(notesShape)
+                            .then(
+                                if (isExpressive) {
+                                    Modifier
+                                        .background(GlassRowFill, notesShape)
+                                        .border(1.dp, GlassRowBorder, notesShape)
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, notesShape)
+                                        .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, notesShape)
+                                },
+                            )
                             .drawWithContent {
                                 drawContent()
                                 val maxScroll = notesScrollState.maxValue
@@ -263,17 +292,32 @@ fun UpdateAvailableDialog(
                             ?.takeIf { it > 0L }
                             ?.let { " (${AppUpdateDownloader.formatByteSize(it)})" }
                             .orEmpty()
+                        val downloadInt = remember { MutableInteractionSource() }
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onDownloadClick)
+                                .clickable(
+                                    interactionSource = downloadInt,
+                                    indication = null,
+                                    onClick = onDownloadClick,
+                                )
                                 .testTag("update_download_button"),
                             shape = RoundedCornerShape(999.dp),
                             color = secondaryAccent,
+                            border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                        .liquidGlassSpecularPress(downloadInt, tint = Color.White, pressAlpha = 0.24f)
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Text(
                                     text = if (update.apkDownloadUrl != null) {
                                         "${tr("Scarica e installa", "Download & install")}$sizeSuffix"
@@ -290,14 +334,30 @@ fun UpdateAvailableDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            val laterInt = remember { MutableInteractionSource() }
+                            val ignoreInt = remember { MutableInteractionSource() }
+                            val pillShape = RoundedCornerShape(999.dp)
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(GlassPillFill, RoundedCornerShape(999.dp))
-                                    .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                                    .clickable(onClick = dismissModal)
+                                    .clip(pillShape)
+                                    .background(GlassPillFill, pillShape)
+                                    .then(
+                                        if (isExpressive) {
+                                            Modifier.border(1.dp, GlassPillBorder, pillShape)
+                                        } else {
+                                            Modifier
+                                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                                                .border(1.dp, LiquidGlassBrushes.TrackRimBrush, pillShape)
+                                                .liquidGlassSpecularPress(laterInt)
+                                        },
+                                    )
+                                    .clickable(
+                                        interactionSource = laterInt,
+                                        indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                        onClick = dismissModal,
+                                    )
                                     .testTag("update_later_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -311,10 +371,22 @@ fun UpdateAvailableDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color.Transparent, RoundedCornerShape(999.dp))
-                                    .border(1.dp, GlassRowBorder, RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onIgnoreVersion)
+                                    .clip(pillShape)
+                                    .background(Color.Transparent, pillShape)
+                                    .then(
+                                        if (isExpressive) {
+                                            Modifier.border(1.dp, GlassRowBorder, pillShape)
+                                        } else {
+                                            Modifier
+                                                .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, pillShape)
+                                                .liquidGlassSpecularPress(ignoreInt)
+                                        },
+                                    )
+                                    .clickable(
+                                        interactionSource = ignoreInt,
+                                        indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                        onClick = onIgnoreVersion,
+                                    )
                                     .testTag("update_ignore_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -340,11 +412,21 @@ fun UpdateAvailableDialog(
                             tr("Connessione a GitHub…", "Connecting to GitHub…")
                         }
 
+                        val progressBoxShape = RoundedCornerShape(14.dp)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(GlassRowFill, RoundedCornerShape(14.dp))
-                                .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                            .background(GlassRowFill, progressBoxShape)
+                                            .border(1.dp, GlassRowBorder, progressBoxShape)
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, progressBoxShape)
+                                            .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, progressBoxShape)
+                                    },
+                                )
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -379,14 +461,29 @@ fun UpdateAvailableDialog(
                             )
                         }
 
+                        val cancelDlInt = remember { MutableInteractionSource() }
+                        val cancelShape = RoundedCornerShape(999.dp)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(GlassPillFill, RoundedCornerShape(999.dp))
-                                .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                                .clickable(onClick = onCancelDownload)
+                                .clip(cancelShape)
+                                .background(GlassPillFill, cancelShape)
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier.border(1.dp, GlassPillBorder, cancelShape)
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, cancelShape)
+                                            .border(1.dp, LiquidGlassBrushes.TrackRimBrush, cancelShape)
+                                            .liquidGlassSpecularPress(cancelDlInt)
+                                    },
+                                )
+                                .clickable(
+                                    interactionSource = cancelDlInt,
+                                    indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                    onClick = onCancelDownload,
+                                )
                                 .testTag("update_cancel_download_button"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -407,17 +504,34 @@ fun UpdateAvailableDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextBody,
                         )
+                        val permInt = remember { MutableInteractionSource() }
+                        val permCancelInt = remember { MutableInteractionSource() }
+                        val pillShape = RoundedCornerShape(999.dp)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onOpenInstallPermission)
+                                .clip(pillShape)
+                                .clickable(
+                                    interactionSource = permInt,
+                                    indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                    onClick = onOpenInstallPermission,
+                                )
                                 .testTag("update_grant_install_permission_button"),
-                            shape = RoundedCornerShape(999.dp),
+                            shape = pillShape,
                             color = AccentGold,
+                            border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                        .liquidGlassSpecularPress(permInt, tint = Color.White, pressAlpha = 0.24f)
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Text(
                                     text = tr("Consenti installazione", "Allow installation"),
                                     style = MaterialTheme.typography.labelLarge,
@@ -429,10 +543,23 @@ fun UpdateAvailableDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(GlassPillFill, RoundedCornerShape(999.dp))
-                                .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                                .clickable(onClick = dismissModal)
+                                .clip(pillShape)
+                                .background(GlassPillFill, pillShape)
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier.border(1.dp, GlassPillBorder, pillShape)
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                                            .border(1.dp, LiquidGlassBrushes.TrackRimBrush, pillShape)
+                                            .liquidGlassSpecularPress(permCancelInt)
+                                    },
+                                )
+                                .clickable(
+                                    interactionSource = permCancelInt,
+                                    indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                    onClick = dismissModal,
+                                )
                                 .testTag("update_later_button"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -453,17 +580,34 @@ fun UpdateAvailableDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextBody,
                         )
+                        val installInt = remember { MutableInteractionSource() }
+                        val closeReadyInt = remember { MutableInteractionSource() }
+                        val pillShape = RoundedCornerShape(999.dp)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onInstallNow)
+                                .clip(pillShape)
+                                .clickable(
+                                    interactionSource = installInt,
+                                    indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                    onClick = onInstallNow,
+                                )
                                 .testTag("update_install_now_button"),
-                            shape = RoundedCornerShape(999.dp),
+                            shape = pillShape,
                             color = AccentEmerald,
+                            border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                        .liquidGlassSpecularPress(installInt, tint = Color.White, pressAlpha = 0.24f)
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Text(
                                     text = tr("Installa ora", "Install now"),
                                     style = MaterialTheme.typography.labelLarge,
@@ -475,10 +619,23 @@ fun UpdateAvailableDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(GlassPillFill, RoundedCornerShape(999.dp))
-                                .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                                .clickable(onClick = dismissModal)
+                                .clip(pillShape)
+                                .background(GlassPillFill, pillShape)
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier.border(1.dp, GlassPillBorder, pillShape)
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                                            .border(1.dp, LiquidGlassBrushes.TrackRimBrush, pillShape)
+                                            .liquidGlassSpecularPress(closeReadyInt)
+                                    },
+                                )
+                                .clickable(
+                                    interactionSource = closeReadyInt,
+                                    indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                    onClick = dismissModal,
+                                )
                                 .testTag("update_later_button"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -491,11 +648,23 @@ fun UpdateAvailableDialog(
                     }
 
                     is UpdateInstallState.Error -> {
+                        val errBoxShape = RoundedCornerShape(14.dp)
+                        val redInk = ToBusThemeTokens.redInk
+                        val errRim = remember(redInk) { liquidGlassTintedRimBrush(redInk) }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(GlassRowFill, RoundedCornerShape(14.dp))
-                                .border(1.dp, ToBusThemeTokens.redInk.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                            .background(GlassRowFill, errBoxShape)
+                                            .border(1.dp, redInk.copy(alpha = 0.45f), errBoxShape)
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, errBoxShape)
+                                            .border(1.dp, errRim, errBoxShape)
+                                    },
+                                )
                                 .padding(12.dp),
                         ) {
                             Text(
@@ -504,17 +673,33 @@ fun UpdateAvailableDialog(
                                 color = TextBody,
                             )
                         }
+                        val retryDlInt = remember { MutableInteractionSource() }
+                        val pillShape = RoundedCornerShape(999.dp)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onDownloadClick)
+                                .clip(pillShape)
+                                .clickable(
+                                    interactionSource = retryDlInt,
+                                    indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                    onClick = onDownloadClick,
+                                )
                                 .testTag("update_retry_download_button"),
-                            shape = RoundedCornerShape(999.dp),
+                            shape = pillShape,
                             color = secondaryAccent,
+                            border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                        .liquidGlassSpecularPress(retryDlInt, tint = Color.White, pressAlpha = 0.24f)
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Text(
                                     text = tr("Riprova download", "Retry download"),
                                     style = MaterialTheme.typography.labelLarge,
@@ -526,14 +711,29 @@ fun UpdateAvailableDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            val browserInt = remember { MutableInteractionSource() }
+                            val closeErrInt = remember { MutableInteractionSource() }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(GlassPillFill, RoundedCornerShape(999.dp))
-                                    .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onOpenBrowserFallback)
+                                    .clip(pillShape)
+                                    .background(GlassPillFill, pillShape)
+                                    .then(
+                                        if (isExpressive) {
+                                            Modifier.border(1.dp, GlassPillBorder, pillShape)
+                                        } else {
+                                            Modifier
+                                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                                                .border(1.dp, LiquidGlassBrushes.TrackRimBrush, pillShape)
+                                                .liquidGlassSpecularPress(browserInt)
+                                        },
+                                    )
+                                    .clickable(
+                                        interactionSource = browserInt,
+                                        indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                        onClick = onOpenBrowserFallback,
+                                    )
                                     .testTag("update_browser_fallback_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -547,10 +747,22 @@ fun UpdateAvailableDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color.Transparent, RoundedCornerShape(999.dp))
-                                    .border(1.dp, GlassRowBorder, RoundedCornerShape(999.dp))
-                                    .clickable(onClick = dismissModal)
+                                    .clip(pillShape)
+                                    .background(Color.Transparent, pillShape)
+                                    .then(
+                                        if (isExpressive) {
+                                            Modifier.border(1.dp, GlassRowBorder, pillShape)
+                                        } else {
+                                            Modifier
+                                                .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, pillShape)
+                                                .liquidGlassSpecularPress(closeErrInt)
+                                        },
+                                    )
+                                    .clickable(
+                                        interactionSource = closeErrInt,
+                                        indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                        onClick = dismissModal,
+                                    )
                                     .testTag("update_later_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -635,15 +847,26 @@ fun ConfigureGithubRepoDialog(
                     .fillMaxWidth()
                     .testTag("github_repo_input"),
             )
+            val isExpressiveRepo = ToBusThemeTokens.isExpressive
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
+                val repoCancelInt = remember { MutableInteractionSource() }
+                val repoSaveInt = remember { MutableInteractionSource() }
+                val repoPillShape = RoundedCornerShape(999.dp)
                 Box(
                     modifier = Modifier
                         .height(48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = dismissModal)
+                        .clip(repoPillShape)
+                        .then(
+                            if (isExpressiveRepo) Modifier else Modifier.liquidGlassSpecularPress(repoCancelInt),
+                        )
+                        .clickable(
+                            interactionSource = repoCancelInt,
+                            indication = if (isExpressiveRepo) androidx.compose.foundation.LocalIndication.current else null,
+                            onClick = dismissModal,
+                        )
                         .padding(horizontal = 16.dp)
                         .testTag("github_repo_cancel_button"),
                     contentAlignment = Alignment.Center,
@@ -658,9 +881,27 @@ fun ConfigureGithubRepoDialog(
                 Box(
                     modifier = Modifier
                         .height(48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (canSave) primaryAccent else GlassPillFill, RoundedCornerShape(999.dp))
-                        .clickable(enabled = canSave) {
+                        .clip(repoPillShape)
+                        .background(if (canSave) primaryAccent else GlassPillFill, repoPillShape)
+                        .then(
+                            if (isExpressiveRepo) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, repoPillShape)
+                                    .border(
+                                        1.dp,
+                                        if (canSave) LiquidGlassBrushes.HighContrastCircleRimBrush else LiquidGlassBrushes.TrackRimBrush,
+                                        repoPillShape,
+                                    )
+                                    .liquidGlassSpecularPress(repoSaveInt, tint = Color.White, pressAlpha = 0.24f)
+                            },
+                        )
+                        .clickable(
+                            enabled = canSave,
+                            interactionSource = repoSaveInt,
+                            indication = if (isExpressiveRepo) androidx.compose.foundation.LocalIndication.current else null,
+                        ) {
                             onSave(normalized.orEmpty())
                         }
                         .padding(horizontal = 18.dp)
@@ -677,3 +918,136 @@ fun ConfigureGithubRepoDialog(
         }
     }
 }
+
+/**
+ * Discrete, non-blocking floating banner shown from launch #2 onward when a new GitHub Release
+ * is available. Tapping opens [UpdateAvailableDialog]; tapping the close button dismisses for
+ * the current session without interrupting map pan/zoom gestures.
+ */
+@Composable
+fun UpdateAvailableBanner(
+    update: AppUpdateInfo,
+    isLightBasemap: Boolean,
+    onOpenDialog: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val accent = ToBusThemeTokens.secondaryAccent
+    val openInteraction = remember { MutableInteractionSource() }
+    val dismissInteraction = remember { MutableInteractionSource() }
+    val bannerShape = RoundedCornerShape(999.dp)
+
+    val expressiveChrome = if (isExpressive) {
+        expressiveMapControlChrome(
+            tone = ExpressiveMapChromeTone.PRIMARY_TONAL,
+            isLightBasemap = isLightBasemap,
+            shadowElevationOverride = 8.dp,
+        )
+    } else {
+        null
+    }
+    val glassFill = if (isLightBasemap) Color(0xECFFFFFF) else Color(0xEB111622)
+    val glassRim = remember(accent) {
+        liquidGlassTintedRimBrush(
+            accent = accent,
+            topWhiteAlpha = 0.56f,
+            midAccentAlpha = 0.34f,
+            bottomAccentAlpha = 0.46f,
+        )
+    }
+    val titleColor = when {
+        isExpressive -> colorScheme.onSurface
+        isLightBasemap -> Color(0xFF0F172A)
+        else -> TextHero
+    }
+    val subtitleColor = when {
+        isExpressive -> colorScheme.onSurfaceVariant
+        isLightBasemap -> Color(0xFF334155)
+        else -> TextBody
+    }
+
+    Surface(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .semantics { role = Role.Button }
+            .glassInteractive(interactionSource = openInteraction, enableHoverScale = false, onClick = onOpenDialog)
+            .testTag("update_available_banner"),
+        shape = bannerShape,
+        color = expressiveChrome?.containerColor ?: glassFill,
+        shadowElevation = expressiveChrome?.shadowElevation ?: LiquidGlassElevation.MapChip,
+        border = if (expressiveChrome != null) {
+            BorderStroke(expressiveChrome.borderWidth, expressiveChrome.borderColor)
+        } else {
+            BorderStroke(1.dp, glassRim)
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                            .liquidGlassSpecularPress(openInteraction, tint = accent, pressAlpha = 0.16f)
+                    },
+                )
+                .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .background(accent.copy(alpha = 0.18f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = ToBusIcons.SystemUpdate,
+                    contentDescription = null,
+                    tint = if (isExpressive) colorScheme.primary else accent,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = tr(
+                        "Aggiornamento ${update.tagName} disponibile",
+                        "Update ${update.tagName} available",
+                    ),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = tr("Tocca per dettagli e download", "Tap for details and download"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .glassInteractive(interactionSource = dismissInteraction, enableHoverScale = false, onClick = onDismiss)
+                    .testTag("update_banner_dismiss_button"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = tr("Chiudi avviso aggiornamento", "Dismiss update notice"),
+                    tint = subtitleColor,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+

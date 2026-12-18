@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -88,10 +89,15 @@ import java.io.File
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
+import androidx.compose.ui.draw.clip
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassElevation
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
-import com.tobus.ui.glass.glassSpring
-import com.tobus.ui.glass.glassTactileSpring
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.GlassRootBlack
 import com.tobus.ui.theme.GlassSliderBottom
@@ -161,25 +167,24 @@ internal fun ToBusAppOverlays(
     ensureNotificationPermissionThen: (() -> Unit) -> Unit,
     onSelectSearchedStop: (StopSearchEntry) -> Unit,
     onCloseLinePicker: () -> Unit,
+    isOnboardingVisible: Boolean = false,
 ) {
     val appContext = LocalContext.current
     val isExpressive = ToBusThemeTokens.isExpressive
     val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
-    val overlayScaleSpring = if (isExpressive) ExpressiveMotion.defaultSpatial<Float>() else spring(dampingRatio = 0.78f, stiffness = 430f)
-    val overlaySlideSpring = if (isExpressive) ExpressiveMotion.defaultSpatial<androidx.compose.ui.unit.IntOffset>() else spring(dampingRatio = 0.78f, stiffness = 430f)
+    val overlayScaleSpring = if (isExpressive) ExpressiveMotion.defaultSpatial<Float>() else LiquidGlassMotion.silkySpatial()
+    val overlaySlideSpring = if (isExpressive) ExpressiveMotion.defaultSpatial<androidx.compose.ui.unit.IntOffset>() else LiquidGlassMotion.silkySpatial()
     val sheetEnter = if (isReducedMotion) {
         EnterTransition.None
     } else {
-        fadeIn(animationSpec = tween(durationMillis = 160)) +
-            scaleIn(initialScale = if (isExpressive) 0.93f else 0.96f, animationSpec = overlayScaleSpring) +
-            slideInVertically(animationSpec = overlaySlideSpring) { it / 4 }
+        fadeIn(animationSpec = tween(durationMillis = 140)) +
+            slideInVertically(animationSpec = overlaySlideSpring) { it / 10 }
     }
     val sheetExit = if (isReducedMotion) {
         ExitTransition.None
     } else {
-        fadeOut(animationSpec = tween(durationMillis = 135)) +
-            scaleOut(targetScale = 0.97f, animationSpec = tween(durationMillis = 150)) +
-            slideOutVertically(animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing)) { it / 4 }
+        fadeOut(animationSpec = tween(durationMillis = 115)) +
+            slideOutVertically(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing)) { it / 10 }
     }
     AnimatedVisibility(
         visible = showLinePicker,
@@ -290,7 +295,7 @@ internal fun ToBusAppOverlays(
     }
 
     val pendingUpdate = uiState.availableUpdate
-    if (pendingUpdate != null) {
+    if (pendingUpdate != null && uiState.isUpdateDialogOpen && !isOnboardingVisible) {
         val ctx = LocalContext.current
         val installState = uiState.updateInstallState
         val installPermLauncher = rememberLauncherForActivityResult(
@@ -478,6 +483,14 @@ private fun LinePickerHost(
             }
         }
     }
+    val onSelectLineStable = remember(viewModel) { viewModel::selectLine }
+    val onToggleFavoriteLineStable = remember(viewModel) { viewModel::toggleFavoriteLine }
+    val onReorderFavoriteLinesStable = remember(viewModel) { viewModel::reorderFavoriteLines }
+    val onSearchStopsStable = remember(viewModel) { { query: String -> viewModel.searchStops(query) } }
+    val onSearchStopsWithFilterStable = remember(viewModel) { viewModel::searchStops }
+    val onToggleFavoriteStopStable = remember(viewModel) { viewModel::toggleFavoriteStop }
+    val onClearRecentStopsStable = remember(viewModel) { viewModel::clearRecentSearchedStops }
+    val onRetryLoadLinesStable = remember(viewModel) { { viewModel.ensureLineCatalogLoaded(force = true) } }
     LinePickerSheet(
         selectedLine = pickerState.selectedLine,
         activeLines = pickerState.activeLines,
@@ -492,16 +505,16 @@ private fun LinePickerHost(
         lineCatalogError = pickerState.lineCatalogError,
         userLocation = pickerState.userLocation,
         isGlobalLineCountsUpstreamEmpty = pickerState.isGlobalLineCountsUpstreamEmpty,
-        onSelectLine = viewModel::selectLine,
-        onToggleFavoriteLine = viewModel::toggleFavoriteLine,
-        onReorderFavoriteLines = viewModel::reorderFavoriteLines,
-        onSearchStops = { query -> viewModel.searchStops(query) },
-        onSearchStopsWithFilter = viewModel::searchStops,
+        onSelectLine = onSelectLineStable,
+        onToggleFavoriteLine = onToggleFavoriteLineStable,
+        onReorderFavoriteLines = onReorderFavoriteLinesStable,
+        onSearchStops = onSearchStopsStable,
+        onSearchStopsWithFilter = onSearchStopsWithFilterStable,
         onSelectStop = onSelectStop,
-        onToggleFavoriteStop = viewModel::toggleFavoriteStop,
-        onClearRecentStops = viewModel::clearRecentSearchedStops,
+        onToggleFavoriteStop = onToggleFavoriteStopStable,
+        onClearRecentStops = onClearRecentStopsStable,
         onRequestUserLocation = requestUserLocation,
-        onRetryLoadLines = { viewModel.ensureLineCatalogLoaded(force = true) },
+        onRetryLoadLines = onRetryLoadLinesStable,
         onDismiss = onDismiss,
         isInitialSetup = isInitialSetup,
     )
@@ -669,17 +682,25 @@ internal fun FloatingGlassBottomBarContent(
             animationSpec = when {
                 isReducedMotion -> snap()
                 isExpressive -> ExpressiveMotion.defaultSpatial()
-                else -> glassSpring()
+                else -> LiquidGlassMotion.silkySpatial()
             },
             label = "bottom_nav_slider_x",
         )
         val sliderAccentBrush = remember(primaryAccent) {
             Brush.verticalGradient(
                 colors = listOf(
-                    primaryAccent.copy(alpha = 0.22f),
+                    primaryAccent.copy(alpha = 0.24f),
                     GlassSliderMid,
                     GlassSliderBottom,
                 ),
+            )
+        }
+        val sliderBorderBrush = remember(primaryAccent) {
+            liquidGlassTintedRimBrush(
+                accent = primaryAccent,
+                topWhiteAlpha = 0.68f,
+                midAccentAlpha = 0.36f,
+                bottomAccentAlpha = 0.56f,
             )
         }
 
@@ -698,7 +719,8 @@ internal fun FloatingGlassBottomBarContent(
                     } else {
                         Modifier
                             .background(sliderAccentBrush, NavSliderShape)
-                            .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavSliderShape)
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, NavSliderShape)
+                            .border(1.35.dp, sliderBorderBrush, NavSliderShape)
                     },
                 ),
         )
@@ -721,26 +743,36 @@ internal fun FloatingGlassBottomBarContent(
                 }
                 val itemScaleState = animateFloatAsState(
                     targetValue = when {
-                        pressed -> if (isExpressive) 0.88f else 0.93f
-                        isSelected -> if (isExpressive) 1.06f else 1.03f
+                        pressed -> if (isExpressive) 0.88f else 0.94f
+                        isSelected -> if (isExpressive) 1.06f else 1.02f
                         else -> 1f
                     },
                     animationSpec = when {
                         isReducedMotion -> snap()
                         isExpressive -> ExpressiveMotion.fastSpatial()
-                        else -> glassTactileSpring()
+                        else -> LiquidGlassMotion.silkyFast()
                     },
                     label = "bottom_nav_item_scale",
+                )
+                val glassIconTint by animateColorAsState(
+                    targetValue = if (isSelected) primaryAccent else TextSubtitle,
+                    animationSpec = liquidGlassEffectsSpec(),
+                    label = "bottom_nav_glass_icon_${dest.route}",
+                )
+                val glassLabelColor by animateColorAsState(
+                    targetValue = if (isSelected) TextPrimary else TextSubtitle,
+                    animationSpec = liquidGlassEffectsSpec(),
+                    label = "bottom_nav_glass_label_${dest.route}",
                 )
                 val iconTint = if (isExpressive) {
                     if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
                 } else {
-                    if (isSelected) primaryAccent else TextSubtitle
+                    glassIconTint
                 }
                 val labelColor = if (isExpressive) {
                     if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
                 } else {
-                    if (isSelected) TextPrimary else TextSubtitle
+                    glassLabelColor
                 }
                 Row(
                     modifier = Modifier
@@ -751,6 +783,19 @@ internal fun FloatingGlassBottomBarContent(
                             scaleX = s
                             scaleY = s
                         }
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .clip(NavSliderShape)
+                                    .liquidGlassSpecularPress(
+                                        interactionSource = interaction,
+                                        tint = if (isSelected) primaryAccent else Color.White,
+                                        pressAlpha = 0.18f,
+                                    )
+                            },
+                        )
                         .testTag("nav_${dest.route}")
                         .selectable(
                             selected = isSelected,
@@ -812,17 +857,25 @@ internal fun GlassNavigationRail(
         animationSpec = when {
             isReducedMotion -> snap()
             isExpressive -> ExpressiveMotion.defaultSpatial()
-            else -> glassSpring()
+            else -> LiquidGlassMotion.silkySpatial()
         },
         label = "rail_slider_y",
     )
     val railSliderBrush = remember(primaryAccent) {
         Brush.verticalGradient(
             colors = listOf(
-                primaryAccent.copy(alpha = 0.22f),
+                primaryAccent.copy(alpha = 0.24f),
                 GlassSliderMid,
                 GlassSliderBottom,
             ),
+        )
+    }
+    val railSliderBorderBrush = remember(primaryAccent) {
+        liquidGlassTintedRimBrush(
+            accent = primaryAccent,
+            topWhiteAlpha = 0.68f,
+            midAccentAlpha = 0.36f,
+            bottomAccentAlpha = 0.56f,
         )
     }
 
@@ -851,14 +904,18 @@ internal fun GlassNavigationRail(
                 isLightMapVisible -> com.tobus.ui.theme.OverlayPillLightMapFill
                 else -> SmokedGlassFill
             },
-            shadowElevation = expressiveRailChrome?.shadowElevation ?: 0.dp,
+            shadowElevation = expressiveRailChrome?.shadowElevation ?: LiquidGlassElevation.NavRail,
             border = if (expressiveRailChrome != null) {
                 BorderStroke(expressiveRailChrome.borderWidth, expressiveRailChrome.borderColor)
             } else {
                 BorderStroke(1.2.dp, NavGlassRimBrush)
             },
         ) {
-            Box(modifier = Modifier.padding(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .then(if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.BandTopCatchlightBrush))
+                    .padding(8.dp),
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -870,7 +927,8 @@ internal fun GlassNavigationRail(
                             } else {
                                 Modifier
                                     .background(railSliderBrush, NavRailSliderShape)
-                                    .border(1.5.dp, primaryAccent.copy(alpha = 0.58f), NavRailSliderShape)
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, NavRailSliderShape)
+                                    .border(1.35.dp, railSliderBorderBrush, NavRailSliderShape)
                             },
                         ),
                 )
@@ -883,26 +941,36 @@ internal fun GlassNavigationRail(
                         val pressed by interaction.collectIsPressedAsState()
                         val itemScaleState = animateFloatAsState(
                             targetValue = when {
-                                pressed -> if (isExpressive) 0.88f else 0.93f
-                                isSelected -> if (isExpressive) 1.06f else 1.03f
+                                pressed -> if (isExpressive) 0.88f else 0.94f
+                                isSelected -> if (isExpressive) 1.06f else 1.02f
                                 else -> 1f
                             },
                             animationSpec = when {
                                 isReducedMotion -> snap()
                                 isExpressive -> ExpressiveMotion.fastSpatial()
-                                else -> glassTactileSpring()
+                                else -> LiquidGlassMotion.silkyFast()
                             },
                             label = "rail_nav_item_scale",
+                        )
+                        val glassRailIconTint by animateColorAsState(
+                            targetValue = if (isSelected) primaryAccent else TextSubtitle,
+                            animationSpec = liquidGlassEffectsSpec(),
+                            label = "rail_nav_glass_icon_${dest.route}",
+                        )
+                        val glassRailLabelColor by animateColorAsState(
+                            targetValue = if (isSelected) TextPrimary else TextSubtitle,
+                            animationSpec = liquidGlassEffectsSpec(),
+                            label = "rail_nav_glass_label_${dest.route}",
                         )
                         val iconTint = if (isExpressive) {
                             if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
                         } else {
-                            if (isSelected) primaryAccent else TextSubtitle
+                            glassRailIconTint
                         }
                         val labelColor = if (isExpressive) {
                             if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
                         } else {
-                            if (isSelected) TextPrimary else TextSubtitle
+                            glassRailLabelColor
                         }
                         Column(
                             modifier = Modifier
@@ -913,6 +981,19 @@ internal fun GlassNavigationRail(
                                     scaleX = s
                                     scaleY = s
                                 }
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier
+                                            .clip(NavRailSliderShape)
+                                            .liquidGlassSpecularPress(
+                                                interactionSource = interaction,
+                                                tint = if (isSelected) primaryAccent else Color.White,
+                                                pressAlpha = 0.18f,
+                                            )
+                                    },
+                                )
                                 .testTag("nav_rail_${dest.route}")
                                 .selectable(
                                     selected = isSelected,

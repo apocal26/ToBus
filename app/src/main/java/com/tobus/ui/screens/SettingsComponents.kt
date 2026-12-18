@@ -73,10 +73,15 @@ import com.tobus.ui.expressive.rememberExpressivePressedShape
 import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassCheckbox
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.AccentOrange
 import com.tobus.ui.theme.GlassBandBorder
@@ -113,6 +118,14 @@ internal fun SettingsSection(
                 trailingBadge = trailingBadge,
             )
         } else {
+            val sectionBadgeRim = remember(accent) {
+                liquidGlassTintedRimBrush(
+                    accent = accent,
+                    topWhiteAlpha = 0.50f,
+                    midAccentAlpha = 0.28f,
+                    bottomAccentAlpha = 0.36f,
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -123,8 +136,10 @@ internal fun SettingsSection(
                 Box(
                     modifier = Modifier
                         .size(24.dp)
+                        .clip(CircleShape)
                         .background(accent.copy(alpha = 0.16f), CircleShape)
-                        .border(1.dp, accent.copy(alpha = 0.34f), CircleShape),
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                        .border(0.95.dp, sectionBadgeRim, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -159,8 +174,10 @@ internal fun SettingsSection(
                 if (trailingBadge != null) {
                     Box(
                         modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
                             .background(accent.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                            .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(999.dp))
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                            .border(0.9.dp, sectionBadgeRim, RoundedCornerShape(999.dp))
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
@@ -245,7 +262,7 @@ internal fun AppVisualStylePickerSection(
                     animationSpec = when {
                         isReducedMotion -> snap()
                         isExpressiveActive -> ExpressiveMotion.fastSpatial()
-                        else -> tween(200)
+                        else -> LiquidGlassMotion.silkyFast()
                     },
                     label = "visual_style_card_corner",
                 )
@@ -256,7 +273,7 @@ internal fun AppVisualStylePickerSection(
                         isSelected -> ToBusThemeTokens.primaryAccent.copy(alpha = 0.85f)
                         else -> GlassRowBorder
                     },
-                    animationSpec = if (isReducedMotion) snap() else tween(200),
+                    animationSpec = if (isReducedMotion) snap() else if (isExpressiveActive) tween(200) else liquidGlassEffectsSpec(200),
                     label = "visual_style_card_border",
                 )
                 val cardShape = RoundedCornerShape(cornerDp)
@@ -266,6 +283,15 @@ internal fun AppVisualStylePickerSection(
                     isSelected -> GlassRowActiveFill
                     else -> GlassRowFill
                 }
+                val primaryAccent = ToBusThemeTokens.primaryAccent
+                val glassSelectedRim = remember(primaryAccent) {
+                    liquidGlassTintedRimBrush(
+                        accent = primaryAccent,
+                        topWhiteAlpha = 0.68f,
+                        midAccentAlpha = 0.56f,
+                        bottomAccentAlpha = 0.64f,
+                    )
+                }
 
                 Column(
                     modifier = Modifier
@@ -274,16 +300,23 @@ internal fun AppVisualStylePickerSection(
                         .clip(cardShape)
                         .background(cardFill, cardShape)
                         .then(
-                            if (isExpressiveActive && !isSelected) {
-                                Modifier
+                            if (isExpressiveActive) {
+                                if (!isSelected) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(2.dp, borderColor, cardShape)
+                                }
                             } else {
-                                Modifier.border(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = borderColor,
-                                    shape = cardShape,
-                                )
+                                Modifier
+                                    .background(LiquidGlassBrushes.CardTopSheenBrush, cardShape)
+                                    .border(
+                                        width = if (isSelected) 1.6.dp else 1.dp,
+                                        brush = if (isSelected) glassSelectedRim else LiquidGlassBrushes.SubtleRowRimBrush,
+                                        shape = cardShape,
+                                    )
                             },
                         )
+                        .liquidGlassSpecularPress(interaction, tint = if (isSelected) ToBusThemeTokens.primaryAccent else Color.White)
                         .glassInteractive(
                             interactionSource = interaction,
                             enableHoverScale = false,
@@ -391,14 +424,23 @@ internal fun AppVisualStylePickerSection(
                                 }
                             }
                         } else {
-                            // Translucent Liquid Glass preview
+                            // Stratified iOS 26–inspired Liquid Glass preview (smoked glass + catchlight + sliding lens)
+                            val previewAccent = Color(activePalette.primaryArgb)
+                            val previewRim = remember(previewAccent) {
+                                liquidGlassTintedRimBrush(
+                                    accent = previewAccent,
+                                    topWhiteAlpha = 0.62f,
+                                    midAccentAlpha = 0.28f,
+                                    bottomAccentAlpha = 0.36f,
+                                )
+                            }
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(54.dp)
                                     .align(Alignment.TopEnd)
                                     .background(
                                         Brush.radialGradient(
-                                            colors = listOf(Color(0x664DA6FF), Color.Transparent),
+                                            colors = listOf(previewAccent.copy(alpha = 0.36f), Color.Transparent),
                                         ),
                                         CircleShape,
                                     ),
@@ -407,31 +449,61 @@ internal fun AppVisualStylePickerSection(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.SpaceBetween,
                             ) {
+                                // Miniature smoked floating map header pill
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(end = if (isSelected) 22.dp else 0.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color(0xCC111726), RoundedCornerShape(999.dp))
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                        .border(0.75.dp, LiquidGlassBrushes.CardRimBrush, RoundedCornerShape(999.dp))
+                                        .padding(horizontal = 4.dp, vertical = 3.dp),
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(22.dp)
-                                            .background(Color(0x2AFFFFFF), CircleShape)
-                                            .border(0.8.dp, Color(0x52FFFFFF), CircleShape),
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(previewAccent, CircleShape)
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                                            .border(0.6.dp, Color.White.copy(alpha = 0.55f), CircleShape),
                                     )
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(12.dp)
-                                            .background(Color(0x20FFFFFF), RoundedCornerShape(999.dp))
-                                            .border(0.8.dp, Color(0x38FFFFFF), RoundedCornerShape(999.dp)),
+                                            .height(6.dp)
+                                            .background(Color(0x36FFFFFF), RoundedCornerShape(999.dp)),
                                     )
                                 }
-                                Box(
+                                // Miniature floating Liquid Glass dock with refractive sliding lens
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(18.dp)
-                                        .background(Color(0x1EFFFFFF), RoundedCornerShape(999.dp))
-                                        .border(0.8.dp, Color(0x40FFFFFF), RoundedCornerShape(999.dp)),
-                                )
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color(0xD6121726), RoundedCornerShape(999.dp))
+                                        .background(LiquidGlassBrushes.BandTopCatchlightBrush, RoundedCornerShape(999.dp))
+                                        .border(0.75.dp, LiquidGlassBrushes.BandRimBrush, RoundedCornerShape(999.dp))
+                                        .padding(2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(previewAccent.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                            .border(0.65.dp, previewRim, RoundedCornerShape(999.dp)),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxSize(),
+                                    )
+                                }
                             }
                         }
 
@@ -536,11 +608,30 @@ internal fun GlassToggleRow(
     }
     val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
-    val activeAccent = if (checked) iconAccent else TextSubtitle
+    val activeAccent by animateColorAsState(
+        targetValue = if (checked) iconAccent else TextSubtitle,
+        animationSpec = liquidGlassEffectsSpec(190),
+        label = "glass_toggle_icon_tint",
+    )
+    val iconFill by animateColorAsState(
+        targetValue = if (checked) iconAccent.copy(alpha = 0.16f) else Color(0x13FFFFFF),
+        animationSpec = liquidGlassEffectsSpec(190),
+        label = "glass_toggle_icon_fill",
+    )
+    val checkedRim = remember(iconAccent) {
+        liquidGlassTintedRimBrush(
+            accent = iconAccent,
+            topWhiteAlpha = 0.50f,
+            midAccentAlpha = 0.30f,
+            bottomAccentAlpha = 0.38f,
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .liquidGlassSpecularPress(interaction, tint = if (checked) iconAccent else Color.White, pressAlpha = 0.14f)
             .semantics(mergeDescendants = true) {}
             .toggleable(
                 value = checked,
@@ -562,13 +653,15 @@ internal fun GlassToggleRow(
         Box(
             modifier = Modifier
                 .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(
-                    color = if (checked) iconAccent.copy(alpha = 0.15f) else Color(0x12FFFFFF),
+                    color = iconFill,
                     shape = RoundedCornerShape(11.dp),
                 )
+                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(11.dp))
                 .border(
-                    width = 1.dp,
-                    color = if (checked) iconAccent.copy(alpha = 0.34f) else GlassRowBorder,
+                    width = 0.95.dp,
+                    brush = if (checked) checkedRim else LiquidGlassBrushes.SubtleRowRimBrush,
                     shape = RoundedCornerShape(11.dp),
                 ),
             contentAlignment = Alignment.Center,
@@ -633,27 +726,47 @@ internal fun RoutePalettePickerRow(
                 val secondaryColor = Color(palette.secondaryArgb)
                 val interaction = remember(palette.id) { MutableInteractionSource() }
                 val shape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
-                val bgColor = when {
-                    isExpressive && isSelected -> colorScheme.primaryContainer
-                    isExpressive -> colorScheme.surfaceContainerLowest
-                    isSelected -> GlassRowActiveFill
-                    else -> GlassRowFill
+                val bgColor by animateColorAsState(
+                    targetValue = when {
+                        isExpressive && isSelected -> colorScheme.primaryContainer
+                        isExpressive -> colorScheme.surfaceContainerLowest
+                        isSelected -> GlassRowActiveFill
+                        else -> GlassRowFill
+                    },
+                    animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(190),
+                    label = "route_palette_bg_${palette.id}",
+                )
+                val selectedPaletteRim = remember(primaryColor) {
+                    liquidGlassTintedRimBrush(
+                        accent = primaryColor,
+                        topWhiteAlpha = 0.66f,
+                        midAccentAlpha = 0.52f,
+                        bottomAccentAlpha = 0.62f,
+                    )
                 }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = if (isExpressive) 56.dp else 52.dp)
+                        .clip(shape)
+                        .liquidGlassSpecularPress(interaction, tint = primaryColor)
                         .glassInteractive(interaction, enableHoverScale = false) { onSelect(palette) }
                         .background(bgColor, shape)
                         .then(
-                            if (isExpressive && !isSelected) {
-                                Modifier
+                            if (isExpressive) {
+                                if (!isSelected) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(2.dp, colorScheme.primary, shape)
+                                }
                             } else {
-                                Modifier.border(
-                                    width = if (isExpressive) 2.dp else if (isSelected) 1.25.dp else 1.dp,
-                                    color = if (isExpressive) colorScheme.primary else if (isSelected) primaryColor.copy(alpha = 0.75f) else GlassRowBorder,
-                                    shape = shape,
-                                )
+                                Modifier
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, shape)
+                                    .border(
+                                        width = if (isSelected) 1.3.dp else 0.9.dp,
+                                        brush = if (isSelected) selectedPaletteRim else LiquidGlassBrushes.SubtleRowRimBrush,
+                                        shape = shape,
+                                    )
                             },
                         )
                         .padding(horizontal = 6.dp, vertical = 9.dp)
@@ -765,27 +878,53 @@ internal fun DirectionColorsToggleRow(
             .testTag("toggle_color_direction"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val dirIconFill by animateColorAsState(
+            targetValue = when {
+                isExpressive && checked -> colorScheme.primary
+                isExpressive -> colorScheme.surfaceContainerHighest
+                checked -> primaryColor.copy(alpha = 0.16f)
+                else -> Color(0x13FFFFFF)
+            },
+            animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(190),
+            label = "dir_colors_icon_fill",
+        )
+        val dirIconTint by animateColorAsState(
+            targetValue = when {
+                isExpressive && checked -> colorScheme.onPrimary
+                isExpressive -> colorScheme.onSurfaceVariant
+                checked -> primaryColor
+                else -> TextSubtitle
+            },
+            animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(190),
+            label = "dir_colors_icon_tint",
+        )
+        val dirCheckedRim = remember(primaryColor) {
+            liquidGlassTintedRimBrush(
+                accent = primaryColor,
+                topWhiteAlpha = 0.50f,
+                midAccentAlpha = 0.30f,
+                bottomAccentAlpha = 0.38f,
+            )
+        }
         Box(
             modifier = Modifier
                 .size(if (isExpressive) 40.dp else 34.dp)
+                .clip(if (isExpressive) ExpressiveSquircleShape else RoundedCornerShape(11.dp))
                 .background(
-                    color = when {
-                        isExpressive && checked -> colorScheme.primary
-                        isExpressive -> colorScheme.surfaceContainerHighest
-                        checked -> primaryColor.copy(alpha = 0.15f)
-                        else -> Color(0x12FFFFFF)
-                    },
+                    color = dirIconFill,
                     shape = if (isExpressive) ExpressiveSquircleShape else RoundedCornerShape(11.dp),
                 )
                 .then(
                     if (isExpressive) {
                         Modifier
                     } else {
-                        Modifier.border(
-                            width = 1.dp,
-                            color = if (checked) primaryColor.copy(alpha = 0.34f) else GlassRowBorder,
-                            shape = RoundedCornerShape(11.dp),
-                        )
+                        Modifier
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(11.dp))
+                            .border(
+                                width = 0.95.dp,
+                                brush = if (checked) dirCheckedRim else LiquidGlassBrushes.SubtleRowRimBrush,
+                                shape = RoundedCornerShape(11.dp),
+                            )
                     },
                 ),
             contentAlignment = Alignment.Center,
@@ -793,12 +932,7 @@ internal fun DirectionColorsToggleRow(
             Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = null,
-                tint = when {
-                    isExpressive && checked -> colorScheme.onPrimary
-                    isExpressive -> colorScheme.onSurfaceVariant
-                    checked -> primaryColor
-                    else -> TextSubtitle
-                },
+                tint = dirIconTint,
                 modifier = Modifier.size(if (isExpressive) 20.dp else 17.dp),
             )
         }
@@ -860,22 +994,36 @@ internal fun NotifyAlertCategoriesChecklist(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 4.dp, bottom = 10.dp)
-            .background(
-                color = if (isExpressive) colorScheme.surfaceContainerLowest else GlassRowFill,
-                shape = shape,
-            )
+            .clip(shape)
             .then(
-                if (isExpressive) Modifier else Modifier.border(1.dp, GlassRowBorder, shape),
+                if (isExpressive) {
+                    Modifier.background(colorScheme.surfaceContainerLowest, shape)
+                } else {
+                    Modifier
+                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, shape)
+                        .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, shape)
+                },
             )
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         // Master "Tutte le categorie" glass checkbox row
         val allInt = remember { MutableInteractionSource() }
         val primaryAccent = ToBusThemeTokens.primaryAccent
+        val badgeAccent = if (selectedCategories.isEmpty()) AccentOrange else primaryAccent
+        val countBadgeRim = remember(badgeAccent) {
+            liquidGlassTintedRimBrush(
+                accent = badgeAccent,
+                topWhiteAlpha = 0.50f,
+                midAccentAlpha = 0.32f,
+                bottomAccentAlpha = 0.40f,
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .liquidGlassSpecularPress(allInt, tint = primaryAccent, pressAlpha = 0.14f)
                 .glassInteractive(allInt, enableHoverScale = false) { onToggleAll(!allSelected) }
                 .padding(horizontal = 2.dp)
                 .testTag("notify_cat_all"),
@@ -896,12 +1044,13 @@ internal fun NotifyAlertCategoriesChecklist(
             )
             Box(
                 modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
                     .background(
                         color = when {
                             isExpressive && selectedCategories.isEmpty() -> colorScheme.errorContainer
                             isExpressive -> colorScheme.primaryContainer
-                            selectedCategories.isEmpty() -> AccentOrange.copy(alpha = 0.14f)
-                            else -> primaryAccent.copy(alpha = 0.14f)
+                            selectedCategories.isEmpty() -> AccentOrange.copy(alpha = 0.15f)
+                            else -> primaryAccent.copy(alpha = 0.15f)
                         },
                         shape = RoundedCornerShape(999.dp),
                     )
@@ -909,15 +1058,9 @@ internal fun NotifyAlertCategoriesChecklist(
                         if (isExpressive) {
                             Modifier
                         } else {
-                            Modifier.border(
-                                width = 1.dp,
-                                color = if (selectedCategories.isEmpty()) {
-                                    AccentOrange.copy(alpha = 0.35f)
-                                } else {
-                                    primaryAccent.copy(alpha = 0.35f)
-                                },
-                                shape = RoundedCornerShape(999.dp),
-                            )
+                            Modifier
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                .border(0.9.dp, countBadgeRim, RoundedCornerShape(999.dp))
                         },
                     )
                     .padding(horizontal = 9.dp, vertical = 2.dp),
@@ -945,10 +1088,22 @@ internal fun NotifyAlertCategoriesChecklist(
             val isChecked = category in selectedCategories
             val style = category.visualStyle(isDarkSurface = isDarkSurface)
             val rowInt = remember(category.id) { MutableInteractionSource() }
+            val dotColor by animateColorAsState(
+                targetValue = if (isChecked) style.accent else style.accent.copy(alpha = 0.35f),
+                animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(180),
+                label = "notify_cat_dot_${category.id}",
+            )
+            val labelColor by animateColorAsState(
+                targetValue = if (isChecked) TextPrimary else TextSubtitle,
+                animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(180),
+                label = "notify_cat_label_${category.id}",
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .liquidGlassSpecularPress(rowInt, tint = style.accent, pressAlpha = 0.14f)
                     .glassInteractive(rowInt, enableHoverScale = false) { onToggleCategory(category) }
                     .padding(horizontal = 2.dp)
                     .testTag("notify_cat_${category.id}"),
@@ -964,7 +1119,7 @@ internal fun NotifyAlertCategoriesChecklist(
                     modifier = Modifier
                         .size(8.dp)
                         .background(
-                            color = if (isChecked) style.accent else style.accent.copy(alpha = 0.35f),
+                            color = dotColor,
                             shape = CircleShape,
                         ),
                 )
@@ -972,7 +1127,7 @@ internal fun NotifyAlertCategoriesChecklist(
                 Text(
                     text = category.filterLabelIt,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isChecked) TextPrimary else TextSubtitle,
+                    color = labelColor,
                     modifier = Modifier.weight(1f),
                 )
             }

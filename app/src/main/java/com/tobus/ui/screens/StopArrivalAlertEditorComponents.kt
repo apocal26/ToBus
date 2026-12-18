@@ -1,5 +1,8 @@
 package com.tobus.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,11 +35,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -47,7 +52,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.tr
+import com.tobus.ui.expressive.ExpressiveMorphingLoader
+import com.tobus.ui.expressive.ExpressiveSquircleShape
+import com.tobus.ui.expressive.expressiveDefaultEffects
+import com.tobus.ui.expressive.expressiveFastSpatial
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
@@ -75,12 +90,14 @@ internal fun AlertLineSearchSection(
     onPrimaryAccent: Color,
     onSelectLine: (String) -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     Column(modifier = Modifier.padding(top = 10.dp)) {
         GlassSearchField(
             value = lineSearchQuery,
             onValueChange = onLineSearchQueryChange,
             placeholder = tr("Cerca linea (es. 12, 55, 4…)", "Search line (e.g. 12, 55, 4…)"),
-            cursorColor = secondaryAccent,
+            cursorColor = if (isExpressive) cs.primary else secondaryAccent,
             testTag = "editor_line_search",
         )
         Spacer(modifier = Modifier.height(10.dp))
@@ -89,11 +106,25 @@ internal fun AlertLineSearchSection(
             isMetroQuery -> {
                 // Explicit warning card when user searches for Metro / M1
                 val orangeInk = ToBusThemeTokens.orangeInk
+                val warnShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
+                val orangeRim = remember(orangeInk) { liquidGlassTintedRimBrush(orangeInk) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(orangeInk.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                        .border(1.dp, orangeInk.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .clip(warnShape)
+                        .background(
+                            if (isExpressive) cs.tertiaryContainer else orangeInk.copy(alpha = 0.14f),
+                            warnShape,
+                        )
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.CardTopSheenBrush, warnShape)
+                                    .border(1.dp, orangeRim, warnShape)
+                            },
+                        )
                         .padding(12.dp)
                         .testTag("editor_metro_not_tracked_warning"),
                     verticalAlignment = Alignment.Top,
@@ -101,7 +132,7 @@ internal fun AlertLineSearchSection(
                     Icon(
                         imageVector = ToBusIcons.WarningAmber,
                         contentDescription = null,
-                        tint = orangeInk,
+                        tint = if (isExpressive) cs.onTertiaryContainer else orangeInk,
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(20.dp),
@@ -114,7 +145,7 @@ internal fun AlertLineSearchSection(
                                 "Metro line not supported",
                             ),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = orangeInk,
+                            color = if (isExpressive) cs.onTertiaryContainer else orangeInk,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
@@ -123,7 +154,7 @@ internal fun AlertLineSearchSection(
                                 "The Metro line is not tracked in real time via GPS by GTT, so this feature cannot work.",
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextPrimary,
+                            color = if (isExpressive) cs.onTertiaryContainer.copy(alpha = 0.88f) else TextPrimary,
                         )
                     }
                 }
@@ -184,11 +215,19 @@ internal fun AlertLineSearchSection(
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(
-                        color = primaryAccent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(24.dp),
-                    )
+                    if (isExpressive) {
+                        ExpressiveMorphingLoader(
+                            size = 28.dp,
+                            containerColor = cs.primaryContainer,
+                            indicatorColor = cs.primary,
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            color = primaryAccent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
             }
 
@@ -235,36 +274,80 @@ private fun LineSelectChip(
     onPrimaryAccent: Color,
     onClick: () -> Unit,
 ) {
-    val chipInt = remember { MutableInteractionSource() }
-    Surface(
-        modifier = Modifier
-            .height(40.dp)
-            .glassInteractive(chipInt, onClick = onClick)
-            .testTag("editor_line_chip_$lineCode"),
-        shape = RoundedCornerShape(12.dp),
-        color = when {
-            isChosen -> primaryAccent
-            isFavorite -> primaryAccent.copy(alpha = 0.14f)
-            else -> GlassRowFill
-        },
-        border = BorderStroke(
-            1.dp,
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val cs = MaterialTheme.colorScheme
+    val chipInt = remember(lineCode) { MutableInteractionSource() }
+    val chipCorner by animateDpAsState(
+        targetValue = if (isExpressive) (if (isChosen) 20.dp else 14.dp) else 12.dp,
+        animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
+        label = "line_chip_corner_$lineCode",
+    )
+    val chipBg by animateColorAsState(
+        targetValue = if (isExpressive) {
+            when {
+                isChosen -> cs.primary
+                isFavorite -> cs.primaryContainer
+                else -> cs.surfaceContainerLowest
+            }
+        } else {
             when {
                 isChosen -> primaryAccent
-                isFavorite -> primaryAccent.copy(alpha = 0.48f)
-                else -> GlassRowBorder
-            },
-        ),
+                isFavorite -> primaryAccent.copy(alpha = 0.14f)
+                else -> GlassRowFill
+            }
+        },
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> expressiveDefaultEffects()
+            else -> LiquidGlassMotion.silkyEffects(200)
+        },
+        label = "line_chip_bg_$lineCode",
+    )
+    val favRim = remember(primaryAccent) { liquidGlassTintedRimBrush(primaryAccent) }
+    Surface(
+        modifier = Modifier
+            .height(if (isExpressive) 44.dp else 40.dp)
+            .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP, onClick = onClick)
+            .testTag("editor_line_chip_$lineCode"),
+        shape = RoundedCornerShape(chipCorner),
+        color = chipBg,
+        border = if (isExpressive) {
+            null
+        } else {
+            BorderStroke(
+                1.dp,
+                when {
+                    isChosen -> LiquidGlassBrushes.HighContrastCircleRimBrush
+                    isFavorite -> favRim
+                    else -> LiquidGlassBrushes.SubtleRowRimBrush
+                },
+            )
+        },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .then(if (isChosen || isFavorite) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
+                            .liquidGlassSpecularPress(chipInt, tint = if (isChosen) Color.White else primaryAccent)
+                    },
+                )
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isFavorite) {
                 Icon(
                     imageVector = Icons.Rounded.Star,
                     contentDescription = null,
-                    tint = if (isChosen) onPrimaryAccent else primaryAccent,
+                    tint = if (isExpressive) {
+                        if (isChosen) cs.onPrimary else cs.onPrimaryContainer
+                    } else {
+                        if (isChosen) onPrimaryAccent else primaryAccent
+                    },
                     modifier = Modifier.size(13.dp),
                 )
                 Spacer(modifier = Modifier.width(5.dp))
@@ -274,7 +357,15 @@ private fun LineSelectChip(
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.Bold,
                 ),
-                color = if (isChosen) onPrimaryAccent else TextPrimary,
+                color = if (isExpressive) {
+                    when {
+                        isChosen -> cs.onPrimary
+                        isFavorite -> cs.onPrimaryContainer
+                        else -> cs.onSurface
+                    }
+                } else {
+                    if (isChosen) onPrimaryAccent else TextPrimary
+                },
             )
         }
     }
@@ -290,21 +381,46 @@ internal fun WindowNotifyModeOptionCard(
     onClick: () -> Unit,
     testTag: String,
 ) {
-    val cardInt = remember { MutableInteractionSource() }
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val cs = MaterialTheme.colorScheme
+    val cardInt = remember(testTag) { MutableInteractionSource() }
+    val cardShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
+    val cardBg by animateColorAsState(
+        targetValue = if (isExpressive) {
+            if (selected) cs.primaryContainer else cs.surfaceContainerLowest
+        } else {
+            if (selected) accentColor.copy(alpha = 0.14f) else GlassRowFill
+        },
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> expressiveDefaultEffects()
+            else -> LiquidGlassMotion.silkyEffects(200)
+        },
+        label = "notify_mode_bg_$testTag",
+    )
+    val selectedRim = remember(accentColor) { liquidGlassTintedRimBrush(accentColor) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .glassInteractive(cardInt, onClick = onClick)
-            .background(
-                if (selected) accentColor.copy(alpha = 0.14f) else GlassRowFill,
-                RoundedCornerShape(14.dp),
+            .clip(cardShape)
+            .background(cardBg, cardShape)
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier
+                        .then(if (selected) Modifier.background(LiquidGlassBrushes.CardTopSheenBrush, cardShape) else Modifier)
+                        .border(
+                            width = if (selected) 1.15.dp else 0.95.dp,
+                            brush = if (selected) selectedRim else LiquidGlassBrushes.SubtleRowRimBrush,
+                            shape = cardShape,
+                        )
+                        .liquidGlassSpecularPress(cardInt, tint = accentColor)
+                },
             )
-            .border(
-                1.2.dp,
-                if (selected) accentColor.copy(alpha = 0.68f) else GlassRowBorder,
-                RoundedCornerShape(14.dp),
-            )
-            .padding(12.dp)
+            .glassInteractive(cardInt, hapticKind = LightHapticKind.TOGGLE_ON, onClick = onClick)
+            .padding(if (isExpressive) 14.dp else 12.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.Top,
     ) {
@@ -313,13 +429,21 @@ internal fun WindowNotifyModeOptionCard(
                 .padding(top = 2.dp)
                 .size(22.dp)
                 .background(
-                    if (selected) accentColor else GlassPillFill,
-                    CircleShape,
+                    color = if (isExpressive) {
+                        if (selected) cs.primary else cs.surfaceContainerHighest
+                    } else {
+                        if (selected) accentColor else GlassPillFill
+                    },
+                    shape = CircleShape,
                 )
                 .border(
-                    1.dp,
-                    if (selected) accentColor else GlassPillBorder,
-                    CircleShape,
+                    width = 1.dp,
+                    color = if (isExpressive) {
+                        if (selected) cs.primary else cs.outlineVariant
+                    } else {
+                        if (selected) accentColor else GlassPillBorder
+                    },
+                    shape = CircleShape,
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -327,7 +451,7 @@ internal fun WindowNotifyModeOptionCard(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = onAccentColor,
+                    tint = if (isExpressive) cs.onPrimary else onAccentColor,
                     modifier = Modifier.size(14.dp),
                 )
             }
@@ -339,13 +463,21 @@ internal fun WindowNotifyModeOptionCard(
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 ),
-                color = if (selected) TextPrimary else TextSubtitle,
+                color = if (isExpressive) {
+                    if (selected) cs.onPrimaryContainer else cs.onSurface
+                } else {
+                    if (selected) TextPrimary else TextSubtitle
+                },
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextSubtitle,
+                color = if (isExpressive && selected) {
+                    cs.onPrimaryContainer.copy(alpha = 0.85f)
+                } else {
+                    TextSubtitle
+                },
             )
         }
     }
@@ -357,19 +489,43 @@ internal fun SectionStepHeader(
     title: String,
     accent: Color,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .background(accent.copy(alpha = 0.20f), CircleShape)
-                .border(1.dp, accent.copy(alpha = 0.60f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stepNumber,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = accent,
-            )
+        if (isExpressive) {
+            val isPrimaryStep = stepNumber == "1" || stepNumber == "3"
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .background(
+                        if (isPrimaryStep) cs.primaryContainer else cs.secondaryContainer,
+                        ExpressiveSquircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stepNumber,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = if (isPrimaryStep) cs.onPrimaryContainer else cs.onSecondaryContainer,
+                )
+            }
+        } else {
+            val badgeRim = remember(accent) { liquidGlassTintedRimBrush(accent) }
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.20f), CircleShape)
+                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                    .border(1.dp, badgeRim, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stepNumber,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = accent,
+                )
+            }
         }
         Spacer(modifier = Modifier.width(10.dp))
         Text(
@@ -388,9 +544,12 @@ internal fun TimeWindowRangeRow(
     onPickEnd: () -> Unit,
     tagPrefix: String,
 ) {
-    val startInt = remember { MutableInteractionSource() }
-    val endInt = remember { MutableInteractionSource() }
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
+    val startInt = remember(tagPrefix) { MutableInteractionSource() }
+    val endInt = remember(tagPrefix) { MutableInteractionSource() }
     val isValid = window.isValid()
+    val pillShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -400,15 +559,25 @@ internal fun TimeWindowRangeRow(
         Surface(
             modifier = Modifier
                 .weight(1f)
-                .height(52.dp)
-                .glassInteractive(startInt, onClick = onPickStart)
+                .height(54.dp)
+                .glassInteractive(startInt, hapticKind = LightHapticKind.SHEET_OPEN, onClick = onPickStart)
                 .testTag("${tagPrefix}_start"),
-            shape = RoundedCornerShape(14.dp),
-            color = GlassPillFill,
-            border = BorderStroke(1.dp, GlassPillBorder),
+            shape = pillShape,
+            color = if (isExpressive) cs.surfaceContainerLowest else GlassPillFill,
+            border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                .liquidGlassSpecularPress(startInt, tint = accentColor)
+                        },
+                    )
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
@@ -419,35 +588,58 @@ internal fun TimeWindowRangeRow(
                 Text(
                     text = window.formatStart(),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = accentColor,
+                    color = if (isExpressive) cs.primary else accentColor,
                 )
             }
         }
 
         val redInk = ToBusThemeTokens.redInk
+        val invalidRim = remember(redInk) { liquidGlassTintedRimBrush(redInk) }
         Surface(
             modifier = Modifier
                 .weight(1f)
-                .height(52.dp)
-                .glassInteractive(endInt, onClick = onPickEnd)
+                .height(54.dp)
+                .glassInteractive(endInt, hapticKind = LightHapticKind.SHEET_OPEN, onClick = onPickEnd)
                 .testTag("${tagPrefix}_end"),
-            shape = RoundedCornerShape(14.dp),
-            color = GlassPillFill,
-            border = BorderStroke(1.dp, if (isValid) GlassPillBorder else redInk.copy(alpha = 0.7f)),
+            shape = pillShape,
+            color = if (isExpressive) {
+                if (isValid) cs.surfaceContainerLowest else cs.errorContainer
+            } else {
+                GlassPillFill
+            },
+            border = if (isExpressive) {
+                null
+            } else {
+                BorderStroke(1.dp, if (isValid) LiquidGlassBrushes.TrackRimBrush else invalidRim)
+            },
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                .liquidGlassSpecularPress(endInt, tint = if (isValid) accentColor else redInk)
+                        },
+                    )
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
                     text = tr("Alle", "Until"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSubtitle,
+                    color = if (isExpressive && !isValid) cs.onErrorContainer else TextSubtitle,
                 )
                 Text(
                     text = window.formatEnd(),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (isValid) accentColor else redInk,
+                    color = if (isExpressive) {
+                        if (isValid) cs.primary else cs.onErrorContainer
+                    } else {
+                        if (isValid) accentColor else redInk
+                    },
                 )
             }
         }
@@ -462,18 +654,50 @@ internal fun QuickPillChip(
     onClick: () -> Unit,
     testTag: String,
 ) {
-    val chipInt = remember { MutableInteractionSource() }
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val cs = MaterialTheme.colorScheme
+    val chipInt = remember(testTag) { MutableInteractionSource() }
+    val chipBg by animateColorAsState(
+        targetValue = if (isExpressive) {
+            if (selected) cs.secondaryContainer else cs.surfaceContainerLowest
+        } else {
+            if (selected) accentColor.copy(alpha = 0.22f) else GlassRowFill
+        },
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> expressiveDefaultEffects()
+            else -> LiquidGlassMotion.silkyEffects(200)
+        },
+        label = "quick_pill_bg_$testTag",
+    )
+    val selectedRim = remember(accentColor) { liquidGlassTintedRimBrush(accentColor) }
     Surface(
         modifier = Modifier
-            .height(34.dp)
-            .glassInteractive(chipInt, onClick = onClick)
+            .minimumInteractiveComponentSize()
+            .height(if (isExpressive) 38.dp else 34.dp)
+            .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP, onClick = onClick)
             .testTag(testTag),
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) accentColor.copy(alpha = 0.22f) else GlassRowFill,
-        border = BorderStroke(1.dp, if (selected) accentColor.copy(alpha = 0.60f) else GlassRowBorder),
+        color = chipBg,
+        border = if (isExpressive) {
+            null
+        } else {
+            BorderStroke(1.dp, if (selected) selectedRim else LiquidGlassBrushes.SubtleRowRimBrush)
+        },
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .then(if (selected) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
+                            .liquidGlassSpecularPress(chipInt, tint = accentColor)
+                    },
+                )
+                .padding(horizontal = 13.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -481,7 +705,11 @@ internal fun QuickPillChip(
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 ),
-                color = if (selected) TextPrimary else TextSubtitle,
+                color = if (isExpressive) {
+                    if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant
+                } else {
+                    if (selected) TextPrimary else TextSubtitle
+                },
             )
         }
     }
@@ -495,14 +723,25 @@ internal fun GlassSearchField(
     cursorColor: Color,
     testTag: String,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
+    val fieldShape = RoundedCornerShape(if (isExpressive) 999.dp else 12.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .background(GlassRowFill, RoundedCornerShape(12.dp))
-            .border(1.dp, GlassBandBorder, RoundedCornerShape(12.dp))
-            .padding(start = 12.dp, end = if (value.isNotEmpty()) 0.dp else 12.dp),
+            .clip(fieldShape)
+            .then(
+                if (isExpressive) {
+                    Modifier.background(cs.surfaceContainerLowest, fieldShape)
+                } else {
+                    Modifier
+                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, fieldShape)
+                        .border(1.dp, LiquidGlassBrushes.TrackRimBrush, fieldShape)
+                },
+            )
+            .padding(start = 14.dp, end = if (value.isNotEmpty()) 0.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

@@ -904,6 +904,47 @@ object ToBusIcons {
         }
     }
 
+    val ConfirmationNumber: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("ConfirmationNumber") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(22f, 10f)
+                verticalLineTo(6f)
+                curveToRelative(0f, -1.11f, -0.9f, -2f, -2f, -2f)
+                horizontalLineTo(4f)
+                curveToRelative(-1.1f, 0f, -1.99f, 0.89f, -1.99f, 2f)
+                verticalLineToRelative(4f)
+                curveToRelative(1.1f, 0f, 1.99f, 0.9f, 1.99f, 2f)
+                reflectiveCurveToRelative(-0.89f, 2f, -2f, 2f)
+                verticalLineToRelative(4f)
+                curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
+                horizontalLineToRelative(16f)
+                curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
+                verticalLineToRelative(-4f)
+                curveToRelative(-1.1f, 0f, -2f, -0.9f, -2f, -2f)
+                reflectiveCurveToRelative(0.9f, -2f, 2f, -2f)
+                close()
+                moveTo(13f, 17.5f)
+                horizontalLineToRelative(-2f)
+                verticalLineToRelative(-2f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(2f)
+                close()
+                moveTo(13f, 13f)
+                horizontalLineToRelative(-2f)
+                verticalLineToRelative(-2f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(2f)
+                close()
+                moveTo(13f, 8.5f)
+                horizontalLineToRelative(-2f)
+                verticalLineToRelative(-2f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(2f)
+                close()
+            }
+        }
+    }
+
     private inline fun icon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

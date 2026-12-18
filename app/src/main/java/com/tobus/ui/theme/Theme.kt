@@ -163,8 +163,8 @@ internal fun buildFallbackExpressiveScheme(
     val seedPrimary = Color(palette.primaryArgb)
     val seedTertiary = Color(palette.secondaryArgb)
     val lightPrimary = fallbackLightPrimary(palette)
-    val darkPrimaryLift = if (palette == RouteColorPalette.COBALT_MAGENTA) 0.44f else 0.26f
-    val darkTertiaryLift = if (palette == RouteColorPalette.COBALT_MAGENTA) 0.44f else 0.24f
+    val darkPrimaryLift = if (palette == RouteColorPalette.COBALT_MAGENTA) 0.24f else 0.26f
+    val darkTertiaryLift = if (palette == RouteColorPalette.COBALT_MAGENTA) 0.30f else 0.24f
     val darkPrimary = lerp(seedPrimary, Color.White, darkPrimaryLift)
 
     return if (isDark) {

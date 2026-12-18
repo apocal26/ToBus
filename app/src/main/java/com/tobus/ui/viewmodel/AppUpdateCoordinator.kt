@@ -25,21 +25,28 @@ internal class AppUpdateCoordinator(
     private val preferences: ToBusPreferences,
     private val scope: CoroutineScope,
     private val uiState: MutableStateFlow<ToBusUiState>,
+    private val suppressAutoPromptThisSession: Boolean = false,
 ) {
     private var updateDownloadJob: Job? = null
     private var installLaunchSeq: Long = 0L
 
     /**
      * Cleans up any previously downloaded update APKs and runs the throttled once-per-24h
-     * GitHub Releases check after cold boot settles.
+     * GitHub Releases check after cold boot settles (suppressed during the first onboarding session).
      */
     fun scheduleStartupCheck() {
         scope.launch(Dispatchers.IO) {
             AppUpdateDownloader.cleanupOldUpdates(appContext)
+            if (suppressAutoPromptThisSession) return@launch
             delay(4_500L)
             val result = AppUpdateChecker.checkForUpdate(preferences = preferences, force = false)
             if (result is UpdateCheckResult.Available) {
-                uiState.update { it.copy(availableUpdate = result.info) }
+                uiState.update { state ->
+                    state.copy(
+                        availableUpdate = result.info,
+                        isUpdateDialogOpen = state.isUpdateDialogOpen,
+                    )
+                }
             }
         }
     }
@@ -55,6 +62,7 @@ internal class AppUpdateCoordinator(
                         is UpdateCheckResult.Available -> state.copy(
                             isCheckingUpdate = false,
                             availableUpdate = result.info,
+                            isUpdateDialogOpen = true,
                         )
                         UpdateCheckResult.UpToDate -> state.copy(
                             isCheckingUpdate = false,
@@ -211,6 +219,16 @@ internal class AppUpdateCoordinator(
         }
     }
 
+    fun openUpdateDialog() {
+        uiState.update { state ->
+            if (state.availableUpdate != null) {
+                state.copy(isUpdateDialogOpen = true)
+            } else {
+                state
+            }
+        }
+    }
+
     fun dismissUpdateDialog() {
         updateDownloadJob?.cancel()
         updateDownloadJob = null
@@ -223,6 +241,7 @@ internal class AppUpdateCoordinator(
         uiState.update {
             it.copy(
                 availableUpdate = null,
+                isUpdateDialogOpen = false,
                 updateInstallState = UpdateInstallState.Idle,
             )
         }
@@ -241,6 +260,7 @@ internal class AppUpdateCoordinator(
         uiState.update {
             it.copy(
                 availableUpdate = null,
+                isUpdateDialogOpen = false,
                 updateInstallState = UpdateInstallState.Idle,
             )
         }

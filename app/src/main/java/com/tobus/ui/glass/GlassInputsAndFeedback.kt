@@ -1,6 +1,12 @@
 package com.tobus.ui.glass
 
+import android.annotation.SuppressLint
+import android.content.Context
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.animateColorAsState
@@ -101,37 +107,38 @@ fun LiquidGlassSwitch(
     val thumbTravelPx = remember(density) { with(density) { 22.dp.toPx() } }
     val thumbOffsetPxState = animateFloatAsState(
         targetValue = if (checked) thumbTravelPx else 0f,
-        animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.68f, stiffness = 520f),
+        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
         label = "liquid_switch_thumb_x",
     )
     val thumbScaleXState = animateFloatAsState(
-        targetValue = if (pressed && !isReducedMotion) 1.08f else 1f,
-        animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
+        targetValue = if (pressed && !isReducedMotion) 1.10f else 1f,
+        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
         label = "liquid_switch_thumb_scale_x",
     )
     val thumbScaleYState = animateFloatAsState(
         targetValue = if (pressed && !isReducedMotion) 0.90f else 1f,
-        animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
+        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
         label = "liquid_switch_thumb_scale_y",
     )
     val dotScaleState = animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
+        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
         label = "liquid_switch_dot_scale",
     )
+    val colorSpec = liquidGlassEffectsSpec<Color>(200)
     val trackTopColor by animateColorAsState(
-        targetValue = if (checked) accentColor.copy(alpha = 0.42f) else GlassPillFill,
-        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
+        targetValue = if (checked) accentColor.copy(alpha = 0.44f) else GlassPillFill,
+        animationSpec = colorSpec,
         label = "liquid_switch_track_top",
     )
     val trackBottomColor by animateColorAsState(
         targetValue = if (checked) accentColor.copy(alpha = 0.24f) else GlassRowFill,
-        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
+        animationSpec = colorSpec,
         label = "liquid_switch_track_bottom",
     )
     val rimBottomColor by animateColorAsState(
-        targetValue = if (checked) accentColor.copy(alpha = 0.85f) else GlassRowBorder,
-        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
+        targetValue = if (checked) accentColor.copy(alpha = 0.88f) else GlassRowBorder,
+        animationSpec = colorSpec,
         label = "liquid_switch_rim_bottom",
     )
 
@@ -176,6 +183,12 @@ fun LiquidGlassSwitch(
                 .height(30.dp)
                 .clip(PillShape)
                 .background(trackBrush, PillShape)
+                .liquidGlassSpecularPress(
+                    interactionSource = resolvedInteractionSource,
+                    tint = accentColor,
+                    pressAlpha = 0.20f,
+                    hoverAlpha = 0.08f,
+                )
                 .border(
                     width = if (checked) 1.25.dp else 1.dp,
                     brush = rimBrush,
@@ -191,14 +204,21 @@ fun LiquidGlassSwitch(
                         translationX = if (isRtl) -rawOffset else rawOffset
                         scaleX = thumbScaleXState.value
                         scaleY = thumbScaleYState.value
+                        shadowElevation = 4.dp.toPx()
+                        shape = CircleShape
+                        clip = true
                     }
                     .background(
                         if (checked) SwitchThumbCheckedBrush else SwitchThumbUncheckedBrush,
                         CircleShape,
                     )
                     .border(
-                        width = 0.8.dp,
-                        color = if (checked) Color.White else Color(0x66FFFFFF),
+                        width = 0.9.dp,
+                        brush = if (checked) {
+                            liquidGlassRimBrush(topAlpha = 0.95f, midAlpha = 0.55f, bottomAlpha = 0.72f)
+                        } else {
+                            liquidGlassRimBrush(topAlpha = 0.72f, midAlpha = 0.28f, bottomAlpha = 0.42f)
+                        },
                         shape = CircleShape,
                     ),
                 contentAlignment = Alignment.Center,
@@ -463,29 +483,31 @@ fun LiquidGlassCheckbox(
         return
     }
 
+    val isReducedMotion = LocalToBusReducedMotion.current
     val boxScale by animateFloatAsState(
-        targetValue = if (pressed) 0.88f else 1f,
-        animationSpec = glassTactileSpring(),
+        targetValue = if (pressed && !isReducedMotion) 0.90f else 1f,
+        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
         label = "liquid_checkbox_scale",
     )
     val checkProgress by animateFloatAsState(
         targetValue = if (isActive) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 540f),
+        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
         label = "liquid_checkbox_progress",
     )
+    val checkboxColorSpec = liquidGlassEffectsSpec<Color>(200)
     val fillTopColor by animateColorAsState(
-        targetValue = if (isActive) accentColor.copy(alpha = 0.44f) else GlassPillFill,
-        animationSpec = tween(durationMillis = 200),
+        targetValue = if (isActive) accentColor.copy(alpha = 0.46f) else GlassPillFill,
+        animationSpec = checkboxColorSpec,
         label = "liquid_checkbox_fill_top",
     )
     val fillBottomColor by animateColorAsState(
-        targetValue = if (isActive) accentColor.copy(alpha = 0.22f) else GlassRowFill,
-        animationSpec = tween(durationMillis = 200),
+        targetValue = if (isActive) accentColor.copy(alpha = 0.24f) else GlassRowFill,
+        animationSpec = checkboxColorSpec,
         label = "liquid_checkbox_fill_bottom",
     )
     val rimBottomColor by animateColorAsState(
-        targetValue = if (isActive) accentColor.copy(alpha = 0.88f) else GlassRowBorder,
-        animationSpec = tween(durationMillis = 200),
+        targetValue = if (isActive) accentColor.copy(alpha = 0.90f) else GlassRowBorder,
+        animationSpec = checkboxColorSpec,
         label = "liquid_checkbox_rim_bottom",
     )
 
@@ -500,6 +522,7 @@ fun LiquidGlassCheckbox(
                     scaleX = boxScale
                     scaleY = boxScale
                 }
+                .clip(GlassCheckboxShape)
                 .background(
                     Brush.verticalGradient(listOf(fillTopColor, fillBottomColor)),
                     GlassCheckboxShape,
@@ -507,17 +530,23 @@ fun LiquidGlassCheckbox(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = if (isActive) 0.24f else 0.10f),
+                            Color.White.copy(alpha = if (isActive) 0.26f else 0.12f),
                             Color.Transparent,
                         ),
                     ),
                     GlassCheckboxShape,
                 )
+                .liquidGlassSpecularPress(
+                    interactionSource = interactionSource,
+                    tint = accentColor,
+                    pressAlpha = 0.24f,
+                    hoverAlpha = 0.08f,
+                )
                 .border(
                     width = if (isActive) 1.25.dp else 1.dp,
                     brush = Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = if (isActive) 0.72f else 0.36f),
+                            Color.White.copy(alpha = if (isActive) 0.78f else 0.40f),
                             rimBottomColor,
                         ),
                     ),
@@ -618,14 +647,20 @@ fun GlassShimmerBox(
 enum class LightHapticKind {
     /** Feather-light micro-impulse for tabs, direction filters, and secondary pills. */
     TAP_SOFT,
+    /** Ultra-fine mechanical detent for scroll-wheel time pickers and stepped sliders. */
+    WHEEL_TICK,
     /** Crisp single-impulse click when locking onto a bus/tram on the map or bottom pill. */
     SELECT_BUS,
     /** Discrete step tick when switching to another stop or scrolling arrivals. */
     SWITCH_STOP,
-    /** Ascending confirmation pulse when enabling a switch, favorite star, or alert. */
+    /** Ascending two-note confirmation pulse when enabling a switch or alert. */
     TOGGLE_ON,
     /** Soft release tick when disabling a switch or removing a favorite. */
     TOGGLE_OFF,
+    /** Warm celebratory double micro-pulse when starring a favorite line or stop. */
+    FAVORITE_ADD,
+    /** Crisp mechanical confirmation for saving an alert, completing refresh, or export. */
+    SUCCESS,
     /** Subtle lift impulse when blooming open a sheet, dialog, or Dynamic Island card. */
     SHEET_OPEN,
     /** Soft settle click when collapsing a popup or snapping a sheet closed. */
@@ -634,62 +669,190 @@ enum class LightHapticKind {
     ALERT_NOTICE,
 }
 
-/**
- * Triggers a subtle, zero-permission hardware haptic primitive tailored for devices
- * with linear resonant actuators (HD haptics), while automatically respecting system settings.
- */
-fun performLightHaptic(view: View, kind: LightHapticKind) {
-    val constant = when (kind) {
-        LightHapticKind.TAP_SOFT -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+private object ToBusHapticSynthesizer {
+    @Volatile
+    private var cachedVibrator: Vibrator? = null
+    @Volatile
+    private var vibratorResolved = false
+
+    private fun resolveVibrator(context: Context): Vibrator? {
+        if (vibratorResolved) return cachedVibrator
+        val appContext = context.applicationContext ?: context
+        val resolved = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                manager?.defaultVibrator
             } else {
-                HapticFeedbackConstants.CLOCK_TICK
+                @Suppress("DEPRECATION")
+                appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+        }.getOrNull()?.takeIf { runCatching { it.hasVibrator() }.getOrDefault(false) }
+        cachedVibrator = resolved
+        vibratorResolved = true
+        return resolved
+    }
+
+    private fun isSystemHapticsEnabled(context: Context): Boolean = runCatching {
+        Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.HAPTIC_FEEDBACK_ENABLED,
+            1,
+        ) != 0
+    }.getOrDefault(true)
+
+    @SuppressLint("MissingPermission")
+    fun play(view: View, kind: LightHapticKind) {
+        val context = view.context ?: return
+        if (!isSystemHapticsEnabled(context)) return
+
+        val vib = resolveVibrator(context)
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val composed = runCatching { buildComposition(vib, kind) }.getOrNull()
+            if (composed != null) {
+                val ok = runCatching {
+                    vib.vibrate(composed)
+                    true
+                }.getOrDefault(false)
+                if (ok) return
             }
         }
-        LightHapticKind.SELECT_BUS -> HapticFeedbackConstants.CONTEXT_CLICK
-        LightHapticKind.SWITCH_STOP -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                HapticFeedbackConstants.SEGMENT_TICK
-            } else {
-                HapticFeedbackConstants.CLOCK_TICK
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ok = runCatching {
+                val effect = buildWaveformFallback(vib, kind)
+                vib.vibrate(effect)
+                true
+            }.getOrDefault(false)
+            if (ok) return
+        }
+        view.performHapticFeedback(fallbackViewConstant(kind))
+    }
+
+    private fun buildComposition(vib: Vibrator, kind: LightHapticKind): VibrationEffect? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val hasLowTick = vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+        val hasTick = vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)
+        val hasClick = vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)
+        if (!hasLowTick && !hasTick && !hasClick) return null
+
+        val lowTick = when {
+            hasLowTick -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+            hasTick -> VibrationEffect.Composition.PRIMITIVE_TICK
+            else -> VibrationEffect.Composition.PRIMITIVE_CLICK
+        }
+        val tick = when {
+            hasTick -> VibrationEffect.Composition.PRIMITIVE_TICK
+            hasLowTick -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+            else -> VibrationEffect.Composition.PRIMITIVE_CLICK
+        }
+        val click = when {
+            hasClick -> VibrationEffect.Composition.PRIMITIVE_CLICK
+            hasTick -> VibrationEffect.Composition.PRIMITIVE_TICK
+            else -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+        }
+
+        val comp = VibrationEffect.startComposition()
+        when (kind) {
+            LightHapticKind.WHEEL_TICK -> comp.addPrimitive(lowTick, 0.26f)
+            LightHapticKind.TAP_SOFT -> comp.addPrimitive(lowTick, 0.36f)
+            LightHapticKind.SELECT_BUS -> comp.addPrimitive(click, 0.64f)
+            LightHapticKind.SWITCH_STOP -> comp.addPrimitive(tick, 0.48f)
+            LightHapticKind.TOGGLE_ON -> {
+                comp.addPrimitive(lowTick, 0.34f)
+                comp.addPrimitive(click, 0.66f, 18)
+            }
+            LightHapticKind.TOGGLE_OFF -> comp.addPrimitive(lowTick, 0.38f)
+            LightHapticKind.FAVORITE_ADD -> {
+                comp.addPrimitive(tick, 0.50f)
+                comp.addPrimitive(click, 0.72f, 30)
+            }
+            LightHapticKind.SUCCESS -> {
+                comp.addPrimitive(tick, 0.46f)
+                comp.addPrimitive(click, 0.76f, 26)
+            }
+            LightHapticKind.SHEET_OPEN -> comp.addPrimitive(lowTick, 0.44f)
+            LightHapticKind.SHEET_CLOSE -> comp.addPrimitive(lowTick, 0.28f)
+            LightHapticKind.ALERT_NOTICE -> {
+                comp.addPrimitive(click, 0.74f)
+                comp.addPrimitive(click, 0.54f, 48)
             }
         }
-        LightHapticKind.TOGGLE_ON -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                HapticFeedbackConstants.CONFIRM
+        return comp.compose()
+    }
+
+    private fun buildWaveformFallback(vib: Vibrator, kind: LightHapticKind): VibrationEffect {
+        val ampControl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vib.hasAmplitudeControl()
+        fun oneShot(ms: Long, amp: Int): VibrationEffect =
+            VibrationEffect.createOneShot(ms, if (ampControl) amp.coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE)
+
+        fun wave(timings: LongArray, amps: IntArray): VibrationEffect =
+            if (ampControl) {
+                VibrationEffect.createWaveform(timings, amps, -1)
             } else {
-                HapticFeedbackConstants.VIRTUAL_KEY
+                VibrationEffect.createWaveform(timings, -1)
             }
-        }
-        LightHapticKind.TOGGLE_OFF -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                HapticFeedbackConstants.GESTURE_END
-            } else {
-                HapticFeedbackConstants.CLOCK_TICK
-            }
-        }
-        LightHapticKind.SHEET_OPEN -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                HapticFeedbackConstants.GESTURE_START
-            } else {
-                HapticFeedbackConstants.CONTEXT_CLICK
-            }
-        }
-        LightHapticKind.SHEET_CLOSE -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                HapticFeedbackConstants.GESTURE_END
-            } else {
-                HapticFeedbackConstants.CLOCK_TICK
-            }
-        }
-        LightHapticKind.ALERT_NOTICE -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                HapticFeedbackConstants.REJECT
-            } else {
-                HapticFeedbackConstants.LONG_PRESS
-            }
+
+        return when (kind) {
+            LightHapticKind.WHEEL_TICK -> oneShot(5L, 30)
+            LightHapticKind.TAP_SOFT -> oneShot(7L, 42)
+            LightHapticKind.SELECT_BUS -> oneShot(12L, 108)
+            LightHapticKind.SWITCH_STOP -> oneShot(9L, 72)
+            LightHapticKind.TOGGLE_ON -> wave(longArrayOf(0L, 6L, 18L, 12L), intArrayOf(0, 52, 0, 118))
+            LightHapticKind.TOGGLE_OFF -> oneShot(8L, 48)
+            LightHapticKind.FAVORITE_ADD -> wave(longArrayOf(0L, 9L, 28L, 14L), intArrayOf(0, 76, 0, 132))
+            LightHapticKind.SUCCESS -> wave(longArrayOf(0L, 8L, 24L, 14L), intArrayOf(0, 70, 0, 138))
+            LightHapticKind.SHEET_OPEN -> oneShot(9L, 58)
+            LightHapticKind.SHEET_CLOSE -> oneShot(6L, 36)
+            LightHapticKind.ALERT_NOTICE -> wave(longArrayOf(0L, 14L, 46L, 12L), intArrayOf(0, 138, 0, 96))
         }
     }
-    view.performHapticFeedback(constant)
+
+    private fun fallbackViewConstant(kind: LightHapticKind): Int = when (kind) {
+        LightHapticKind.WHEEL_TICK,
+        LightHapticKind.TAP_SOFT,
+        -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        LightHapticKind.SELECT_BUS -> HapticFeedbackConstants.CONTEXT_CLICK
+        LightHapticKind.SWITCH_STOP -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.SEGMENT_TICK
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        LightHapticKind.TOGGLE_ON,
+        LightHapticKind.FAVORITE_ADD,
+        LightHapticKind.SUCCESS,
+        -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        LightHapticKind.TOGGLE_OFF,
+        LightHapticKind.SHEET_CLOSE,
+        -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.GESTURE_END
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        LightHapticKind.SHEET_OPEN -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.GESTURE_START
+        } else {
+            HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        LightHapticKind.ALERT_NOTICE -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.REJECT
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+    }
+}
+
+/**
+ * Triggers a precision hardware haptic signature tailored for linear resonant actuators (HD haptics)
+ * via Android 11+ [VibrationEffect.Composition] primitives, with calibrated waveform and
+ * [View.performHapticFeedback] fallbacks while automatically respecting system settings.
+ */
+fun performLightHaptic(view: View, kind: LightHapticKind) {
+    ToBusHapticSynthesizer.play(view, kind)
 }

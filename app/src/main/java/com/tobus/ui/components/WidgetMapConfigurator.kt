@@ -1323,7 +1323,7 @@ private fun WidgetThemeModeSelector(
                             .background(autoDotColor, CircleShape),
                     )
                     Text(
-                        text = tr("Auto", "Auto"),
+                        text = tr("Tema di sistema", "System theme"),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (autoActive) FontWeight.Bold else FontWeight.Medium,
                         ),

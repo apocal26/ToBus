@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -20,23 +21,23 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.performLightHaptic
 
 /**
- * Material 3 Expressive Motion Scheme tokens.
+ * Material 3 Expressive Motion Scheme tokens calibrated to Pixel Android 16 physics.
  *
- * Follows Google's Material 3 Expressive physics model separating:
- * - **Spatial springs** (bouncy, lively overshoot for position, size, scale, shape morphing)
+ * Separates:
+ * - **Spatial springs** (balanced elastic response — crisp, lively, never rubbery/jittery)
  * - **Effects springs** (critically damped, zero overshoot for color, alpha, elevation tints)
  */
 object ExpressiveMotion {
 
-    // Spatial Springs (unmistakable playful M3 Expressive overshoot)
-    const val FAST_SPATIAL_DAMPING = 0.56f
-    const val FAST_SPATIAL_STIFFNESS = 820f
+    // Spatial Springs (balanced Pixel Android 16 elastic tuning)
+    const val FAST_SPATIAL_DAMPING = 0.66f
+    const val FAST_SPATIAL_STIFFNESS = 780f
 
-    const val DEFAULT_SPATIAL_DAMPING = 0.62f
-    const val DEFAULT_SPATIAL_STIFFNESS = 390f
+    const val DEFAULT_SPATIAL_DAMPING = 0.72f
+    const val DEFAULT_SPATIAL_STIFFNESS = 420f
 
-    const val SLOW_SPATIAL_DAMPING = 0.68f
-    const val SLOW_SPATIAL_STIFFNESS = 210f
+    const val SLOW_SPATIAL_DAMPING = 0.76f
+    const val SLOW_SPATIAL_STIFFNESS = 230f
 
     // Effects Springs (critically damped — zero overshoot)
     const val FAST_EFFECTS_STIFFNESS = 3800f
@@ -101,14 +102,16 @@ fun <T> expressiveDefaultEffects(visibilityThreshold: T? = null): FiniteAnimatio
     if (LocalToBusReducedMotion.current) snap() else ExpressiveMotion.defaultEffects(visibilityThreshold)
 
 /**
- * Tactile M3 Expressive press response with elastic squash-and-rebound physics.
+ * Tactile M3 Expressive press response combining balanced elastic compression
+ * with a native Material 3 tonal ripple state layer and HD haptic feedback.
  */
 fun Modifier.expressiveInteractive(
     interactionSource: MutableInteractionSource,
     enabled: Boolean = true,
-    pressedScale: Float = 0.94f,
+    pressedScale: Float = 0.96f,
     role: Role? = null,
     hapticKind: LightHapticKind? = LightHapticKind.TAP_SOFT,
+    showRipple: Boolean = true,
     onClick: () -> Unit,
 ): Modifier = composed {
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -126,7 +129,7 @@ fun Modifier.expressiveInteractive(
         }
         .clickable(
             interactionSource = interactionSource,
-            indication = null,
+            indication = if (showRipple) ripple(bounded = true) else null,
             enabled = enabled,
             role = role,
             onClick = {

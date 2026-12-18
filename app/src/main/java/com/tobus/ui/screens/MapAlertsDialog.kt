@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -72,8 +73,12 @@ import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.icons.ToBusIcons
@@ -245,6 +250,7 @@ internal fun GttAlertsDialog(
 
     val isExpressive = ToBusThemeTokens.isExpressive
     val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
     val highestHeaderStyle = remember(organized.selectedLineAlerts, organized.networkWideAlerts, isDarkSurface) {
         (organized.selectedLineAlerts.highestAlertCategory()
@@ -295,7 +301,7 @@ internal fun GttAlertsDialog(
                     AlertsScopeOption(
                         scope = AlertsScopeFilter.FAVORITES,
                         fullLabel = tr("Preferite", "Favorites"),
-                        compactLabel = tr("Pref.", "Favs"),
+                        compactLabel = tr("Pref", "Fav"),
                         count = allFavoritesCount,
                         accent = primaryAccent,
                         testTag = "alerts_scope_favorites",
@@ -461,12 +467,22 @@ internal fun GttAlertsDialog(
                 }
 
                 "empty_all" -> {
+                    val emptyShape = RoundedCornerShape(16.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp, vertical = 16.dp)
-                            .background(GlassRowFill, RoundedCornerShape(16.dp))
-                            .border(0.85.dp, GlassRowBorder, RoundedCornerShape(16.dp))
+                            .then(
+                                if (isExpressive) {
+                                    Modifier
+                                        .background(GlassRowFill, emptyShape)
+                                        .border(0.85.dp, GlassRowBorder, emptyShape)
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, emptyShape)
+                                        .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, emptyShape)
+                                },
+                            )
                             .padding(16.dp),
                     ) {
                         Text(
@@ -528,14 +544,28 @@ internal fun GttAlertsDialog(
                             // Spacer lives inside AnimatedVisibility so vertical collapse glides smoothly down to 0px
                             AnimatedVisibility(
                                 visible = categoryCounts.size >= 2,
-                                enter = fadeIn(tween(170, easing = FastOutSlowInEasing)) +
+                                enter = fadeIn(
+                                    if (!isExpressive && !isReducedMotion) LiquidGlassMotion.silkyEffects(180)
+                                    else tween(170, easing = FastOutSlowInEasing),
+                                ) +
                                     expandVertically(
-                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f),
+                                        animationSpec = if (!isExpressive && !isReducedMotion) {
+                                            LiquidGlassMotion.silkySpatial()
+                                        } else {
+                                            spring(dampingRatio = 0.88f, stiffness = 460f)
+                                        },
                                         expandFrom = Alignment.Top,
                                     ),
-                                exit = fadeOut(tween(115, easing = FastOutSlowInEasing)) +
+                                exit = fadeOut(
+                                    if (!isExpressive && !isReducedMotion) LiquidGlassMotion.silkyEffects(130)
+                                    else tween(115, easing = FastOutSlowInEasing),
+                                ) +
                                     shrinkVertically(
-                                        animationSpec = spring(dampingRatio = 0.90f, stiffness = 480f),
+                                        animationSpec = if (!isExpressive && !isReducedMotion) {
+                                            LiquidGlassMotion.silkySpatial()
+                                        } else {
+                                            spring(dampingRatio = 0.90f, stiffness = 480f)
+                                        },
                                         shrinkTowards = Alignment.Top,
                                     ),
                                 label = "alerts_category_strip_visibility",
@@ -598,12 +628,24 @@ internal fun GttAlertsDialog(
                         AnimatedContent(
                             targetState = viewportKey,
                             transitionSpec = {
-                                (fadeIn(tween(175, easing = FastOutSlowInEasing)) +
+                                (fadeIn(
+                                    if (!isExpressive && !isReducedMotion) LiquidGlassMotion.silkyEffects(185)
+                                    else tween(175, easing = FastOutSlowInEasing),
+                                ) +
                                     slideInVertically(
-                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f),
+                                        animationSpec = if (!isExpressive && !isReducedMotion) {
+                                            LiquidGlassMotion.silkySpatial()
+                                        } else {
+                                            spring(dampingRatio = 0.86f, stiffness = 460f)
+                                        },
                                         initialOffsetY = { 16 },
                                     ))
-                                    .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
+                                    .togetherWith(
+                                        fadeOut(
+                                            if (!isExpressive && !isReducedMotion) LiquidGlassMotion.silkyEffects(120)
+                                            else tween(110, easing = FastOutSlowInEasing),
+                                        ),
+                                    )
                                     .using(SizeTransform(clip = false))
                             },
                             modifier = Modifier
@@ -612,6 +654,7 @@ internal fun GttAlertsDialog(
                             label = "gtt_alerts_viewport",
                         ) { target ->
                             if (!target.hasVisible) {
+                                val emptyFilteredShape = RoundedCornerShape(16.dp)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -621,8 +664,17 @@ internal fun GttAlertsDialog(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(GlassRowFill, RoundedCornerShape(16.dp))
-                                            .border(0.85.dp, GlassRowBorder, RoundedCornerShape(16.dp))
+                                            .then(
+                                                if (isExpressive) {
+                                                    Modifier
+                                                        .background(GlassRowFill, emptyFilteredShape)
+                                                        .border(0.85.dp, GlassRowBorder, emptyFilteredShape)
+                                                } else {
+                                                    Modifier
+                                                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, emptyFilteredShape)
+                                                        .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, emptyFilteredShape)
+                                                },
+                                            )
                                             .padding(16.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
@@ -639,6 +691,7 @@ internal fun GttAlertsDialog(
                                         )
                                         if (target.scope != AlertsScopeFilter.ALL || target.category != null || searchQuery.isNotEmpty()) {
                                             val resetInt = remember { MutableInteractionSource() }
+                                            val resetShape = RoundedCornerShape(999.dp)
                                             Box(
                                                 modifier = Modifier
                                                     .heightIn(min = 40.dp)
@@ -652,8 +705,18 @@ internal fun GttAlertsDialog(
                                                         selectedCategory = null
                                                         searchQuery = ""
                                                     }
-                                                    .background(GlassRowActiveFill, RoundedCornerShape(999.dp))
-                                                    .border(0.9.dp, GlassRowActiveBorder, RoundedCornerShape(999.dp))
+                                                    .clip(resetShape)
+                                                    .background(GlassRowActiveFill, resetShape)
+                                                    .then(
+                                                        if (isExpressive) {
+                                                            Modifier.border(0.9.dp, GlassRowActiveBorder, resetShape)
+                                                        } else {
+                                                            Modifier
+                                                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, resetShape)
+                                                                .border(0.95.dp, LiquidGlassBrushes.TrackRimBrush, resetShape)
+                                                                .liquidGlassSpecularPress(resetInt)
+                                                        },
+                                                    )
                                                     .padding(horizontal = 14.dp, vertical = 8.dp)
                                                     .testTag("alerts_reset_filters_button"),
                                                 contentAlignment = Alignment.Center,

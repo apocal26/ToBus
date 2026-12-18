@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -80,11 +81,11 @@ private data class DynamicIslandTargetSize(
     val isExpanded: Boolean,
 )
 
-private val IslandOpenSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 410f)
-private val IslandCloseSpring = spring<Float>(dampingRatio = 0.74f, stiffness = 435f)
-private val IslandResizeSpring = spring<Float>(dampingRatio = 0.76f, stiffness = 400f)
+private val IslandOpenSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 405f)
+private val IslandCloseSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 385f)
+private val IslandResizeSpring = spring<Float>(dampingRatio = 0.84f, stiffness = 400f)
 private val ExpressiveIslandOpenSpring = ExpressiveMotion.defaultSpatial<Float>()
-private val ExpressiveIslandCloseSpring = ExpressiveMotion.fastSpatial<Float>()
+private val ExpressiveIslandCloseSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 385f)
 private val ExpressiveIslandResizeSpring = ExpressiveMotion.defaultSpatial<Float>()
 
 /**
@@ -158,23 +159,24 @@ fun DynamicIslandMorphContainer(
             Animatable(if (isExpanded && !animateInitialExpand) 1f else 0f)
         }
         val dragOffsetY = remember { Animatable(0f) }
+        var isDraggingHandle by remember { mutableStateOf(false) }
         val isReducedMotion = LocalToBusReducedMotion.current
         val latestIsReducedMotion by rememberUpdatedState(isReducedMotion)
         val latestAnimateInitialExpand by rememberUpdatedState(animateInitialExpand)
         val latestDockWidthPx by rememberUpdatedState(dockWidthPx)
         val latestDockHeightPx by rememberUpdatedState(dockHeightPx)
-        val dismissThresholdPx = remember(density) { with(density) { 72.dp.toPx() } }
-        val flingVelocityThresholdPx = remember(density) { with(density) { 880.dp.toPx() } }
-        val minFlingDragPx = remember(density) { with(density) { 18.dp.toPx() } }
+        val dismissThresholdPx = remember(density) { with(density) { 84.dp.toPx() } }
+        val flingVelocityThresholdPx = remember(density) { with(density) { 1180.dp.toPx() } }
+        val minFlingDragPx = remember(density) { with(density) { 26.dp.toPx() } }
         val targetSizeFlow = remember { MutableStateFlow<DynamicIslandTargetSize?>(null) }
         var sizeSettledTick by remember { mutableIntStateOf(0) }
 
         LaunchedEffect(isExpanded, isReducedMotion) {
-            if (!isExpanded && dragOffsetY.value != 0f) {
+            if (!isExpanded && dragOffsetY.value != 0f && !dragOffsetY.isRunning) {
                 if (isReducedMotion) {
                     dragOffsetY.snapTo(0f)
                 } else {
-                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 560f))
+                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.90f, stiffness = 360f))
                 }
             } else if (isExpanded && dragOffsetY.value != 0f) {
                 dragOffsetY.snapTo(0f)
@@ -296,7 +298,7 @@ fun DynamicIslandMorphContainer(
                         } else {
                             dockAlphaAnim.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
                             )
                         }
                     }
@@ -307,7 +309,7 @@ fun DynamicIslandMorphContainer(
                     } else {
                         inspectorAlphaAnim.animateTo(
                             targetValue = 1f,
-                            animationSpec = tween(durationMillis = 190, delayMillis = 45, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = 185, delayMillis = 36, easing = FastOutSlowInEasing),
                         )
                     }
                 }
@@ -318,7 +320,7 @@ fun DynamicIslandMorphContainer(
                     } else {
                         inspectorAlphaAnim.animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 105, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
                         )
                     }
                 }
@@ -329,7 +331,7 @@ fun DynamicIslandMorphContainer(
                         } else {
                             dockAlphaAnim.animateTo(
                                 targetValue = 1f,
-                                animationSpec = tween(durationMillis = 175, delayMillis = 75, easing = FastOutSlowInEasing),
+                                animationSpec = tween(durationMillis = 165, delayMillis = 32, easing = FastOutSlowInEasing),
                             )
                         }
                     }
@@ -423,17 +425,15 @@ fun DynamicIslandMorphContainer(
         )
         val sheenAlpha by animateFloatAsState(
             targetValue = when {
-                isExpressive && isExpanded && accentTint != null -> if (isDarkSurface) 0.14f else 0.10f
-                isExpressive && isExpanded -> if (isDarkSurface) 0.08f else 0.05f
                 isExpressive -> 0f
                 isExpanded -> {
                     if (accentTint != null) {
-                        if (isLightBasemap) 0.16f else 0.12f
+                        if (isLightBasemap) 0.17f else 0.13f
                     } else {
-                        if (isLightBasemap) 0.13f else 0.09f
+                        if (isLightBasemap) 0.14f else 0.10f
                     }
                 }
-                else -> 0f
+                else -> 0.08f
             },
             animationSpec = floatAnimSpec,
             label = "island_sheen_alpha",
@@ -512,23 +512,22 @@ fun DynamicIslandMorphContainer(
             if (isExpanded && onSwipeDismiss != null) {
                 Modifier.pointerInput(dismissThresholdPx, isReducedMotion) {
                     var velocityTracker: VelocityTracker? = null
-                    var accumulatedRawY = 0f
                     var currentDragY = 0f
                     detectVerticalDragGestures(
                         onDragStart = {
+                            isDraggingHandle = true
                             velocityTracker = VelocityTracker()
-                            accumulatedRawY = 0f
                             currentDragY = dragOffsetY.value.coerceAtLeast(0f)
                         },
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()
-                            accumulatedRawY += dragAmount
-                            velocityTracker?.addPosition(change.uptimeMillis, Offset(0f, accumulatedRawY))
-                            val resistance = if (currentDragY > dismissThresholdPx) 0.42f else 0.88f
+                            val resistance = if (currentDragY > dismissThresholdPx) 0.38f else 0.86f
                             currentDragY = (currentDragY + dragAmount * resistance).coerceAtLeast(0f)
+                            velocityTracker?.addPosition(change.uptimeMillis, Offset(0f, currentDragY))
                             scope.launch { dragOffsetY.snapTo(currentDragY) }
                         },
                         onDragEnd = {
+                            isDraggingHandle = false
                             val vy = velocityTracker?.calculateVelocity()?.y ?: 0f
                             velocityTracker = null
                             val dragged = currentDragY
@@ -538,21 +537,27 @@ fun DynamicIslandMorphContainer(
                                 performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
                                 latestOnSwipeDismiss?.invoke()
                             }
+                            val settleSpec = if (shouldDismiss) {
+                                spring<Float>(dampingRatio = 0.90f, stiffness = 360f)
+                            } else {
+                                spring<Float>(dampingRatio = 0.82f, stiffness = 430f)
+                            }
                             scope.launch {
                                 if (isReducedMotion) {
                                     dragOffsetY.snapTo(0f)
                                 } else {
-                                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 560f))
+                                    dragOffsetY.animateTo(0f, animationSpec = settleSpec)
                                 }
                             }
                         },
                         onDragCancel = {
+                            isDraggingHandle = false
                             velocityTracker = null
                             scope.launch {
                                 if (isReducedMotion) {
                                     dragOffsetY.snapTo(0f)
                                 } else {
-                                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.92f, stiffness = 560f))
+                                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 430f))
                                 }
                             }
                         },
@@ -564,15 +569,16 @@ fun DynamicIslandMorphContainer(
         }
 
         val expressiveShadowPx = with(density) { (if (isExpanded) 16.dp else 11.dp).toPx() }
+        val glassShadowPx = with(density) {
+            (if (isExpanded) LiquidGlassElevation.DockExpanded else LiquidGlassElevation.DockCollapsed).toPx()
+        }
         Layout(
             modifier = Modifier
                 .graphicsLayer {
                     alpha = shellAlphaAnim.value.coerceIn(0f, 1f)
-                    if (isExpressive) {
-                        shadowElevation = expressiveShadowPx * alpha
-                        shape = shellShape
-                        clip = true
-                    }
+                    shadowElevation = if (isExpressive) expressiveShadowPx else glassShadowPx
+                    shape = shellShape
+                    clip = true
                     val dragPx = dragOffsetY.value.coerceAtLeast(0f)
                     if (dragPx > 0.01f) {
                         val dragFrac = (dragPx / dismissThresholdPx).coerceIn(0f, 1f)
@@ -587,9 +593,7 @@ fun DynamicIslandMorphContainer(
                     if (isExpressive) {
                         Modifier.background(surfaceTopColor)
                     } else {
-                        Modifier
-                            .clip(shellShape)
-                            .background(surfaceBrush!!)
+                        Modifier.background(surfaceBrush!!)
                     },
                 )
                 .then(
@@ -602,7 +606,7 @@ fun DynamicIslandMorphContainer(
                 .then(
                     when {
                         isExpressive -> Modifier.border(
-                            width = 1.dp,
+                            width = expressiveInspectorChrome.borderWidth,
                             color = expressiveBorderColor,
                             shape = shellShape,
                         )
@@ -669,6 +673,20 @@ fun DynamicIslandMorphContainer(
                         CompositionLocalProvider(LocalDynamicIslandHeaderDragModifier provides swipeDragModifier) {
                             if (onSwipeDismiss != null) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
+                                    val glassHandleWidth by animateDpAsState(
+                                        targetValue = if (isDraggingHandle) 48.dp else 36.dp,
+                                        animationSpec = liquidGlassFastSpec(),
+                                        label = "island_glass_handle_width",
+                                    )
+                                    val glassHandleColor by animateColorAsState(
+                                        targetValue = when {
+                                            isDraggingHandle -> Color.White.copy(alpha = 0.78f)
+                                            isLightBasemap -> Color.White.copy(alpha = 0.46f)
+                                            else -> Color.White.copy(alpha = 0.34f)
+                                        },
+                                        animationSpec = liquidGlassEffectsSpec(160),
+                                        label = "island_glass_handle_color",
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -678,7 +696,7 @@ fun DynamicIslandMorphContainer(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .width(if (isExpressive) 40.dp else 36.dp)
+                                                .width(if (isExpressive) 40.dp else glassHandleWidth)
                                                 .height(4.dp)
                                                 .background(
                                                     color = if (isExpressive) {
@@ -692,7 +710,7 @@ fun DynamicIslandMorphContainer(
                                                             colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
                                                         }
                                                     } else {
-                                                        Color.White.copy(alpha = if (isLightBasemap) 0.44f else 0.32f)
+                                                        glassHandleColor
                                                     },
                                                     shape = CircleShape,
                                                 ),

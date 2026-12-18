@@ -101,10 +101,14 @@ import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveMotion
+import androidx.compose.animation.animateColorAsState
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.glassSpring
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassFastSpec
 import com.tobus.ui.glass.performLightHaptic
 import androidx.compose.ui.platform.LocalView
 import com.tobus.ui.theme.GlassPillBorder
@@ -115,7 +119,10 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.UserLocationState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val SheetTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val ExpressiveSheetTopShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
@@ -123,10 +130,10 @@ private val ExpressiveSheetTopShape = RoundedCornerShape(topStart = 32.dp, topEn
 // over the OpenGL MapView while keeping the crisp Liquid Glass top rim & frosted cards.
 private val SheetOpaqueContainerColor = Color(0xFF0E111A)
 private val SheetHeaderTopWash = Brush.verticalGradient(
-    colors = listOf(Color(0x16FFFFFF), Color.Transparent),
+    colors = listOf(Color(0x1CFFFFFF), Color(0x06FFFFFF), Color.Transparent),
 )
 private val SheetTopRimBrush = Brush.verticalGradient(
-    colors = listOf(Color(0x38FFFFFF), Color(0x10FFFFFF), Color.Transparent),
+    colors = listOf(Color(0x46FFFFFF), Color(0x14FFFFFF), Color.Transparent),
 )
 
 internal fun moveFavoriteLineByStep(
@@ -215,6 +222,19 @@ fun LinePickerSheet(
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (stopSearchResults.isEmpty()) {
+            // Brief yield so the sheet opening spring settles cleanly before pre-warming stops.
+            delay(110L)
+            val withFilter = onSearchStopsWithFilter
+            if (withFilter != null) {
+                withFilter(stopQuery, stopFilter)
+            } else {
+                onSearchStops(stopQuery)
+            }
+        }
+    }
+
     LaunchedEffect(activeTab, stopQuery, stopFilter) {
         if (activeTab == PickerTab.STOPS) {
             val withFilter = onSearchStopsWithFilter
@@ -253,6 +273,38 @@ fun LinePickerSheet(
         }.filter { it.isNotEmpty() }.distinct()
     }
     val favoriteSet = remember(favoriteCodesNormalized) { favoriteCodesNormalized.toSet() }
+    val trimmedStopQuery = remember(stopQuery) { stopQuery.trim() }
+    val userLatForPrecompute = userLocation?.lat
+    val userLonForPrecompute = userLocation?.lon
+    var precomputedStopHubs by remember { mutableStateOf<List<StopHubUiModel>?>(null) }
+    LaunchedEffect(
+        stopSearchResults,
+        trimmedStopQuery,
+        selectedLine,
+        favoriteSet,
+        favoriteStopIds,
+        stopFilter,
+        userLatForPrecompute,
+        userLonForPrecompute,
+    ) {
+        if (stopSearchResults.isEmpty()) {
+            precomputedStopHubs = emptyList()
+        } else {
+            val grouped = withContext(Dispatchers.Default) {
+                StopSearchGrouping.groupStopsIntoHubs(
+                    entries = stopSearchResults,
+                    query = trimmedStopQuery,
+                    selectedLine = selectedLine,
+                    favoriteLines = favoriteSet,
+                    favoriteStopIds = favoriteStopIds,
+                    filterMode = stopFilter,
+                    userLat = userLatForPrecompute,
+                    userLon = userLonForPrecompute,
+                )
+            }
+            precomputedStopHubs = grouped
+        }
+    }
     val favoriteSummaries = remember(favoriteCodesNormalized, activeByCode, matchesLineQuery) {
         favoriteCodesNormalized
             .filter { code -> matchesLineQuery(code) }
@@ -274,15 +326,17 @@ fun LinePickerSheet(
     val regularLines = remember(filteredLines, favoriteSet) {
         filteredLines.filterNot { favoriteSet.contains(it.lineCode.uppercase()) }
     }
-    val activeRegularLines = remember(regularLines) {
-        regularLines.filter {
-            it.activeVehicleCount > 0 || GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode)
+    val (activeRegularLines, inactiveRegularLines) = remember(regularLines) {
+        val active = ArrayList<LineSummary>(regularLines.size)
+        val inactive = ArrayList<LineSummary>(regularLines.size)
+        for (item in regularLines) {
+            if (item.activeVehicleCount > 0 || GtfsRtProtobufParser.isNonLiveTrackedLine(item.lineCode)) {
+                active.add(item)
+            } else {
+                inactive.add(item)
+            }
         }
-    }
-    val inactiveRegularLines = remember(regularLines) {
-        regularLines.filter {
-            it.activeVehicleCount == 0 && !GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode)
-        }
+        active to inactive
     }
     // When live telemetry is active, keep 0-vehicle lines cleanly tucked in a dedicated bottom
     // section (while keeping METRO always visible among active lines); when offline/catalog-only
@@ -362,26 +416,10 @@ fun LinePickerSheet(
         val isCompactStopsHeader = activeTab == PickerTab.STOPS && !isInitialSetup
         val isCompactTypingMode = activeTab == PickerTab.STOPS && (isImeVisible || isTightHeight) && !isInitialSetup
 
-        val sheetTopPadding by animateDpAsState(
-            targetValue = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp,
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
-            label = "sheet_top_padding",
-        )
-        val sheetHeightFraction by animateFloatAsState(
-            targetValue = if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f,
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
-            label = "sheet_height_fraction",
-        )
-        val typingTopSpacer by animateDpAsState(
-            targetValue = if (isCompactTypingMode) 10.dp else 0.dp,
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
-            label = "typing_top_spacer",
-        )
-        val postSearchSpacer by animateDpAsState(
-            targetValue = if (activeTab == PickerTab.STOPS) 8.dp else 12.dp,
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
-            label = "post_search_spacer",
-        )
+        val sheetTopPadding = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp
+        val sheetHeightFraction = if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f
+        val typingTopSpacer = if (isCompactTypingMode) 10.dp else 0.dp
+        val postSearchSpacer = if (activeTab == PickerTab.STOPS) 8.dp else 12.dp
 
         val isExpressive = ToBusThemeTokens.isExpressive
         val colorScheme = MaterialTheme.colorScheme
@@ -391,7 +429,7 @@ fun LinePickerSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (isExpressive) colorScheme.scrim.copy(alpha = 0.48f) else Color(0xA6000000))
+                .background(if (isExpressive) colorScheme.scrim.copy(alpha = 0.56f) else Color(0xDC05070D))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -474,7 +512,7 @@ fun LinePickerSheet(
                                                     } else {
                                                         headerDragOffsetY.animateTo(
                                                             0f,
-                                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else glassSpring(),
+                                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
                                                         )
                                                     }
                                                 }
@@ -487,7 +525,7 @@ fun LinePickerSheet(
                                                 } else {
                                                     headerDragOffsetY.animateTo(
                                                         0f,
-                                                        animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else glassSpring(),
+                                                        animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
                                                     )
                                                 }
                                             }
@@ -506,14 +544,25 @@ fun LinePickerSheet(
                         ),
                 ) {
                 if (!isInitialSetup) {
+                    val isDraggingHeader by remember { derivedStateOf { headerDragOffsetY.value > 2f } }
+                    val glassHandleWidth by animateDpAsState(
+                        targetValue = if (isDraggingHeader) 52.dp else 40.dp,
+                        animationSpec = liquidGlassFastSpec(),
+                        label = "picker_glass_handle_w",
+                    )
+                    val glassHandleColor by animateColorAsState(
+                        targetValue = if (isDraggingHeader) Color(0xB8FFFFFF) else Color(0x4EFFFFFF),
+                        animationSpec = liquidGlassEffectsSpec(160),
+                        label = "picker_glass_handle_c",
+                    )
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
                             .padding(bottom = if (isCompactStopsHeader) 6.dp else 10.dp)
-                            .width(if (isExpressive) 38.dp else 40.dp)
+                            .width(if (isExpressive) 38.dp else glassHandleWidth)
                             .height(4.dp)
                             .background(
-                                if (isExpressive) colorScheme.onSurfaceVariant.copy(alpha = 0.40f) else Color(0x45FFFFFF),
+                                if (isExpressive) colorScheme.onSurfaceVariant.copy(alpha = 0.40f) else glassHandleColor,
                                 CircleShape,
                             ),
                     )
@@ -710,10 +759,10 @@ fun LinePickerSheet(
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         shape = PillShape,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = RegularTileFill,
+                            focusedContainerColor = if (isExpressive) RegularTileFill else Color(0xFF1D2434),
                             unfocusedContainerColor = RegularTileFill,
-                            focusedBorderColor = primaryAccent.copy(alpha = 0.72f),
-                            unfocusedBorderColor = GlassPillBorder,
+                            focusedBorderColor = primaryAccent.copy(alpha = if (isExpressive) 0.72f else 0.86f),
+                            unfocusedBorderColor = if (isExpressive) GlassPillBorder else Color(0x2EFFFFFF),
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextBody,
                             cursorColor = primaryAccent,
@@ -764,10 +813,10 @@ fun LinePickerSheet(
                         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         shape = PillShape,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = RegularTileFill,
+                            focusedContainerColor = if (isExpressive) RegularTileFill else Color(0xFF1D2434),
                             unfocusedContainerColor = RegularTileFill,
-                            focusedBorderColor = secondaryAccent.copy(alpha = 0.72f),
-                            unfocusedBorderColor = GlassPillBorder,
+                            focusedBorderColor = secondaryAccent.copy(alpha = if (isExpressive) 0.72f else 0.86f),
+                            unfocusedBorderColor = if (isExpressive) GlassPillBorder else Color(0x2EFFFFFF),
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextBody,
                             cursorColor = secondaryAccent,
@@ -909,25 +958,14 @@ fun LinePickerSheet(
 
             Spacer(modifier = Modifier.height(postSearchSpacer))
 
-            // Scrollable content owns 100% of remaining vertical space with smooth directional tab cross-slide.
-            AnimatedContent(
-                targetState = activeTab,
+            // Scrollable content owns 100% of remaining vertical space cleanly without mounting
+            // both heavy LazyColumns simultaneously during tab switches.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                transitionSpec = {
-                    val toStops = targetState == PickerTab.STOPS
-                    val enterSlide = slideInHorizontally(
-                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
-                    ) { width -> if (toStops) width / 18 else -width / 18 }
-                    val exitSlide = slideOutHorizontally(
-                        animationSpec = tween(durationMillis = 120),
-                    ) { width -> if (toStops) -width / 18 else width / 18 }
-                    (enterSlide + fadeIn(tween(165))).togetherWith(exitSlide + fadeOut(tween(105)))
-                },
-                label = "picker_body_tab_swap",
-            ) { bodyTab ->
-            if (bodyTab == PickerTab.LINES) {
+            ) {
+            if (activeTab == PickerTab.LINES) {
                 if (favoriteSummaries.isEmpty() && regularLines.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -1046,25 +1084,59 @@ fun LinePickerSheet(
                     BoxWithConstraints(
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        val tileStyleCache = rememberLineTileStyleCache()
                         val columnCount = remember(maxWidth, isTabletWide) {
                             ((maxWidth - (horizontalPad * 2) + 10.dp) / 104.dp).toInt().coerceIn(3, if (isTabletWide) 7 else 5)
                         }
-                        val favoriteRows = remember(favoriteSummaries, columnCount) {
+                        val favoriteRows = remember(favoriteSummaries, columnCount, isGlobalLineCountsUpstreamEmpty) {
                             favoriteSummaries.chunked(columnCount).mapIndexed { rowIdx, row ->
-                                LineRowItems(key = "fav_row_$rowIdx", items = row)
+                                val nonLive = row.map {
+                                    GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) && it.activeVehicleCount == 0
+                                }
+                                val labels = row.mapIndexed { idx, item ->
+                                    formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty)
+                                }
+                                LineRowItems(
+                                    key = "fav_row_$rowIdx",
+                                    items = row,
+                                    countLabels = labels,
+                                    isNonLiveFlags = nonLive,
+                                )
                             }
                         }
-                        val regularRows = remember(primaryRegularLines, columnCount) {
+                        val regularRows = remember(primaryRegularLines, columnCount, isGlobalLineCountsUpstreamEmpty) {
                             primaryRegularLines.chunked(columnCount).map { row ->
-                                LineRowItems(key = "reg_row_${row.first().lineCode}", items = row)
+                                val nonLive = row.map {
+                                    GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) && it.activeVehicleCount == 0
+                                }
+                                val labels = row.mapIndexed { idx, item ->
+                                    formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty)
+                                }
+                                LineRowItems(
+                                    key = "reg_row_${row.first().lineCode}",
+                                    items = row,
+                                    countLabels = labels,
+                                    isNonLiveFlags = nonLive,
+                                )
                             }
                         }
-                        val inactiveRows = remember(bottomInactiveLines, columnCount, isInactiveExpanded) {
+                        val inactiveRows = remember(bottomInactiveLines, columnCount, isInactiveExpanded, isGlobalLineCountsUpstreamEmpty) {
                             if (!isInactiveExpanded) {
                                 emptyList()
                             } else {
                                 bottomInactiveLines.chunked(columnCount).map { row ->
-                                    LineRowItems(key = "inact_row_${row.first().lineCode}", items = row)
+                                    val nonLive = row.map {
+                                        GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) && it.activeVehicleCount == 0
+                                    }
+                                    val labels = row.mapIndexed { idx, item ->
+                                        formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty)
+                                    }
+                                    LineRowItems(
+                                        key = "inact_row_${row.first().lineCode}",
+                                        items = row,
+                                        countLabels = labels,
+                                        isNonLiveFlags = nonLive,
+                                    )
                                 }
                             }
                         }
@@ -1075,9 +1147,12 @@ fun LinePickerSheet(
                                 latestOnDismiss()
                             }
                         }
-                        val toggleFavoriteStable = remember(view, favoriteSet) {
+                        val latestFavoriteSet by rememberUpdatedState(favoriteSet)
+                        val latestCanReorderFavorites by rememberUpdatedState(canReorderFavorites)
+                        val latestReorderingLineCode by rememberUpdatedState(reorderingLineCode)
+                        val toggleFavoriteStable = remember(view) {
                             { code: String ->
-                                val wasFav = favoriteSet.contains(code.uppercase())
+                                val wasFav = latestFavoriteSet.contains(code.uppercase())
                                 performLightHaptic(
                                     view,
                                     if (!wasFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
@@ -1085,10 +1160,10 @@ fun LinePickerSheet(
                                 latestOnToggleFavoriteLine(code)
                             }
                         }
-                        val pickFavoriteForReorder = remember(view, canReorderFavorites) {
+                        val pickFavoriteForReorder = remember(view) {
                             { code: String ->
-                                if (canReorderFavorites) {
-                                    val entering = reorderingLineCode == null
+                                if (latestCanReorderFavorites) {
+                                    val entering = latestReorderingLineCode == null
                                     performLightHaptic(
                                         view,
                                         if (entering) LightHapticKind.TOGGLE_ON else LightHapticKind.TAP_SOFT,
@@ -1186,6 +1261,7 @@ fun LinePickerSheet(
                                         favoriteOrderMap = favoriteOrderMap,
                                         starPath = sharedStarPath,
                                         starOutlineStroke = sharedStarOutlineStroke,
+                                        styleCache = tileStyleCache,
                                         onSelectLine = selectAndDismiss,
                                         onToggleFavorite = toggleFavoriteStable,
                                         onLongPressFavorite = if (canReorderFavorites) pickFavoriteForReorder else null,
@@ -1220,6 +1296,7 @@ fun LinePickerSheet(
                                     isGlobalCountsUnavailable = isGlobalLineCountsUpstreamEmpty,
                                     starPath = sharedStarPath,
                                     starOutlineStroke = sharedStarOutlineStroke,
+                                    styleCache = tileStyleCache,
                                     onSelectLine = selectAndDismiss,
                                     onToggleFavorite = toggleFavoriteStable,
                                 )
@@ -1256,6 +1333,7 @@ fun LinePickerSheet(
                                             isInactiveRow = true,
                                             starPath = sharedStarPath,
                                             starOutlineStroke = sharedStarOutlineStroke,
+                                            styleCache = tileStyleCache,
                                             onSelectLine = selectAndDismiss,
                                             onToggleFavorite = toggleFavoriteStable,
                                         )
@@ -1289,6 +1367,7 @@ fun LinePickerSheet(
                     isTabletWide = isTabletWide,
                     isImeVisible = isImeVisible || isTightHeight,
                     onRequestUserLocation = onRequestUserLocation,
+                    precomputedHubs = precomputedStopHubs,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

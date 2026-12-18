@@ -39,8 +39,10 @@ import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
@@ -93,6 +95,8 @@ fun ConfigBackupImportDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
@@ -149,11 +153,20 @@ fun ConfigBackupImportDialog(
                 )
             }
 
+            val summaryShape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
+            val dividerColor = if (isExpressive) cs.outlineVariant.copy(alpha = 0.45f) else GlassBandBorder
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(16.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(16.dp))
+                    .then(
+                        if (isExpressive) {
+                            Modifier.background(cs.surfaceContainerLow, summaryShape)
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, summaryShape)
+                                .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, summaryShape)
+                        },
+                    )
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -161,7 +174,7 @@ fun ConfigBackupImportDialog(
                     label = tr("Data backup", "Backup date"),
                     value = formattedDate,
                 )
-                HorizontalDivider(color = GlassBandBorder)
+                HorizontalDivider(color = dividerColor)
                 BackupSummaryRow(
                     label = tr("Linea attiva", "Active line"),
                     value = summary.selectedLine.ifBlank { tr("Nessuna", "None") },
@@ -178,7 +191,7 @@ fun ConfigBackupImportDialog(
                     label = tr("Avvisi di arrivo", "Arrival alerts"),
                     value = summary.alertRulesCount.toString(),
                 )
-                HorizontalDivider(color = GlassBandBorder)
+                HorizontalDivider(color = dividerColor)
                 BackupSummaryRow(
                     label = tr("Impostazioni", "Settings"),
                     value = tr("Mappa, tema, widget e fonti", "Map, theme, widgets & sources"),
@@ -199,14 +212,24 @@ fun ConfigBackupImportDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val cancelInt = remember { MutableInteractionSource() }
+                val pillShape = RoundedCornerShape(999.dp)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .glassInteractive(cancelInt, enableHoverScale = false, onClick = dismissModal)
-                        .background(GlassPillFill, RoundedCornerShape(999.dp))
-                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                        .clip(pillShape)
+                        .background(if (isExpressive) cs.secondaryContainer else GlassPillFill, pillShape)
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                                    .border(1.dp, LiquidGlassBrushes.TrackRimBrush, pillShape)
+                                    .liquidGlassSpecularPress(cancelInt)
+                            },
+                        )
+                        .glassInteractive(cancelInt, hapticKind = null, enableHoverScale = false, onClick = dismissModal)
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .testTag("backup_import_cancel_button"),
                     contentAlignment = Alignment.Center,
@@ -214,7 +237,7 @@ fun ConfigBackupImportDialog(
                     Text(
                         text = tr("Annulla", "Cancel"),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextBody,
+                        color = if (isExpressive) cs.onSecondaryContainer else TextBody,
                     )
                 }
 
@@ -223,14 +246,24 @@ fun ConfigBackupImportDialog(
                     modifier = Modifier
                         .weight(1.1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(pillShape)
+                        .background(primaryAccent, pillShape)
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                                    .border(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush, pillShape)
+                                    .liquidGlassSpecularPress(confirmInt, tint = Color.White, pressAlpha = 0.24f)
+                            },
+                        )
                         .glassInteractive(
                             interactionSource = confirmInt,
-                            hapticKind = LightHapticKind.TAP_SOFT,
+                            hapticKind = LightHapticKind.SUCCESS,
                             enableHoverScale = false,
                             onClick = onConfirm,
                         )
-                        .background(primaryAccent, RoundedCornerShape(999.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .testTag("backup_import_confirm_button"),
                     contentAlignment = Alignment.Center,

@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -20,8 +19,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,7 +49,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -62,7 +61,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.StopSearchEntry
@@ -116,10 +114,11 @@ internal fun StopSearchTabletMasterDetailContent(
     onToggleFavoriteStop: (TransitStop) -> Unit,
     onClearRecentStops: () -> Unit,
     modifier: Modifier = Modifier,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
 ) {
     val view = LocalView.current
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val primaryAccent = styleCache.primaryAccent
+    val secondaryAccent = styleCache.secondaryAccent
     val totalPolesCount = remember(hubs) { hubs.sumOf { it.poles.size } }
 
     // Default to the actual #1 top result so left list & right inspector always stay visually aligned.
@@ -175,6 +174,7 @@ internal fun StopSearchTabletMasterDetailContent(
                         horizontalPadding = 24.dp,
                         onSelectStop = onSelectStop,
                         onToggleFavoriteStop = onToggleFavoriteStop,
+                        styleCache = styleCache,
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                 }
@@ -271,22 +271,13 @@ internal fun StopSearchTabletMasterDetailContent(
                     ) { idx ->
                         val hub = hubs[idx]
                         val isSelected = hub.groupKey == activeHub?.groupKey
-                        val itemAnimModifier = Modifier.animateItem(
-                            fadeInSpec = tween(140),
-                            fadeOutSpec = tween(100),
-                            placementSpec = spring(
-                                dampingRatio = 0.88f,
-                                stiffness = 440f,
-                                visibilityThreshold = IntOffset.VisibilityThreshold,
-                            ),
-                        )
                         if (hub.isMultiPole) {
                             StopHubTabletMasterRow(
                                 hub = hub,
                                 isSelected = isSelected,
                                 highlightTokens = highlightTokens,
                                 onSelectHub = { selectedHubKey = hub.groupKey },
-                                modifier = itemAnimModifier,
+                                styleCache = styleCache,
                             )
                         } else {
                             SingleStopGlassCard(
@@ -297,7 +288,7 @@ internal fun StopSearchTabletMasterDetailContent(
                                 isHighlightedSelection = isSelected,
                                 onSelect = onSelectStop,
                                 onToggleFavoriteStop = onToggleFavoriteStop,
-                                modifier = itemAnimModifier,
+                                styleCache = styleCache,
                             )
                         }
                     }
@@ -337,6 +328,7 @@ internal fun StopSearchTabletMasterDetailContent(
                                 starOutlineStroke = starOutlineStroke,
                                 onSelectStop = onSelectStop,
                                 onToggleFavoriteStop = onToggleFavoriteStop,
+                                styleCache = styleCache,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -347,7 +339,6 @@ internal fun StopSearchTabletMasterDetailContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StopHubTabletInspectorPanel(
     hub: StopHubUiModel,
@@ -356,12 +347,13 @@ private fun StopHubTabletInspectorPanel(
     starOutlineStroke: Stroke,
     onSelectStop: (StopSearchEntry) -> Unit,
     onToggleFavoriteStop: (TransitStop) -> Unit,
+    styleCache: StopCardStyleCache,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
+    val primaryAccent = styleCache.primaryAccent
+    val secondaryAccent = styleCache.secondaryAccent
+    val onSecondaryAccent = styleCache.onSecondaryAccent
     val accentTint = if (hub.hasActiveLine) primaryAccent else secondaryAccent
 
     var selectedHubLine by remember(hub.groupKey) { mutableStateOf<String?>(null) }
@@ -381,24 +373,26 @@ private fun StopHubTabletInspectorPanel(
     Column(
         modifier = modifier
             .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f))
-            .liquidGlassCardSurface(
+            .clip(InspectorPaneShape)
+            .cachedGlassCardSurface(
                 shape = InspectorPaneShape,
                 baseFill = InspectorPaneFill,
                 rimColor = InspectorPaneRim,
+                isExpressive = styleCache.isExpressive,
                 topSheenAlpha = 0.10f,
             )
-            .drawBehind {
-                // Subtle top accent refraction glow so the inspector feels elevated without a heavy yellow border
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            accentTint.copy(alpha = 0.14f),
-                            Color.Transparent,
-                        ),
-                        startY = 0f,
-                        endY = 64.dp.toPx(),
+            .drawWithCache {
+                val washBrush = Brush.verticalGradient(
+                    colors = listOf(
+                        accentTint.copy(alpha = 0.14f),
+                        Color.Transparent,
                     ),
+                    startY = 0f,
+                    endY = 64.dp.toPx(),
                 )
+                onDrawBehind {
+                    drawRect(brush = washBrush)
+                }
             }
             .testTag("tablet_stop_hub_inspector"),
     ) {
@@ -414,6 +408,7 @@ private fun StopHubTabletInspectorPanel(
                 isMultiPole = hub.isMultiPole,
                 accentColor = accentTint,
                 hasFavorite = hub.hasFavoriteStop,
+                styleCache = styleCache,
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -448,7 +443,7 @@ private fun StopHubTabletInspectorPanel(
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     } else {
-                        PoleCodeMicroPill(code = hub.poles.first().entry.stopCode)
+                        PoleCodeMicroPill(code = hub.poles.first().entry.stopCode, styleCache = styleCache)
                     }
                     if (hub.distanceLabel != null) {
                         Text(
@@ -515,15 +510,7 @@ private fun StopHubTabletInspectorPanel(
                         starOutlineStroke = starOutlineStroke,
                         onSelect = { onSelectStop(pole.entry) },
                         onToggleFavorite = { onToggleFavoriteStop(pole.entry.toTransitStop()) },
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = tween(140),
-                            fadeOutSpec = tween(100),
-                            placementSpec = spring(
-                                dampingRatio = 0.88f,
-                                stiffness = 440f,
-                                visibilityThreshold = IntOffset.VisibilityThreshold,
-                            ),
-                        ),
+                        styleCache = styleCache,
                     )
                 }
             }
@@ -577,6 +564,7 @@ private fun StopHubTabletInspectorPanel(
                     if (pole.focusLineCode != null && pole.focusLineTier != null && pole.primaryDirectionLabel != null) {
                         StopLineChipBadge(
                             chip = StopLineChipData(pole.focusLineCode, pole.focusLineTier),
+                            styleCache = styleCache,
                         )
                     }
                     Text(
@@ -601,6 +589,7 @@ private fun StopHubTabletInspectorPanel(
                             )
                             onToggleFavoriteStop(pole.entry.toTransitStop())
                         },
+                        styleCache = styleCache,
                     )
                 }
 
@@ -622,15 +611,15 @@ private fun StopHubTabletInspectorPanel(
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSubtitle,
                         )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        FastWrapChipRow(
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp,
                         ) {
                             for (chip in remainingLines) {
-                                StopLineChipBadge(chip = chip)
+                                StopLineChipBadge(chip = chip, styleCache = styleCache)
                             }
                             if (pole.overflowLineCount > 0) {
-                                StopLineOverflowPill(count = pole.overflowLineCount)
+                                StopLineOverflowPill(count = pole.overflowLineCount, styleCache = styleCache)
                             }
                         }
                     }

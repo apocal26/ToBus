@@ -38,8 +38,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -116,6 +119,9 @@ AnimatedVisibility(
     },
 ) {
     val report = visibleOutage ?: return@AnimatedVisibility
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val view = LocalView.current
+    val cs = MaterialTheme.colorScheme
     val redInk = ToBusThemeTokens.redInk
     val orangeInk = ToBusThemeTokens.orangeInk
     val amberInk = ToBusThemeTokens.amberInk
@@ -124,6 +130,116 @@ AnimatedVisibility(
         GttOutageKind.CITYWIDE_FROZEN_FLEET -> orangeInk
         GttOutageKind.CITYWIDE_STALE_FEED -> amberInk
     }
+
+    if (isExpressive) {
+        val isCritical = report.kind == GttOutageKind.SERVERS_UNREACHABLE
+        val containerColor = if (isCritical) cs.errorContainer else cs.tertiaryContainer
+        val onContainerColor = if (isCritical) cs.onErrorContainer else cs.onTertiaryContainer
+        val actionContainerColor = if (isCritical) cs.error else cs.tertiary
+        val onActionColor = if (isCritical) cs.onError else cs.onTertiary
+        Surface(
+            modifier = modifier.testTag("gtt_outage_banner"),
+            shape = RoundedCornerShape(24.dp),
+            color = containerColor,
+            shadowElevation = 10.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = ToBusIcons.WarningAmber,
+                        contentDescription = tr("Avviso disservizio dati GTT", "GTT data outage warning"),
+                        tint = onContainerColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = report.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = onContainerColor,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (report.isSimulated) {
+                        Box(
+                            modifier = Modifier
+                                .background(onContainerColor.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "TEST",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = onContainerColor,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    GlassCircleIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = tr("Nascondi avviso disservizio GTT", "Dismiss GTT outage alert"),
+                        onClick = onDismissGttOutage,
+                        modifier = Modifier.testTag("dismiss_gtt_outage_button"),
+                    )
+                }
+                Text(
+                    text = report.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = onContainerColor.copy(alpha = 0.90f),
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = tr(
+                            "Rete dispositivo verificata · problema lato server GTT",
+                            "Device network verified · GTT server-side issue",
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onContainerColor.copy(alpha = 0.74f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            onRefresh()
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = actionContainerColor,
+                            contentColor = onActionColor,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("retry_gtt_outage_button"),
+                    ) {
+                        Text(
+                            text = tr("Riprova", "Retry"),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+        }
+        return@AnimatedVisibility
+    }
+
     LiquidGlassOverlaySurface(
         isLightBasemap = isLightBasemap,
         accentTint = accent,
@@ -235,6 +351,57 @@ AnimatedVisibility(
         fadeOut() + slideOutVertically { it / 2 }
     },
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val view = LocalView.current
+    val cs = MaterialTheme.colorScheme
+    if (isExpressive) {
+        Surface(
+            modifier = modifier,
+            shape = RoundedCornerShape(24.dp),
+            color = cs.errorContainer,
+            shadowElevation = 9.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = ToBusIcons.WarningAmber,
+                    contentDescription = null,
+                    tint = cs.onErrorContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = errorMessage.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onErrorContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        onRefresh()
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = cs.error,
+                        contentColor = cs.onError,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = tr("Riprova", "Retry"),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+        return@AnimatedVisibility
+    }
+
     val redInk = ToBusThemeTokens.redInk
     LiquidGlassOverlaySurface(
         isLightBasemap = isLightBasemap,
@@ -488,7 +655,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                                 val willBeFav = !target.isFavorite
                                 performLightHaptic(
                                     view,
-                                    if (willBeFav) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                                    if (willBeFav) LightHapticKind.FAVORITE_ADD else LightHapticKind.TOGGLE_OFF,
                                 )
                                 onToggleFavoriteStop(stop)
                             },

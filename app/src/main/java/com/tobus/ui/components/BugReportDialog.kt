@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -62,11 +64,12 @@ import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassRowBorder
@@ -96,6 +99,8 @@ fun BugReportDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     var shortTitle by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var includeLogs by rememberSaveable { mutableStateOf(true) }
@@ -137,9 +142,32 @@ fun BugReportDialog(
 
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
+    val fieldShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
+    val fieldColors = if (isExpressive) {
+        OutlinedTextFieldDefaults.colors(
+            focusedTextColor = cs.onSurface,
+            unfocusedTextColor = cs.onSurface,
+            focusedBorderColor = cs.primary,
+            unfocusedBorderColor = cs.outlineVariant,
+            focusedContainerColor = cs.surfaceContainerLow,
+            unfocusedContainerColor = cs.surfaceContainerLow,
+            focusedLabelColor = cs.primary,
+            unfocusedLabelColor = cs.onSurfaceVariant,
+            cursorColor = cs.primary,
+        )
+    } else {
+        OutlinedTextFieldDefaults.colors(
+            focusedTextColor = TextPrimary,
+            unfocusedTextColor = TextPrimary,
+            focusedBorderColor = secondaryAccent,
+            unfocusedBorderColor = GlassPillBorder,
+            cursorColor = secondaryAccent,
+        )
+    }
+
     GlassModalDialog(
         onDismissRequest = onDismiss,
-        accentTint = secondaryAccent,
+        accentTint = if (isExpressive) cs.primary else secondaryAccent,
         maxWidth = 480.dp,
         modifier = Modifier.testTag("bug_report_dialog"),
     ) {
@@ -157,7 +185,7 @@ fun BugReportDialog(
             ) {
                 AccentIconBadge(
                     icon = ToBusIcons.WarningAmber,
-                    accent = secondaryAccent,
+                    accent = if (isExpressive) cs.primary else secondaryAccent,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -191,7 +219,6 @@ fun BugReportDialog(
                 label = {
                     Text(
                         text = tr("Titolo breve (opzionale)", "Short title (optional)"),
-                        color = TextSubtitle,
                     )
                 },
                 placeholder = {
@@ -200,14 +227,8 @@ fun BugReportDialog(
                         color = TextSubtitle.copy(alpha = 0.72f),
                     )
                 },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    focusedBorderColor = secondaryAccent,
-                    unfocusedBorderColor = GlassPillBorder,
-                    cursorColor = secondaryAccent,
-                ),
-                shape = RoundedCornerShape(14.dp),
+                colors = fieldColors,
+                shape = fieldShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bug_report_title_input"),
@@ -224,7 +245,6 @@ fun BugReportDialog(
                 label = {
                     Text(
                         text = tr("Spiega cosa è successo", "Explain what happened"),
-                        color = TextSubtitle,
                     )
                 },
                 placeholder = {
@@ -236,14 +256,8 @@ fun BugReportDialog(
                         color = TextSubtitle.copy(alpha = 0.72f),
                     )
                 },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    focusedBorderColor = secondaryAccent,
-                    unfocusedBorderColor = GlassPillBorder,
-                    cursorColor = secondaryAccent,
-                ),
-                shape = RoundedCornerShape(14.dp),
+                colors = fieldColors,
+                shape = fieldShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bug_report_desc_input"),
@@ -251,16 +265,26 @@ fun BugReportDialog(
 
             val view = LocalView.current
             val logsInteraction = remember { MutableInteractionSource() }
+            val logsRowShape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(16.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(16.dp))
+                    .clip(logsRowShape)
+                    .then(
+                        if (isExpressive) {
+                            Modifier.background(cs.surfaceContainerLow, logsRowShape)
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, logsRowShape)
+                                .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, logsRowShape)
+                                .liquidGlassSpecularPress(logsInteraction)
+                        },
+                    )
                     .semantics(mergeDescendants = true) {}
                     .toggleable(
                         value = includeLogs,
                         interactionSource = logsInteraction,
-                        indication = null,
+                        indication = if (isExpressive) ripple(bounded = true, color = cs.primary) else null,
                         role = Role.Switch,
                         onValueChange = { next ->
                             performLightHaptic(
@@ -294,6 +318,7 @@ fun BugReportDialog(
                 LiquidGlassSwitch(
                     checked = includeLogs,
                     onCheckedChange = null,
+                    interactionSource = logsInteraction,
                 )
             }
 
@@ -309,14 +334,38 @@ fun BugReportDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val githubInteraction = remember { MutableInteractionSource() }
+                val actionPillShape = RoundedCornerShape(999.dp)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(GlassPillFill, RoundedCornerShape(999.dp))
-                        .border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                        .clickable(enabled = canSubmit) {
+                        .clip(actionPillShape)
+                        .background(
+                            color = if (isExpressive) {
+                                if (canSubmit) cs.secondaryContainer else cs.surfaceContainerHighest
+                            } else {
+                                GlassPillFill
+                            },
+                            shape = actionPillShape,
+                        )
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, actionPillShape)
+                                    .border(1.dp, LiquidGlassBrushes.TrackRimBrush, actionPillShape)
+                                    .liquidGlassSpecularPress(githubInteraction)
+                            },
+                        )
+                        .clickable(
+                            enabled = canSubmit,
+                            interactionSource = githubInteraction,
+                            indication = if (isExpressive) ripple(bounded = true) else null,
+                            role = Role.Button,
+                        ) {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
                             val issueTitle = resolveBugIssueTitle(shortTitle, description)
                             val fullMarkdown = buildBugReportMarkdown(
                                 description = description,
@@ -351,17 +400,49 @@ fun BugReportDialog(
                     Text(
                         text = tr("Apri su GitHub", "Open on GitHub"),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (canSubmit) TextBody else TextSubtitle,
+                        color = if (isExpressive) {
+                            if (canSubmit) cs.onSecondaryContainer else cs.onSurfaceVariant
+                        } else {
+                            if (canSubmit) TextBody else TextSubtitle
+                        },
                     )
                 }
 
+                val emailInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .weight(1.1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (canSubmit) secondaryAccent else GlassPillFill, RoundedCornerShape(999.dp))
-                        .clickable(enabled = canSubmit) {
+                        .clip(actionPillShape)
+                        .background(
+                            color = if (isExpressive) {
+                                if (canSubmit) cs.primary else cs.surfaceContainerHighest
+                            } else {
+                                if (canSubmit) secondaryAccent else GlassPillFill
+                            },
+                            shape = actionPillShape,
+                        )
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, actionPillShape)
+                                    .border(
+                                        1.dp,
+                                        if (canSubmit) LiquidGlassBrushes.HighContrastCircleRimBrush else LiquidGlassBrushes.TrackRimBrush,
+                                        actionPillShape,
+                                    )
+                                    .liquidGlassSpecularPress(emailInteraction, tint = Color.White, pressAlpha = 0.24f)
+                            },
+                        )
+                        .clickable(
+                            enabled = canSubmit,
+                            interactionSource = emailInteraction,
+                            indication = if (isExpressive) ripple(bounded = true) else null,
+                            role = Role.Button,
+                        ) {
+                            performLightHaptic(view, LightHapticKind.SUCCESS)
                             val issueTitle = resolveBugIssueTitle(shortTitle, description)
                             val logsToAttach = if (includeLogs) diagnosticReportText else null
                             val fullPlainText = buildBugReportPlainText(
@@ -418,7 +499,11 @@ fun BugReportDialog(
                             tr("Invia email", "Send email")
                         },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (canSubmit) onSecondaryAccent else TextSubtitle,
+                        color = if (isExpressive) {
+                            if (canSubmit) cs.onPrimary else cs.onSurfaceVariant
+                        } else {
+                            if (canSubmit) onSecondaryAccent else TextSubtitle
+                        },
                     )
                 }
             }

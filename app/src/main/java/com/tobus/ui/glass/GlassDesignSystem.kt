@@ -169,6 +169,7 @@ fun AmbientGlowBackground(
     val rootBg = GlassRootBlack
 
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+    val secondaryPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val matrix = remember { Matrix() }
     val shaderCache = remember {
         object {
@@ -186,14 +187,14 @@ fun AmbientGlowBackground(
 
         val rgb = animatedColor.toArgb() and 0x00FFFFFF
         if (shaderCache.width != w || shaderCache.height != h || shaderCache.rgb != rgb || paint.shader == null) {
-            val cx = w * 0.48f
-            val cy = h * 0.34f
-            val rx = (w * 0.56f).coerceAtLeast(1f)
-            val ry = (h * 0.62f).coerceAtLeast(1f)
+            val cx = w * 0.46f
+            val cy = h * 0.30f
+            val rx = (w * 0.58f).coerceAtLeast(1f)
+            val ry = (h * 0.58f).coerceAtLeast(1f)
             val colors = intArrayOf(
-                (110 shl 24) or rgb,
-                (58 shl 24) or rgb,
-                (18 shl 24) or rgb,
+                (114 shl 24) or rgb,
+                (60 shl 24) or rgb,
+                (20 shl 24) or rgb,
                 0x00000000 or rgb,
             )
             val stops = floatArrayOf(0f, 0.42f, 0.76f, 1f)
@@ -203,12 +204,32 @@ fun AmbientGlowBackground(
             matrix.postTranslate(cx, cy)
             shader.setLocalMatrix(matrix)
             paint.shader = shader
+
+            // Soft secondary counterweight lobe for richer OLED liquid-glass atmosphere
+            val cx2 = w * 0.84f
+            val cy2 = h * 0.76f
+            val rx2 = (w * 0.46f).coerceAtLeast(1f)
+            val ry2 = (h * 0.44f).coerceAtLeast(1f)
+            val secondaryColors = intArrayOf(
+                (44 shl 24) or rgb,
+                (18 shl 24) or rgb,
+                0x00000000 or rgb,
+            )
+            val secondaryStops = floatArrayOf(0f, 0.55f, 1f)
+            val secondaryShader = RadialGradient(0f, 0f, 1f, secondaryColors, secondaryStops, Shader.TileMode.CLAMP)
+            matrix.reset()
+            matrix.setScale(rx2, ry2)
+            matrix.postTranslate(cx2, cy2)
+            secondaryShader.setLocalMatrix(matrix)
+            secondaryPaint.shader = secondaryShader
+
             shaderCache.width = w
             shaderCache.height = h
             shaderCache.rgb = rgb
         }
 
         drawContext.canvas.nativeCanvas.drawRect(0f, 0f, w, h, paint)
+        drawContext.canvas.nativeCanvas.drawRect(0f, 0f, w, h, secondaryPaint)
     }
 }
 
@@ -278,8 +299,8 @@ fun Modifier.glassInteractive(
 
     val targetScale = when {
         isReducedMotion -> 1f
-        pressed -> if (isExpressive) 0.935f else 0.95f
-        hovered && enableHoverScale -> if (isExpressive) 1.04f else 1.03f
+        pressed -> if (isExpressive) 0.935f else 0.96f
+        hovered && enableHoverScale -> if (isExpressive) 1.04f else 1.025f
         else -> 1f
     }
     val scale by animateFloatAsState(
@@ -287,8 +308,8 @@ fun Modifier.glassInteractive(
         animationSpec = when {
             isReducedMotion -> snap()
             isExpressive -> ExpressiveMotion.fastSpatial()
-            pressed -> spring(dampingRatio = 0.82f, stiffness = 900f)
-            else -> glassTactileSpring()
+            pressed -> spring(dampingRatio = 0.86f, stiffness = 820f)
+            else -> LiquidGlassMotion.silkyFast()
         },
         label = "glass_touch_scale",
     )
@@ -327,15 +348,17 @@ fun GlassBand(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                color = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else GlassBandFill,
-                shape = shape,
-            )
             .then(
                 if (isExpressive) {
-                    Modifier
+                    Modifier.background(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = shape,
+                    )
                 } else {
-                    Modifier.border(1.dp, GlassBandBorder, shape)
+                    Modifier
+                        .background(LiquidGlassBrushes.BandSurfaceBrush, shape)
+                        .background(LiquidGlassBrushes.BandTopCatchlightBrush, shape)
+                        .border(1.dp, LiquidGlassBrushes.BandRimBrush, shape)
                 },
             )
             .padding(if (isExpressive) (contentPadding + 2.dp) else contentPadding),
@@ -345,7 +368,7 @@ fun GlassBand(
 
 /**
  * Content card (Tiles & Cards):
- * - LIQUID_GLASS: opaque dark card with thin border.
+ * - LIQUID_GLASS: stratified translucent smoked glass card with specular catchlight and refractive rim.
  * - MATERIAL_EXPRESSIVE: borderless tonal `surfaceContainerLowest` / `surfaceContainerHighest`
  *   block with generous 24dp rounding for crisp color-blocked contrast.
  */
@@ -362,17 +385,41 @@ fun GlassCard(
         if (effectiveRadius == 16.dp) CardDefaultShape else RoundedCornerShape(effectiveRadius)
     }
     val hasExplicitAccentBorder = isExpressive && borderColor != GlassCardBorder && borderColor.alpha > 0.01f
+    val hasCustomGlassBorder = !isExpressive && borderColor != GlassCardBorder
+    val glassRimBrush = remember(hasCustomGlassBorder, borderColor) {
+        if (hasCustomGlassBorder) {
+            liquidGlassTintedRimBrush(
+                accent = borderColor,
+                topWhiteAlpha = 0.52f,
+                midAccentAlpha = (borderColor.alpha * 0.72f).coerceIn(0.18f, 0.55f),
+                bottomAccentAlpha = (borderColor.alpha * 0.90f).coerceIn(0.24f, 0.72f),
+            )
+        } else {
+            LiquidGlassBrushes.CardRimBrush
+        }
+    }
     Box(
         modifier = modifier
-            .background(
-                color = if (isExpressive) MaterialTheme.colorScheme.surfaceContainer else GlassCardFill,
-                shape = shape,
-            )
             .then(
-                when {
-                    !isExpressive -> Modifier.border(1.dp, borderColor, shape)
-                    hasExplicitAccentBorder -> Modifier.border(1.5.dp, borderColor.copy(alpha = 0.65f), shape)
-                    else -> Modifier
+                if (isExpressive) {
+                    Modifier
+                        .background(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = shape,
+                        )
+                        .then(
+                            if (hasExplicitAccentBorder) {
+                                Modifier.border(1.5.dp, borderColor.copy(alpha = 0.65f), shape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(LiquidGlassBrushes.CardSurfaceBrush, shape)
+                        .background(LiquidGlassBrushes.CardTopSheenBrush, shape)
+                        .border(1.dp, glassRimBrush, shape)
                 },
             ),
         content = content,
@@ -381,7 +428,7 @@ fun GlassCard(
 
 /**
  * Icon badge:
- * - LIQUID_GLASS: 12dp rounded square with 18% accent fill + 45% accent stroke.
+ * - LIQUID_GLASS: 12dp refractive glass squircle with tinted fill, top catchlight, and specular rim.
  * - MATERIAL_EXPRESSIVE: organic [ExpressiveSquircleShape] vibrant tonal container with crisp high-contrast icon.
  */
 @Composable
@@ -410,11 +457,29 @@ fun AccentIconBadge(
             )
         }
     } else {
+        val fillBrush = remember(accent) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.26f),
+                    accent.copy(alpha = 0.14f),
+                ),
+            )
+        }
+        val rimBrush = remember(accent) {
+            liquidGlassTintedRimBrush(
+                accent = accent,
+                topWhiteAlpha = 0.56f,
+                midAccentAlpha = 0.34f,
+                bottomAccentAlpha = 0.48f,
+            )
+        }
         Box(
             modifier = Modifier
                 .size(size)
-                .background(accent.copy(alpha = 0.18f), BadgeDefaultShape)
-                .border(1.dp, accent.copy(alpha = 0.45f), BadgeDefaultShape),
+                .clip(BadgeDefaultShape)
+                .background(fillBrush, BadgeDefaultShape)
+                .background(LiquidGlassBrushes.PillSpecularSheenBrush, BadgeDefaultShape)
+                .border(1.dp, rimBrush, BadgeDefaultShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -446,13 +511,10 @@ fun RecessedMetricPill(
                     Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, shape)
                 } else {
                     Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color(0x8C141A26), Color(0x9E0B0E16)),
-                            ),
-                            shape,
-                        )
-                        .border(1.dp, Color(0x26FFFFFF), shape)
+                        .clip(shape)
+                        .background(LiquidGlassBrushes.RecessedSurfaceBrush, shape)
+                        .background(LiquidGlassBrushes.CardTopSheenBrush, shape)
+                        .border(1.dp, LiquidGlassBrushes.RecessedRimBrush, shape)
                 },
             )
             .padding(horizontal = 11.dp, vertical = 9.dp),
@@ -574,19 +636,39 @@ fun GlassCircleIconButton(
         return
     }
 
-    val fillColor = when {
-        highContrastOverlay && pressed -> OverlayPillPressedFill
-        highContrastOverlay -> OverlayPillFill
-        isActive || pressed -> Color(0x26FFFFFF)
-        else -> Color(0x14FFFFFF)
+    val colorSpec = liquidGlassEffectsSpec<Color>()
+    val fillColor by animateColorAsState(
+        targetValue = when {
+            highContrastOverlay && pressed -> OverlayPillPressedFill
+            highContrastOverlay -> OverlayPillFill
+            isActive || pressed -> Color(0x2AFFFFFF)
+            else -> Color(0x16FFFFFF)
+        },
+        animationSpec = colorSpec,
+        label = "glass_circle_btn_fill",
+    )
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = colorSpec,
+        label = "glass_circle_btn_tint",
+    )
+    val rimBrush = when {
+        highContrastOverlay && (pressed || hovered || isActive) -> LiquidGlassBrushes.HighContrastCirclePressedRimBrush
+        highContrastOverlay -> LiquidGlassBrushes.HighContrastCircleRimBrush
+        isActive || pressed || hovered -> LiquidGlassBrushes.SubtleCircleActiveRimBrush
+        else -> LiquidGlassBrushes.SubtleCircleRimBrush
     }
-    val borderColor = when {
-        highContrastOverlay && (pressed || hovered) -> OverlayPillPressedBorder
-        highContrastOverlay -> OverlayPillBorder
-        isActive || pressed || hovered -> Color(0x38FFFFFF)
-        else -> Color(0x1EFFFFFF)
+    val borderWidth = if (pressed || isActive) 1.15.dp else 0.9.dp
+    val density = LocalDensity.current
+    val elevationPx = remember(density, highContrastOverlay, pressed) {
+        with(density) {
+            when {
+                !highContrastOverlay -> 0f
+                pressed -> 3.dp.toPx()
+                else -> LiquidGlassElevation.MapCircleButton.toPx()
+            }
+        }
     }
-    val borderWidth = if (pressed || isActive) 1.dp else 0.75.dp
 
     Box(
         modifier = modifier
@@ -601,14 +683,25 @@ fun GlassCircleIconButton(
         Box(
             modifier = Modifier
                 .size(visualSize)
+                .graphicsLayer {
+                    shadowElevation = elevationPx
+                    shape = CircleShape
+                    clip = true
+                }
                 .background(fillColor, CircleShape)
-                .border(borderWidth, borderColor, CircleShape),
+                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                .liquidGlassSpecularPress(
+                    interactionSource = interactionSource,
+                    pressAlpha = 0.24f,
+                    hoverAlpha = 0.10f,
+                )
+                .border(borderWidth, rimBrush, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = tint,
+                tint = animatedTint,
                 modifier = Modifier
                     .size(iconSize)
                     .graphicsLayer { rotationZ = rotationState?.value ?: 0f },
@@ -656,8 +749,8 @@ fun <T> SlidingGlassSegmentedControl(
             .fillMaxWidth()
             .height(height)
             .clip(PillShape)
-            .background(GlassPillFill, PillShape)
-            .border(1.dp, GlassPillBorder, PillShape)
+            .background(LiquidGlassBrushes.TrackSurfaceBrush, PillShape)
+            .border(1.dp, LiquidGlassBrushes.TrackRimBrush, PillShape)
             .padding(4.dp),
     ) {
         val density = LocalDensity.current
@@ -667,11 +760,28 @@ fun <T> SlidingGlassSegmentedControl(
         val slotWidthPx = with(density) { slotWidth.toPx() }
         val indicatorOffsetState = animateFloatAsState(
             targetValue = slotWidthPx * clampedIndex,
-            animationSpec = if (isReducedMotion) snap() else glassSpring(),
+            animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkySpatial(),
             label = "segment_indicator_x",
         )
+        val indicatorFillBrush = remember(accentColor) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = 0.28f),
+                    GlassSliderMid,
+                    GlassSliderBottom,
+                ),
+            )
+        }
+        val indicatorRimBrush = remember(accentColor) {
+            liquidGlassTintedRimBrush(
+                accent = accentColor,
+                topWhiteAlpha = 0.64f,
+                midAccentAlpha = 0.34f,
+                bottomAccentAlpha = 0.42f,
+            )
+        }
 
-        // Sliding translucent glass indicator with vertical specular reflection + theme accent tint
+        // Sliding translucent glass lens with vertical specular reflection + theme accent tint
         Box(
             modifier = Modifier
                 .graphicsLayer {
@@ -680,25 +790,12 @@ fun <T> SlidingGlassSegmentedControl(
                 }
                 .width(slotWidth)
                 .fillMaxHeight()
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = 0.24f),
-                            GlassSliderMid,
-                            GlassSliderBottom,
-                        ),
-                    ),
-                    shape = PillShape,
-                )
+                .clip(PillShape)
+                .background(brush = indicatorFillBrush, shape = PillShape)
+                .background(brush = LiquidGlassBrushes.PillSpecularSheenBrush, shape = PillShape)
                 .border(
                     width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = 0.62f),
-                            Color.White.copy(alpha = 0.18f),
-                            accentColor.copy(alpha = 0.34f),
-                        ),
-                    ),
+                    brush = indicatorRimBrush,
                     shape = PillShape,
                 ),
         )
@@ -711,17 +808,29 @@ fun <T> SlidingGlassSegmentedControl(
                 val pressed by interactionSource.collectIsPressedAsState()
                 val labelScaleState = animateFloatAsState(
                     targetValue = when {
-                        pressed -> 0.94f
+                        pressed -> 0.95f
                         isSelected -> 1.03f
                         else -> 1f
                     },
-                    animationSpec = if (isReducedMotion) snap() else glassTactileSpring(),
+                    animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkyFast(),
                     label = "segment_label_scale",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSelected) TextPrimary else TextSubtitle,
+                    animationSpec = liquidGlassEffectsSpec(180),
+                    label = "segment_label_color_$idx",
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .clip(PillShape)
+                        .liquidGlassSpecularPress(
+                            interactionSource = interactionSource,
+                            tint = accentColor,
+                            pressAlpha = 0.16f,
+                            hoverAlpha = 0.06f,
+                        )
                         .testTag("${tagPrefix}_$idx")
                         .clickable(
                             interactionSource = interactionSource,
@@ -737,7 +846,7 @@ fun <T> SlidingGlassSegmentedControl(
                     Text(
                         text = labelProvider(item),
                         style = if (isSelected) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) TextPrimary else TextSubtitle,
+                        color = labelColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -892,27 +1001,45 @@ fun GlassProgressBar(
         return
     }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val accent = ToBusThemeTokens.primaryAccent
     val clamped = progress.coerceIn(0f, 1f)
+    val smoothProgress by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkySpatial(),
+        label = "glass_progress_value",
+    )
+    val fillBrush = remember(accent) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.85f),
+                Color.White.copy(alpha = 0.96f),
+            ),
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(3.5.dp)
-            .background(Color(0x26FFFFFF), ProgressPillShape),
+            .height(5.dp)
+            .clip(ProgressPillShape)
+            .background(Color(0x22FFFFFF), ProgressPillShape)
+            .border(0.75.dp, LiquidGlassBrushes.SubtleCircleRimBrush, ProgressPillShape),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = clamped
+                    scaleX = smoothProgress.coerceIn(0f, 1f)
                     transformOrigin = TransformOrigin(if (isRtl) 1f else 0f, 0.5f)
                 }
-                .background(Color(0xE6FFFFFF), ProgressPillShape),
+                .background(fillBrush, ProgressPillShape),
         )
     }
 }
 
 /**
- * Hero Entrance animated title (translation + scale bounce in Expressive mode).
+ * Hero Entrance animated title (translation + scale bounce in Expressive mode;
+ * silky fluid spring settle in Liquid Glass mode).
  */
 @Composable
 fun HeroEntranceText(
@@ -939,7 +1066,7 @@ fun HeroEntranceText(
                 animationSpec = if (isExpressive) {
                     ExpressiveMotion.defaultSpatial()
                 } else {
-                    tween(durationMillis = 260, easing = FastOutSlowInEasing)
+                    LiquidGlassMotion.silkySpatial()
                 },
             )
         }
@@ -961,6 +1088,9 @@ fun HeroEntranceText(
                 alpha = p.coerceIn(0f, 1f)
             } else {
                 translationX = startPx * (1f - p)
+                val s = 0.98f + 0.02f * p
+                scaleX = s
+                scaleY = s
                 alpha = p.coerceIn(0f, 1f)
             }
         },

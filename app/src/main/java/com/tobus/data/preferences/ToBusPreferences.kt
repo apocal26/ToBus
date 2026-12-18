@@ -1036,6 +1036,7 @@ class ToBusPreferences private constructor(context: Context) {
         internal const val KEY_MAP_STYLE = "map_style"
         internal const val KEY_AUTO_MAP_STYLE = "auto_map_style"
         internal const val KEY_APP_VISUAL_STYLE = "app_visual_style"
+        internal const val KEY_HAS_COMPLETED_ONBOARDING = "has_completed_onboarding"
         internal const val KEY_CAMERA_MODE = "camera_mode"
         internal const val KEY_FIXED_LAT = "fixed_lat"
         internal const val KEY_FIXED_LON = "fixed_lon"

@@ -1,5 +1,6 @@
 package com.tobus.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -49,11 +50,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.data.model.tr
+import androidx.compose.ui.draw.clip
+import com.tobus.ui.expressive.expressiveDefaultEffects
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
@@ -69,9 +78,9 @@ private val MINUTES_RANGE = (0..59).toList()
 private val MINUTE_PRESETS = listOf(0, 15, 30, 45)
 
 /**
- * Animated Liquid Glass scroll-wheel time picker dialog.
+ * Animated scroll-wheel time picker dialog.
  * Supports smooth snap-scrolling hours (00..23) and minutes (00..59) with spring-like scale/alpha
- * attenuation away from the centered glass highlight lens.
+ * attenuation away from the centered highlight lens and tactile wheel-tick detents.
  */
 @Composable
 internal fun GlassTimePickerDialog(
@@ -83,6 +92,8 @@ internal fun GlassTimePickerDialog(
     val view = LocalView.current
     val density = LocalDensity.current
     val isReducedMotion = LocalToBusReducedMotion.current
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
@@ -148,13 +159,13 @@ internal fun GlassTimePickerDialog(
     LaunchedEffect(currentHourIndex) {
         if (pendingHourScroll == null && currentHourIndex != selectedHour) {
             selectedHour = currentHourIndex
-            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+            performLightHaptic(view, LightHapticKind.WHEEL_TICK)
         }
     }
     LaunchedEffect(currentMinuteIndex) {
         if (pendingMinuteScroll == null && currentMinuteIndex != selectedMinute) {
             selectedMinute = currentMinuteIndex
-            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+            performLightHaptic(view, LightHapticKind.WHEEL_TICK)
         }
     }
 
@@ -170,7 +181,7 @@ internal fun GlassTimePickerDialog(
 
     GlassModalDialog(
         onDismissRequest = onDismiss,
-        accentTint = secondaryAccent,
+        accentTint = if (isExpressive) cs.primary else secondaryAccent,
         maxWidth = 340.dp,
     ) {
         val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
@@ -195,30 +206,51 @@ internal fun GlassTimePickerDialog(
             )
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Dual snap-scrolling glass wheels with centered specular highlight band
+            // Dual snap-scrolling wheels with centered selection band
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(168.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                // Centered specular selection lens
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .background(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    secondaryAccent.copy(alpha = 0.10f),
-                                    secondaryAccent.copy(alpha = 0.22f),
-                                    primaryAccent.copy(alpha = 0.16f),
-                                ),
+                if (isExpressive) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .background(
+                                color = cs.secondaryContainer,
+                                shape = RoundedCornerShape(18.dp),
                             ),
-                            shape = RoundedCornerShape(14.dp),
+                    )
+                } else {
+                    val wheelLensRim = remember(secondaryAccent) {
+                        liquidGlassTintedRimBrush(
+                            accent = secondaryAccent,
+                            topWhiteAlpha = 0.56f,
+                            midAccentAlpha = 0.36f,
+                            bottomAccentAlpha = 0.44f,
                         )
-                        .border(1.dp, secondaryAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
-                )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        secondaryAccent.copy(alpha = 0.12f),
+                                        secondaryAccent.copy(alpha = 0.24f),
+                                        primaryAccent.copy(alpha = 0.18f),
+                                    ),
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                            )
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(14.dp))
+                            .border(1.dp, wheelLensRim, RoundedCornerShape(14.dp)),
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -231,6 +263,7 @@ internal fun GlassTimePickerDialog(
                         selectedValue = selectedHour,
                         listState = hourListState,
                         isReducedMotion = isReducedMotion,
+                        isExpressive = isExpressive,
                         onClickValue = ::snapHourTo,
                         modifier = Modifier
                             .weight(1f)
@@ -240,7 +273,7 @@ internal fun GlassTimePickerDialog(
                     Text(
                         text = ":",
                         style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color = primaryAccent,
+                        color = if (isExpressive) cs.onSecondaryContainer else primaryAccent,
                         modifier = Modifier.padding(horizontal = 6.dp),
                     )
                     val minuteLabel = tr("Minuti", "Minutes")
@@ -249,6 +282,7 @@ internal fun GlassTimePickerDialog(
                         selectedValue = selectedMinute,
                         listState = minuteListState,
                         isReducedMotion = isReducedMotion,
+                        isExpressive = isExpressive,
                         onClickValue = ::snapMinuteTo,
                         modifier = Modifier
                             .weight(1f)
@@ -265,16 +299,37 @@ internal fun GlassTimePickerDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val selectedPresetRim = remember(secondaryAccent) {
+                    liquidGlassTintedRimBrush(
+                        accent = secondaryAccent,
+                        topWhiteAlpha = 0.62f,
+                        midAccentAlpha = 0.46f,
+                        bottomAccentAlpha = 0.54f,
+                    )
+                }
                 MINUTE_PRESETS.forEach { minPreset ->
                     val isSelected = selectedMinute == minPreset
-                    val chipInt = remember { MutableInteractionSource() }
+                    val chipInt = remember(minPreset) { MutableInteractionSource() }
+                    val chipBg by animateColorAsState(
+                        targetValue = if (isExpressive) {
+                            if (isSelected) cs.primaryContainer else cs.surfaceContainerLow
+                        } else {
+                            if (isSelected) secondaryAccent.copy(alpha = 0.24f) else GlassRowFill
+                        },
+                        animationSpec = when {
+                            isReducedMotion -> snap()
+                            isExpressive -> expressiveDefaultEffects()
+                            else -> liquidGlassEffectsSpec(180)
+                        },
+                        label = "time_preset_bg_$minPreset",
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .glassInteractive(
                                 interactionSource = chipInt,
-                                hapticKind = LightHapticKind.TAP_SOFT,
+                                hapticKind = LightHapticKind.WHEEL_TICK,
                             ) { snapMinuteTo(minPreset) }
                             .testTag("time_preset_min_$minPreset"),
                         contentAlignment = Alignment.Center,
@@ -282,19 +337,32 @@ internal fun GlassTimePickerDialog(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(38.dp),
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .liquidGlassSpecularPress(chipInt, tint = if (isSelected) secondaryAccent else Color.White),
                             shape = RoundedCornerShape(999.dp),
-                            color = if (isSelected) secondaryAccent.copy(alpha = 0.24f) else GlassRowFill,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) secondaryAccent.copy(alpha = 0.65f) else GlassRowBorder,
-                            ),
+                            color = chipBg,
+                            border = if (isExpressive) {
+                                null
+                            } else {
+                                BorderStroke(
+                                    1.dp,
+                                    if (isSelected) selectedPresetRim else LiquidGlassBrushes.SubtleRowRimBrush,
+                                )
+                            },
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Text(
                                     text = String.format(Locale.US, ":%02d", minPreset),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isSelected) TextPrimary else TextSubtitle,
+                                    color = if (isExpressive) {
+                                        if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                    } else {
+                                        if (isSelected) TextPrimary else TextSubtitle
+                                    },
                                 )
                             }
                         }
@@ -313,21 +381,26 @@ internal fun GlassTimePickerDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .liquidGlassSpecularPress(cancelInt)
                         .glassInteractive(
                             interactionSource = cancelInt,
-                            hapticKind = LightHapticKind.SHEET_CLOSE,
+                            hapticKind = null,
                             onClick = dismissModal,
                         )
                         .testTag("time_picker_cancel"),
                     shape = RoundedCornerShape(999.dp),
-                    color = GlassPillFill,
-                    border = BorderStroke(1.dp, GlassPillBorder),
+                    color = if (isExpressive) cs.secondaryContainer else GlassPillFill,
+                    border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
                             text = tr("Annulla", "Cancel"),
                             style = MaterialTheme.typography.labelLarge,
-                            color = TextSubtitle,
+                            color = if (isExpressive) cs.onSecondaryContainer else TextSubtitle,
                         )
                     }
                 }
@@ -337,17 +410,23 @@ internal fun GlassTimePickerDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .liquidGlassSpecularPress(confirmInt, tint = primaryAccent)
                         .glassInteractive(
                             interactionSource = confirmInt,
-                            hapticKind = LightHapticKind.TOGGLE_ON,
+                            hapticKind = LightHapticKind.SUCCESS,
                         ) {
                             onConfirm(selectedHour * 60 + selectedMinute)
                         }
                         .testTag("time_picker_confirm"),
                     shape = RoundedCornerShape(999.dp),
                     color = primaryAccent,
+                    border = if (isExpressive) null else BorderStroke(0.95.dp, Color.White.copy(alpha = 0.40f)),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
                             text = tr("Conferma", "Confirm"),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -366,10 +445,12 @@ private fun WheelNumberColumn(
     selectedValue: Int,
     listState: androidx.compose.foundation.lazy.LazyListState,
     isReducedMotion: Boolean,
+    isExpressive: Boolean,
     onClickValue: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+    val cs = MaterialTheme.colorScheme
 
     LazyColumn(
         state = listState,
@@ -383,12 +464,20 @@ private fun WheelNumberColumn(
             val isCenter = v == selectedValue
             val scaleState = animateFloatAsState(
                 targetValue = if (isCenter) 1.14f else 0.88f,
-                animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 140),
+                animationSpec = when {
+                    isReducedMotion -> snap()
+                    isExpressive -> expressiveFastSpatial()
+                    else -> LiquidGlassMotion.silkyFast()
+                },
                 label = "wheel_scale",
             )
             val alphaState = animateFloatAsState(
-                targetValue = if (isCenter) 1f else 0.42f,
-                animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 140),
+                targetValue = if (isCenter) 1f else if (isExpressive) 0.50f else 0.42f,
+                animationSpec = when {
+                    isReducedMotion -> snap()
+                    isExpressive -> expressiveDefaultEffects()
+                    else -> LiquidGlassMotion.silkyEffects(160)
+                },
                 label = "wheel_alpha",
             )
             val itemInt = remember { MutableInteractionSource() }
@@ -396,7 +485,11 @@ private fun WheelNumberColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .glassInteractive(itemInt, enableHoverScale = false) { onClickValue(v) },
+                    .glassInteractive(
+                        interactionSource = itemInt,
+                        hapticKind = LightHapticKind.WHEEL_TICK,
+                        enableHoverScale = false,
+                    ) { onClickValue(v) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -404,7 +497,11 @@ private fun WheelNumberColumn(
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Medium,
                     ),
-                    color = if (isCenter) TextPrimary else TextSubtitle,
+                    color = if (isExpressive) {
+                        if (isCenter) cs.onSecondaryContainer else cs.onSurfaceVariant
+                    } else {
+                        if (isCenter) TextPrimary else TextSubtitle
+                    },
                     textAlign = TextAlign.Center,
                     modifier = Modifier.graphicsLayer {
                         val s = scaleState.value

@@ -359,7 +359,10 @@ internal fun ToBusViewModel.setRouteColorPaletteImpl(palette: RouteColorPalette)
     requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true, immediateThemeSync = true)
 }
 
-internal fun ToBusViewModel.setAppVisualStyleImpl(style: AppVisualStyle) {
+internal fun ToBusViewModel.setAppVisualStyleImpl(
+    style: AppVisualStyle,
+    showToast: Boolean = true,
+) {
     val current = _uiState.value.settings
     if (current.appVisualStyle == style) return
     val updated = preferences.updateSettings {
@@ -368,15 +371,38 @@ internal fun ToBusViewModel.setAppVisualStyleImpl(style: AppVisualStyle) {
     _uiState.update {
         it.copy(
             settings = updated,
-            statusToast = if (style == AppVisualStyle.MATERIAL_EXPRESSIVE) {
-                tr("Stile Material Expressive attivo", "Material Expressive style enabled")
+            statusToast = if (showToast) {
+                if (style == AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                    tr("Stile Material Expressive attivo", "Material Expressive style enabled")
+                } else {
+                    tr("Stile Liquid Glass attivo", "Liquid Glass style enabled")
+                }
             } else {
-                tr("Stile Liquid Glass attivo", "Liquid Glass style enabled")
+                it.statusToast
             },
         )
     }
     regenerateWidgetPreview()
     requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true, immediateThemeSync = true)
+}
+
+internal fun ToBusViewModel.completeOnboardingImpl(preferredInitialLine: String? = null) {
+    val currentSettings = _uiState.value.settings
+    val updated = if (!currentSettings.hasCompletedOnboarding) {
+        preferences.updateSettings { it.copy(hasCompletedOnboarding = true) }
+    } else {
+        currentSettings
+    }
+    if (updated != currentSettings) {
+        _uiState.update { it.copy(settings = updated) }
+    }
+    val candidateLine = preferredInitialLine?.trim()?.uppercase()
+        ?.takeIf { it.isNotEmpty() }
+        ?: _uiState.value.favoriteLines.firstOrNull()?.trim()?.uppercase()
+            ?.takeIf { it.isNotEmpty() }
+    if (!updated.hasSelectedLine && candidateLine != null) {
+        selectLine(candidateLine)
+    }
 }
 
 internal fun ToBusViewModel.setShowRouteInWidgetImpl(show: Boolean) {

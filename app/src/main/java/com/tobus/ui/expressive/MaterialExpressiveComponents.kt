@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -257,37 +258,28 @@ internal fun rememberExpressivePressedShape(
     isReducedMotion: Boolean,
 ): Shape {
     if (restingShape !is RoundedCornerShape) {
-        return if (pressed) RoundedCornerShape(12.dp) else restingShape
+        return if (pressed) RoundedCornerShape(14.dp) else restingShape
     }
-    val density = LocalDensity.current
-    val pressedPx = with(density) { 12.dp.toPx() }
-    val refSize = Size(1000f, 1000f)
     val animSpec = if (isReducedMotion) snap<Float>() else expressiveFastSpatial()
-    val ts by animateFloatAsState(
-        targetValue = if (pressed) pressedPx else restingShape.topStart.toPx(refSize, density),
+    val pressFraction by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
         animationSpec = animSpec,
-        label = "exp_card_ts",
+        label = "exp_card_press",
     )
-    val te by animateFloatAsState(
-        targetValue = if (pressed) pressedPx else restingShape.topEnd.toPx(refSize, density),
-        animationSpec = animSpec,
-        label = "exp_card_te",
-    )
-    val bs by animateFloatAsState(
-        targetValue = if (pressed) pressedPx else restingShape.bottomStart.toPx(refSize, density),
-        animationSpec = animSpec,
-        label = "exp_card_bs",
-    )
-    val be by animateFloatAsState(
-        targetValue = if (pressed) pressedPx else restingShape.bottomEnd.toPx(refSize, density),
-        animationSpec = animSpec,
-        label = "exp_card_be",
-    )
+    if (pressFraction <= 0.002f) return restingShape
+    val density = LocalDensity.current
+    val pressedPx = with(density) { 14.dp.toPx() }
+    val refSize = Size(1000f, 1000f)
+    val t = pressFraction.coerceIn(0f, 1f)
+    val ts = restingShape.topStart.toPx(refSize, density)
+    val te = restingShape.topEnd.toPx(refSize, density)
+    val bs = restingShape.bottomStart.toPx(refSize, density)
+    val be = restingShape.bottomEnd.toPx(refSize, density)
     return RoundedCornerShape(
-        topStart = ts.coerceAtLeast(0f),
-        topEnd = te.coerceAtLeast(0f),
-        bottomStart = bs.coerceAtLeast(0f),
-        bottomEnd = be.coerceAtLeast(0f),
+        topStart = (ts + (pressedPx - ts) * t).coerceAtLeast(0f),
+        topEnd = (te + (pressedPx - te) * t).coerceAtLeast(0f),
+        bottomStart = (bs + (pressedPx - bs) * t).coerceAtLeast(0f),
+        bottomEnd = (be + (pressedPx - be) * t).coerceAtLeast(0f),
     )
 }
 
@@ -347,7 +339,7 @@ fun ExpressiveToggleCard(
             .toggleable(
                 value = checked,
                 interactionSource = interaction,
-                indication = null,
+                indication = ripple(bounded = true, color = cs.primary),
                 role = Role.Switch,
                 onValueChange = { next ->
                     performLightHaptic(
@@ -447,7 +439,7 @@ fun ExpressiveActionCard(
         if (enabled) {
             Modifier.clickable(
                 interactionSource = interaction,
-                indication = null,
+                indication = ripple(bounded = true, color = cs.primary),
                 role = Role.Button,
                 onClick = {
                     performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -527,7 +519,7 @@ fun ExpressiveActionCard(
                 if (enabled) {
                     Modifier.clickable(
                         interactionSource = pillInteraction,
-                        indication = null,
+                        indication = ripple(bounded = true, color = cs.onSecondaryContainer),
                         role = Role.Button,
                         onClick = {
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -689,81 +681,86 @@ internal fun expressiveMapControlChrome(
     val cs = MaterialTheme.colorScheme
     val isDarkSurface = ToBusThemeTokens.isDarkSurface
     return remember(cs, isDarkSurface, isLightBasemap, tone, shadowElevationOverride) {
+        // Pure opaque Material 3 tonal surfaces with soft elevation and whisper-thin contrast framing.
         val container = when (tone) {
             ExpressiveMapChromeTone.NEUTRAL -> if (isDarkSurface) {
-                lerp(cs.surfaceContainerHigh, cs.secondaryContainer, 0.18f)
+                cs.surfaceContainerHigh
             } else {
-                lerp(cs.surfaceContainerLowest, cs.primaryContainer, 0.14f)
+                cs.surfaceContainerLowest
             }
 
             ExpressiveMapChromeTone.MUTED_NEUTRAL -> if (isDarkSurface) {
-                lerp(cs.surfaceContainerHigh, cs.surfaceContainer, 0.30f)
+                cs.surfaceContainer
             } else {
-                lerp(cs.surfaceContainerLow, cs.surfaceContainer, 0.25f)
+                cs.surfaceContainerLow
             }
 
             ExpressiveMapChromeTone.PRIMARY_TONAL -> cs.primaryContainer
             ExpressiveMapChromeTone.TERTIARY_TONAL -> cs.tertiaryContainer
             ExpressiveMapChromeTone.PRIMARY_SOLID -> cs.primary
-            ExpressiveMapChromeTone.INSPECTOR_SURFACE -> cs.surfaceContainerLow
+            ExpressiveMapChromeTone.INSPECTOR_SURFACE -> if (isDarkSurface) {
+                cs.surfaceContainerLow
+            } else {
+                cs.surfaceContainerLowest
+            }
         }
 
         val border = when (tone) {
             ExpressiveMapChromeTone.NEUTRAL -> when {
                 isDarkSurface && !isLightBasemap ->
-                    lerp(cs.outlineVariant, cs.onSurface, 0.28f).copy(alpha = 0.64f)
+                    cs.outlineVariant.copy(alpha = 0.42f)
                 isDarkSurface ->
-                    cs.outlineVariant.copy(alpha = 0.80f)
+                    cs.outlineVariant.copy(alpha = 0.30f)
                 isLightBasemap ->
-                    lerp(cs.outlineVariant, cs.outline, 0.38f).copy(alpha = 0.78f)
+                    cs.outlineVariant.copy(alpha = 0.56f)
                 else ->
-                    cs.outlineVariant.copy(alpha = 0.72f)
+                    cs.outlineVariant.copy(alpha = 0.28f)
             }
 
             ExpressiveMapChromeTone.MUTED_NEUTRAL -> if (isDarkSurface) {
-                lerp(cs.outlineVariant, cs.onSurface, 0.18f).copy(alpha = 0.48f)
+                cs.outlineVariant.copy(alpha = 0.32f)
             } else {
-                cs.outlineVariant.copy(alpha = 0.70f)
+                cs.outlineVariant.copy(alpha = 0.46f)
             }
 
             ExpressiveMapChromeTone.PRIMARY_TONAL -> if (isDarkSurface) {
-                lerp(cs.outline, cs.primary, 0.48f).copy(alpha = 0.62f)
+                cs.primary.copy(alpha = 0.34f)
             } else {
-                cs.primary.copy(alpha = 0.32f)
+                cs.primary.copy(alpha = 0.28f)
             }
 
             ExpressiveMapChromeTone.TERTIARY_TONAL -> if (isDarkSurface) {
-                lerp(cs.outline, cs.tertiary, 0.48f).copy(alpha = 0.62f)
-            } else {
                 cs.tertiary.copy(alpha = 0.34f)
+            } else {
+                cs.tertiary.copy(alpha = 0.28f)
             }
 
-            ExpressiveMapChromeTone.PRIMARY_SOLID -> lerp(
-                cs.primary,
-                cs.onPrimary,
-                0.28f,
-            ).copy(alpha = if (isDarkSurface) 0.56f else 0.36f)
+            ExpressiveMapChromeTone.PRIMARY_SOLID -> if (isDarkSurface) {
+                cs.onPrimary.copy(alpha = 0.28f)
+            } else {
+                cs.primary.copy(alpha = 0.36f)
+            }
 
             ExpressiveMapChromeTone.INSPECTOR_SURFACE -> if (isDarkSurface) {
-                lerp(cs.outlineVariant, cs.onSurface, 0.22f).copy(alpha = 0.56f)
+                cs.outlineVariant.copy(alpha = 0.42f)
             } else {
-                cs.outlineVariant.copy(alpha = 0.78f)
+                cs.outlineVariant.copy(alpha = 0.50f)
             }
         }
 
         val defaultShadow = when (tone) {
-            ExpressiveMapChromeTone.NEUTRAL -> 8.dp
+            ExpressiveMapChromeTone.NEUTRAL -> if (isLightBasemap) 7.dp else 9.dp
             ExpressiveMapChromeTone.MUTED_NEUTRAL -> 4.dp
-            ExpressiveMapChromeTone.PRIMARY_TONAL -> 9.dp
-            ExpressiveMapChromeTone.TERTIARY_TONAL -> 8.dp
-            ExpressiveMapChromeTone.PRIMARY_SOLID -> 9.dp
-            ExpressiveMapChromeTone.INSPECTOR_SURFACE -> 16.dp
+            ExpressiveMapChromeTone.PRIMARY_TONAL -> 8.dp
+            ExpressiveMapChromeTone.TERTIARY_TONAL -> 7.dp
+            ExpressiveMapChromeTone.PRIMARY_SOLID -> 8.dp
+            ExpressiveMapChromeTone.INSPECTOR_SURFACE -> 14.dp
         }
 
         ExpressiveMapChromeSpec(
             containerColor = container,
             borderColor = border,
-            borderWidth = 1.dp,
+            borderWidth = 0.75.dp,
             shadowElevation = shadowElevationOverride ?: defaultShadow,
         )
     }

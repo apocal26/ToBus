@@ -1,11 +1,5 @@
 package com.tobus.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,11 +43,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -73,6 +78,8 @@ import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.TextBody
@@ -112,6 +119,7 @@ internal fun StopSearchTabContent(
     isTabletWide: Boolean = false,
     isImeVisible: Boolean = false,
     onRequestUserLocation: (() -> Unit)? = null,
+    precomputedHubs: List<StopHubUiModel>? = null,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -120,6 +128,7 @@ internal fun StopSearchTabContent(
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val stopStyleCache = rememberStopCardStyleCache()
 
     val userLat = userLocation?.lat
     val userLon = userLocation?.lon
@@ -127,7 +136,9 @@ internal fun StopSearchTabContent(
     val trimmedQuery = remember(stopQuery) { stopQuery.trim() }
     val isQueryEmpty = trimmedQuery.isEmpty()
 
-    val hubs = remember(
+    var computedHubs by remember { mutableStateOf<List<StopHubUiModel>>(emptyList()) }
+    LaunchedEffect(
+        precomputedHubs,
         stopSearchResults,
         trimmedQuery,
         selectedLine,
@@ -137,17 +148,31 @@ internal fun StopSearchTabContent(
         userLat,
         userLon,
     ) {
-        StopSearchGrouping.groupStopsIntoHubs(
-            entries = stopSearchResults,
-            query = trimmedQuery,
-            selectedLine = selectedLine,
-            favoriteLines = favoriteLineSet,
-            favoriteStopIds = favoriteStopIds,
-            filterMode = activeFilter,
-            userLat = userLat,
-            userLon = userLon,
-        )
+        if (precomputedHubs != null) return@LaunchedEffect
+        if (stopSearchResults.isEmpty()) {
+            computedHubs = emptyList()
+        } else {
+            val grouped = withContext(Dispatchers.Default) {
+                StopSearchGrouping.groupStopsIntoHubs(
+                    entries = stopSearchResults,
+                    query = trimmedQuery,
+                    selectedLine = selectedLine,
+                    favoriteLines = favoriteLineSet,
+                    favoriteStopIds = favoriteStopIds,
+                    filterMode = activeFilter,
+                    userLat = userLat,
+                    userLon = userLon,
+                )
+            }
+            computedHubs = grouped
+        }
     }
+    val hubs = when {
+        stopSearchResults.isEmpty() -> emptyList()
+        precomputedHubs != null -> precomputedHubs
+        else -> computedHubs
+    }
+    val isGroupingStops = stopSearchResults.isNotEmpty() && hubs.isEmpty()
 
     // Track per-hub expand state on phone; when searching, auto-expand the #1 top multi-pole hub
     // so the user immediately sees both sides of the street with zero extra taps!
@@ -178,16 +203,8 @@ internal fun StopSearchTabContent(
     }
 
     val horizontalPad = if (isTabletWide) 24.dp else 20.dp
-    val filterBottomSpacer by animateDpAsState(
-        targetValue = if (isImeVisible) 6.dp else if (isTabletWide) 12.dp else 8.dp,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
-        label = "stops_filter_spacer",
-    )
-    val phoneListBottomPad by animateDpAsState(
-        targetValue = if (isImeVisible) 10.dp else 22.dp,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
-        label = "phone_stops_bottom_pad",
-    )
+    val filterBottomSpacer = if (isImeVisible) 6.dp else if (isTabletWide) 12.dp else 8.dp
+    val phoneListBottomPad = if (isImeVisible) 10.dp else 22.dp
 
     Column(modifier = modifier) {
         // 1. Sleek Quick-Filter Chip Rail (including 1-tap GPS activation when location is off)
@@ -213,7 +230,7 @@ internal fun StopSearchTabContent(
 
         // 2. Main adaptive body (Tablet 2-Pane Master-Detail vs Phone single column)
         when {
-            isLoadingStopIndex && hubs.isEmpty() && (!isQueryEmpty || favoriteStops.isEmpty()) -> {
+            (isLoadingStopIndex || isGroupingStops) && hubs.isEmpty() && (!isQueryEmpty || (favoriteStops.isEmpty() && recentSearchedStops.isEmpty())) -> {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -246,7 +263,11 @@ internal fun StopSearchTabContent(
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = tr("Indicizzazione fermate GTT…", "Indexing GTT stops…"),
+                            text = if (isGroupingStops) {
+                                tr("Caricamento fermate…", "Loading stops…")
+                            } else {
+                                tr("Indicizzazione fermate GTT…", "Indexing GTT stops…")
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextBody,
                         )
@@ -254,7 +275,7 @@ internal fun StopSearchTabContent(
                 }
             }
 
-            hubs.isEmpty() && (!isQueryEmpty || activeFilter != StopSearchFilterMode.ALL) -> {
+            hubs.isEmpty() && stopSearchResults.isEmpty() && (!isQueryEmpty || activeFilter != StopSearchFilterMode.ALL) -> {
                 StopSearchEmptyOrRecoveryState(
                     query = trimmedQuery,
                     activeFilter = activeFilter,
@@ -291,6 +312,7 @@ internal fun StopSearchTabContent(
                     onSelectStop = selectStopAndDismiss,
                     onToggleFavoriteStop = latestOnToggleFavoriteStop,
                     onClearRecentStops = onClearRecentStops,
+                    styleCache = stopStyleCache,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -324,15 +346,6 @@ internal fun StopSearchTabContent(
                                     performLightHaptic(view, LightHapticKind.TAP_SOFT)
                                     onClearRecentStops()
                                 },
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = tween(140),
-                                    fadeOutSpec = tween(100),
-                                    placementSpec = spring(
-                                        dampingRatio = 0.88f,
-                                        stiffness = 440f,
-                                        visibilityThreshold = IntOffset.VisibilityThreshold,
-                                    ),
-                                ),
                             )
                         }
                     }
@@ -351,16 +364,8 @@ internal fun StopSearchTabContent(
                                 horizontalPadding = horizontalPad,
                                 onSelectStop = selectStopAndDismiss,
                                 onToggleFavoriteStop = latestOnToggleFavoriteStop,
+                                styleCache = stopStyleCache,
                                 modifier = Modifier
-                                    .animateItem(
-                                        fadeInSpec = tween(150),
-                                        fadeOutSpec = tween(100),
-                                        placementSpec = spring(
-                                            dampingRatio = 0.88f,
-                                            stiffness = 440f,
-                                            visibilityThreshold = IntOffset.VisibilityThreshold,
-                                        ),
-                                    )
                                     .padding(top = if (recentSearchedStops.isNotEmpty()) 4.dp else 0.dp),
                             )
                         }
@@ -404,15 +409,6 @@ internal fun StopSearchTabContent(
                                     onSelectFilter(StopSearchFilterMode.ALL)
                                 },
                                 modifier = Modifier
-                                    .animateItem(
-                                        fadeInSpec = tween(140),
-                                        fadeOutSpec = tween(100),
-                                        placementSpec = spring(
-                                            dampingRatio = 0.88f,
-                                            stiffness = 440f,
-                                            visibilityThreshold = IntOffset.VisibilityThreshold,
-                                        ),
-                                    )
                                     .padding(
                                         start = horizontalPad,
                                         end = horizontalPad,
@@ -430,34 +426,28 @@ internal fun StopSearchTabContent(
                             key = { it.groupKey },
                             contentType = { if (it.isMultiPole) "stop_hub_card" else "single_stop_card" },
                         ) { hub ->
-                            val itemAnimModifier = Modifier
-                                .animateItem(
-                                    fadeInSpec = tween(140),
-                                    fadeOutSpec = tween(100),
-                                    placementSpec = spring(
-                                        dampingRatio = 0.88f,
-                                        stiffness = 440f,
-                                        visibilityThreshold = IntOffset.VisibilityThreshold,
-                                    ),
-                                )
-                                .padding(horizontal = horizontalPad)
+                            val itemPadModifier = Modifier.padding(horizontal = horizontalPad)
                             if (hub.isMultiPole) {
                                 val isExpanded = expandedByHubKey[hub.groupKey]
                                     ?: (hub.groupKey == autoExpandedTopKey)
+                                val toggleCurrentHub = remember(hub.groupKey, isExpanded) {
+                                    {
+                                        expandedByHubKey = expandedByHubKey.toMutableMap().apply {
+                                            put(hub.groupKey, !isExpanded)
+                                        }
+                                    }
+                                }
                                 StopHubAccordionCard(
                                     hub = hub,
                                     isExpanded = isExpanded,
                                     highlightTokens = highlightTokens,
                                     starPath = starPath,
                                     starOutlineStroke = starOutlineStroke,
-                                    onToggleExpand = {
-                                        expandedByHubKey = expandedByHubKey.toMutableMap().apply {
-                                            put(hub.groupKey, !isExpanded)
-                                        }
-                                    },
+                                    onToggleExpand = toggleCurrentHub,
                                     onSelectStop = selectStopAndDismiss,
                                     onToggleFavoriteStop = latestOnToggleFavoriteStop,
-                                    modifier = itemAnimModifier,
+                                    styleCache = stopStyleCache,
+                                    modifier = itemPadModifier,
                                 )
                             } else {
                                 SingleStopGlassCard(
@@ -467,7 +457,8 @@ internal fun StopSearchTabContent(
                                     starOutlineStroke = starOutlineStroke,
                                     onSelect = selectStopAndDismiss,
                                     onToggleFavoriteStop = latestOnToggleFavoriteStop,
-                                    modifier = itemAnimModifier,
+                                    styleCache = stopStyleCache,
+                                    modifier = itemPadModifier,
                                 )
                             }
                         }
@@ -492,9 +483,50 @@ private fun StopSearchFilterBar(
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val cleanLine = selectedLine.trim()
 
+    val rowState = rememberLazyListState()
+    val canScrollLeft by remember(rowState) {
+        derivedStateOf { rowState.canScrollBackward }
+    }
+    val canScrollRight by remember(rowState) {
+        derivedStateOf { rowState.canScrollForward }
+    }
+
+    val sheetFadeColor = if (ToBusThemeTokens.isExpressive) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        Color(0xFF0E111A)
+    }
+
     LazyRow(
+        state = rowState,
         modifier = Modifier
             .fillMaxWidth()
+            .drawWithContent {
+                drawContent()
+                val fadePx = 22.dp.toPx().coerceAtMost(size.width * 0.14f)
+                if (canScrollLeft && fadePx > 0f) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(sheetFadeColor, Color.Transparent),
+                            startX = 0f,
+                            endX = fadePx,
+                        ),
+                        topLeft = Offset.Zero,
+                        size = Size(fadePx, size.height),
+                    )
+                }
+                if (canScrollRight && fadePx > 0f) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(Color.Transparent, sheetFadeColor),
+                            startX = size.width - fadePx,
+                            endX = size.width,
+                        ),
+                        topLeft = Offset(size.width - fadePx, 0f),
+                        size = Size(fadePx, size.height),
+                    )
+                }
+            }
             .testTag("stop_search_filter_bar"),
         contentPadding = PaddingValues(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -571,7 +603,7 @@ private fun StopSearchFilterBar(
         } else if (onRequestUserLocation != null) {
             item(key = "filter_enable_location") {
                 StopFilterGlassChip(
-                    label = tr("Attiva posizione", "Enable location"),
+                    label = tr("Vicino a me", "Near me"),
                     icon = ToBusIcons.MyLocation,
                     selected = false,
                     accentColor = secondaryAccent,
@@ -594,47 +626,42 @@ private fun StopFilterGlassChip(
     subtleAccentOutline: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val fillColor by animateColorAsState(
-        targetValue = when {
-            selected -> accentColor.copy(alpha = 0.22f)
-            subtleAccentOutline -> accentColor.copy(alpha = 0.09f)
-            else -> HubCardFill
-        },
-        animationSpec = tween(160),
-        label = "filter_chip_fill",
-    )
     val isExpressive = ToBusThemeTokens.isExpressive
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            selected -> accentColor.copy(alpha = 0.70f)
-            subtleAccentOutline -> accentColor.copy(alpha = 0.42f)
-            isExpressive -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
-            else -> Color(0x26FFFFFF)
-        },
-        animationSpec = tween(160),
-        label = "filter_chip_border",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = when {
-            selected -> accentColor
-            subtleAccentOutline -> accentColor
-            else -> TextBody
-        },
-        animationSpec = tween(160),
-        label = "filter_chip_text",
-    )
+    val fillColor = when {
+        selected -> accentColor.copy(alpha = 0.22f)
+        subtleAccentOutline -> accentColor.copy(alpha = 0.09f)
+        else -> HubCardFill
+    }
+    val borderColor = when {
+        selected -> accentColor.copy(alpha = 0.70f)
+        subtleAccentOutline -> accentColor.copy(alpha = 0.42f)
+        isExpressive -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+        else -> Color(0x28FFFFFF)
+    }
+    val contentColor = when {
+        selected || subtleAccentOutline -> accentColor
+        else -> TextBody
+    }
 
     Row(
         modifier = modifier
             .heightIn(min = 38.dp)
-            .glassInteractive(interactionSource = interaction, hapticKind = null, onClick = onClick)
-            .liquidGlassCardSurface(
-                shape = FilterChipShape,
-                baseFill = fillColor,
-                rimColor = borderColor,
-                topSheenAlpha = if (selected) 0.12f else 0.06f,
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
             )
+            .drawBehind {
+                val r = size.height * 0.5f
+                val corner = CornerRadius(r, r)
+                drawRoundRect(color = fillColor, cornerRadius = corner)
+                drawRoundRect(
+                    color = borderColor,
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
             .padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -756,8 +783,9 @@ internal fun FavoriteStopsHorizontalSection(
     onToggleFavoriteStop: (TransitStop) -> Unit,
     horizontalPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
+    styleCache: StopCardStyleCache = rememberStopCardStyleCache(),
 ) {
-    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val primaryAccent = styleCache.primaryAccent
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -783,8 +811,8 @@ internal fun FavoriteStopsHorizontalSection(
                     userLat = userLat,
                     userLon = userLon,
                     starPath = starPath,
-                    starOutlineStroke = starOutlineStroke,
                     cardWidth = cardWidthDp,
+                    styleCache = styleCache,
                     onClick = {
                         onSelectStop(
                             StopSearchEntry(
@@ -811,14 +839,14 @@ private fun FavoriteStopGlassCard(
     userLat: Double?,
     userLon: Double?,
     starPath: Path,
-    starOutlineStroke: Stroke,
     cardWidth: Dp,
+    styleCache: StopCardStyleCache,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
     val view = LocalView.current
-    val primaryAccent = ToBusThemeTokens.primaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val primaryAccent = styleCache.primaryAccent
+    val secondaryAccent = styleCache.secondaryAccent
     val distLabel = remember(fav.lat, fav.lon, userLat, userLon) {
         if (userLat != null && userLon != null) {
             val m = GttFleetAnalyzer.haversineMeters(userLat, userLon, fav.lat, fav.lon).roundToInt()
@@ -833,18 +861,22 @@ private fun FavoriteStopGlassCard(
     }
     val removeCd = tr("Rimuovi $displayName dai preferiti", "Remove $displayName from favorites")
 
-    val isExpressive = ToBusThemeTokens.isExpressive
     Column(
         modifier = Modifier
             .width(cardWidth)
             .heightIn(min = 82.dp)
-            .liquidGlassCardSurface(
+            .cachedGlassCardSurface(
                 shape = FavoriteCardShape,
-                baseFill = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF192030),
+                baseFill = if (styleCache.isExpressive) styleCache.hubCardFill else Color(0xFF192030),
                 rimColor = primaryAccent.copy(alpha = 0.36f),
+                isExpressive = styleCache.isExpressive,
                 topSheenAlpha = 0.10f,
             )
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                onClick = onClick,
+            )
             .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)
             .testTag("favorite_stop_search_row_${fav.stopId}"),
         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -860,7 +892,7 @@ private fun FavoriteStopGlassCard(
                 Text(
                     text = displayName,
                     style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
+                    color = styleCache.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -868,11 +900,11 @@ private fun FavoriteStopGlassCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    PoleCodeMicroPill(code = fav.stopCode)
+                    PoleCodeMicroPill(code = fav.stopCode, styleCache = styleCache)
                     if (distLabel != null) {
                         Text(
                             text = distLabel,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = styleCache.labelSmallStyle,
                             color = secondaryAccent,
                             maxLines = 1,
                         )
@@ -880,27 +912,32 @@ private fun FavoriteStopGlassCard(
                 }
             }
 
-            // Accessible 48dp direct unfavorite star action
+            // Accessible 48dp direct unfavorite star action (zero clip/Canvas node)
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button) {
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        role = Role.Button,
+                    ) {
                         performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
                         onToggleFavorite()
                     }
+                    .drawBehind {
+                        val dx = (size.width - styleCache.starBoxPx) * 0.5f
+                        val dy = (size.height - styleCache.starBoxPx) * 0.5f
+                        translate(left = dx, top = dy) {
+                            drawPath(
+                                path = starPath,
+                                color = primaryAccent,
+                                style = Fill,
+                            )
+                        }
+                    }
                     .semantics { contentDescription = removeCd }
                     .testTag("favorite_stop_remove_${fav.stopId}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(modifier = Modifier.size(30.dp)) {
-                    drawPath(
-                        path = starPath,
-                        color = primaryAccent,
-                        style = Fill,
-                    )
-                }
-            }
+            )
         }
 
         if (shortDir != null || fav.lineCode.isNotBlank()) {
@@ -915,13 +952,14 @@ private fun FavoriteStopGlassCard(
                     StopLineChipBadge(
                         chip = StopLineChipData(fav.lineCode, StopLineChipTier.FAVORITE),
                         compact = true,
+                        styleCache = styleCache,
                     )
                 }
                 if (shortDir != null) {
                     Text(
                         text = "→ $shortDir",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSubtitle,
+                        style = styleCache.bodySmallStyle,
+                        color = styleCache.textSubtitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),

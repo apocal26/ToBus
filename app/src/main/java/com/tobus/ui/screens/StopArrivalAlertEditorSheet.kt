@@ -1,6 +1,9 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +52,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,12 +69,22 @@ import com.tobus.data.model.formatTurinLabel
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.ui.expressive.ExpressiveMorphingLoader
+import com.tobus.ui.expressive.ExpressiveSquircleShape
+import com.tobus.ui.expressive.expressiveDefaultEffects
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.GlassCircleIconButton
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
+import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.theme.AccentRed
 import com.tobus.ui.theme.GlassRowActiveBorder
 import com.tobus.ui.theme.GlassRowActiveFill
 import com.tobus.ui.theme.GlassRowBorder
@@ -110,6 +126,10 @@ internal fun StopArrivalAlertEditorSheet(
     onSave: (StopArrivalAlertRule) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
@@ -302,7 +322,7 @@ internal fun StopArrivalAlertEditorSheet(
                     Text(
                         text = tr("Solo mezzi tracciati Live GPS", "Live GPS vehicles only"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = secondaryAccent,
+                        color = if (isExpressive) cs.primary else secondaryAccent,
                     )
                 }
             }
@@ -325,6 +345,9 @@ internal fun StopArrivalAlertEditorSheet(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    val primaryRimBrush = remember(primaryAccent) { liquidGlassTintedRimBrush(primaryAccent) }
+                    val secondaryRimBrush = remember(secondaryAccent) { liquidGlassTintedRimBrush(secondaryAccent) }
+
                     // 1-tap shortcut from Favorite Stops (★) (Metro stops excluded)
                     if (nonMetroFavoriteStops.isNotEmpty()) {
                         Text(
@@ -342,11 +365,24 @@ internal fun StopArrivalAlertEditorSheet(
                             nonMetroFavoriteStops.forEach { fav ->
                                 val isChosen = selectedStop?.stopId.equals(fav.stopId, ignoreCase = true) &&
                                     selectedLine.equals(fav.lineCode, ignoreCase = true)
-                                val favInt = remember { MutableInteractionSource() }
+                                val favInt = remember(fav.stopId, fav.lineCode) { MutableInteractionSource() }
+                                val favBg by animateColorAsState(
+                                    targetValue = if (isExpressive) {
+                                        if (isChosen) cs.primaryContainer else cs.surfaceContainerLowest
+                                    } else {
+                                        if (isChosen) primaryAccent.copy(alpha = 0.24f) else GlassRowFill
+                                    },
+                                    animationSpec = when {
+                                        isReducedMotion -> snap()
+                                        isExpressive -> expressiveDefaultEffects()
+                                        else -> LiquidGlassMotion.silkyEffects(200)
+                                    },
+                                    label = "editor_fav_bg_${fav.stopId}",
+                                )
                                 Surface(
                                     modifier = Modifier
-                                        .height(40.dp)
-                                        .glassInteractive(favInt) {
+                                        .heightIn(min = if (isExpressive) 44.dp else 40.dp)
+                                        .glassInteractive(favInt, hapticKind = LightHapticKind.SWITCH_STOP) {
                                             selectedLine = fav.lineCode
                                             selectedDirectionId = fav.directionId
                                             selectedTerminus = fav.terminusName
@@ -356,27 +392,41 @@ internal fun StopArrivalAlertEditorSheet(
                                         }
                                         .testTag("editor_fav_stop_${fav.stopId}"),
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (isChosen) primaryAccent.copy(alpha = 0.24f) else GlassRowFill,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isChosen) primaryAccent.copy(alpha = 0.70f) else GlassRowBorder,
-                                    ),
+                                    color = favBg,
+                                    border = if (isExpressive) {
+                                        null
+                                    } else {
+                                        BorderStroke(
+                                            1.dp,
+                                            if (isChosen) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                                        )
+                                    },
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                        modifier = Modifier
+                                            .then(
+                                                if (isExpressive) {
+                                                    Modifier
+                                                } else {
+                                                    Modifier
+                                                        .then(if (isChosen) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
+                                                        .liquidGlassSpecularPress(favInt, tint = primaryAccent)
+                                                },
+                                            )
+                                            .padding(horizontal = 13.dp, vertical = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Star,
                                             contentDescription = null,
-                                            tint = primaryAccent,
+                                            tint = if (isExpressive && isChosen) cs.onPrimaryContainer else primaryAccent,
                                             modifier = Modifier.size(14.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = "L.${fav.lineCode} · ${shortTurinPlaceName(fav.name)}",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = TextPrimary,
+                                            color = if (isExpressive && isChosen) cs.onPrimaryContainer else TextPrimary,
                                             maxLines = 1,
                                         )
                                     }
@@ -388,26 +438,52 @@ internal fun StopArrivalAlertEditorSheet(
 
                     // Line picker header row
                     val lineToggleInt = remember { MutableInteractionSource() }
+                    val lineRowShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .glassInteractive(lineToggleInt) { isLineListExpanded = !isLineListExpanded }
-                            .background(GlassRowFill, RoundedCornerShape(14.dp))
-                            .border(
-                                1.dp,
-                                if (selectedLine.isNotEmpty()) primaryAccent.copy(alpha = 0.45f) else GlassRowBorder,
-                                RoundedCornerShape(14.dp),
+                            .clip(lineRowShape)
+                            .then(
+                                if (isExpressive) {
+                                    Modifier.background(cs.surfaceContainerLowest, lineRowShape)
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, lineRowShape)
+                                        .border(
+                                            1.dp,
+                                            if (selectedLine.isNotEmpty()) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                                            lineRowShape,
+                                        )
+                                        .liquidGlassSpecularPress(lineToggleInt, tint = primaryAccent)
+                                },
                             )
+                            .glassInteractive(lineToggleInt) { isLineListExpanded = !isLineListExpanded }
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                             .testTag("editor_line_selector"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = ToBusIcons.vehicleForLine(selectedLine),
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        if (isExpressive) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .background(cs.primaryContainer, ExpressiveSquircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = ToBusIcons.vehicleForLine(selectedLine),
+                                    contentDescription = null,
+                                    tint = cs.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = ToBusIcons.vehicleForLine(selectedLine),
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -428,7 +504,7 @@ internal fun StopArrivalAlertEditorSheet(
                         Text(
                             text = if (isLineListExpanded) tr("Chiudi", "Close") else tr("Cambia", "Change"),
                             style = MaterialTheme.typography.labelMedium,
-                            color = secondaryAccent,
+                            color = if (isExpressive) cs.primary else secondaryAccent,
                         )
                     }
 
@@ -466,11 +542,19 @@ internal fun StopArrivalAlertEditorSheet(
                                     modifier = Modifier.padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    CircularProgressIndicator(
-                                        color = secondaryAccent,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    if (isExpressive) {
+                                        ExpressiveMorphingLoader(
+                                            size = 22.dp,
+                                            containerColor = cs.primaryContainer,
+                                            indicatorColor = cs.primary,
+                                        )
+                                    } else {
+                                        CircularProgressIndicator(
+                                            color = secondaryAccent,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
                                         text = tr("Carico direzioni e fermate…", "Loading directions & stops…"),
@@ -491,7 +575,25 @@ internal fun StopArrivalAlertEditorSheet(
                                 ) {
                                     directionOptions.forEach { (dirId, pat) ->
                                         val isChosen = selectedDirectionId == dirId
-                                        val dirInt = remember { MutableInteractionSource() }
+                                        val dirInt = remember(dirId) { MutableInteractionSource() }
+                                        val dirCorner by animateDpAsState(
+                                            targetValue = if (isExpressive) (if (isChosen) 20.dp else 14.dp) else 14.dp,
+                                            animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
+                                            label = "dir_corner_$dirId",
+                                        )
+                                        val dirBg by animateColorAsState(
+                                            targetValue = if (isExpressive) {
+                                                if (isChosen) cs.secondaryContainer else cs.surfaceContainerLowest
+                                            } else {
+                                                if (isChosen) secondaryAccent.copy(alpha = 0.22f) else GlassRowFill
+                                            },
+                                            animationSpec = when {
+                                                isReducedMotion -> snap()
+                                                isExpressive -> expressiveDefaultEffects()
+                                                else -> LiquidGlassMotion.silkyEffects(200)
+                                            },
+                                            label = "dir_bg_$dirId",
+                                        )
                                         val terminusLabel = shortTurinPlaceName(
                                             pat.terminusName()
                                                 ?: pat.name.ifBlank { tr("Direzione ${dirId + 1}", "Direction ${dirId + 1}") },
@@ -499,8 +601,8 @@ internal fun StopArrivalAlertEditorSheet(
                                         Surface(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .heightIn(min = 44.dp)
-                                                .glassInteractive(dirInt) {
+                                                .heightIn(min = 48.dp)
+                                                .glassInteractive(dirInt, hapticKind = LightHapticKind.SWITCH_STOP) {
                                                     if (selectedDirectionId != dirId) {
                                                         selectedDirectionId = dirId
                                                         selectedTerminus = pat.terminusName()
@@ -508,15 +610,29 @@ internal fun StopArrivalAlertEditorSheet(
                                                     }
                                                 }
                                                 .testTag("editor_direction_$dirId"),
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = if (isChosen) secondaryAccent.copy(alpha = 0.22f) else GlassRowFill,
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (isChosen) secondaryAccent.copy(alpha = 0.65f) else GlassRowBorder,
-                                            ),
+                                            shape = RoundedCornerShape(dirCorner),
+                                            color = dirBg,
+                                            border = if (isExpressive) {
+                                                null
+                                            } else {
+                                                BorderStroke(
+                                                    width = if (isChosen) 1.15.dp else 0.95.dp,
+                                                    brush = if (isChosen) secondaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                                                )
+                                            },
                                         ) {
                                             Box(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                                modifier = Modifier
+                                                    .then(
+                                                        if (isExpressive) {
+                                                            Modifier
+                                                        } else {
+                                                            Modifier
+                                                                .then(if (isChosen) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
+                                                                .liquidGlassSpecularPress(dirInt, tint = secondaryAccent)
+                                                        },
+                                                    )
+                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Text(
@@ -524,7 +640,11 @@ internal fun StopArrivalAlertEditorSheet(
                                                     style = MaterialTheme.typography.labelMedium.copy(
                                                         fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium,
                                                     ),
-                                                    color = if (isChosen) TextPrimary else TextSubtitle,
+                                                    color = if (isExpressive) {
+                                                        if (isChosen) cs.onSecondaryContainer else cs.onSurfaceVariant
+                                                    } else {
+                                                        if (isChosen) TextPrimary else TextSubtitle
+                                                    },
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
@@ -542,18 +662,31 @@ internal fun StopArrivalAlertEditorSheet(
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 selectedStop?.let { chosen ->
+                                    val selectedStopShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(primaryAccent.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                                            .border(1.dp, primaryAccent.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
+                                            .clip(selectedStopShape)
+                                            .background(
+                                                if (isExpressive) cs.primaryContainer else primaryAccent.copy(alpha = 0.14f),
+                                                selectedStopShape,
+                                            )
+                                            .then(
+                                                if (isExpressive) {
+                                                    Modifier
+                                                } else {
+                                                    Modifier
+                                                        .background(LiquidGlassBrushes.CardTopSheenBrush, selectedStopShape)
+                                                        .border(1.dp, primaryRimBrush, selectedStopShape)
+                                                },
+                                            )
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Place,
                                             contentDescription = null,
-                                            tint = primaryAccent,
+                                            tint = if (isExpressive) cs.onPrimaryContainer else primaryAccent,
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -561,20 +694,20 @@ internal fun StopArrivalAlertEditorSheet(
                                             Text(
                                                 text = formatTurinLabel(chosen.name),
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = TextPrimary,
+                                                color = if (isExpressive) cs.onPrimaryContainer else TextPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
                                                 text = "#${chosen.displayCode}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = primaryAccent,
+                                                color = if (isExpressive) cs.onPrimaryContainer.copy(alpha = 0.85f) else primaryAccent,
                                             )
                                         }
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = primaryAccent,
+                                            tint = if (isExpressive) cs.onPrimaryContainer else primaryAccent,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -585,17 +718,25 @@ internal fun StopArrivalAlertEditorSheet(
                                     value = stopSearchQuery,
                                     onValueChange = { stopSearchQuery = it },
                                     placeholder = tr("Filtra fermate (nome o codice…)", "Filter stops (name or code…)"),
-                                    cursorColor = secondaryAccent,
+                                    cursorColor = if (isExpressive) cs.primary else secondaryAccent,
                                     testTag = "editor_stop_search",
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 if (filteredStops.isEmpty()) {
+                                    val emptyShape = RoundedCornerShape(if (isExpressive) 18.dp else 12.dp)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(GlassRowFill, RoundedCornerShape(12.dp))
-                                            .border(1.dp, GlassRowBorder, RoundedCornerShape(12.dp))
+                                            .then(
+                                                if (isExpressive) {
+                                                    Modifier.background(cs.surfaceContainerLowest, emptyShape)
+                                                } else {
+                                                    Modifier
+                                                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, emptyShape)
+                                                        .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, emptyShape)
+                                                },
+                                            )
                                             .padding(horizontal = 14.dp, vertical = 14.dp)
                                             .testTag("editor_stops_empty"),
                                         contentAlignment = Alignment.Center,
@@ -626,26 +767,45 @@ internal fun StopArrivalAlertEditorSheet(
                                     ) {
                                         items(filteredStops, key = { it.stopId }) { st ->
                                             val isChosen = selectedStop?.stopId.equals(st.stopId, ignoreCase = true)
-                                            val stInt = remember { MutableInteractionSource() }
+                                            val stInt = remember(st.stopId) { MutableInteractionSource() }
+                                            val rowShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .glassInteractive(stInt) {
+                                                    .heightIn(min = if (isExpressive) 48.dp else 40.dp)
+                                                    .clip(rowShape)
+                                                    .then(
+                                                        if (isExpressive) {
+                                                            Modifier.background(
+                                                                color = if (isChosen) cs.primaryContainer else cs.surfaceContainerLowest,
+                                                                shape = rowShape,
+                                                            )
+                                                        } else {
+                                                            Modifier
+                                                                .then(
+                                                                    if (isChosen) {
+                                                                        Modifier
+                                                                            .background(GlassRowActiveFill, rowShape)
+                                                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, rowShape)
+                                                                    } else {
+                                                                        Modifier.background(LiquidGlassBrushes.SubtleRowSurfaceBrush, rowShape)
+                                                                    },
+                                                                )
+                                                                .border(
+                                                                    width = if (isChosen) 1.05.dp else 0.9.dp,
+                                                                    brush = if (isChosen) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                                                                    shape = rowShape,
+                                                                )
+                                                                .liquidGlassSpecularPress(stInt, tint = primaryAccent)
+                                                        },
+                                                    )
+                                                    .glassInteractive(stInt, hapticKind = LightHapticKind.SWITCH_STOP) {
                                                         selectedStop = st
                                                         selectedTerminus = directionOptions
                                                             .firstOrNull { it.first == selectedDirectionId }
                                                             ?.second?.terminusName()
                                                         validationError = null
                                                     }
-                                                    .background(
-                                                        if (isChosen) GlassRowActiveFill else GlassRowFill,
-                                                        RoundedCornerShape(12.dp),
-                                                    )
-                                                    .border(
-                                                        1.dp,
-                                                        if (isChosen) GlassRowActiveBorder else GlassRowBorder,
-                                                        RoundedCornerShape(12.dp),
-                                                    )
                                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                                     .testTag("editor_stop_row_${st.stopCode}"),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -653,7 +813,7 @@ internal fun StopArrivalAlertEditorSheet(
                                                 Text(
                                                     text = formatTurinLabel(st.name),
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = TextPrimary,
+                                                    color = if (isExpressive && isChosen) cs.onPrimaryContainer else TextPrimary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f),
@@ -662,18 +822,30 @@ internal fun StopArrivalAlertEditorSheet(
                                                 Text(
                                                     text = "#${st.displayCode}",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = if (isChosen) primaryAccent else TextSubtitle,
+                                                    color = if (isExpressive) {
+                                                        if (isChosen) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                                    } else {
+                                                        if (isChosen) primaryAccent else TextSubtitle
+                                                    },
                                                 )
                                             }
                                         }
                                     }
                                 }
                             } else {
+                                val errShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(GlassRowFill, RoundedCornerShape(14.dp))
-                                        .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                                        .then(
+                                            if (isExpressive) {
+                                                Modifier.background(cs.surfaceContainerLowest, errShape)
+                                            } else {
+                                                Modifier
+                                                    .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, errShape)
+                                                    .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, errShape)
+                                            },
+                                        )
                                         .padding(horizontal = 12.dp, vertical = 10.dp)
                                         .testTag("editor_patterns_error"),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -698,28 +870,38 @@ internal fun StopArrivalAlertEditorSheet(
                                     val retryInt = remember { MutableInteractionSource() }
                                     Surface(
                                         modifier = Modifier
-                                            .heightIn(min = 38.dp)
-                                            .glassInteractive(retryInt) { patternsReloadNonce++ }
+                                            .heightIn(min = if (isExpressive) 48.dp else 38.dp)
+                                            .glassInteractive(retryInt, hapticKind = LightHapticKind.TAP_SOFT) { patternsReloadNonce++ }
                                             .testTag("editor_patterns_retry"),
                                         shape = RoundedCornerShape(999.dp),
-                                        color = secondaryAccent.copy(alpha = 0.20f),
-                                        border = BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.55f)),
+                                        color = if (isExpressive) cs.secondaryContainer else secondaryAccent.copy(alpha = 0.20f),
+                                        border = if (isExpressive) null else BorderStroke(1.dp, secondaryRimBrush),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .then(
+                                                    if (isExpressive) {
+                                                        Modifier
+                                                    } else {
+                                                        Modifier
+                                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                                            .liquidGlassSpecularPress(retryInt, tint = secondaryAccent)
+                                                    },
+                                                )
+                                                .padding(horizontal = 14.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Refresh,
                                                 contentDescription = null,
-                                                tint = secondaryAccent,
+                                                tint = if (isExpressive) cs.onSecondaryContainer else secondaryAccent,
                                                 modifier = Modifier.size(15.dp),
                                             )
                                             Text(
                                                 text = tr("Riprova", "Retry"),
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                color = TextPrimary,
+                                                color = if (isExpressive) cs.onSecondaryContainer else TextPrimary,
                                             )
                                         }
                                     }
@@ -774,8 +956,9 @@ internal fun StopArrivalAlertEditorSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .glassInteractive(saveInt) {
+                        .glassInteractive(saveInt, hapticKind = null) {
                             if (GtfsRtProtobufParser.isNonLiveTrackedLine(selectedLine)) {
+                                performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
                                 validationError = tr(
                                     "La linea Metro non è tracciata in tempo reale da GTT e non può essere usata per gli avvisi Live.",
                                     "The Metro line is not tracked in real time by GTT and cannot be used for Live alerts.",
@@ -784,6 +967,7 @@ internal fun StopArrivalAlertEditorSheet(
                             }
                             val chosenStop = selectedStop
                             if (selectedLine.isBlank() || chosenStop == null) {
+                                performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
                                 validationError = tr(
                                     "Seleziona prima una linea e una fermata.",
                                     "Please select a line and a stop first.",
@@ -791,6 +975,7 @@ internal fun StopArrivalAlertEditorSheet(
                                 return@glassInteractive
                             }
                             if (selectedDays.isEmpty()) {
+                                performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
                                 validationError = tr(
                                     "Seleziona almeno un giorno della settimana.",
                                     "Select at least one day of the week.",
@@ -798,6 +983,7 @@ internal fun StopArrivalAlertEditorSheet(
                                 return@glassInteractive
                             }
                             if (!usePerDayWindows && !defaultWindow.isValid()) {
+                                performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
                                 validationError = tr(
                                     "L'orario di fine deve essere almeno 5 minuti dopo l'inizio.",
                                     "End time must be at least 5 minutes after start time.",
@@ -809,6 +995,7 @@ internal fun StopArrivalAlertEditorSheet(
                                     !(perDayWindows[d] ?: defaultWindow).isValid()
                                 }
                                 if (invalidDay != null) {
+                                    performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
                                     validationError = tr(
                                         "Controlla la fascia di ${StopArrivalAlertRule.isoDayFullLabel(invalidDay)} (minimo 5 minuti).",
                                         "Check ${StopArrivalAlertRule.isoDayFullLabel(invalidDay)}'s window (at least 5 minutes).",
@@ -816,6 +1003,7 @@ internal fun StopArrivalAlertEditorSheet(
                                     return@glassInteractive
                                 }
                             }
+                            performLightHaptic(view, LightHapticKind.SUCCESS)
                             val rule = StopArrivalAlertRule(
                                 id = initialRule?.id ?: UUID.randomUUID().toString(),
                                 enabled = initialRule?.enabled ?: true,
@@ -843,8 +1031,18 @@ internal fun StopArrivalAlertEditorSheet(
                         .testTag("editor_save_rule_button"),
                     shape = RoundedCornerShape(999.dp),
                     color = primaryAccent,
+                    border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                .liquidGlassSpecularPress(saveInt, tint = Color.White, pressAlpha = 0.24f)
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
                             text = tr("Salva avviso", "Save alert"),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),

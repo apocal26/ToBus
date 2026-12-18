@@ -25,12 +25,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +44,11 @@ import com.tobus.data.network.AppUpdateChecker
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
@@ -58,12 +64,23 @@ fun CreditsAndLicensesDialog(
     onDismiss: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val normalizedSlug = remember(githubRepoSlug) {
         AppUpdateChecker.normalizeRepoSlug(githubRepoSlug) ?: BuildConfig.GITHUB_REPO
     }
     val openUrl: (String) -> Unit = remember(uriHandler) {
         { url -> runCatching { uriHandler.openUri(url) } }
+    }
+    val cardShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
+    val cardSurfaceModifier = if (isExpressive) {
+        Modifier.background(cs.surfaceContainerLow, cardShape)
+    } else {
+        Modifier
+            .clip(cardShape)
+            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, cardShape)
+            .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, cardShape)
     }
 
     GlassModalDialog(
@@ -110,9 +127,8 @@ fun CreditsAndLicensesDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(14.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                    .padding(12.dp),
+                    .then(cardSurfaceModifier)
+                    .padding(if (isExpressive) 14.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
@@ -134,9 +150,8 @@ fun CreditsAndLicensesDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(14.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .then(cardSurfaceModifier)
+                    .padding(horizontal = if (isExpressive) 14.dp else 12.dp, vertical = 6.dp),
             ) {
                 CreditLinkItem(
                     title = "Data source: GTT S.p.A. – Gruppo Torinese Trasporti",
@@ -194,9 +209,8 @@ fun CreditsAndLicensesDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(14.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .then(cardSurfaceModifier)
+                    .padding(horizontal = if (isExpressive) 14.dp else 12.dp, vertical = 6.dp),
             ) {
                 CreditStaticItem(
                     title = "MapLibre Native Android",
@@ -232,17 +246,25 @@ fun CreditsAndLicensesDialog(
 
 @Composable
 private fun CreditsSectionTitle(text: String) {
+    val isExpressive = ToBusThemeTokens.isExpressive
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-        color = TextSubtitle,
+        color = if (isExpressive) MaterialTheme.colorScheme.primary else TextSubtitle,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
 }
 
 @Composable
 private fun CreditsDivider() {
-    HorizontalDivider(color = GlassBandBorder)
+    val isExpressive = ToBusThemeTokens.isExpressive
+    HorizontalDivider(
+        color = if (isExpressive) {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        } else {
+            GlassBandBorder
+        },
+    )
 }
 
 @Composable
@@ -251,16 +273,28 @@ private fun CreditLinkItem(
     subtitle: String,
     onClick: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(if (isExpressive) 14.dp else 10.dp))
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.liquidGlassSpecularPress(interaction, pressAlpha = 0.14f, hoverAlpha = 0.06f)
+                },
+            )
             .clickable(
                 interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
+                indication = if (isExpressive) ripple(bounded = true, color = MaterialTheme.colorScheme.primary) else null,
+                onClick = {
+                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    onClick()
+                },
             )
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

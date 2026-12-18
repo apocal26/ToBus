@@ -84,15 +84,20 @@ import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import androidx.compose.ui.draw.clip
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
-import com.tobus.ui.glass.glassSpring
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.glass.rememberGlassShimmerBrush
 import com.tobus.ui.icons.ToBusIcons
@@ -135,6 +140,7 @@ internal fun SelectedStopArrivalsCard(
     onClose: () -> Unit,
     drawContainerSurface: Boolean = true,
     animateBodySize: Boolean = true,
+    highlightQuickAlertBell: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val isAltDir = colorByDirection && stop.directionId == 1
@@ -199,7 +205,7 @@ internal fun SelectedStopArrivalsCard(
                 onRefresh = onRefresh,
                 onClose = onClose,
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (ToBusThemeTokens.isExpressive) 14.dp else 11.dp))
 
             // Grouped arrivals content (one crisp card per line with time + minutes + Live/Stimato)
             val stopContentState = when {
@@ -244,8 +250,8 @@ internal fun SelectedStopArrivalsCard(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .background(GlassRowFill, RoundedCornerShape(14.dp))
-                                            .border(1.dp, GlassRowBorder, RoundedCornerShape(14.dp))
+                                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, RoundedCornerShape(14.dp))
+                                            .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(14.dp))
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
@@ -311,6 +317,7 @@ internal fun SelectedStopArrivalsCard(
 
                     "empty" -> {
                         val isExpressiveEmpty = ToBusThemeTokens.isExpressive
+                        val isDarkEmpty = ToBusThemeTokens.isDarkSurface
                         val cs = MaterialTheme.colorScheme
                         val emptyShape = RoundedCornerShape(if (isExpressiveEmpty) 22.dp else 14.dp)
                         Column(
@@ -319,11 +326,20 @@ internal fun SelectedStopArrivalsCard(
                                 .padding(end = 5.dp)
                                 .then(
                                     if (isExpressiveEmpty) {
-                                        Modifier.background(cs.surfaceContainerHigh, emptyShape)
+                                        Modifier
+                                            .background(
+                                                color = if (isDarkEmpty) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+                                                shape = emptyShape,
+                                            )
+                                            .border(
+                                                width = 0.85.dp,
+                                                color = cs.outlineVariant.copy(alpha = if (isDarkEmpty) 0.36f else 0.40f),
+                                                shape = emptyShape,
+                                            )
                                     } else {
                                         Modifier
-                                            .background(GlassRowFill, emptyShape)
-                                            .border(1.dp, GlassRowBorder, emptyShape)
+                                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, emptyShape)
+                                            .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, emptyShape)
                                     },
                                 )
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
@@ -343,6 +359,14 @@ internal fun SelectedStopArrivalsCard(
                                     MutableInteractionSource()
                                 }
                                 val btnShape = RoundedCornerShape(if (isExpressiveEmpty) 16.dp else 12.dp)
+                                val emptyBtnRim = remember(badgeAccent) {
+                                    liquidGlassTintedRimBrush(
+                                        accent = badgeAccent,
+                                        topWhiteAlpha = 0.56f,
+                                        midAccentAlpha = 0.30f,
+                                        bottomAccentAlpha = 0.48f,
+                                    )
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -355,8 +379,11 @@ internal fun SelectedStopArrivalsCard(
                                                 Modifier.background(cs.primaryContainer, btnShape)
                                             } else {
                                                 Modifier
-                                                    .background(badgeAccent.copy(alpha = 0.14f), btnShape)
-                                                    .border(1.dp, badgeAccent.copy(alpha = 0.42f), btnShape)
+                                                    .clip(btnShape)
+                                                    .background(badgeAccent.copy(alpha = 0.16f), btnShape)
+                                                    .background(LiquidGlassBrushes.PillSpecularSheenBrush, btnShape)
+                                                    .liquidGlassSpecularPress(emptyTimetableInt, tint = badgeAccent)
+                                                    .border(1.dp, emptyBtnRim, btnShape)
                                             },
                                         )
                                         .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -489,7 +516,7 @@ internal fun SelectedStopArrivalsCard(
                                         end = 6.dp,
                                         bottom = if (groupedLines.size >= 2) 22.dp else 0.dp,
                                     ),
-                                verticalArrangement = Arrangement.spacedBy(if (isExpressiveScroll) 3.dp else 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (isExpressiveScroll) 6.dp else 8.dp),
                             ) {
                                 groupedLines.forEachIndexed { lineIdx, (lineCode, lineArrivals) ->
                                     key(lineCode) {
@@ -510,6 +537,7 @@ internal fun SelectedStopArrivalsCard(
                                             onArrivalTap = onArrivalTap,
                                             indexInList = lineIdx,
                                             totalLineCount = groupedLines.size,
+                                            highlightQuickAlertBell = highlightQuickAlertBell,
                                         )
                                     }
                                 }
@@ -557,18 +585,28 @@ internal fun SelectedStopArrivalsCard(
                                     contentAlignment = Alignment.BottomCenter,
                                 ) {
                                     val chevronAccent = if (isExpressiveScroll) MaterialTheme.colorScheme.primary else badgeAccent
+                                    val chevronRim = remember(chevronAccent) {
+                                        liquidGlassTintedRimBrush(
+                                            accent = chevronAccent,
+                                            topWhiteAlpha = 0.54f,
+                                            midAccentAlpha = 0.30f,
+                                            bottomAccentAlpha = 0.50f,
+                                        )
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .size(width = 32.dp, height = 17.dp)
                                             .background(
-                                                color = if (isExpressiveScroll) MaterialTheme.colorScheme.primaryContainer else Color(0xD8141A26),
+                                                color = if (isExpressiveScroll) MaterialTheme.colorScheme.primaryContainer else Color(0xDC141A26),
                                                 shape = CircleShape,
                                             )
                                             .then(
                                                 if (isExpressiveScroll) {
                                                     Modifier
                                                 } else {
-                                                    Modifier.border(1.dp, chevronAccent.copy(alpha = 0.45f), CircleShape)
+                                                    Modifier
+                                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                                                        .border(1.dp, chevronRim, CircleShape)
                                                 },
                                             ),
                                         contentAlignment = Alignment.Center,
@@ -701,33 +739,29 @@ private fun StopArrivalsCardHeader(
         Spacer(modifier = Modifier.width(if (isExpressiveHeader) 8.dp else 10.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 2.dp else 1.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 8.dp else 7.dp),
         ) {
-            // Line 1: Stop name (up to 2 lines in Expressive for long Turin stop names) + compact utility actions
+            // Line 1: Stop name (up to 2 lines for long Turin stop names) + compact utility actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = displayStopName,
-                    style = if (isExpressiveHeader) {
-                        MaterialTheme.typography.titleMedium.copy(lineHeight = 19.sp)
-                    } else {
-                        MaterialTheme.typography.titleMedium
-                    },
+                    style = MaterialTheme.typography.titleMedium.copy(lineHeight = 19.sp),
                     color = TextPrimary,
-                    maxLines = if (isExpressiveHeader) 2 else 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("selected_stop_title"),
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 val actionHeight = 28.dp
-                val actionDiscSize = if (isExpressiveHeader) 25.dp else 28.dp
+                val actionDiscSize = 28.dp
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 2.dp else 0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 4.dp else 2.dp),
                 ) {
                     StopHeaderGhostActionButton(
                         icon = if (isFavorite) Icons.Rounded.Star else ToBusIcons.StarOutline,
@@ -816,37 +850,83 @@ private fun StopMapsPillButton(
     val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val fill = when {
-        isExpressive && pressed -> colorScheme.primaryContainer
-        isExpressive -> colorScheme.surfaceContainerHighest
-        pressed -> Color(0x2CFFFFFF)
-        else -> Color(0x16FFFFFF)
-    }
+    val fill by animateColorAsState(
+        targetValue = when {
+            isExpressive && pressed -> colorScheme.primaryContainer
+            isExpressive -> colorScheme.surfaceContainerHighest
+            pressed -> Color(0x2CFFFFFF)
+            else -> Color(0x16FFFFFF)
+        },
+        animationSpec = if (isExpressive) {
+            com.tobus.ui.expressive.expressiveDefaultEffects()
+        } else {
+            tween(durationMillis = 150)
+        },
+        label = "stop_maps_pill_fill",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = when {
+            isExpressive && pressed -> colorScheme.onPrimaryContainer
+            isExpressive -> colorScheme.onSurfaceVariant
+            else -> TextPrimary.copy(alpha = 0.86f)
+        },
+        animationSpec = if (isExpressive) {
+            com.tobus.ui.expressive.expressiveDefaultEffects()
+        } else {
+            tween(durationMillis = 150)
+        },
+        label = "stop_maps_pill_tint",
+    )
+    val pillCorner by animateDpAsState(
+        targetValue = if (isExpressive && pressed) 8.dp else 12.dp,
+        animationSpec = if (isExpressive) {
+            com.tobus.ui.expressive.expressiveFastSpatial()
+        } else {
+            snap()
+        },
+        label = "stop_maps_pill_corner",
+    )
     val border = when {
-        isExpressive -> Color.Transparent
+        isExpressive && pressed -> colorScheme.primary.copy(alpha = 0.36f)
+        isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.40f)
         pressed -> Color(0x48FFFFFF)
         else -> Color(0x28FFFFFF)
     }
+    val pillShape = RoundedCornerShape(pillCorner)
 
     // Compact pill aligned cleanly to Line 2 height (24dp) without invisible vertical bloat
     Box(
         modifier = modifier
-            .size(width = 34.dp, height = 24.dp)
+            .size(width = 36.dp, height = 24.dp)
             .glassInteractive(interactionSource = interactionSource, onClick = onClick)
-            .background(fill, RoundedCornerShape(999.dp))
             .then(
-                if (isExpressive) Modifier else Modifier.border(1.dp, border, RoundedCornerShape(999.dp)),
+                if (isExpressive) {
+                    Modifier
+                        .background(fill, pillShape)
+                        .border(0.75.dp, border, pillShape)
+                } else {
+                    Modifier
+                        .clip(pillShape)
+                        .background(fill, pillShape)
+                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                        .liquidGlassSpecularPress(interactionSource)
+                        .border(
+                            width = 1.dp,
+                            brush = if (pressed) {
+                                LiquidGlassBrushes.SubtleCircleActiveRimBrush
+                            } else {
+                                LiquidGlassBrushes.SubtleCircleRimBrush
+                            },
+                            shape = pillShape,
+                        )
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = ToBusIcons.Directions,
             contentDescription = stringResource(R.string.cd_open_stop_in_maps),
-            tint = when {
-                isExpressive && pressed -> colorScheme.onPrimaryContainer
-                isExpressive -> colorScheme.onSurfaceVariant
-                else -> TextPrimary.copy(alpha = 0.86f)
-            },
+            tint = iconTint,
             modifier = Modifier.size(15.dp),
         )
     }
@@ -870,6 +950,7 @@ internal fun StopHeaderGhostActionButton(
     showSubtleBackdrop: Boolean = false,
     activeHaloColor: Color = Color.Unspecified,
     spinning: Boolean = false,
+    hapticKind: com.tobus.ui.glass.LightHapticKind? = com.tobus.ui.glass.LightHapticKind.TAP_SOFT,
     iconScaleProvider: () -> Float = { 1f },
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -895,11 +976,11 @@ internal fun StopHeaderGhostActionButton(
 
     val hasActiveHalo = activeHaloColor != Color.Unspecified
     val activeScaleState = animateFloatAsState(
-        targetValue = if (hasActiveHalo && !isExpressive) 1.08f else 1f,
+        targetValue = if (hasActiveHalo && !isExpressive) 1.07f else 1f,
         animationSpec = when {
             isReducedMotion -> snap()
             isExpressive -> ExpressiveMotion.fastSpatial()
-            else -> glassSpring()
+            else -> LiquidGlassMotion.silkyFast()
         },
         label = "stop_header_active_scale",
     )
@@ -918,27 +999,56 @@ internal fun StopHeaderGhostActionButton(
         animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180),
         label = "stop_header_tint",
     )
-    val backdropFill = when {
+    val targetBackdropFill = when {
         isExpressive && pressed -> colorScheme.primaryContainer
         isExpressive && hasActiveHalo -> activeHaloColor.copy(alpha = 0.16f)
         isExpressive && showSubtleBackdrop -> colorScheme.surfaceContainerHighest
-        pressed -> Color(0x26FFFFFF)
-        hasActiveHalo -> activeHaloColor.copy(alpha = 0.16f)
-        showSubtleBackdrop -> Color(0x14FFFFFF)
+        pressed -> Color(0x28FFFFFF)
+        hasActiveHalo -> activeHaloColor.copy(alpha = 0.18f)
+        showSubtleBackdrop -> Color(0x16FFFFFF)
         else -> Color.Transparent
     }
+    val backdropFill by animateColorAsState(
+        targetValue = targetBackdropFill,
+        animationSpec = if (isReducedMotion) {
+            snap()
+        } else if (isExpressive) {
+            com.tobus.ui.expressive.expressiveDefaultEffects()
+        } else {
+            liquidGlassEffectsSpec(160)
+        },
+        label = "stop_header_backdrop",
+    )
     val backdropBorder = when {
+        isExpressive && pressed -> colorScheme.primary.copy(alpha = 0.34f)
+        isExpressive && showSubtleBackdrop -> colorScheme.outlineVariant.copy(alpha = 0.38f)
         isExpressive -> Color.Transparent
         pressed -> Color(0x38FFFFFF)
         hasActiveHalo -> activeHaloColor.copy(alpha = 0.34f)
         showSubtleBackdrop -> Color(0x1EFFFFFF)
         else -> Color.Transparent
     }
+    val glassActiveHaloRim = remember(activeHaloColor) {
+        if (activeHaloColor != Color.Unspecified) {
+            liquidGlassTintedRimBrush(
+                accent = activeHaloColor,
+                topWhiteAlpha = 0.56f,
+                midAccentAlpha = 0.32f,
+                bottomAccentAlpha = 0.50f,
+            )
+        } else {
+            null
+        }
+    }
 
     Box(
         modifier = modifier
             .size(width = buttonWidth, height = buttonHeight)
-            .glassInteractive(interactionSource = interactionSource, onClick = onClick),
+            .glassInteractive(
+                interactionSource = interactionSource,
+                hapticKind = hapticKind,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -949,9 +1059,41 @@ internal fun StopHeaderGhostActionButton(
                     scaleX = activeScale
                     scaleY = activeScale
                 }
-                .background(backdropFill, discShape)
                 .then(
-                    if (isExpressive) Modifier else Modifier.border(0.75.dp, backdropBorder, discShape),
+                    if (isExpressive) {
+                        Modifier
+                            .background(backdropFill, discShape)
+                            .then(
+                                if (backdropBorder == Color.Transparent) Modifier else Modifier.border(0.75.dp, backdropBorder, discShape),
+                            )
+                    } else {
+                        val showGlassChrome = pressed || hasActiveHalo || showSubtleBackdrop
+                        Modifier
+                            .clip(discShape)
+                            .background(backdropFill, discShape)
+                            .then(
+                                if (showGlassChrome) {
+                                    Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, discShape)
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .liquidGlassSpecularPress(
+                                interactionSource = interactionSource,
+                                tint = if (hasActiveHalo) activeHaloColor else Color.White,
+                            )
+                            .then(
+                                when {
+                                    hasActiveHalo && glassActiveHaloRim != null ->
+                                        Modifier.border(0.85.dp, glassActiveHaloRim, discShape)
+                                    pressed ->
+                                        Modifier.border(0.85.dp, LiquidGlassBrushes.SubtleCircleActiveRimBrush, discShape)
+                                    showSubtleBackdrop ->
+                                        Modifier.border(0.75.dp, LiquidGlassBrushes.SubtleCircleRimBrush, discShape)
+                                    else -> Modifier
+                                },
+                            )
+                    },
                 ),
             contentAlignment = Alignment.Center,
         ) {

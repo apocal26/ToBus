@@ -1,6 +1,9 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -39,6 +42,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,15 +56,21 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.ui.expressive.expressiveDefaultEffects
+import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassEffectsSpec
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.theme.AccentEmerald
-import com.tobus.ui.theme.AccentGold
-import com.tobus.ui.theme.AccentRed
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassRowBorder
@@ -75,7 +86,7 @@ import kotlin.math.roundToInt
 private val QUICK_ALERT_LEAD_OPTIONS = listOf(5, 8, 10, 15)
 
 /**
- * Ultra-fast Liquid Glass modal for creating (or cancelling) a one-shot ("una tantum")
+ * Ultra-fast modal for creating (or cancelling) a one-shot ("una tantum")
  * Live GPS bus arrival alert directly from a stop arrivals card.
  *
  * Designed for 2-tap activation with transparent catchable-bus preview and automatic self-cleanup.
@@ -95,6 +106,10 @@ internal fun QuickOneShotAlertDialog(
     onCancelExisting: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val cs = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
@@ -136,179 +151,246 @@ internal fun QuickOneShotAlertDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AccentIconBadge(
-                    icon = ToBusIcons.NotificationsActive,
-                    accent = statusAccent,
-                    size = 42.dp,
-                    iconSize = 21.dp,
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = tr("Avviso rapido", "Quick alert"),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = statusAccent.copy(alpha = 0.20f),
-                            border = BorderStroke(1.dp, statusAccent.copy(alpha = 0.60f)),
-                        ) {
-                            Text(
-                                text = statusLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = statusAccent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        text = tr("Linea $lineCode", "Line $lineCode") + " · $stopShort (#${stop.displayCode})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSubtitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                GlassCircleIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = tr("Chiudi", "Close"),
-                    onClick = dismissModal,
-                    modifier = Modifier.testTag("quick_alert_existing_close_icon"),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(16.dp))
-                    .border(1.dp, GlassRowBorder, RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val resolvedDir = existingOneShotRule.terminusName
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { shortTurinPlaceName(it) }
-                    ?: cleanHeadsign
-                if (!resolvedDir.isNullOrBlank()) {
-                    Text(
-                        text = "→ $resolvedDir",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = existingOneShotRule.scheduleSummary(nowMillis),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextBody,
-                        modifier = Modifier.weight(1f),
+                    AccentIconBadge(
+                        icon = ToBusIcons.NotificationsActive,
+                        accent = statusAccent,
+                        size = 42.dp,
+                        iconSize = 21.dp,
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = secondaryAccent.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.45f)),
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = tr("Avviso rapido", "Quick alert"),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            val statusRimBrush = remember(statusAccent) {
+                                liquidGlassTintedRimBrush(statusAccent, topWhiteAlpha = 0.56f, midAccentAlpha = 0.36f, bottomAccentAlpha = 0.48f)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isExpressive) {
+                                    when {
+                                        isLiveActive -> liveEmerald.copy(alpha = if (isDarkSurface) 0.24f else 0.16f)
+                                        isWindowCurrentlyOpen -> cs.primaryContainer
+                                        else -> cs.secondaryContainer
+                                    }
+                                } else {
+                                    statusAccent.copy(alpha = 0.20f)
+                                },
+                                border = if (isExpressive) null else BorderStroke(1.dp, statusRimBrush),
+                            ) {
+                                Box(
+                                    modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                                ) {
+                                    Text(
+                                        text = statusLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isExpressive) {
+                                            when {
+                                                isLiveActive -> liveEmerald
+                                                isWindowCurrentlyOpen -> cs.onPrimaryContainer
+                                                else -> cs.onSecondaryContainer
+                                            }
+                                        } else {
+                                            statusAccent
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = tr("Linea $lineCode", "Line $lineCode") + " · $stopShort (#${stop.displayCode})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSubtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    GlassCircleIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = tr("Chiudi", "Close"),
+                        onClick = dismissModal,
+                        modifier = Modifier.testTag("quick_alert_existing_close_icon"),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (isExpressive) {
+                                Modifier.background(
+                                    color = cs.surfaceContainerLow,
+                                    shape = RoundedCornerShape(20.dp),
+                                )
+                            } else {
+                                Modifier
+                                    .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, RoundedCornerShape(16.dp))
+                                    .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(16.dp))
+                            },
+                        )
+                        .padding(if (isExpressive) 14.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val resolvedDir = existingOneShotRule.terminusName
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { shortTurinPlaceName(it) }
+                        ?: cleanHeadsign
+                    if (!resolvedDir.isNullOrBlank()) {
+                        Text(
+                            text = "→ $resolvedDir",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "≤ ${existingOneShotRule.leadMinutes} min",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = secondaryAccent,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            text = existingOneShotRule.scheduleSummary(nowMillis),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextBody,
+                            modifier = Modifier.weight(1f),
                         )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val isTramLine = isTurinTramLine(lineCode)
-            Text(
-                text = if (isTramLine) {
-                    tr(
-                        "Si cancella automaticamente dopo il passaggio del tram oppure se la linea risulta ferma.",
-                        "Automatically cleans up after the tram arrives or if the line has no service.",
-                    )
-                } else {
-                    tr(
-                        "Si cancella automaticamente dopo il passaggio del bus oppure se la linea risulta ferma.",
-                        "Automatically cleans up after the bus arrives or if the line has no service.",
-                    )
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = TextTertiary,
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val closeInt = remember { MutableInteractionSource() }
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .glassInteractive(closeInt, onClick = dismissModal)
-                        .testTag("quick_alert_close_existing_button"),
-                    shape = RoundedCornerShape(999.dp),
-                    color = GlassPillFill,
-                    border = BorderStroke(1.dp, GlassPillBorder),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = tr("Chiudi", "Close"),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = TextPrimary,
-                        )
-                    }
-                }
-
-                val cancelInt = remember { MutableInteractionSource() }
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .glassInteractive(cancelInt) {
-                            onCancelExisting(existingOneShotRule.id)
-                            dismissModal()
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val leadPillRim = remember(secondaryAccent) {
+                            liquidGlassTintedRimBrush(secondaryAccent, topWhiteAlpha = 0.48f, midAccentAlpha = 0.30f, bottomAccentAlpha = 0.42f)
                         }
-                        .testTag("quick_alert_cancel_existing_button"),
-                    shape = RoundedCornerShape(999.dp),
-                    color = redInk.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, redInk.copy(alpha = 0.55f)),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = tr("Annulla avviso", "Cancel alert"),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = redInk,
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isExpressive) cs.secondaryContainer else secondaryAccent.copy(alpha = 0.16f),
+                            border = if (isExpressive) null else BorderStroke(1.dp, leadPillRim),
+                        ) {
+                            Box(
+                                modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                            ) {
+                                Text(
+                                    text = "≤ ${existingOneShotRule.leadMinutes} min",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isExpressive) cs.onSecondaryContainer else secondaryAccent,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
                     }
                 }
-            }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val isTramLine = isTurinTramLine(lineCode)
+                Text(
+                    text = if (isTramLine) {
+                        tr(
+                            "Si cancella automaticamente dopo il passaggio del tram oppure se la linea risulta ferma.",
+                            "Automatically cleans up after the tram arrives or if the line has no service.",
+                        )
+                    } else {
+                        tr(
+                            "Si cancella automaticamente dopo il passaggio del bus oppure se la linea risulta ferma.",
+                            "Automatically cleans up after the bus arrives or if the line has no service.",
+                        )
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextTertiary,
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val closeInt = remember { MutableInteractionSource() }
+                    val cancelRimBrush = remember(redInk) {
+                        liquidGlassTintedRimBrush(redInk, topWhiteAlpha = 0.52f, midAccentAlpha = 0.34f, bottomAccentAlpha = 0.46f)
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .glassInteractive(closeInt, hapticKind = null, onClick = dismissModal)
+                            .testTag("quick_alert_close_existing_button"),
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isExpressive) cs.secondaryContainer else GlassPillFill,
+                        border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                            .liquidGlassSpecularPress(closeInt)
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tr("Chiudi", "Close"),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isExpressive) cs.onSecondaryContainer else TextPrimary,
+                            )
+                        }
+                    }
+
+                    val cancelInt = remember { MutableInteractionSource() }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .glassInteractive(cancelInt, hapticKind = LightHapticKind.TOGGLE_OFF) {
+                                onCancelExisting(existingOneShotRule.id)
+                                dismissModal()
+                            }
+                            .testTag("quick_alert_cancel_existing_button"),
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isExpressive) cs.errorContainer else redInk.copy(alpha = 0.16f),
+                        border = if (isExpressive) null else BorderStroke(1.dp, cancelRimBrush),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                            .liquidGlassSpecularPress(cancelInt, tint = redInk)
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tr("Annulla avviso", "Cancel alert"),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isExpressive) cs.onErrorContainer else redInk,
+                            )
+                        }
+                    }
+                }
             }
         }
         return
@@ -516,322 +598,525 @@ internal fun QuickOneShotAlertDialog(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AccentIconBadge(
-                icon = ToBusIcons.NotificationsActive,
-                accent = primaryAccent,
-                size = 42.dp,
-                iconSize = 21.dp,
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = tr("Avviso rapido", "Quick alert"),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = primaryAccent.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.50f)),
-                    ) {
-                        Text(
-                            text = tr("Una volta", "One-shot"),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = primaryAccent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = tr("Linea $lineCode", "Line $lineCode") + " · $stopShort (#${stop.displayCode})",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSubtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AccentIconBadge(
+                    icon = ToBusIcons.NotificationsActive,
+                    accent = primaryAccent,
+                    size = 42.dp,
+                    iconSize = 21.dp,
                 )
-                if (!cleanHeadsign.isNullOrBlank()) {
-                    Text(
-                        text = "→ $cleanHeadsign",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            GlassCircleIconButton(
-                icon = Icons.Rounded.Close,
-                contentDescription = tr("Chiudi", "Close"),
-                onClick = dismissModal,
-                modifier = Modifier.testTag("quick_alert_close_button"),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Section 1: Start mode (Now vs From a specific time)
-        Text(
-            text = tr("Quando iniziare a cercare", "When to start watching"),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = TextSubtitle,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val nowInt = remember { MutableInteractionSource() }
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .glassInteractive(nowInt) { startNow = true }
-                    .testTag("quick_alert_mode_now"),
-                shape = RoundedCornerShape(14.dp),
-                color = if (startNow) primaryAccent.copy(alpha = 0.22f) else GlassRowFill,
-                border = BorderStroke(
-                    width = if (startNow) 1.3.dp else 1.dp,
-                    color = if (startNow) primaryAccent.copy(alpha = 0.72f) else GlassRowBorder,
-                ),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = tr("Adesso", "Now"),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (startNow) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = if (startNow) TextPrimary else TextSubtitle,
-                    )
-                }
-            }
-
-            val timeInt = remember { MutableInteractionSource() }
-            Surface(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .glassInteractive(timeInt) { startNow = false }
-                    .testTag("quick_alert_mode_time"),
-                shape = RoundedCornerShape(14.dp),
-                color = if (!startNow) secondaryAccent.copy(alpha = 0.22f) else GlassRowFill,
-                border = BorderStroke(
-                    width = if (!startNow) 1.3.dp else 1.dp,
-                    color = if (!startNow) secondaryAccent.copy(alpha = 0.72f) else GlassRowBorder,
-                ),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = tr("Da un'ora", "From a time"),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (!startNow) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = if (!startNow) TextPrimary else TextSubtitle,
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = !startNow,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            Column {
-                Spacer(modifier = Modifier.height(10.dp))
-                val pickInt = remember { MutableInteractionSource() }
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp)
-                        .glassInteractive(pickInt) { showTimePicker = true }
-                        .testTag("quick_alert_pick_time_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    color = secondaryAccent.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.50f)),
-                ) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            imageVector = ToBusIcons.Schedule,
-                            contentDescription = null,
-                            tint = secondaryAccent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = tr("Inizia alle $scheduledTimeStr", "Start at $scheduledTimeStr"),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            text = tr("Avviso rapido", "Quick alert"),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        val oneShotRimBrush = remember(primaryAccent) {
+                            liquidGlassTintedRimBrush(primaryAccent, topWhiteAlpha = 0.50f, midAccentAlpha = 0.34f, bottomAccentAlpha = 0.44f)
+                        }
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = GlassPillFill,
-                            border = BorderStroke(1.dp, GlassPillBorder),
+                            color = if (isExpressive) cs.primaryContainer else primaryAccent.copy(alpha = 0.18f),
+                            border = if (isExpressive) null else BorderStroke(1.dp, oneShotRimBrush),
                         ) {
-                            Text(
-                                text = scheduledDayLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = secondaryAccent,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
+                            Box(
+                                modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                            ) {
+                                Text(
+                                    text = tr("Una volta", "One-shot"),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isExpressive) cs.onPrimaryContainer else primaryAccent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    Text(
+                        text = tr("Linea $lineCode", "Line $lineCode") + " · $stopShort (#${stop.displayCode})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!cleanHeadsign.isNullOrBlank()) {
                         Text(
-                            text = tr("Cambia", "Change"),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = secondaryAccent,
+                            text = "→ $cleanHeadsign",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+                GlassCircleIconButton(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = tr("Chiudi", "Close"),
+                    onClick = dismissModal,
+                    modifier = Modifier.testTag("quick_alert_close_button"),
+                )
             }
-        }
 
-        Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-        // Section 2: Lead minutes selector
-        Text(
-            text = if (isTramLine) {
-                tr("Avvisami quando manca", "Alert me when tram is within")
-            } else {
-                tr("Avvisami quando manca", "Alert me when bus is within")
-            },
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = TextSubtitle,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+            // Section 1: Start mode (Now vs From a specific time)
+            Text(
+                text = tr("Quando iniziare a cercare", "When to start watching"),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TextSubtitle,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            QUICK_ALERT_LEAD_OPTIONS.forEach { mins ->
-                val isSelected = selectedLeadMinutes == mins
-                val chipInt = remember(mins) { MutableInteractionSource() }
+            val primaryRimBrush = remember(primaryAccent) {
+                liquidGlassTintedRimBrush(primaryAccent, topWhiteAlpha = 0.60f, midAccentAlpha = 0.38f, bottomAccentAlpha = 0.50f)
+            }
+            val secondaryRimBrush = remember(secondaryAccent) {
+                liquidGlassTintedRimBrush(secondaryAccent, topWhiteAlpha = 0.58f, midAccentAlpha = 0.36f, bottomAccentAlpha = 0.48f)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val nowInt = remember { MutableInteractionSource() }
+                val nowCorner by animateDpAsState(
+                    targetValue = if (isExpressive) (if (startNow) 22.dp else 14.dp) else 14.dp,
+                    animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
+                    label = "qa_now_corner",
+                )
+                val nowBg by animateColorAsState(
+                    targetValue = if (isExpressive) {
+                        if (startNow) cs.primaryContainer else cs.surfaceContainerLow
+                    } else {
+                        if (startNow) primaryAccent.copy(alpha = 0.22f) else GlassRowFill
+                    },
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> expressiveDefaultEffects()
+                        else -> LiquidGlassMotion.silkyEffects(200)
+                    },
+                    label = "qa_now_bg",
+                )
+                val nowTextColor by animateColorAsState(
+                    targetValue = if (isExpressive) {
+                        if (startNow) cs.onPrimaryContainer else cs.onSurfaceVariant
+                    } else {
+                        if (startNow) TextPrimary else TextSubtitle
+                    },
+                    animationSpec = if (isExpressive) {
+                        if (isReducedMotion) snap() else expressiveDefaultEffects()
+                    } else {
+                        liquidGlassEffectsSpec(190)
+                    },
+                    label = "qa_now_text",
+                )
                 Surface(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .glassInteractive(chipInt) {
-                            selectedLeadMinutes = mins
-                            if (preselectedArrivalEpochSeconds != null && !hasManualTimeOverride) {
-                                val nextSuggested = ArrivalScheduleCalculator.computeSuggestedOneShotStartEpochMillis(
-                                    targetArrivalEpochSeconds = preselectedArrivalEpochSeconds,
-                                    leadMinutes = mins,
-                                    nowMillis = nowMillis,
+                        .glassInteractive(nowInt, hapticKind = LightHapticKind.TOGGLE_ON) { startNow = true }
+                        .testTag("quick_alert_mode_now"),
+                    shape = RoundedCornerShape(nowCorner),
+                    color = nowBg,
+                    border = if (isExpressive) {
+                        null
+                    } else {
+                        BorderStroke(
+                            width = if (startNow) 1.2.dp else 0.95.dp,
+                            brush = if (startNow) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                        )
+                    },
+                ) {
+                    Box(
+                        modifier = Modifier.then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .then(if (startNow) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
+                                    .liquidGlassSpecularPress(nowInt, tint = primaryAccent)
+                            },
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tr("Adesso", "Now"),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (startNow) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = nowTextColor,
+                        )
+                    }
+                }
+
+                val timeInt = remember { MutableInteractionSource() }
+                val timeCorner by animateDpAsState(
+                    targetValue = if (isExpressive) (if (!startNow) 22.dp else 14.dp) else 14.dp,
+                    animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
+                    label = "qa_time_corner",
+                )
+                val timeBg by animateColorAsState(
+                    targetValue = if (isExpressive) {
+                        if (!startNow) cs.secondaryContainer else cs.surfaceContainerLow
+                    } else {
+                        if (!startNow) secondaryAccent.copy(alpha = 0.22f) else GlassRowFill
+                    },
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> expressiveDefaultEffects()
+                        else -> LiquidGlassMotion.silkyEffects(200)
+                    },
+                    label = "qa_time_bg",
+                )
+                val timeTextColor by animateColorAsState(
+                    targetValue = if (isExpressive) {
+                        if (!startNow) cs.onSecondaryContainer else cs.onSurfaceVariant
+                    } else {
+                        if (!startNow) TextPrimary else TextSubtitle
+                    },
+                    animationSpec = if (isExpressive) {
+                        if (isReducedMotion) snap() else expressiveDefaultEffects()
+                    } else {
+                        liquidGlassEffectsSpec(190)
+                    },
+                    label = "qa_time_text",
+                )
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .glassInteractive(timeInt, hapticKind = LightHapticKind.TOGGLE_ON) { startNow = false }
+                        .testTag("quick_alert_mode_time"),
+                    shape = RoundedCornerShape(timeCorner),
+                    color = timeBg,
+                    border = if (isExpressive) {
+                        null
+                    } else {
+                        BorderStroke(
+                            width = if (!startNow) 1.2.dp else 0.95.dp,
+                            brush = if (!startNow) secondaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                        )
+                    },
+                ) {
+                    Box(
+                        modifier = Modifier.then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier
+                                    .then(if (!startNow) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
+                                    .liquidGlassSpecularPress(timeInt, tint = secondaryAccent)
+                            },
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tr("Da un'ora", "From a time"),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (!startNow) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = timeTextColor,
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = !startNow,
+                enter = if (isExpressive) {
+                    fadeIn() + expandVertically()
+                } else {
+                    fadeIn(liquidGlassEffectsSpec(180)) + expandVertically(
+                        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkySpatial(),
+                    )
+                },
+                exit = if (isExpressive) {
+                    fadeOut() + shrinkVertically()
+                } else {
+                    fadeOut(liquidGlassEffectsSpec(140)) + shrinkVertically(
+                        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkySpatial(),
+                    )
+                },
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val pickInt = remember { MutableInteractionSource() }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .glassInteractive(pickInt, hapticKind = LightHapticKind.SHEET_OPEN) { showTimePicker = true }
+                            .testTag("quick_alert_pick_time_button"),
+                        shape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp),
+                        color = if (isExpressive) cs.secondaryContainer else secondaryAccent.copy(alpha = 0.14f),
+                        border = if (isExpressive) null else BorderStroke(1.dp, secondaryRimBrush),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (isExpressive) {
+                                        Modifier
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.CardTopSheenBrush)
+                                            .liquidGlassSpecularPress(pickInt, tint = secondaryAccent)
+                                    },
                                 )
-                                if (nextSuggested == null) {
-                                    startNow = true
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = ToBusIcons.Schedule,
+                                contentDescription = null,
+                                tint = if (isExpressive) cs.onSecondaryContainer else secondaryAccent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = tr("Inizia alle $scheduledTimeStr", "Start at $scheduledTimeStr"),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isExpressive) cs.onSecondaryContainer else TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isExpressive) cs.surfaceContainerLowest else GlassPillFill,
+                                border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
+                            ) {
+                                Text(
+                                    text = scheduledDayLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isExpressive) cs.onSurface else secondaryAccent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text(
+                                text = tr("Cambia", "Change"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isExpressive) cs.onSecondaryContainer else secondaryAccent,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Section 2: Lead minutes selector
+            Text(
+                text = if (isTramLine) {
+                    tr("Avvisami quando manca", "Alert me when tram is within")
+                } else {
+                    tr("Avvisami quando manca", "Alert me when bus is within")
+                },
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TextSubtitle,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QUICK_ALERT_LEAD_OPTIONS.forEach { mins ->
+                    val isSelected = selectedLeadMinutes == mins
+                    val chipInt = remember(mins) { MutableInteractionSource() }
+                    val chipCorner by animateDpAsState(
+                        targetValue = if (isExpressive) (if (isSelected) 22.dp else 14.dp) else 14.dp,
+                        animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
+                        label = "qa_lead_corner_$mins",
+                    )
+                    val chipBg by animateColorAsState(
+                        targetValue = if (isExpressive) {
+                            if (isSelected) cs.primaryContainer else cs.surfaceContainerLow
+                        } else {
+                            if (isSelected) primaryAccent.copy(alpha = 0.24f) else GlassRowFill
+                        },
+                        animationSpec = when {
+                            isReducedMotion -> snap()
+                            isExpressive -> expressiveDefaultEffects()
+                            else -> LiquidGlassMotion.silkyEffects(200)
+                        },
+                        label = "qa_lead_bg_$mins",
+                    )
+                    val chipTextColor by animateColorAsState(
+                        targetValue = if (isExpressive) {
+                            if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant
+                        } else {
+                            if (isSelected) TextPrimary else TextSubtitle
+                        },
+                        animationSpec = if (isExpressive) {
+                            if (isReducedMotion) snap() else expressiveDefaultEffects()
+                        } else {
+                            liquidGlassEffectsSpec(190)
+                        },
+                        label = "qa_lead_text_$mins",
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP) {
+                                selectedLeadMinutes = mins
+                                if (preselectedArrivalEpochSeconds != null && !hasManualTimeOverride) {
+                                    val nextSuggested = ArrivalScheduleCalculator.computeSuggestedOneShotStartEpochMillis(
+                                        targetArrivalEpochSeconds = preselectedArrivalEpochSeconds,
+                                        leadMinutes = mins,
+                                        nowMillis = nowMillis,
+                                    )
+                                    if (nextSuggested == null) {
+                                        startNow = true
+                                    }
                                 }
                             }
-                        }
-                        .testTag("quick_alert_lead_$mins"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) primaryAccent.copy(alpha = 0.24f) else GlassRowFill,
-                    border = BorderStroke(
-                        width = if (isSelected) 1.3.dp else 1.dp,
-                        color = if (isSelected) primaryAccent.copy(alpha = 0.72f) else GlassRowBorder,
-                    ),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "$mins min",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            .testTag("quick_alert_lead_$mins"),
+                        shape = RoundedCornerShape(chipCorner),
+                        color = chipBg,
+                        border = if (isExpressive) {
+                            null
+                        } else {
+                            BorderStroke(
+                                width = if (isSelected) 1.2.dp else 0.95.dp,
+                                brush = if (isSelected) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                            )
+                        },
+                    ) {
+                        Box(
+                            modifier = Modifier.then(
+                                if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .then(if (isSelected) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush) else Modifier)
+                                        .liquidGlassSpecularPress(chipInt, tint = primaryAccent)
+                                },
                             ),
-                            color = if (isSelected) TextPrimary else TextSubtitle,
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "$mins min",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = chipTextColor,
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        // Dynamic smart preview strip
-        val (previewDotColor, previewText, _) = previewInfo
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(previewDotColor.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
-                .border(1.dp, previewDotColor.copy(alpha = 0.36f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-                .testTag("quick_alert_preview_strip"),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            Box(
+            // Dynamic smart preview strip
+            val (previewDotColor, previewText, _) = previewInfo
+            val previewBg = if (isExpressive) {
+                previewDotColor.copy(alpha = if (isDarkSurface) 0.16f else 0.11f)
+            } else {
+                previewDotColor.copy(alpha = 0.12f)
+            }
+            val previewRimBrush = remember(previewDotColor) {
+                liquidGlassTintedRimBrush(previewDotColor, topWhiteAlpha = 0.44f, midAccentAlpha = 0.28f, bottomAccentAlpha = 0.38f)
+            }
+            val previewShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
+            Row(
                 modifier = Modifier
-                    .padding(top = 5.dp)
-                    .size(8.dp)
-                    .background(previewDotColor, CircleShape),
-            )
-            Text(
-                text = previewText,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextBody,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Primary confirm CTA
-        val confirmInt = remember { MutableInteractionSource() }
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .glassInteractive(confirmInt) {
-                    if (!hasSubmittedCreate) {
-                        hasSubmittedCreate = true
-                        onStartOneShot(
-                            startNow,
-                            if (startNow) null else effectiveScheduledMinute,
-                            selectedLeadMinutes,
-                            if (startNow) null else scheduledStartEpoch,
-                        )
-                        dismissModal()
-                    }
-                }
-                .testTag("quick_alert_confirm_button"),
-            shape = RoundedCornerShape(999.dp),
-            color = primaryAccent,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
+                    .fillMaxWidth()
+                    .clip(previewShape)
+                    .background(previewBg, previewShape)
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.CardTopSheenBrush)
+                                .border(1.dp, previewRimBrush, previewShape)
+                        },
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("quick_alert_preview_strip"),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 5.dp)
+                        .size(8.dp)
+                        .background(previewDotColor, CircleShape),
+                )
                 Text(
-                    text = if (startNow) {
-                        tr("Avvia avviso ora", "Start alert now")
-                    } else {
-                        tr("Programma per le $scheduledTimeStr", "Schedule for $scheduledTimeStr")
-                    },
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = onPrimaryAccent,
+                    text = previewText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextBody,
+                    modifier = Modifier.weight(1f),
                 )
             }
-        }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Primary confirm CTA
+            val confirmInt = remember { MutableInteractionSource() }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .glassInteractive(confirmInt, hapticKind = LightHapticKind.SUCCESS) {
+                        if (!hasSubmittedCreate) {
+                            hasSubmittedCreate = true
+                            onStartOneShot(
+                                startNow,
+                                if (startNow) null else effectiveScheduledMinute,
+                                selectedLeadMinutes,
+                                if (startNow) null else scheduledStartEpoch,
+                            )
+                            dismissModal()
+                        }
+                    }
+                    .testTag("quick_alert_confirm_button"),
+                shape = RoundedCornerShape(999.dp),
+                color = primaryAccent,
+                border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
+            ) {
+                Box(
+                    modifier = Modifier.then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                .liquidGlassSpecularPress(confirmInt, tint = Color.White, pressAlpha = 0.24f)
+                        },
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (startNow) {
+                            tr("Avvia avviso ora", "Start alert now")
+                        } else {
+                            tr("Programma per le $scheduledTimeStr", "Schedule for $scheduledTimeStr")
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = onPrimaryAccent,
+                    )
+                }
+            }
         }
     }
 

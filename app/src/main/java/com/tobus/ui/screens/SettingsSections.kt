@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -70,9 +71,12 @@ import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassCard
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassSpecularPress
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentOrange
@@ -120,6 +124,7 @@ internal fun WidgetControlsColumn(
     onOpenHiddenDebugMenu: () -> Unit = {},
     onOpenArrivalAlerts: () -> Unit = {},
     onReportBug: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     val settings = uiState.settings
@@ -140,14 +145,193 @@ internal fun WidgetControlsColumn(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        // ═══════════════════════════════════════════════════════════════════════
-        // 1. ASPETTO E MAPPA (stile basemap, palette, colori direzione e opzioni mappa)
-        // ═══════════════════════════════════════════════════════════════════════
-        SettingsSection(
-            title = tr("ASPETTO E MAPPA", "APPEARANCE & MAP"),
-            icon = ToBusIcons.AutoAwesome,
-            accent = primaryAccent,
-        ) {
+        AppearanceMapSettingsSection(
+            uiState = uiState,
+            onSelectAppVisualStyle = onSelectAppVisualStyle,
+            onSelectMapStyle = onSelectMapStyle,
+            onToggleAutoMapStyle = onToggleAutoMapStyle,
+            onSelectRouteColorPalette = onSelectRouteColorPalette,
+            onToggleColorByDirection = onToggleColorByDirection,
+            onToggleRouteLine = onToggleRouteLine,
+            onToggleStopsOnMap = onToggleStopsOnMap,
+            onToggleVehicleLabels = onToggleVehicleLabels,
+            onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
+            onToggleDepotsOnMap = onToggleDepotsOnMap,
+            onToggleKeepScreenOn = onToggleKeepScreenOn,
+        )
+
+        NotificationsAlertsSettingsSection(
+            uiState = uiState,
+            onOpenArrivalAlerts = onOpenArrivalAlerts,
+            onToggleShowServiceAlerts = onToggleShowServiceAlerts,
+            onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
+            onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
+            onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
+        )
+
+        LineFavoritesSettingsSection(
+            uiState = uiState,
+            onOpenLinePicker = onOpenLinePicker,
+            onOpenFavoriteStop = onOpenFavoriteStop,
+            onRemoveFavoriteStop = onRemoveFavoriteStop,
+        )
+
+        SettingsAdvancedSections(
+            uiState = uiState,
+            onToggleRouteInWidget = onToggleRouteInWidget,
+            onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
+            onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
+            onSelectRefreshInterval = onSelectRefreshInterval,
+            onSelectDataSourceMode = onSelectDataSourceMode,
+            onSelectLivePollInterval = onSelectLivePollInterval,
+            onOpenHiddenDebugMenu = onOpenHiddenDebugMenu,
+            onCheckUpdates = onCheckUpdates,
+            onClearAppCaches = onClearAppCaches,
+            onExportConfigBackup = onExportConfigBackup,
+            onImportConfigBackup = onImportConfigBackup,
+            onReportBug = onReportBug,
+            onOpenCredits = { showCreditsDialog = true },
+            onReplayOnboarding = onReplayOnboarding,
+            widgetShowcaseContent = widgetShowcaseContent,
+        )
+    }
+}
+
+internal fun LazyListScope.widgetControlsItems(
+    uiState: ToBusUiState,
+    showAdvanced: Boolean,
+    onToggleAdvanced: () -> Unit,
+    onOpenLinePicker: () -> Unit,
+    onSelectAppVisualStyle: (AppVisualStyle) -> Unit = {},
+    onSelectMapStyle: (MapStyle) -> Unit,
+    onToggleAutoMapStyle: (Boolean) -> Unit = {},
+    onToggleVehicleLabels: (Boolean) -> Unit,
+    onToggleRouteLine: (Boolean) -> Unit,
+    onToggleStopsOnMap: (Boolean) -> Unit = {},
+    onToggleDepotsOnMap: (Boolean) -> Unit = {},
+    onToggleColorByDirection: (Boolean) -> Unit,
+    onSelectRouteColorPalette: (RouteColorPalette) -> Unit = {},
+    onToggleRouteInWidget: (Boolean) -> Unit = {},
+    onToggleFavoriteStopsInWidget: (Boolean) -> Unit = {},
+    onToggleHideInactiveInWidget: (Boolean) -> Unit,
+    onToggleHideInactiveOnMap: (Boolean) -> Unit,
+    onToggleShowServiceAlerts: (Boolean) -> Unit,
+    onToggleNotifyFavoriteLineAlerts: (Boolean) -> Unit,
+    onToggleNotifyAlertCategory: (ServiceAlertCategory) -> Unit = {},
+    onToggleAllNotifyAlertCategories: (Boolean) -> Unit = {},
+    onToggleKeepScreenOn: (Boolean) -> Unit,
+    onSelectDataSourceMode: (DataSourceMode) -> Unit,
+    onSelectLivePollInterval: (LivePollInterval) -> Unit,
+    onSelectRefreshInterval: (RefreshInterval) -> Unit,
+    onOpenFavoriteStop: (FavoriteStop) -> Unit,
+    onRemoveFavoriteStop: (String) -> Unit,
+    onCheckUpdates: () -> Unit,
+    onClearAppCaches: () -> Unit,
+    onExportConfigBackup: () -> Unit = {},
+    onImportConfigBackup: () -> Unit = {},
+    onOpenHiddenDebugMenu: () -> Unit = {},
+    onOpenArrivalAlerts: () -> Unit = {},
+    onReportBug: () -> Unit = {},
+    onOpenCredits: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
+    itemWrapper: (@Composable (@Composable () -> Unit) -> Unit) = { content -> content() },
+    widgetShowcaseContent: (@Composable () -> Unit)? = null,
+) {
+    item(key = "settings_section_appearance", contentType = "settings_section") {
+        itemWrapper {
+            AppearanceMapSettingsSection(
+                uiState = uiState,
+                onSelectAppVisualStyle = onSelectAppVisualStyle,
+                onSelectMapStyle = onSelectMapStyle,
+                onToggleAutoMapStyle = onToggleAutoMapStyle,
+                onSelectRouteColorPalette = onSelectRouteColorPalette,
+                onToggleColorByDirection = onToggleColorByDirection,
+                onToggleRouteLine = onToggleRouteLine,
+                onToggleStopsOnMap = onToggleStopsOnMap,
+                onToggleVehicleLabels = onToggleVehicleLabels,
+                onToggleHideInactiveOnMap = onToggleHideInactiveOnMap,
+                onToggleDepotsOnMap = onToggleDepotsOnMap,
+                onToggleKeepScreenOn = onToggleKeepScreenOn,
+            )
+        }
+    }
+
+    item(key = "settings_section_notifications", contentType = "settings_section") {
+        itemWrapper {
+            NotificationsAlertsSettingsSection(
+                uiState = uiState,
+                onOpenArrivalAlerts = onOpenArrivalAlerts,
+                onToggleShowServiceAlerts = onToggleShowServiceAlerts,
+                onToggleNotifyFavoriteLineAlerts = onToggleNotifyFavoriteLineAlerts,
+                onToggleNotifyAlertCategory = onToggleNotifyAlertCategory,
+                onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
+            )
+        }
+    }
+
+    item(key = "settings_section_line_favorites", contentType = "settings_section") {
+        itemWrapper {
+            LineFavoritesSettingsSection(
+                uiState = uiState,
+                onOpenLinePicker = onOpenLinePicker,
+                onOpenFavoriteStop = onOpenFavoriteStop,
+                onRemoveFavoriteStop = onRemoveFavoriteStop,
+            )
+        }
+    }
+
+    settingsAdvancedItems(
+        uiState = uiState,
+        showAdvanced = showAdvanced,
+        onToggleAdvanced = onToggleAdvanced,
+        onToggleRouteInWidget = onToggleRouteInWidget,
+        onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
+        onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
+        onSelectRefreshInterval = onSelectRefreshInterval,
+        onSelectDataSourceMode = onSelectDataSourceMode,
+        onSelectLivePollInterval = onSelectLivePollInterval,
+        onOpenHiddenDebugMenu = onOpenHiddenDebugMenu,
+        onCheckUpdates = onCheckUpdates,
+        onClearAppCaches = onClearAppCaches,
+        onExportConfigBackup = onExportConfigBackup,
+        onImportConfigBackup = onImportConfigBackup,
+        onReportBug = onReportBug,
+        onOpenCredits = onOpenCredits,
+        onReplayOnboarding = onReplayOnboarding,
+        itemWrapper = itemWrapper,
+        widgetShowcaseContent = widgetShowcaseContent,
+    )
+}
+
+@Composable
+internal fun AppearanceMapSettingsSection(
+    uiState: ToBusUiState,
+    onSelectAppVisualStyle: (AppVisualStyle) -> Unit,
+    onSelectMapStyle: (MapStyle) -> Unit,
+    onToggleAutoMapStyle: (Boolean) -> Unit,
+    onSelectRouteColorPalette: (RouteColorPalette) -> Unit,
+    onToggleColorByDirection: (Boolean) -> Unit,
+    onToggleRouteLine: (Boolean) -> Unit,
+    onToggleStopsOnMap: (Boolean) -> Unit,
+    onToggleVehicleLabels: (Boolean) -> Unit,
+    onToggleHideInactiveOnMap: (Boolean) -> Unit,
+    onToggleDepotsOnMap: (Boolean) -> Unit,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
+) {
+    val settings = uiState.settings
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 1. ASPETTO E MAPPA (stile basemap, palette, colori direzione e opzioni mappa)
+    // ═══════════════════════════════════════════════════════════════════════
+    SettingsSection(
+        title = tr("ASPETTO E MAPPA", "APPEARANCE & MAP"),
+        icon = ToBusIcons.AutoAwesome,
+        accent = primaryAccent,
+    ) {
             val systemDark = isSystemInDarkTheme()
             val effectiveMapStyle = settings.resolvedMapStyle(systemDark)
             AppVisualStylePickerSection(
@@ -233,11 +417,32 @@ internal fun WidgetControlsColumn(
                         .testTag("map_style_auto_chip"),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
+                    val autoActiveRim = remember(primaryAccent) {
+                        liquidGlassTintedRimBrush(
+                            accent = primaryAccent,
+                            topWhiteAlpha = 0.62f,
+                            midAccentAlpha = 0.44f,
+                            bottomAccentAlpha = 0.56f,
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
+                            .liquidGlassSpecularPress(autoInteraction, tint = if (autoActive) primaryAccent else Color.White)
                             .background(autoBg, CircleShape)
-                            .border(1.dp, autoBorder, CircleShape)
+                            .then(
+                                if (isExpressive) {
+                                    Modifier.border(1.dp, autoBorder, CircleShape)
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                                        .border(
+                                            1.dp,
+                                            if (autoActive) autoActiveRim else LiquidGlassBrushes.TrackRimBrush,
+                                            CircleShape,
+                                        )
+                                },
+                            )
                             .padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -248,7 +453,7 @@ internal fun WidgetControlsColumn(
                                 .background(autoDotColor, CircleShape),
                         )
                         Text(
-                            text = tr("Auto", "Auto"),
+                            text = tr("Tema di sistema", "System theme"),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (autoActive) FontWeight.Bold else FontWeight.Medium,
                             ),
@@ -367,29 +572,44 @@ internal fun WidgetControlsColumn(
                 )
             }
         }
+}
 
-        // ═══════════════════════════════════════════════════════════════════════
-        // 2. NOTIFICHE E AVVISI
-        // ═══════════════════════════════════════════════════════════════════════
-        val totalCategories = ServiceAlertCategory.entries.size
-        val activeCategoriesCount = settings.notifyAlertCategories.size
-        val enabledArrivalRules = uiState.stopArrivalAlertRules.count { it.enabled }
-        val hasLiveTracking = uiState.activeLiveAlertRuleIds.isNotEmpty()
-        val orangeInk = ToBusThemeTokens.orangeInk
-        val liveEmerald = ToBusThemeTokens.liveEmerald
-        SettingsSection(
-            title = tr("NOTIFICHE E AVVISI", "NOTIFICATIONS & ALERTS"),
-            icon = ToBusIcons.NotificationsActive,
-            accent = orangeInk,
-            trailingBadge = when {
-                enabledArrivalRules == 1 -> tr("1 attivo", "1 active")
-                enabledArrivalRules > 1 -> tr("$enabledArrivalRules attivi", "$enabledArrivalRules active")
-                !settings.notifyFavoriteLineAlerts -> null
-                activeCategoriesCount == totalCategories -> tr("Tutte", "All")
-                activeCategoriesCount == 0 -> tr("Nessuna", "None")
-                else -> "$activeCategoriesCount/$totalCategories ${tr("tipi", "types")}"
-            },
-        ) {
+@Composable
+internal fun NotificationsAlertsSettingsSection(
+    uiState: ToBusUiState,
+    onOpenArrivalAlerts: () -> Unit,
+    onToggleShowServiceAlerts: (Boolean) -> Unit,
+    onToggleNotifyFavoriteLineAlerts: (Boolean) -> Unit,
+    onToggleNotifyAlertCategory: (ServiceAlertCategory) -> Unit,
+    onToggleAllNotifyAlertCategories: (Boolean) -> Unit,
+) {
+    val settings = uiState.settings
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+    val secondaryAccent = ToBusThemeTokens.secondaryAccent
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 2. NOTIFICHE E AVVISI
+    // ═══════════════════════════════════════════════════════════════════════
+    val totalCategories = ServiceAlertCategory.entries.size
+    val activeCategoriesCount = settings.notifyAlertCategories.size
+    val enabledArrivalRules = uiState.stopArrivalAlertRules.count { it.enabled }
+    val hasLiveTracking = uiState.activeLiveAlertRuleIds.isNotEmpty()
+    val orangeInk = ToBusThemeTokens.orangeInk
+    val liveEmerald = ToBusThemeTokens.liveEmerald
+    SettingsSection(
+        title = tr("NOTIFICHE E AVVISI", "NOTIFICATIONS & ALERTS"),
+        icon = ToBusIcons.NotificationsActive,
+        accent = orangeInk,
+        trailingBadge = when {
+            enabledArrivalRules == 1 -> tr("1 attivo", "1 active")
+            enabledArrivalRules > 1 -> tr("$enabledArrivalRules attivi", "$enabledArrivalRules active")
+            !settings.notifyFavoriteLineAlerts -> null
+            activeCategoriesCount == totalCategories -> tr("Tutte", "All")
+            activeCategoriesCount == 0 -> tr("Nessuna", "None")
+            else -> "$activeCategoriesCount/$totalCategories ${tr("tipi", "types")}"
+        },
+    ) {
             val nextArrivalLabel = remember(uiState.stopArrivalAlertRules) {
                 ArrivalScheduleCalculator.formatNextTriggerLabel(
                     rules = uiState.stopArrivalAlertRules,
@@ -439,6 +659,12 @@ internal fun WidgetControlsColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .liquidGlassSpecularPress(
+                                arrivalAlertsInt,
+                                tint = if (hasLiveTracking) liveEmerald else secondaryAccent,
+                                pressAlpha = 0.14f,
+                            )
                             .glassInteractive(arrivalAlertsInt, onClick = onOpenArrivalAlerts)
                             .padding(vertical = 8.dp)
                             .testTag("settings_open_arrival_alerts_row"),
@@ -520,16 +746,29 @@ internal fun WidgetControlsColumn(
                 )
             }
         }
+}
 
-        // ═══════════════════════════════════════════════════════════════════════
-        // 3. LINEA E PREFERITI
-        // ═══════════════════════════════════════════════════════════════════════
-        SettingsSection(
-            title = tr("LINEA E PREFERITI", "LINE & FAVORITES"),
-            icon = ToBusIcons.vehicleForLine(settings.selectedLine),
-            accent = primaryAccent,
-            trailingBadge = if (uiState.favoriteStops.isNotEmpty()) "${uiState.favoriteStops.size}/6 ${tr("fermate", "stops")}" else null,
-        ) {
+@Composable
+internal fun LineFavoritesSettingsSection(
+    uiState: ToBusUiState,
+    onOpenLinePicker: () -> Unit,
+    onOpenFavoriteStop: (FavoriteStop) -> Unit,
+    onRemoveFavoriteStop: (String) -> Unit,
+) {
+    val settings = uiState.settings
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryAccent = ToBusThemeTokens.primaryAccent
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 3. LINEA E PREFERITI
+    // ═══════════════════════════════════════════════════════════════════════
+    SettingsSection(
+        title = tr("LINEA E PREFERITI", "LINE & FAVORITES"),
+        icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+        accent = primaryAccent,
+        trailingBadge = if (uiState.favoriteStops.isNotEmpty()) "${uiState.favoriteStops.size}/6 ${tr("fermate", "stops")}" else null,
+    ) {
             val lineInt = remember { MutableInteractionSource() }
             GlassCard(
                 modifier = Modifier
@@ -565,11 +804,13 @@ internal fun WidgetControlsColumn(
                                 bus.vehicleId to GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
                             }
                         }
-                        val activeReliableCount = remember(uiState.lineVehicles, spatialById, uiState.nowMillis) {
+                        val nowBucket = uiState.nowMillis / 5_000L
+                        val activeReliableCount = remember(uiState.lineVehicles, spatialById, nowBucket) {
+                            val evalNow = nowBucket * 5_000L
                             uiState.lineVehicles.count { bus ->
                                 val spatial = spatialById[bus.vehicleId]
                                     ?: GttFleetAnalyzer.assessSpatial(bus, uiState.routePatterns)
-                                GttFleetAnalyzer.assessWithSpatial(bus, spatial, uiState.nowMillis).isReliableLive
+                                GttFleetAnalyzer.assessWithSpatial(bus, spatial, evalNow).isReliableLive
                             }
                         }
                         val isSelectedTram = isTurinTramLine(settings.selectedLine)
@@ -601,6 +842,7 @@ internal fun WidgetControlsColumn(
                     }
                     Box(
                         modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
                             .background(
                                 color = if (isExpressive) colorScheme.secondaryContainer else GlassPillFill,
                                 shape = RoundedCornerShape(999.dp),
@@ -609,7 +851,9 @@ internal fun WidgetControlsColumn(
                                 if (isExpressive) {
                                     Modifier
                                 } else {
-                                    Modifier.border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                                    Modifier
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                        .border(1.dp, LiquidGlassBrushes.TrackRimBrush, RoundedCornerShape(999.dp))
                                 },
                             )
                             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -667,13 +911,17 @@ internal fun WidgetControlsColumn(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(shape)
+                                .liquidGlassSpecularPress(openInt, tint = primaryAccent, pressAlpha = 0.15f)
                                 .glassInteractive(openInt, enableHoverScale = false) { onOpenFavoriteStop(fav) }
-                                .background(
-                                    color = if (isExpressive) colorScheme.surfaceContainerLowest else GlassRowFill,
-                                    shape = shape,
-                                )
                                 .then(
-                                    if (isExpressive) Modifier else Modifier.border(1.dp, GlassRowBorder, shape),
+                                    if (isExpressive) {
+                                        Modifier.background(colorScheme.surfaceContainerLowest, shape)
+                                    } else {
+                                        Modifier
+                                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, shape)
+                                            .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, shape)
+                                    },
                                 )
                                 .padding(start = 10.dp, top = 8.dp, end = 6.dp, bottom = 8.dp)
                                 .testTag("studio_fav_stop_${fav.stopId}"),
@@ -732,23 +980,4 @@ internal fun WidgetControlsColumn(
                 }
             }
         }
-
-        SettingsAdvancedSections(
-            uiState = uiState,
-            onToggleRouteInWidget = onToggleRouteInWidget,
-            onToggleFavoriteStopsInWidget = onToggleFavoriteStopsInWidget,
-            onToggleHideInactiveInWidget = onToggleHideInactiveInWidget,
-            onSelectRefreshInterval = onSelectRefreshInterval,
-            onSelectDataSourceMode = onSelectDataSourceMode,
-            onSelectLivePollInterval = onSelectLivePollInterval,
-            onOpenHiddenDebugMenu = onOpenHiddenDebugMenu,
-            onCheckUpdates = onCheckUpdates,
-            onClearAppCaches = onClearAppCaches,
-            onExportConfigBackup = onExportConfigBackup,
-            onImportConfigBackup = onImportConfigBackup,
-            onReportBug = onReportBug,
-            onOpenCredits = { showCreditsDialog = true },
-            widgetShowcaseContent = widgetShowcaseContent,
-        )
-    }
 }
