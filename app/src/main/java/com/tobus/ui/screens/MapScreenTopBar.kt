@@ -363,7 +363,7 @@ Column(
                         start = 6.dp,
                         top = 5.dp,
                         end = 12.dp,
-                        bottom = if (showFavoriteDots) 8.dp else 5.dp,
+                        bottom = if (showFavoriteDots) 11.dp else 5.dp,
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -566,7 +566,7 @@ Column(
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 2.5.dp)
+                            .padding(bottom = 4.dp)
                             .testTag("favorite_lines_swipe_dots"),
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically,

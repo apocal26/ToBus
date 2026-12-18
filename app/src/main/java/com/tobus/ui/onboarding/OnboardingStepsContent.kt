@@ -407,7 +407,7 @@ internal fun OnboardingStyleStepContent(
             // Card 2: Material Expressive
             OnboardingStyleOptionCard(
                 title = "Material Expressive",
-                subtitle = tr("Material You e forme morbide", "Material You & expressive shapes"),
+                subtitle = tr("Colori Material You", "Material You colors"),
                 selected = selectedStyle == AppVisualStyle.MATERIAL_EXPRESSIVE,
                 isExpressiveActive = isExpressive,
                 isReducedMotion = isReducedMotion,

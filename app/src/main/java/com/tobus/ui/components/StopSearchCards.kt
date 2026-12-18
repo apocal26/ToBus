@@ -1157,7 +1157,13 @@ internal fun HubPoleSubRow(
                         styleCache = styleCache,
                     )
                 }
-                val dirText = pole.primaryDirectionLabel?.let { "→ $it" }
+                val dirText = pole.primaryDirectionLabel?.let { label ->
+                    if (label.trim().equals(pole.entry.name.trim(), ignoreCase = true)) {
+                        tr("Capolinea", "Terminus")
+                    } else {
+                        "→ $label"
+                    }
+                }
                     ?: tr("Palina #${pole.entry.stopCode}", "Pole #${pole.entry.stopCode}")
                 Text(
                     text = dirText,
@@ -1329,10 +1335,14 @@ internal fun SingleStopGlassCard(
                     )
                 }
                 if (pole.primaryDirectionLabel != null) {
+                    val isSelfTerminus = pole.primaryDirectionLabel.trim().equals(
+                        pole.entry.name.trim(),
+                        ignoreCase = true,
+                    )
                     Text(
-                        text = "→ ${pole.primaryDirectionLabel}",
+                        text = if (isSelfTerminus) tr("Capolinea", "Terminus") else "→ ${pole.primaryDirectionLabel}",
                         style = styleCache.bodySmallStyle,
-                        color = styleCache.textBody,
+                        color = if (isSelfTerminus) primaryAccent else styleCache.textBody,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),

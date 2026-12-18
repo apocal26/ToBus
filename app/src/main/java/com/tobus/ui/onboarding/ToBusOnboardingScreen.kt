@@ -38,11 +38,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -64,6 +66,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +145,10 @@ internal fun ToBusOnboardingScreen(
     val effectiveMapIsDark = effectiveMapStyle.isDark
     val haptics = rememberOnboardingHaptics()
     val density = LocalDensity.current
+    val imeInsets = WindowInsets.ime
+    val isImeVisible by remember(density) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
     val context = LocalContext.current
     val sharedMapPreviewCache = remember { mutableStateMapOf<OnboardingMapPreviewKey, Bitmap>() }
 
@@ -354,8 +361,9 @@ internal fun ToBusOnboardingScreen(
                             .align(Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        val collapseHeroForSearch = currentStep == 4 && isImeVisible
                         val compactTopPadding by animateDpAsState(
-                            targetValue = if (currentStep == 5) 10.dp else 22.dp,
+                            targetValue = if (currentStep == 5 || collapseHeroForSearch) 10.dp else 22.dp,
                             animationSpec = if (isReducedMotion) snap() else tween(220),
                             label = "compact_top_padding",
                         )
@@ -371,25 +379,41 @@ internal fun ToBusOnboardingScreen(
                                 ),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            OnboardingContinuousHeroStage(
-                                currentStep = currentStep,
-                                uiState = uiState,
-                                effectiveMapStyle = effectiveMapStyle,
-                                effectiveMapIsDark = effectiveMapIsDark,
-                                sharedMapPreviewCache = sharedMapPreviewCache,
-                                isValidated = isValidated,
-                                isReducedMotion = isReducedMotion,
-                                isWidePane = false,
-                                validatorController = validatorController,
-                                ticketPulseAccent = ticketPulseAccent,
-                                ticketPulseSeq = ticketPulseSeq,
-                                haptics = haptics,
-                                onTuckedTap = {
-                                    ticketPulseAccent = primaryAccent
-                                    ticketPulseSeq += 1
+                            AnimatedVisibility(
+                                visible = !collapseHeroForSearch,
+                                enter = if (isReducedMotion) {
+                                    fadeIn(tween(100))
+                                } else {
+                                    expandVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                                        fadeIn(tween(180))
                                 },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                                exit = if (isReducedMotion) {
+                                    fadeOut(tween(80))
+                                } else {
+                                    shrinkVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+                                        fadeOut(tween(120))
+                                },
+                            ) {
+                                OnboardingContinuousHeroStage(
+                                    currentStep = currentStep,
+                                    uiState = uiState,
+                                    effectiveMapStyle = effectiveMapStyle,
+                                    effectiveMapIsDark = effectiveMapIsDark,
+                                    sharedMapPreviewCache = sharedMapPreviewCache,
+                                    isValidated = isValidated,
+                                    isReducedMotion = isReducedMotion,
+                                    isWidePane = false,
+                                    validatorController = validatorController,
+                                    ticketPulseAccent = ticketPulseAccent,
+                                    ticketPulseSeq = ticketPulseSeq,
+                                    haptics = haptics,
+                                    onTuckedTap = {
+                                        ticketPulseAccent = primaryAccent
+                                        ticketPulseSeq += 1
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
 
                             OnboardingStepAnimatedBody(
                                 currentStep = currentStep,
@@ -413,21 +437,23 @@ internal fun ToBusOnboardingScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        if (!collapseHeroForSearch) {
+                            Spacer(modifier = Modifier.height(10.dp))
 
-                        OnboardingPrimaryCtaBar(
-                            currentStep = currentStep,
-                            isValidated = isValidated,
-                            hasFavorites = uiState.favoriteLines.isNotEmpty(),
-                            onPrimaryClick = {
-                                if (currentStep < TOTAL_ONBOARDING_STEPS - 1) {
-                                    haptics.playStepTransition(forward = true)
-                                    currentStep += 1
-                                } else if (!isValidated) {
-                                    isValidated = true
-                                }
-                            },
-                        )
+                            OnboardingPrimaryCtaBar(
+                                currentStep = currentStep,
+                                isValidated = isValidated,
+                                hasFavorites = uiState.favoriteLines.isNotEmpty(),
+                                onPrimaryClick = {
+                                    if (currentStep < TOTAL_ONBOARDING_STEPS - 1) {
+                                        haptics.playStepTransition(forward = true)
+                                        currentStep += 1
+                                    } else if (!isValidated) {
+                                        isValidated = true
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }

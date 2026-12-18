@@ -1449,7 +1449,7 @@ internal fun OnboardingLiveAlertsStepContent(
                 Text(
                     text = when {
                         allReady -> tr("Permessi avvisi attivi", "Arrival alert permissions ready")
-                        !notificationsGranted -> tr("Permesso per gli avvisi di arrivo", "Arrival alerts permission")
+                        !notificationsGranted -> tr("Notifiche sul telefono", "Phone notifications")
                         else -> tr("Permesso orari esatti", "Exact timing permission")
                     },
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
