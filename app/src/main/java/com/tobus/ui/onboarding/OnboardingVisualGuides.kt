@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
@@ -1083,28 +1082,28 @@ internal fun OnboardingStopPopupDemoCard(
                     scaleX = hintPop.value
                     scaleY = hintPop.value
                 }
-                .background(hintBg, RoundedCornerShape(14.dp))
-                .border(1.dp, hintBorder, RoundedCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .background(hintBg, RoundedCornerShape(12.dp))
+                .border(1.dp, hintBorder, RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Icon(
                 imageVector = if (demoAlertActive) Icons.Rounded.Check else ToBusIcons.NotificationsActive,
                 contentDescription = null,
                 tint = if (demoAlertActive) liveEmerald else if (isExpressive) colorScheme.primary else primaryAccent,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(15.dp),
             )
             Text(
                 text = if (demoAlertActive) {
                     tr(
-                        "Perfetto! Così attivi un avviso al volo su qualsiasi fermata.",
-                        "Nice! That's how you set a quick single alert on any stop.",
+                        "Perfetto! Così attivi un avviso al volo.",
+                        "Nice! That's how quick alerts work.",
                     )
                 } else {
                     tr(
-                        "Avviso al volo: tocca la campanella evidenziata qui sopra per provarlo.",
-                        "Quick alert: tap the highlighted bell above to try it.",
+                        "Tocca la campanella qui sopra per provarlo",
+                        "Tap the bell above to try it",
                     )
                 },
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -1115,6 +1114,8 @@ internal fun OnboardingStopPopupDemoCard(
                 } else {
                     TextPrimary
                 },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -1138,7 +1139,6 @@ internal fun OnboardingLiveAlertsStepContent(
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val liveEmerald = ToBusThemeTokens.liveEmerald
     val isReducedMotion = LocalToBusReducedMotion.current
-    val scope = rememberCoroutineScope()
 
     val needsNotifRuntime = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val needsExactAlarm = StopArrivalLiveNotifier.needsExactAlarmPermission()
@@ -1219,27 +1219,26 @@ internal fun OnboardingLiveAlertsStepContent(
 
     val cardBg = if (isExpressive) colorScheme.surfaceContainerLow else GlassCardFill
     val cardShape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
-    val breadcrumbAccent = secondaryAccent
     val dividerColor = if (isExpressive) {
         colorScheme.outlineVariant.copy(alpha = 0.45f)
     } else {
         Color.White.copy(alpha = 0.12f)
     }
 
-    val routineEnter = remember { Animatable(if (isReducedMotion) 1f else 0f) }
     val permEnter = remember { Animatable(if (isReducedMotion) 1f else 0f) }
+    val tipEnter = remember { Animatable(if (isReducedMotion) 1f else 0f) }
     LaunchedEffect(isReducedMotion) {
         if (isReducedMotion) {
-            routineEnter.snapTo(1f)
             permEnter.snapTo(1f)
+            tipEnter.snapTo(1f)
         } else {
-            routineEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
+            permEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
         }
     }
     LaunchedEffect(isReducedMotion) {
         if (!isReducedMotion) {
             kotlinx.coroutines.delay(75L)
-            permEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
+            tipEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
         }
     }
 
@@ -1258,8 +1257,8 @@ internal fun OnboardingLiveAlertsStepContent(
             )
             Text(
                 text = tr(
-                    "Tocca la campanella su una fermata per essere avvisato prima che il bus arrivi.",
-                    "Tap the bell on any stop card to get notified before your bus arrives.",
+                    "Tocca la campanella su una fermata per un avviso al volo, o attiva i permessi facoltativi qui sotto.",
+                    "Tap the bell on any stop for a quick alert, or enable optional permissions below.",
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,
@@ -1276,160 +1275,17 @@ internal fun OnboardingLiveAlertsStepContent(
             )
         }
 
-        // ── CLEAR VISUAL SEPARATOR SO ROUTINES ARE DISTINCT FROM ONE-SHOT STOP POPUP ──
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                thickness = 1.dp,
-                color = dividerColor,
-            )
-            Text(
-                text = tr("OPPURE PROGRAMMATI", "OR SCHEDULED DAILY"),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    fontSize = 10.sp,
-                ),
-                color = TextSubtitle.copy(alpha = 0.80f),
-            )
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                thickness = 1.dp,
-                color = dividerColor,
-            )
+        // ── UNIFIED OPTIONAL PERMISSIONS CARD (NOTIFICATIONS + LOCATION) ──
+        val allNotifReady = notificationsGranted && (!needsExactAlarm || exactAlarmsGranted)
+        val groupBorder = when {
+            allNotifReady && locationGranted -> liveEmerald.copy(alpha = 0.65f)
+            isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.55f)
+            else -> GlassCardBorder
         }
-
-        // ── DISTINCT DAILY ROUTINES CARD (FOUND IN SETTINGS) ──
-        val routineInteraction = remember { MutableInteractionSource() }
-        val routineScale = remember { Animatable(1f) }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer {
-                    val p = routineEnter.value
-                    alpha = p.coerceIn(0f, 1f)
-                    translationY = (1f - p) * 20f
-                    scaleX = (0.95f + 0.05f * p) * routineScale.value
-                    scaleY = (0.95f + 0.05f * p) * routineScale.value
-                }
-                .glassInteractive(routineInteraction, enableHoverScale = false, hapticKind = null) {
-                    haptics.playFeatureCardPop(1)
-                    if (!isReducedMotion) {
-                        scope.launch {
-                            routineScale.snapTo(0.97f)
-                            routineScale.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = 460f))
-                        }
-                    }
-                }
-                .background(cardBg, cardShape)
-                .then(if (isExpressive) Modifier else Modifier.border(1.dp, GlassCardBorder, cardShape))
-                .padding(horizontal = 13.dp, vertical = 12.dp)
-                .testTag("onboarding_guide_routine_alert"),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = tr("Routine quotidiane (scuola o lavoro)", "Daily routines (school or work)"),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary,
-                )
-                Text(
-                    text = tr(
-                        "Per farli partire da soli ogni settimana, impostali qui:",
-                        "For automatic weekday alerts, set them up here:",
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
-                )
-            }
-
-            // Visual Settings breadcrumb matching the real Settings tab & row
-            val pillBg = if (isExpressive) colorScheme.surfaceContainerHigh else GlassPillFill
-            val pillBorder = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.50f) else GlassPillBorder
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .background(pillBg, RoundedCornerShape(12.dp))
-                        .border(1.dp, pillBorder, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = null,
-                        tint = TextSubtitle,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = tr("Impostazioni", "Settings"),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = TextSubtitle,
-                    modifier = Modifier.size(16.dp),
-                )
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .background(
-                            color = if (isExpressive) colorScheme.secondaryContainer else breadcrumbAccent.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = if (isExpressive) colorScheme.secondary.copy(alpha = 0.45f) else breadcrumbAccent.copy(alpha = 0.50f),
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = ToBusIcons.NotificationsActive,
-                        contentDescription = null,
-                        tint = if (isExpressive) colorScheme.onSecondaryContainer else breadcrumbAccent,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = tr("Avvisi di arrivo", "Arrival alerts"),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        // ── CLEAR PERMISSION CARD EXPLAINING EXACTLY WHAT ARRIVAL ALERTS PERMISSIONS DO ──
-        val allReady = notificationsGranted && (!needsExactAlarm || exactAlarmsGranted)
-        val permBg = if (allReady) {
+        val groupBg = if (allNotifReady && locationGranted) {
             liveEmerald.copy(alpha = if (isExpressive) 0.14f else 0.12f)
         } else {
             cardBg
-        }
-        val permBorder = when {
-            allReady -> liveEmerald.copy(alpha = 0.65f)
-            isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.55f)
-            else -> GlassCardBorder
         }
 
         Column(
@@ -1443,13 +1299,15 @@ internal fun OnboardingLiveAlertsStepContent(
                     scaleX = s
                     scaleY = s
                 }
-                .background(permBg, cardShape)
-                .border(1.dp, permBorder, cardShape)
-                .padding(horizontal = 13.dp, vertical = 12.dp)
+                .background(groupBg, cardShape)
+                .border(1.dp, groupBorder, cardShape)
                 .testTag("onboarding_alert_permission_card"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // Row 1: Notifications / Exact Alarms
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -1457,34 +1315,51 @@ internal fun OnboardingLiveAlertsStepContent(
                     modifier = Modifier
                         .size(34.dp)
                         .background(
-                            color = (if (allReady) liveEmerald else secondaryAccent).copy(alpha = 0.16f),
+                            color = (if (allNotifReady) liveEmerald else secondaryAccent).copy(alpha = 0.16f),
                             shape = RoundedCornerShape(10.dp),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = when {
-                            allReady -> Icons.Rounded.Check
+                            allNotifReady -> Icons.Rounded.Check
                             !notificationsGranted -> ToBusIcons.NotificationsActive
                             else -> ToBusIcons.Schedule
                         },
                         contentDescription = null,
-                        tint = if (allReady) liveEmerald else secondaryAccent,
+                        tint = if (allNotifReady) liveEmerald else secondaryAccent,
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Text(
-                    text = when {
-                        allReady -> tr("Permessi avvisi attivi", "Arrival alert permissions ready")
-                        !notificationsGranted -> tr("Notifiche sul telefono", "Phone notifications")
-                        else -> tr("Permesso orari esatti", "Exact timing permission")
-                    },
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary,
+                Column(
                     modifier = Modifier.weight(1f),
-                )
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = when {
+                            allNotifReady -> tr("Notifiche attive", "Notifications ready")
+                            !notificationsGranted -> tr("Notifiche sul telefono", "Phone notifications")
+                            else -> tr("Permesso orari esatti", "Exact timing permission")
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = when {
+                            allNotifReady -> tr("Avvisi live e orari esatti pronti", "Live & exact-minute alerts ready")
+                            !notificationsGranted -> tr("Ti avvisa quando il bus sta arrivando", "Notifies you as your bus approaches")
+                            else -> tr("Avvia le routine al minuto esatto", "Triggers routines on the exact minute")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
 
-                if (allReady) {
+                if (allNotifReady) {
                     Row(
                         modifier = Modifier
                             .background(liveEmerald.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
@@ -1579,55 +1454,18 @@ internal fun OnboardingLiveAlertsStepContent(
                 }
             }
 
-            Text(
-                text = when {
-                    allReady -> tr(
-                        "Notifiche live e avvisi programmati al minuto esatto sono pronti.",
-                        "Live notifications and exact-minute scheduled alerts are ready.",
-                    )
-                    !notificationsGranted -> tr(
-                        "Facoltativo: mostra la notifica quando il bus è vicino. Puoi attivarlo anche dopo.",
-                        "Optional: notifies you as the bus approaches. You can enable it later.",
-                    )
-                    else -> tr(
-                        "Facoltativo: avvia le routine al minuto esatto anche a schermo spento.",
-                        "Optional: triggers scheduled routines on the exact minute while idle.",
-                    )
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSubtitle,
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 13.dp),
+                thickness = 0.8.dp,
+                color = dividerColor,
             )
-        }
 
-        // ── OPTIONAL LOCATION PERMISSION CARD (NEARBY STOPS & LIVE BUS DISTANCES) ──
-        val locBg = if (locationGranted) {
-            liveEmerald.copy(alpha = if (isExpressive) 0.14f else 0.12f)
-        } else {
-            cardBg
-        }
-        val locBorder = when {
-            locationGranted -> liveEmerald.copy(alpha = 0.65f)
-            isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.55f)
-            else -> GlassCardBorder
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer {
-                    val p = permEnter.value
-                    alpha = p.coerceIn(0f, 1f)
-                    translationY = (1f - p) * 24f
-                    val s = 0.95f + 0.05f * p
-                    scaleX = s
-                    scaleY = s
-                }
-                .background(locBg, cardShape)
-                .border(1.dp, locBorder, cardShape)
-                .padding(horizontal = 13.dp, vertical = 11.dp)
-                .testTag("onboarding_location_permission_card"),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+            // Row 2: Location GPS
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 12.dp)
+                    .testTag("onboarding_location_permission_card"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -1647,16 +1485,32 @@ internal fun OnboardingLiveAlertsStepContent(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Text(
-                    text = if (locationGranted) {
-                        tr("Posizione attiva", "Location ready")
-                    } else {
-                        tr("Posizione (fermate vicine)", "Location (nearby stops)")
-                    },
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary,
+                Column(
                     modifier = Modifier.weight(1f),
-                )
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = if (locationGranted) {
+                            tr("Posizione attiva", "Location ready")
+                        } else {
+                            tr("Posizione GPS", "GPS location")
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = tr(
+                            "Fermate vicine e distanza reale dei mezzi",
+                            "Nearby stops and live bus distances",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
 
                 if (locationGranted) {
                     Row(
@@ -1735,19 +1589,42 @@ internal fun OnboardingLiveAlertsStepContent(
                     }
                 }
             }
+        }
 
+        // Quiet informational tip row (replaces divider + bulky fake-button breadcrumb card)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val p = tipEnter.value
+                    alpha = p.coerceIn(0f, 1f)
+                    translationY = (1f - p) * 14f
+                }
+                .background(
+                    color = if (isExpressive) colorScheme.surfaceContainerLow.copy(alpha = 0.72f) else GlassPillFill,
+                    shape = RoundedCornerShape(14.dp),
+                )
+                .border(
+                    width = 1.dp,
+                    color = if (isExpressive) colorScheme.outlineVariant.copy(alpha = 0.35f) else GlassPillBorder,
+                    shape = RoundedCornerShape(14.dp),
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag("onboarding_guide_routine_alert"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = null,
+                tint = TextSubtitle,
+                modifier = Modifier.size(16.dp),
+            )
             Text(
-                text = if (locationGranted) {
-                    tr(
-                        "Mostriamo subito la distanza dei bus e le fermate più vicine a te.",
-                        "Live bus distances and nearby stops are ready to go.",
-                    )
-                } else {
-                    tr(
-                        "Facoltativo: mostra la distanza reale dei mezzi e centra la mappa su di te.",
-                        "Optional: shows real bus distances and centers the map on you.",
-                    )
-                },
+                text = tr(
+                    "Routine scuola o lavoro? Impostale in Impostazioni → Avvisi di arrivo.",
+                    "Daily school or work routines? Set them up in Settings → Arrival alerts.",
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,
             )

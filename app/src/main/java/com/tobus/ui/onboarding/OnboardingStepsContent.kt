@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -111,9 +112,14 @@ import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.tr
+import com.tobus.ui.expressive.ExpressiveCookie9Shape
 import com.tobus.ui.expressive.ExpressiveMotion
+import com.tobus.ui.expressive.ExpressiveSquircleShape
+import com.tobus.ui.expressive.ExpressiveWavyProgressBar
+import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassCardBorder
 import com.tobus.ui.theme.GlassCardFill
@@ -391,12 +397,12 @@ internal fun OnboardingStyleStepContent(
                 subtitle = tr("Vetro scuro, riflessi e glow", "Dark glass, reflections & glow"),
                 selected = selectedStyle == AppVisualStyle.LIQUID_GLASS,
                 isExpressiveActive = isExpressive,
+                isMaterialExpressiveOption = false,
+                isDarkTheme = isDarkTheme,
+                previewMaterialYou = previewMaterialYou,
+                selectedPalette = selectedPalette,
                 isReducedMotion = isReducedMotion,
                 testTag = "onboarding_style_liquid_glass",
-                previewBg = Color(0xFF0E1422),
-                previewChipA = Color(selectedPalette.primaryArgb),
-                previewChipB = Color(selectedPalette.secondaryArgb),
-                previewLineColor = Color.White.copy(alpha = 0.24f),
                 onClick = {
                     haptics.playThemeMorph()
                     onSelectStyle(AppVisualStyle.LIQUID_GLASS)
@@ -412,12 +418,12 @@ internal fun OnboardingStyleStepContent(
                 subtitle = tr("Colori Material You", "Material You colors"),
                 selected = selectedStyle == AppVisualStyle.MATERIAL_EXPRESSIVE,
                 isExpressiveActive = isExpressive,
+                isMaterialExpressiveOption = true,
+                isDarkTheme = isDarkTheme,
+                previewMaterialYou = previewMaterialYou,
+                selectedPalette = selectedPalette,
                 isReducedMotion = isReducedMotion,
                 testTag = "onboarding_style_material_expressive",
-                previewBg = previewMaterialYou.surfaceContainerHigh,
-                previewChipA = previewMaterialYou.primary,
-                previewChipB = previewMaterialYou.tertiary,
-                previewLineColor = previewMaterialYou.onSurfaceVariant.copy(alpha = 0.30f),
                 onClick = {
                     haptics.playThemeMorph()
                     onSelectStyle(AppVisualStyle.MATERIAL_EXPRESSIVE)
@@ -426,6 +432,73 @@ internal fun OnboardingStyleStepContent(
                     .weight(1f)
                     .fillMaxHeight(),
             )
+        }
+
+        // Calm Style Highlights panel summarizing the chosen aesthetic (balances vertical rhythm)
+        val highlightsShape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
+        val highlightsBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else GlassCardFill
+        val highlightsAccent = if (isExpressive) MaterialTheme.colorScheme.primary else ToBusThemeTokens.primaryAccent
+        AnimatedContent(
+            targetState = selectedStyle,
+            transitionSpec = {
+                if (isReducedMotion) {
+                    fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+                } else {
+                    fadeIn(tween(200)) togetherWith fadeOut(tween(120))
+                }
+            },
+            label = "onboarding_style_highlights",
+        ) { activeStyle ->
+            val points = if (activeStyle == AppVisualStyle.LIQUID_GLASS) {
+                listOf(
+                    tr("Vetro scuro traslucido con riflessi speculari", "Dark translucent glass with specular sheen"),
+                    tr("Glow reattivo ai colori delle linee GTT", "Ambient glow tuned to GTT line colors"),
+                    tr("Alto contrasto pensato per schermi OLED", "High contrast tailored for OLED screens"),
+                )
+            } else {
+                listOf(
+                    tr("Colori dinamici Material You dal tuo sfondo", "Dynamic Material You colors from your wallpaper"),
+                    tr("Si adatta al tema chiaro o scuro del telefono", "Adapts automatically to system light or dark theme"),
+                    tr("Forme organiche e animazioni elastiche", "Organic shapes and springy motion"),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(highlightsBg, highlightsShape)
+                    .border(
+                        width = 1.dp,
+                        color = if (isExpressive) {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+                        } else {
+                            GlassCardBorder
+                        },
+                        shape = highlightsShape,
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                points.forEach { point ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(highlightsAccent, CircleShape),
+                        )
+                        Text(
+                            text = point,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSubtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -436,12 +509,12 @@ private fun OnboardingStyleOptionCard(
     subtitle: String,
     selected: Boolean,
     isExpressiveActive: Boolean,
+    isMaterialExpressiveOption: Boolean,
+    isDarkTheme: Boolean,
+    previewMaterialYou: androidx.compose.material3.ColorScheme,
+    selectedPalette: RouteColorPalette,
     isReducedMotion: Boolean,
     testTag: String,
-    previewBg: Color,
-    previewChipA: Color,
-    previewChipB: Color,
-    previewLineColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -504,40 +577,188 @@ private fun OnboardingStyleOptionCard(
             .testTag(testTag),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Mini UI preview swatch
+        // Authentic miniature UI preview matching SettingsComponents
+        val swatchShape = RoundedCornerShape(14.dp)
+        val swatchBg = if (isMaterialExpressiveOption) {
+            if (isDarkTheme) previewMaterialYou.surfaceContainerHigh else previewMaterialYou.surfaceContainerLowest
+        } else {
+            Color(0xFF0E1422)
+        }
+        val swatchBorder = if (isMaterialExpressiveOption) {
+            previewMaterialYou.outlineVariant.copy(alpha = 0.45f)
+        } else {
+            Color.White.copy(alpha = 0.16f)
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(previewBg)
-                .border(1.dp, previewLineColor, RoundedCornerShape(12.dp))
-                .padding(8.dp),
+                .height(84.dp)
+                .clip(swatchShape)
+                .background(swatchBg)
+                .border(1.dp, swatchBorder, swatchShape)
+                .padding(9.dp),
         ) {
-            Row(
-                modifier = Modifier.align(Alignment.TopStart),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
+            if (isMaterialExpressiveOption) {
+                val myPrimary = previewMaterialYou.primary
+                val myOnPrimary = previewMaterialYou.onPrimary
+                val myPrimaryContainer = previewMaterialYou.primaryContainer
+                val mySecondaryContainer = previewMaterialYou.secondaryContainer
+                val myTertiary = previewMaterialYou.tertiary
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .background(myPrimary, ExpressiveCookie9Shape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "4",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = myOnPrimary,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = if (selected) 22.dp else 0.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(9.dp)
+                                        .background(myPrimaryContainer, RoundedCornerShape(999.dp)),
+                                )
+                                if (!selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .background(myTertiary, ExpressiveSquircleShape),
+                                    )
+                                }
+                            }
+                            ExpressiveWavyProgressBar(
+                                progress = 0.72f,
+                                activeColor = myPrimary,
+                                trackColor = mySecondaryContainer,
+                                animateWave = false,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(16.dp)
+                            .background(myPrimaryContainer, RoundedCornerShape(999.dp))
+                            .padding(2.5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .background(myPrimary, RoundedCornerShape(999.dp)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize(),
+                        )
+                    }
+                }
+            } else {
+                val previewAccent = Color(selectedPalette.primaryArgb)
+                val previewRim = remember(previewAccent) {
+                    liquidGlassTintedRimBrush(
+                        accent = previewAccent,
+                        topWhiteAlpha = 0.62f,
+                        midAccentAlpha = 0.28f,
+                        bottomAccentAlpha = 0.36f,
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .width(26.dp)
-                        .height(10.dp)
-                        .background(previewChipA, RoundedCornerShape(999.dp)),
+                        .size(54.dp)
+                        .align(Alignment.TopEnd)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(previewAccent.copy(alpha = 0.34f), Color.Transparent),
+                            ),
+                            CircleShape,
+                        ),
                 )
-                Box(
-                    modifier = Modifier
-                        .width(16.dp)
-                        .height(10.dp)
-                        .background(previewChipB, RoundedCornerShape(999.dp)),
-                )
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = if (selected) 22.dp else 0.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xCC111726), RoundedCornerShape(999.dp))
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                            .border(0.75.dp, LiquidGlassBrushes.CardRimBrush, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(previewAccent, CircleShape)
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                                .border(0.6.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(6.dp)
+                                .background(Color(0x36FFFFFF), RoundedCornerShape(999.dp)),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xD6121726), RoundedCornerShape(999.dp))
+                            .background(LiquidGlassBrushes.BandTopCatchlightBrush, RoundedCornerShape(999.dp))
+                            .border(0.75.dp, LiquidGlassBrushes.BandRimBrush, RoundedCornerShape(999.dp))
+                            .padding(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(previewAccent.copy(alpha = 0.34f), RoundedCornerShape(999.dp))
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                .border(0.65.dp, previewRim, RoundedCornerShape(999.dp)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize(),
+                        )
+                    }
+                }
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth(0.72f)
-                    .height(7.dp)
-                    .background(previewLineColor, RoundedCornerShape(999.dp)),
-            )
             if (selected) {
                 Box(
                     modifier = Modifier
@@ -1521,39 +1742,41 @@ internal fun OnboardingValidatorHousingBlock(
             }
         }
 
-        // Open-center mouth jaws (Left cheek + OPEN transparent pass-through + Right cheek)
+        // Recessed architectural slot lips (clean flush bevel guides, no stark white U-staples)
+        val slotLipFill = if (isExpressive) colorScheme.surfaceContainerHighest else Color(0xFF0A0F1A)
+        val slotLipBorder = discreteBorderColor.copy(alpha = 0.32f)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(18.dp),
+                .height(12.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .width(12.dp)
+                    .width(8.dp)
                     .fillMaxHeight()
                     .background(
-                        color = housingBg,
-                        shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 3.dp),
+                        color = slotLipFill,
+                        shape = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 2.dp),
                     )
                     .border(
-                        width = 1.25.dp,
-                        color = discreteBorderColor.copy(alpha = 0.78f),
-                        shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 3.dp),
+                        width = 1.dp,
+                        color = slotLipBorder,
+                        shape = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 2.dp),
                     ),
             )
             Spacer(modifier = Modifier.weight(1f))
             Box(
                 modifier = Modifier
-                    .width(12.dp)
+                    .width(8.dp)
                     .fillMaxHeight()
                     .background(
-                        color = housingBg,
-                        shape = RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 12.dp),
+                        color = slotLipFill,
+                        shape = RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 10.dp),
                     )
                     .border(
-                        width = 1.25.dp,
-                        color = discreteBorderColor.copy(alpha = 0.78f),
-                        shape = RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 12.dp),
+                        width = 1.dp,
+                        color = slotLipBorder,
+                        shape = RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 10.dp),
                     ),
             )
         }

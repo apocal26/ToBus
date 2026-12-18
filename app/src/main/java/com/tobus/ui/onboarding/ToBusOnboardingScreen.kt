@@ -162,6 +162,19 @@ internal fun ToBusOnboardingScreen(
 
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
     var isValidated by rememberSaveable { mutableStateOf(false) }
+    var ticketFavoriteOrder by rememberSaveable {
+        mutableStateOf(ArrayList(uiState.favoriteLines))
+    }
+    LaunchedEffect(uiState.favoriteLines) {
+        val currentSet = uiState.favoriteLines.map { it.trim().uppercase() }.toSet()
+        val retained = ticketFavoriteOrder.filter { it.trim().uppercase() in currentSet }
+        val retainedSet = retained.map { it.trim().uppercase() }.toSet()
+        val appended = uiState.favoriteLines.filter { it.trim().uppercase() !in retainedSet }
+        val nextOrder = ArrayList(retained + appended)
+        if (nextOrder != ticketFavoriteOrder) {
+            ticketFavoriteOrder = nextOrder
+        }
+    }
     var ticketPulseAccent by remember { mutableStateOf<Color?>(null) }
     var ticketPulseSeq by remember { mutableIntStateOf(0) }
 
@@ -286,6 +299,7 @@ internal fun ToBusOnboardingScreen(
                             OnboardingContinuousHeroStage(
                                 currentStep = currentStep,
                                 uiState = uiState,
+                                ticketFavoriteLines = ticketFavoriteOrder,
                                 effectiveMapStyle = effectiveMapStyle,
                                 effectiveMapIsDark = effectiveMapIsDark,
                                 sharedMapPreviewCache = sharedMapPreviewCache,
@@ -327,6 +341,7 @@ internal fun ToBusOnboardingScreen(
                                 OnboardingStepAnimatedBody(
                                     currentStep = currentStep,
                                     uiState = uiState,
+                                    ticketFavoriteLines = ticketFavoriteOrder,
                                     effectiveMapStyle = effectiveMapStyle,
                                     effectiveMapIsDark = effectiveMapIsDark,
                                     showInlineStopDemo = false,
@@ -424,6 +439,7 @@ internal fun ToBusOnboardingScreen(
                                 OnboardingContinuousHeroStage(
                                     currentStep = currentStep,
                                     uiState = uiState,
+                                    ticketFavoriteLines = ticketFavoriteOrder,
                                     effectiveMapStyle = effectiveMapStyle,
                                     effectiveMapIsDark = effectiveMapIsDark,
                                     sharedMapPreviewCache = sharedMapPreviewCache,
@@ -445,6 +461,7 @@ internal fun ToBusOnboardingScreen(
                             OnboardingStepAnimatedBody(
                                 currentStep = currentStep,
                                 uiState = uiState,
+                                ticketFavoriteLines = ticketFavoriteOrder,
                                 effectiveMapStyle = effectiveMapStyle,
                                 effectiveMapIsDark = effectiveMapIsDark,
                                 showInlineStopDemo = false,
@@ -545,6 +562,7 @@ internal fun ToBusOnboardingScreen(
 private fun OnboardingStepAnimatedBody(
     currentStep: Int,
     uiState: ToBusUiState,
+    ticketFavoriteLines: List<String> = uiState.favoriteLines,
     effectiveMapStyle: MapStyle,
     effectiveMapIsDark: Boolean,
     showInlineStopDemo: Boolean,
@@ -616,34 +634,91 @@ private fun OnboardingStepAnimatedBody(
                 haptics = haptics,
                 onToggleFavoriteLine = onToggleFavoriteLine,
             )
-            else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (isValidated) {
-                        tr("Biglietto convalidato!", "Pass validated!")
-                    } else {
-                        tr("Tutto pronto per partire", "Ready to depart")
-                    },
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = (-0.4).sp,
-                    ),
-                    color = TextHero,
-                )
-                Text(
-                    text = if (isValidated) {
-                        tr(
-                            "Benvenuto a bordo. Ti portiamo subito sulla mappa live di Torino…",
-                            "Welcome aboard. Taking you straight to the live Turin map…",
+            else -> {
+                val isExpressiveSummary = ToBusThemeTokens.isExpressive
+                val summaryColorScheme = MaterialTheme.colorScheme
+                val summaryChipBg = if (isExpressiveSummary) summaryColorScheme.surfaceContainerLow else GlassPillFill
+                val summaryChipBorder = if (isExpressiveSummary) {
+                    summaryColorScheme.outlineVariant.copy(alpha = 0.45f)
+                } else {
+                    GlassPillBorder
+                }
+                val summaryLinesText = if (ticketFavoriteLines.isEmpty()) {
+                    tr("Tutta la rete", "Full network")
+                } else {
+                    val top = ticketFavoriteLines.take(3).joinToString(" · ")
+                    if (ticketFavoriteLines.size > 3) "$top +${ticketFavoriteLines.size - 3}" else top
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (isValidated) {
+                                tr("Biglietto convalidato!", "Pass validated!")
+                            } else {
+                                tr("Tutto pronto per partire", "Ready to depart")
+                            },
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = (-0.4).sp,
+                            ),
+                            color = TextHero,
                         )
-                    } else {
-                        tr(
-                            "Fai scorrere il pass verso l'alto nella fessura dell'obliteratrice oppure tocca il pulsante per convalidare e aprire subito la mappa.",
-                            "Slide your pass up into the validator slot or tap the button to validate and jump straight into the map.",
+                        Text(
+                            text = if (isValidated) {
+                                tr(
+                                    "Benvenuto a bordo. Ti portiamo subito sulla mappa live di Torino…",
+                                    "Welcome aboard. Taking you straight to the live Turin map…",
+                                )
+                            } else {
+                                tr(
+                                    "Trascina il pass nella fessura oppure tocca il pulsante per aprire subito la mappa.",
+                                    "Slide your pass into the slot or tap the button to open the map right away.",
+                                )
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSubtitle,
                         )
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSubtitle,
-                )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(
+                            tr("Stile", "Style") to uiState.settings.appVisualStyle.labelIt,
+                            tr("Mappa", "Map") to effectiveMapStyle.labelIt,
+                            tr("Linee", "Lines") to summaryLinesText,
+                        ).forEach { (label, value) ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(summaryChipBg, RoundedCornerShape(14.dp))
+                                    .border(1.dp, summaryChipBorder, RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = label.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.7.sp,
+                                    ),
+                                    color = TextSubtitle.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -947,6 +1022,7 @@ private fun buildClipAboveTopShape(horizontalPadPx: Float, bottomPadPx: Float): 
 private fun OnboardingContinuousHeroStage(
     currentStep: Int,
     uiState: ToBusUiState,
+    ticketFavoriteLines: List<String> = uiState.favoriteLines,
     effectiveMapStyle: MapStyle,
     effectiveMapIsDark: Boolean,
     sharedMapPreviewCache: MutableMap<OnboardingMapPreviewKey, Bitmap>,
@@ -1118,7 +1194,7 @@ private fun OnboardingContinuousHeroStage(
                     TurinBoardingPassCard(
                         visualStyle = uiState.settings.appVisualStyle,
                         routePalette = uiState.settings.routeColorPalette,
-                        favoriteLines = uiState.favoriteLines,
+                        favoriteLines = ticketFavoriteLines,
                         nowMillis = uiState.nowMillis,
                         stepIndex = currentStep,
                         isCompact = false,

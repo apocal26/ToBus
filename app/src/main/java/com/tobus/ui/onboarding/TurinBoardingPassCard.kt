@@ -70,10 +70,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -1055,6 +1053,21 @@ internal fun TurinBoardingPassCard(
                         alpha = rimAlpha,
                         style = if (isValidated || pointerDown) activeStroke else borderStroke,
                     )
+                    val tp = tuckedProgressState.value
+                    if (tp > 0.05f) {
+                        val edgeInset = 1.5.dp.toPx()
+                        val cornerInset = cornerRadius.toPx()
+                        val glintX = size.width - edgeInset
+                        val glintTop = cornerInset.coerceAtMost(size.height * 0.45f)
+                        val glintBottom = (size.height - cornerInset).coerceAtLeast(size.height * 0.55f)
+                        drawLine(
+                            color = Color.White.copy(alpha = (0.36f * tp).coerceIn(0f, 1f)),
+                            start = Offset(glintX, glintTop),
+                            end = Offset(glintX, glintBottom),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
                 }
             },
     ) {
@@ -1147,51 +1160,11 @@ private fun BoxScope.TurinTicketFrontFace(
             .fillMaxSize()
             .graphicsLayer {
                 val tp = tuckedProgressState.value
-                compositingStrategy = if (tp > 0.01f) {
-                    CompositingStrategy.Offscreen
-                } else {
-                    CompositingStrategy.Auto
-                }
                 if (!isReducedMotion) {
                     translationX = parallaxXProvider()
                     translationY = parallaxYProvider()
                 }
-                alpha = 1f - tp * 0.42f
-            }
-            .drawWithCache {
-                val fullyTuckedMaskBrush = Brush.horizontalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Black,
-                        0.48f to Color.Black,
-                        0.78f to Color.Black.copy(alpha = 0.34f),
-                        0.95f to Color.Transparent,
-                        1.0f to Color.Transparent,
-                    ),
-                )
-                onDrawWithContent {
-                    drawContent()
-                    val tp = tuckedProgressState.value
-                    if (tp >= 0.995f) {
-                        drawRect(
-                            brush = fullyTuckedMaskBrush,
-                            blendMode = BlendMode.DstIn,
-                        )
-                    } else if (tp > 0.01f) {
-                        val edgeAlpha = (1f - tp).coerceIn(0f, 1f)
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.Black,
-                                    0.48f to Color.Black,
-                                    0.78f to Color.Black.copy(alpha = (0.34f + 0.66f * edgeAlpha).coerceIn(0f, 1f)),
-                                    0.95f to Color.Black.copy(alpha = edgeAlpha),
-                                    1.0f to Color.Black.copy(alpha = edgeAlpha),
-                                ),
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }
-                }
+                alpha = (1f - tp * 0.96f).coerceIn(0f, 1f)
             }
             .padding(horizontal = 20.dp, vertical = if (isCompact) 13.dp else 16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
