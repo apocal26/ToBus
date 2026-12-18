@@ -728,7 +728,8 @@ internal fun FloatingGlassBottomBarContent(
                 .width(slotW)
                 .fillMaxHeight()
                 .graphicsLayer {
-                    val x = indicatorOffsetState.value
+                    val maxOffsetPx = (slotWidthPx * (entries.size - 1)).coerceAtLeast(0f)
+                    val x = indicatorOffsetState.value.coerceIn(0f, maxOffsetPx)
                     translationX = if (isRtl) -x else x
                 }
                 .then(
@@ -772,25 +773,34 @@ internal fun FloatingGlassBottomBarContent(
                     },
                     label = "bottom_nav_item_scale",
                 )
-                val iconTint: Color
-                val labelColor: Color
-                if (isExpressive) {
-                    iconTint = if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
-                    labelColor = iconTint
-                } else {
-                    val glassIconTint by animateColorAsState(
-                        targetValue = if (isSelected) primaryAccent else TextSubtitle,
-                        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
-                        label = "bottom_nav_glass_icon_${dest.route}",
-                    )
-                    val glassLabelColor by animateColorAsState(
-                        targetValue = if (isSelected) TextPrimary else TextSubtitle,
-                        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
-                        label = "bottom_nav_glass_label_${dest.route}",
-                    )
-                    iconTint = glassIconTint
-                    labelColor = glassLabelColor
-                }
+                val iconTint by animateColorAsState(
+                    targetValue = when {
+                        isExpressive && isSelected -> colorScheme.onPrimary
+                        isExpressive -> colorScheme.onPrimaryContainer
+                        isSelected -> primaryAccent
+                        else -> TextSubtitle
+                    },
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> ExpressiveMotion.fastEffects()
+                        else -> liquidGlassEffectsSpec()
+                    },
+                    label = "bottom_nav_icon_${dest.route}",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = when {
+                        isExpressive && isSelected -> colorScheme.onPrimary
+                        isExpressive -> colorScheme.onPrimaryContainer
+                        isSelected -> TextPrimary
+                        else -> TextSubtitle
+                    },
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> ExpressiveMotion.fastEffects()
+                        else -> liquidGlassEffectsSpec()
+                    },
+                    label = "bottom_nav_label_${dest.route}",
+                )
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -945,7 +955,10 @@ internal fun GlassNavigationRail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(itemHeight)
-                        .graphicsLayer { translationY = indicatorOffsetYState.value }
+                        .graphicsLayer {
+                            val maxOffsetYPx = (stepPx * (entries.size - 1)).coerceAtLeast(0f)
+                            translationY = indicatorOffsetYState.value.coerceIn(0f, maxOffsetYPx)
+                        }
                         .then(
                             if (isExpressive) {
                                 Modifier.background(colorScheme.primary, RoundedCornerShape(24.dp))
@@ -977,25 +990,34 @@ internal fun GlassNavigationRail(
                             },
                             label = "rail_nav_item_scale",
                         )
-                        val iconTint: Color
-                        val labelColor: Color
-                        if (isExpressive) {
-                            iconTint = if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
-                            labelColor = iconTint
-                        } else {
-                            val glassRailIconTint by animateColorAsState(
-                                targetValue = if (isSelected) primaryAccent else TextSubtitle,
-                                animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
-                                label = "rail_nav_glass_icon_${dest.route}",
-                            )
-                            val glassRailLabelColor by animateColorAsState(
-                                targetValue = if (isSelected) TextPrimary else TextSubtitle,
-                                animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
-                                label = "rail_nav_glass_label_${dest.route}",
-                            )
-                            iconTint = glassRailIconTint
-                            labelColor = glassRailLabelColor
-                        }
+                        val iconTint by animateColorAsState(
+                            targetValue = when {
+                                isExpressive && isSelected -> colorScheme.onPrimary
+                                isExpressive -> colorScheme.onPrimaryContainer
+                                isSelected -> primaryAccent
+                                else -> TextSubtitle
+                            },
+                            animationSpec = when {
+                                isReducedMotion -> snap()
+                                isExpressive -> ExpressiveMotion.fastEffects()
+                                else -> liquidGlassEffectsSpec()
+                            },
+                            label = "rail_nav_icon_${dest.route}",
+                        )
+                        val labelColor by animateColorAsState(
+                            targetValue = when {
+                                isExpressive && isSelected -> colorScheme.onPrimary
+                                isExpressive -> colorScheme.onPrimaryContainer
+                                isSelected -> TextPrimary
+                                else -> TextSubtitle
+                            },
+                            animationSpec = when {
+                                isReducedMotion -> snap()
+                                isExpressive -> ExpressiveMotion.fastEffects()
+                                else -> liquidGlassEffectsSpec()
+                            },
+                            label = "rail_nav_label_${dest.route}",
+                        )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()

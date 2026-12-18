@@ -59,6 +59,7 @@ import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.LocalGlassModalDismissThen
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
@@ -186,6 +187,7 @@ internal fun GlassTimePickerDialog(
         maxWidth = 340.dp,
     ) {
         val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
+        val dismissThen = LocalGlassModalDismissThen.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -428,7 +430,12 @@ internal fun GlassTimePickerDialog(
                             interactionSource = confirmInt,
                             hapticKind = LightHapticKind.SUCCESS,
                         ) {
-                            onConfirm(selectedHour * 60 + selectedMinute)
+                            val pickedMinuteOfDay = selectedHour * 60 + selectedMinute
+                            if (dismissThen != null) {
+                                dismissThen { onConfirm(pickedMinuteOfDay) }
+                            } else {
+                                onConfirm(pickedMinuteOfDay)
+                            }
                         }
                         .testTag("time_picker_confirm"),
                     shape = RoundedCornerShape(999.dp),

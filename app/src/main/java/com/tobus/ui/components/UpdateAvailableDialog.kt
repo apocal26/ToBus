@@ -828,6 +828,7 @@ fun ConfigureGithubRepoDialog(
         modifier = Modifier.testTag("github_repo_dialog"),
     ) {
         val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
+        val dismissThen = com.tobus.ui.glass.LocalGlassModalDismissThen.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -932,7 +933,13 @@ fun ConfigureGithubRepoDialog(
                             indication = if (isExpressiveRepo) androidx.compose.foundation.LocalIndication.current else null,
                         ) {
                             performLightHaptic(view, LightHapticKind.SUCCESS)
-                            onSave(normalized.orEmpty())
+                            val slug = normalized.orEmpty()
+                            if (dismissThen != null) {
+                                dismissThen { onSave(slug) }
+                            } else {
+                                onSave(slug)
+                                dismissModal()
+                            }
                         }
                         .padding(horizontal = 18.dp)
                         .testTag("github_repo_save_button"),

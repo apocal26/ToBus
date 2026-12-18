@@ -1949,4 +1949,92 @@ class StopArrivalsCalendarAndDedupTest {
             }
         }
     }
+
+    @Test
+    fun parseGttPalinaJsonHandlesDstMidnightAndExtendedHoursRollover() {
+        val rome = TimeZone.getTimeZone("Europe/Rome")
+        fun romeEpochSeconds(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+            Calendar.getInstance(rome).apply {
+                set(year, month, day, hour, minute, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis / 1000L
+
+        data class RolloverCase(
+            val label: String,
+            val nowSec: Long,
+            val rawClock: String,
+            val expectedSec: Long,
+        )
+
+        val cases = listOf(
+            // Spring-forward Sunday (2026-03-29, 23h day: 02:00 -> 03:00 CEST)
+            RolloverCase(
+                label = "Mar 23:50 -> 00:10 next day",
+                nowSec = romeEpochSeconds(2026, Calendar.MARCH, 29, 23, 50),
+                rawClock = "00:10",
+                expectedSec = romeEpochSeconds(2026, Calendar.MARCH, 30, 0, 10),
+            ),
+            RolloverCase(
+                label = "Mar 00:10 -> 24:10 same night",
+                nowSec = romeEpochSeconds(2026, Calendar.MARCH, 29, 0, 10),
+                rawClock = "24:10",
+                expectedSec = romeEpochSeconds(2026, Calendar.MARCH, 29, 0, 10),
+            ),
+            RolloverCase(
+                label = "Mar 23:50 -> 24:10 next day",
+                nowSec = romeEpochSeconds(2026, Calendar.MARCH, 29, 23, 50),
+                rawClock = "24:10",
+                expectedSec = romeEpochSeconds(2026, Calendar.MARCH, 30, 0, 10),
+            ),
+            RolloverCase(
+                label = "Mar 30 00:10 -> 24:10 same night",
+                nowSec = romeEpochSeconds(2026, Calendar.MARCH, 30, 0, 10),
+                rawClock = "24:10",
+                expectedSec = romeEpochSeconds(2026, Calendar.MARCH, 30, 0, 10),
+            ),
+            // Fall-back Sunday (2026-10-25, 25h day: 03:00 CEST -> 02:00 CET)
+            RolloverCase(
+                label = "Oct 23:50 -> 00:10 next day",
+                nowSec = romeEpochSeconds(2026, Calendar.OCTOBER, 25, 23, 50),
+                rawClock = "00:10",
+                expectedSec = romeEpochSeconds(2026, Calendar.OCTOBER, 26, 0, 10),
+            ),
+            RolloverCase(
+                label = "Oct 00:10 -> 24:10 same night",
+                nowSec = romeEpochSeconds(2026, Calendar.OCTOBER, 25, 0, 10),
+                rawClock = "24:10",
+                expectedSec = romeEpochSeconds(2026, Calendar.OCTOBER, 25, 0, 10),
+            ),
+            RolloverCase(
+                label = "Oct 23:50 -> 24:10 next day",
+                nowSec = romeEpochSeconds(2026, Calendar.OCTOBER, 25, 23, 50),
+                rawClock = "24:10",
+                expectedSec = romeEpochSeconds(2026, Calendar.OCTOBER, 26, 0, 10),
+            ),
+            RolloverCase(
+                label = "Oct 26 00:10 -> 24:10 same night",
+                nowSec = romeEpochSeconds(2026, Calendar.OCTOBER, 26, 0, 10),
+                rawClock = "24:10",
+                expectedSec = romeEpochSeconds(2026, Calendar.OCTOBER, 26, 0, 10),
+            ),
+        )
+
+        for (case in cases) {
+            val json = """
+                [
+                  {
+                    "Linea": "4",
+                    "Direzione": "Falchera",
+                    "PassaggiRT": ["${case.rawClock}"]
+                  }
+                ]
+            """.trimIndent()
+            val parsed = com.tobus.data.network.GttStopArrivalsParser.parseGttPalinaJson(
+                jsonText = json,
+                nowMillis = case.nowSec * 1000L,
+            )
+            assertEquals("Expected 1 arrival for ${case.label}", 1, parsed.size)
+            assertEquals("Wrong epoch for ${case.label}", case.expectedSec, parsed.single().arrivalEpochSeconds)
+        }
+    }
 }

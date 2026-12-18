@@ -318,6 +318,12 @@ fun DirectionColorBadge(
 val LocalGlassModalDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
+ * Triggers the enclosing [GlassModalDialog]'s animated exit transition and then executes the
+ * supplied action (without invoking `onDismissRequest` or firing a duplicate close haptic).
+ */
+val LocalGlassModalDismissThen = staticCompositionLocalOf<((() -> Unit) -> Unit)?> { null }
+
+/**
  * Dual-mode Modal Dialog:
  * - LIQUID_GLASS: Dark Translucent Glass modal with top specular reflection.
  * - MATERIAL_EXPRESSIVE: Material You `surfaceContainerHigh` 32dp modal with joyful spatial spring pop.
@@ -345,16 +351,15 @@ fun GlassModalDialog(
     val entrance = remember { Animatable(if (isReducedMotion) 1f else 0f) }
     val scrimAlpha = remember { Animatable(if (isReducedMotion) 1f else 0f) }
 
-    val triggerAnimatedDismiss: () -> Unit = remember(isReducedMotion, view) {
-        {
+    val triggerAnimatedDismissThen: (() -> Unit) -> Unit = remember(isReducedMotion, view) {
+        { afterDismiss ->
             if (!isDismissing) {
                 isDismissing = true
-                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
                 if (isReducedMotion) {
                     scope.launch {
                         scrimAlpha.snapTo(0f)
                         entrance.snapTo(0f)
-                        latestOnDismiss()
+                        afterDismiss()
                     }
                 } else {
                     scope.launch {
@@ -372,9 +377,18 @@ fun GlassModalDialog(
                         }
                         scrimJob.join()
                         cardJob.join()
-                        latestOnDismiss()
+                        afterDismiss()
                     }
                 }
+            }
+        }
+    }
+
+    val triggerAnimatedDismiss: () -> Unit = remember(triggerAnimatedDismissThen, view) {
+        {
+            if (!isDismissing) {
+                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                triggerAnimatedDismissThen { latestOnDismiss() }
             }
         }
     }
@@ -521,7 +535,10 @@ fun GlassModalDialog(
                     .coerceAtLeast(minOf(240.dp, this.maxHeight))
                     .coerceAtMost(this.maxHeight)
 
-                CompositionLocalProvider(LocalGlassModalDismiss provides triggerAnimatedDismiss) {
+                CompositionLocalProvider(
+                    LocalGlassModalDismiss provides triggerAnimatedDismiss,
+                    LocalGlassModalDismissThen provides triggerAnimatedDismissThen,
+                ) {
                     val dialogShape = if (isExpressive) ExpressiveModalDialogShape else ModalDialogShape
                     val containerModifier = modifier
                         .widthIn(max = maxWidth)

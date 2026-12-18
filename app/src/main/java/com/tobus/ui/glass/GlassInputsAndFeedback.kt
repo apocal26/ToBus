@@ -11,7 +11,7 @@ import android.os.VibratorManager
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
-import java.util.IdentityHashMap
+import java.util.WeakHashMap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -47,11 +47,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -600,36 +606,35 @@ private val ShimmerGradientColors = listOf(
     OverlayShimmerBase,
 )
 
+private val GlassShimmerBaseBrush: Brush = Brush.linearGradient(
+    colors = ShimmerGradientColors,
+    start = Offset(-170f, -110f),
+    end = Offset(170f, 110f),
+)
+
 /**
- * Lightweight animated diagonal shimmer brush that adapts to Liquid Glass and Material Expressive.
+ * Lightweight static-identity shimmer base brush that adapts to Liquid Glass and Material Expressive
+ * without triggering per-frame recomposition in callers. [GlassShimmerBox] animates the sheen band
+ * purely inside the draw phase.
  */
 @Composable
 fun rememberGlassShimmerBrush(): Brush {
     val isExpressive = ToBusThemeTokens.isExpressive
     val base = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else OverlayShimmerBase
-    val highlight = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else OverlayShimmerHighlight
-
     if (LocalToBusReducedMotion.current) {
         return remember(base) { SolidColor(base) }
     }
-    val colors = remember(base, highlight, isExpressive) {
-        if (isExpressive) listOf(base, highlight, base) else ShimmerGradientColors
+    if (!isExpressive) {
+        return GlassShimmerBaseBrush
     }
-    val transition = rememberInfiniteTransition(label = "widget_glass_shimmer")
-    val shift by transition.animateFloat(
-        initialValue = -320f,
-        targetValue = 960f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1350, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "widget_shimmer_shift",
-    )
-    return Brush.linearGradient(
-        colors = colors,
-        start = Offset(shift, shift * 0.45f),
-        end = Offset(shift + 340f, shift * 0.45f + 220f),
-    )
+    val highlight = MaterialTheme.colorScheme.surfaceContainerHighest
+    return remember(base, highlight) {
+        Brush.linearGradient(
+            colors = listOf(base, highlight, base),
+            start = Offset(-170f, -110f),
+            end = Offset(170f, 110f),
+        )
+    }
 }
 
 @Composable
@@ -639,16 +644,57 @@ fun GlassShimmerBox(
     brush: Brush = rememberGlassShimmerBrush(),
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val base = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else OverlayShimmerBase
+    val highlight = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else OverlayShimmerHighlight
+    val borderMod = if (isExpressive) {
+        Modifier
+    } else {
+        Modifier.border(1.dp, Color(0x18FFFFFF), shape)
+    }
+    if (isReducedMotion) {
+        Box(
+            modifier = modifier
+                .background(brush, shape)
+                .then(borderMod),
+        )
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "widget_glass_shimmer")
+    val shiftState = transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1350, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "widget_shimmer_shift",
+    )
     Box(
         modifier = modifier
-            .background(brush, shape)
-            .then(
-                if (isExpressive) {
-                    Modifier
-                } else {
-                    Modifier.border(1.dp, Color(0x18FFFFFF), shape)
-                },
-            ),
+            .clip(shape)
+            .drawWithCache {
+                val bandW = (size.width * 0.65f).coerceAtLeast(160f)
+                val sheenColors = listOf(Color.Transparent, highlight, Color.Transparent)
+                val sheenBrush = Brush.linearGradient(
+                    colors = sheenColors,
+                    start = Offset(0f, 0f),
+                    end = Offset(bandW, size.height.coerceAtLeast(60f) * 0.55f),
+                )
+                val bandSize = Size(bandW, size.height)
+                onDrawBehind {
+                    drawRect(color = base)
+                    val travelX = shiftState.value * (size.width + bandW) - bandW * 0.5f
+                    translate(left = travelX, top = 0f) {
+                        drawRect(
+                            brush = sheenBrush,
+                            topLeft = Offset.Zero,
+                            size = bandSize,
+                        )
+                    }
+                }
+            }
+            .then(borderMod),
     )
 }
 
@@ -686,7 +732,11 @@ private object ToBusHapticSynthesizer {
     )
 
     private val lock = Any()
-    private val capabilityCache = IdentityHashMap<Vibrator, VibratorCapabilities>()
+    private val capabilityCache = WeakHashMap<Vibrator, VibratorCapabilities>()
+    @Volatile
+    private var cachedVibrator: Vibrator? = null
+    @Volatile
+    private var vibratorResolved: Boolean = false
 
     private val touchVibrationAttributes: VibrationAttributes by lazy(LazyThreadSafetyMode.PUBLICATION) {
         VibrationAttributes.Builder()
@@ -703,16 +753,23 @@ private object ToBusHapticSynthesizer {
     }
 
     private fun resolveVibrator(context: Context): Vibrator? {
-        val appContext = context.applicationContext ?: context
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-                manager?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-        }.getOrNull()?.takeIf { runCatching { it.hasVibrator() }.getOrDefault(false) }
+        if (vibratorResolved) return cachedVibrator
+        synchronized(lock) {
+            if (vibratorResolved) return cachedVibrator
+            val appContext = context.applicationContext ?: context
+            val resolved = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    manager?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+            }.getOrNull()?.takeIf { runCatching { it.hasVibrator() }.getOrDefault(false) }
+            cachedVibrator = resolved
+            vibratorResolved = true
+            return resolved
+        }
     }
 
     private fun capabilitiesFor(vib: Vibrator): VibratorCapabilities {

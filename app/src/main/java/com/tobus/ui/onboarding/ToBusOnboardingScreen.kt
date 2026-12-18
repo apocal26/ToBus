@@ -159,22 +159,6 @@ internal fun ToBusOnboardingScreen(
         onEnsureLineCatalogLoaded()
     }
 
-    // Pre-warm Step 2 Turin map previews starting from Step 1 (keeping Step 0 100% idle for cold-start)
-    LaunchedEffect(currentStep >= 1, effectiveMapStyle, uiState.settings.routeColorPalette, density.density) {
-        if (currentStep < 1) return@LaunchedEffect
-        val warmWidthPx = with(density) { 360.dp.toPx().toInt() }.coerceIn(360, 960)
-        val warmHeightPx = with(density) { 178.dp.toPx().toInt() }.coerceIn(220, 640)
-        warmOnboardingMapPreviewCache(
-            context = context,
-            widthPx = warmWidthPx,
-            heightPx = warmHeightPx,
-            density = density.density,
-            activeStyle = effectiveMapStyle,
-            routePalette = uiState.settings.routeColorPalette,
-            bitmapCache = sharedMapPreviewCache,
-        )
-    }
-
     LaunchedEffect(isValidated, isReducedMotion) {
         if (isValidated) {
             onMarkOnboardingCompleted()

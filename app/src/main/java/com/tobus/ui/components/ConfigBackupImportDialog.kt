@@ -41,6 +41,7 @@ import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.LocalGlassModalDismissThen
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.theme.GlassBandBorder
@@ -116,6 +117,7 @@ fun ConfigBackupImportDialog(
         modifier = Modifier.testTag("config_backup_import_dialog"),
     ) {
         val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
+        val dismissThen = LocalGlassModalDismissThen.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -251,7 +253,14 @@ fun ConfigBackupImportDialog(
                             interactionSource = confirmInt,
                             hapticKind = LightHapticKind.SUCCESS,
                             enableHoverScale = false,
-                            onClick = onConfirm,
+                            onClick = {
+                                if (dismissThen != null) {
+                                    dismissThen(onConfirm)
+                                } else {
+                                    onConfirm()
+                                    dismissModal()
+                                }
+                            },
                         )
                         .background(primaryAccent, pillShape)
                         .then(

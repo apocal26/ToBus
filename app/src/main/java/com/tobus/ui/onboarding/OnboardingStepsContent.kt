@@ -70,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -78,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1314,17 +1316,12 @@ internal fun OnboardingValidatorHousingBlock(
                 .onSizeChanged { onUpperCasingHeightChanged(it.height) }
                 .clip(upperShape)
                 .background(housingBg)
-                .drawWithContent {
-                    drawContent()
-                    val p = controller.progress
-                    val done = controller.validationTriggered || controller.isValidated
-                    val led = resolveLedColor(p, done)
-                    val borderCol = resolveHousingBorderColor(p, done, led)
-                    val strokeW = (if (done || p >= 0.55f) 1.6f else 1.1f + p * 0.55f).dp.toPx()
+                .drawWithCache {
                     val topR = 24.dp.toPx()
                     val botR = 4.dp.toPx()
-                    val half = strokeW * 0.5f
-                    val path = androidx.compose.ui.graphics.Path().apply {
+                    val baseStrokeW = 1.35.dp.toPx()
+                    val half = baseStrokeW * 0.5f
+                    val borderPath = androidx.compose.ui.graphics.Path().apply {
                         addRoundRect(
                             androidx.compose.ui.geometry.RoundRect(
                                 left = half,
@@ -1338,13 +1335,27 @@ internal fun OnboardingValidatorHousingBlock(
                             ),
                         )
                     }
-                    drawPath(
-                        path = path,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(borderCol, borderCol.copy(alpha = 0.35f)),
-                        ),
-                        style = Stroke(width = strokeW),
+                    val activeStroke = Stroke(width = 1.6.dp.toPx())
+                    val restingStroke = Stroke(width = baseStrokeW)
+                    val borderBrush = Brush.verticalGradient(
+                        colors = listOf(Color.White, Color.White.copy(alpha = 0.35f)),
                     )
+                    onDrawWithContent {
+                        drawContent()
+                        val p = controller.progress
+                        val done = controller.validationTriggered || controller.isValidated
+                        val led = resolveLedColor(p, done)
+                        val borderCol = resolveHousingBorderColor(p, done, led)
+                        drawPath(
+                            path = borderPath,
+                            brush = borderBrush,
+                            style = if (done || p >= 0.55f) activeStroke else restingStroke,
+                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                                color = borderCol,
+                                blendMode = androidx.compose.ui.graphics.BlendMode.Modulate,
+                            ),
+                        )
+                    }
                 },
         ) {
             Column(
@@ -1433,32 +1444,44 @@ internal fun OnboardingValidatorHousingBlock(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(5.dp)
-                        .drawBehind {
-                            val p = controller.progress
-                            val done = controller.validationTriggered || controller.isValidated
-                            val led = resolveLedColor(p, done)
-                            val fraction = if (done) 1f else (0.22f + p * 0.78f).coerceIn(0.22f, 1f)
-                            val beamW = size.width * fraction
-                            val beamH = (2.5f + p * 2f).dp.toPx().coerceAtMost(size.height)
-                            val left = (size.width - beamW) * 0.5f
-                            val top = (size.height - beamH) * 0.5f
-                            val cornerR = beamH * 0.5f
-                            drawRoundRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        led.copy(alpha = 0.85f),
-                                        lerp(led, Color.White, p * 0.55f),
-                                        led.copy(alpha = 0.85f),
-                                        Color.Transparent,
-                                    ),
-                                    startX = left,
-                                    endX = left + beamW,
+                        .drawWithCache {
+                            val beamBrush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.85f),
+                                    Color.White,
+                                    Color.White.copy(alpha = 0.85f),
+                                    Color.Transparent,
                                 ),
-                                topLeft = Offset(left, top),
-                                size = androidx.compose.ui.geometry.Size(beamW, beamH),
-                                cornerRadius = CornerRadius(cornerR, cornerR),
+                                startX = 0f,
+                                endX = size.width.coerceAtLeast(1f),
                             )
+                            onDrawBehind {
+                                val p = controller.progress
+                                val done = controller.validationTriggered || controller.isValidated
+                                val led = resolveLedColor(p, done)
+                                val fraction = if (done) 1f else (0.22f + p * 0.78f).coerceIn(0.22f, 1f)
+                                val beamW = size.width * fraction
+                                val beamH = (2.5f + p * 2f).dp.toPx().coerceAtMost(size.height)
+                                val left = (size.width - beamW) * 0.5f
+                                val top = (size.height - beamH) * 0.5f
+                                val cornerR = beamH * 0.5f
+                                withTransform({
+                                    translate(left = left, top = top)
+                                    scale(scaleX = fraction, scaleY = 1f, pivot = Offset.Zero)
+                                }) {
+                                    drawRoundRect(
+                                        brush = beamBrush,
+                                        topLeft = Offset.Zero,
+                                        size = androidx.compose.ui.geometry.Size(size.width, beamH),
+                                        cornerRadius = CornerRadius(cornerR, cornerR),
+                                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                                            color = lerp(led, Color.White, p * 0.25f),
+                                            blendMode = androidx.compose.ui.graphics.BlendMode.Modulate,
+                                        ),
+                                    )
+                                }
+                            }
                         },
                 )
             }

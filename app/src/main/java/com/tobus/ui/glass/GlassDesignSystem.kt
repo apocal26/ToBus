@@ -162,10 +162,11 @@ fun AmbientGlowBackground(
         return
     }
 
+    val isReducedMotion = LocalToBusReducedMotion.current
     val normalizedTarget = remember(accentColor) { normalizeAmbientGlowColor(accentColor) }
     val animatedColor by animateColorAsState(
         targetValue = normalizedTarget,
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "ambient_glow_color",
     )
     val rootBg = GlassRootBlack

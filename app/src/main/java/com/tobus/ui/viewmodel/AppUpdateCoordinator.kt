@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Coordinates GitHub Releases update checks and the ABI-safe in-app APK download/install state
@@ -30,16 +31,28 @@ internal class AppUpdateCoordinator(
     private val suppressAutoPromptThisSession: Boolean = false,
 ) {
     private var updateDownloadJob: Job? = null
-    private var installLaunchSeq: Long = 0L
+    private var cleanupJob: Job? = null
+    private val installLaunchSeq = AtomicLong(0L)
+
+    private fun scheduleCleanup(awaitJob: Job? = updateDownloadJob): Job {
+        val prevCleanup = cleanupJob
+        val job = scope.launch(Dispatchers.IO) {
+            prevCleanup?.cancelAndJoin()
+            awaitJob?.join()
+            AppUpdateDownloader.cleanupOldUpdates(appContext)
+        }
+        cleanupJob = job
+        return job
+    }
 
     /**
      * Cleans up any previously downloaded update APKs and runs the throttled once-per-24h
      * GitHub Releases check after cold boot settles (suppressed during the first onboarding session).
      */
     fun scheduleStartupCheck() {
+        scheduleCleanup(awaitJob = null)
+        if (suppressAutoPromptThisSession) return
         scope.launch(Dispatchers.IO) {
-            AppUpdateDownloader.cleanupOldUpdates(appContext)
-            if (suppressAutoPromptThisSession) return@launch
             delay(4_500L)
             val result = AppUpdateChecker.checkForUpdate(preferences = preferences, force = false)
             if (result is UpdateCheckResult.Available) {
@@ -104,11 +117,13 @@ internal class AppUpdateCoordinator(
         if (uiState.value.updateInstallState is UpdateInstallState.Downloading) return
 
         val previousJob = updateDownloadJob
+        val previousCleanup = cleanupJob
         uiState.update {
             it.copy(updateInstallState = UpdateInstallState.Downloading(bytesDownloaded = 0L, totalBytes = -1L))
         }
         updateDownloadJob = scope.launch {
             previousJob?.cancelAndJoin()
+            previousCleanup?.cancelAndJoin()
             val result = AppUpdateDownloader.downloadApk(
                 context = appContext,
                 update = update,
@@ -130,23 +145,33 @@ internal class AppUpdateCoordinator(
             result.fold(
                 onSuccess = { apkFile ->
                     val nextState = if (AppUpdateDownloader.canInstallPackages(appContext)) {
-                        installLaunchSeq++
+                        val seq = installLaunchSeq.incrementAndGet()
                         UpdateInstallState.ReadyToInstall(
                             apkFilePath = apkFile.absolutePath,
-                            launchSeq = installLaunchSeq,
+                            launchSeq = seq,
                         )
                     } else {
                         UpdateInstallState.NeedsInstallPermission(apkFilePath = apkFile.absolutePath)
                     }
-                    uiState.update { it.copy(updateInstallState = nextState) }
+                    uiState.update { state ->
+                        if (state.updateInstallState is UpdateInstallState.Downloading) {
+                            state.copy(updateInstallState = nextState)
+                        } else {
+                            state
+                        }
+                    }
                 },
                 onFailure = { err ->
-                    uiState.update {
-                        it.copy(
-                            updateInstallState = UpdateInstallState.Error(
-                                err.message ?: tr("Download non riuscito", "Download failed"),
-                            ),
-                        )
+                    uiState.update { state ->
+                        if (state.updateInstallState is UpdateInstallState.Downloading) {
+                            state.copy(
+                                updateInstallState = UpdateInstallState.Error(
+                                    err.message ?: tr("Download non riuscito", "Download failed"),
+                                ),
+                            )
+                        } else {
+                            state
+                        }
                     }
                 },
             )
@@ -154,75 +179,88 @@ internal class AppUpdateCoordinator(
     }
 
     fun cancelUpdateDownload() {
-        updateDownloadJob?.cancel()
+        val cancelledJob = updateDownloadJob
+        cancelledJob?.cancel()
         updateDownloadJob = null
-        scope.launch(Dispatchers.IO) {
-            AppUpdateDownloader.cleanupOldUpdates(appContext)
-        }
+        scheduleCleanup(awaitJob = cancelledJob)
         uiState.update { it.copy(updateInstallState = UpdateInstallState.Idle) }
     }
 
+    private fun currentApkPath(state: UpdateInstallState): String? = when (state) {
+        is UpdateInstallState.NeedsInstallPermission -> state.apkFilePath
+        is UpdateInstallState.ReadyToInstall -> state.apkFilePath
+        else -> null
+    }
+
     fun onInstallPermissionReturned() {
-        val current = uiState.value.updateInstallState
-        val path = when (current) {
-            is UpdateInstallState.NeedsInstallPermission -> current.apkFilePath
-            is UpdateInstallState.ReadyToInstall -> current.apkFilePath
-            else -> return
-        }
+        val path = currentApkPath(uiState.value.updateInstallState) ?: return
         scope.launch(Dispatchers.IO) {
             val exists = File(path).exists()
             if (!exists) {
-                uiState.update {
-                    it.copy(
-                        updateInstallState = UpdateInstallState.Error(
-                            tr("File APK non trovato, riprova il download", "APK file not found, retry download"),
-                        ),
-                    )
+                uiState.update { state ->
+                    if (currentApkPath(state.updateInstallState) != path) {
+                        state
+                    } else {
+                        state.copy(
+                            updateInstallState = UpdateInstallState.Error(
+                                tr("File APK non trovato, riprova il download", "APK file not found, retry download"),
+                            ),
+                        )
+                    }
                 }
                 return@launch
             }
             if (AppUpdateDownloader.canInstallPackages(appContext)) {
-                installLaunchSeq++
-                uiState.update {
-                    it.copy(
-                        updateInstallState = UpdateInstallState.ReadyToInstall(
-                            apkFilePath = path,
-                            launchSeq = installLaunchSeq,
-                        ),
-                    )
+                uiState.update { state ->
+                    if (currentApkPath(state.updateInstallState) != path) {
+                        state
+                    } else {
+                        val seq = installLaunchSeq.incrementAndGet()
+                        state.copy(
+                            updateInstallState = UpdateInstallState.ReadyToInstall(
+                                apkFilePath = path,
+                                launchSeq = seq,
+                            ),
+                        )
+                    }
                 }
             }
         }
     }
 
     fun retriggerReadyApkInstall() {
-        val current = uiState.value.updateInstallState
-        val path = when (current) {
-            is UpdateInstallState.ReadyToInstall -> current.apkFilePath
-            is UpdateInstallState.NeedsInstallPermission -> current.apkFilePath
-            else -> return
-        }
+        val path = currentApkPath(uiState.value.updateInstallState) ?: return
         scope.launch(Dispatchers.IO) {
             val exists = File(path).exists()
             if (!exists) {
                 withContext(Dispatchers.Main.immediate) {
-                    startInAppUpdateDownload()
+                    if (currentApkPath(uiState.value.updateInstallState) == path) {
+                        startInAppUpdateDownload()
+                    }
                 }
                 return@launch
             }
             if (AppUpdateDownloader.canInstallPackages(appContext)) {
-                installLaunchSeq++
-                uiState.update {
-                    it.copy(
-                        updateInstallState = UpdateInstallState.ReadyToInstall(
-                            apkFilePath = path,
-                            launchSeq = installLaunchSeq,
-                        ),
-                    )
+                uiState.update { state ->
+                    if (currentApkPath(state.updateInstallState) != path) {
+                        state
+                    } else {
+                        val seq = installLaunchSeq.incrementAndGet()
+                        state.copy(
+                            updateInstallState = UpdateInstallState.ReadyToInstall(
+                                apkFilePath = path,
+                                launchSeq = seq,
+                            ),
+                        )
+                    }
                 }
             } else {
-                uiState.update {
-                    it.copy(updateInstallState = UpdateInstallState.NeedsInstallPermission(apkFilePath = path))
+                uiState.update { state ->
+                    if (currentApkPath(state.updateInstallState) != path) {
+                        state
+                    } else {
+                        state.copy(updateInstallState = UpdateInstallState.NeedsInstallPermission(apkFilePath = path))
+                    }
                 }
             }
         }
@@ -248,13 +286,12 @@ internal class AppUpdateCoordinator(
     }
 
     fun dismissUpdateDialog() {
-        updateDownloadJob?.cancel()
+        val cancelledJob = updateDownloadJob
+        cancelledJob?.cancel()
         updateDownloadJob = null
         val wasInstalling = uiState.value.updateInstallState is UpdateInstallState.ReadyToInstall
         if (!wasInstalling) {
-            scope.launch(Dispatchers.IO) {
-                AppUpdateDownloader.cleanupOldUpdates(appContext)
-            }
+            scheduleCleanup(awaitJob = cancelledJob)
         }
         uiState.update {
             it.copy(
@@ -266,11 +303,10 @@ internal class AppUpdateCoordinator(
     }
 
     fun ignoreCurrentUpdateVersion() {
-        updateDownloadJob?.cancel()
+        val cancelledJob = updateDownloadJob
+        cancelledJob?.cancel()
         updateDownloadJob = null
-        scope.launch(Dispatchers.IO) {
-            AppUpdateDownloader.cleanupOldUpdates(appContext)
-        }
+        scheduleCleanup(awaitJob = cancelledJob)
         val tag = uiState.value.availableUpdate?.tagName
         if (!tag.isNullOrBlank()) {
             preferences.setDismissedUpdateTag(tag)

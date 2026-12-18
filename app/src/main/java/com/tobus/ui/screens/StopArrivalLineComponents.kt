@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -103,6 +104,24 @@ import java.util.TimeZone
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
+internal object StopArrivalHapticGuard {
+    private const val SUPPRESS_WINDOW_MS = 1_500L
+
+    @Volatile
+    var lastConfirmHapticAtMillis: Long = 0L
+
+    fun markConfirmHaptic() {
+        lastConfirmHapticAtMillis = SystemClock.uptimeMillis()
+    }
+
+    fun shouldSuppressToggleOnHaptic(): Boolean {
+        val last = lastConfirmHapticAtMillis
+        if (last <= 0L) return false
+        val elapsed = SystemClock.uptimeMillis() - last
+        return elapsed in 0L..SUPPRESS_WINDOW_MS
+    }
+}
+
 @Composable
 internal fun StopArrivalLineCard(
     stop: TransitStop,
@@ -122,6 +141,7 @@ internal fun StopArrivalLineCard(
     indexInList: Int = 0,
     totalLineCount: Int = 1,
     highlightQuickAlertBell: Boolean = false,
+    playHaptics: Boolean = true,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val colorScheme = MaterialTheme.colorScheme
@@ -366,7 +386,9 @@ internal fun StopArrivalLineCard(
                 val bellIconBounceScale = remember(stop.stopId, lineCode) { Animatable(1f) }
                 LaunchedEffect(stop.stopId, lineCode, isOneShotActive, isReducedMotion) {
                     if (!wasOneShotActive && isOneShotActive) {
-                        performLightHaptic(view, LightHapticKind.TOGGLE_ON)
+                        if (playHaptics && !StopArrivalHapticGuard.shouldSuppressToggleOnHaptic()) {
+                            performLightHaptic(view, LightHapticKind.TOGGLE_ON)
+                        }
                         if (!isReducedMotion) {
                             try {
                                 delay(60)
@@ -393,7 +415,10 @@ internal fun StopArrivalLineCard(
                     modifier = Modifier
                         .widthIn(min = 48.dp)
                         .heightIn(min = 48.dp)
-                        .glassInteractive(bellInteraction, hapticKind = LightHapticKind.TAP_SOFT) {
+                        .glassInteractive(
+                            bellInteraction,
+                            hapticKind = if (playHaptics) LightHapticKind.TAP_SOFT else null,
+                        ) {
                             onQuickAlertLineClick(lineCode, headsign, lineArrivals)
                         }
                         .testTag("quick_alert_line_${lineCode}_button"),
@@ -544,6 +569,7 @@ internal fun StopArrivalLineCard(
                     arrival = arrival,
                     nowMillis = nowMillis,
                     clockFormat = clockFormat,
+                    playHaptics = playHaptics,
                     onClick = { onArrivalTap(arrival, indexInLine) },
                 )
             }
@@ -551,6 +577,7 @@ internal fun StopArrivalLineCard(
                 lineCode = lineCode,
                 accent = badgeAccent,
                 isTrackedLine = isTrackedLine,
+                playHaptics = playHaptics,
                 onClick = { onOpenTimetableClick(lineCode, headsign, lineArrivals) },
             )
         }
@@ -562,6 +589,7 @@ private fun StopLineTimetableEntryChip(
     lineCode: String,
     accent: Color,
     isTrackedLine: Boolean,
+    playHaptics: Boolean = true,
     onClick: () -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -605,7 +633,11 @@ private fun StopLineTimetableEntryChip(
     Column(
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .glassInteractive(interactionSource, hapticKind = LightHapticKind.TAP_SOFT, onClick = onClick)
+            .glassInteractive(
+                interactionSource,
+                hapticKind = if (playHaptics) LightHapticKind.TAP_SOFT else null,
+                onClick = onClick,
+            )
             .then(
                 if (isExpressive) {
                     Modifier
@@ -667,6 +699,7 @@ private fun StopArrivalChipItem(
     arrival: StopArrival,
     nowMillis: Long,
     clockFormat: SimpleDateFormat,
+    playHaptics: Boolean = true,
     onClick: () -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -740,7 +773,11 @@ private fun StopArrivalChipItem(
     Column(
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .glassInteractive(chipInteraction, onClick = onClick)
+            .glassInteractive(
+                chipInteraction,
+                hapticKind = if (playHaptics) LightHapticKind.TAP_SOFT else null,
+                onClick = onClick,
+            )
             .then(
                 if (isExpressive) {
                     Modifier

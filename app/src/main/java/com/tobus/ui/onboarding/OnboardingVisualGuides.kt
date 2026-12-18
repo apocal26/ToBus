@@ -111,6 +111,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.WeakHashMap
 
 // ═══════════════════════════════════════════════════════════════════════════
 // STEP 2: REAL TURIN MAP THEME & LIVE ROUTE PALETTE PREVIEW
@@ -127,11 +128,18 @@ private const val MAX_PREVIEW_CACHE_ENTRIES = 6
 
 private object OnboardingPreviewInFlightRegistry {
     private val lock = Any()
-    private val lruOrder = mutableListOf<OnboardingMapPreviewKey>()
+    private val lruOrderByCache = WeakHashMap<MutableMap<OnboardingMapPreviewKey, Bitmap>, MutableList<OnboardingMapPreviewKey>>()
     private val inFlight = HashMap<OnboardingMapPreviewKey, CompletableDeferred<Bitmap?>>()
 
-    fun touch(key: OnboardingMapPreviewKey) {
+    private fun orderForLocked(cache: MutableMap<OnboardingMapPreviewKey, Bitmap>): MutableList<OnboardingMapPreviewKey> =
+        lruOrderByCache.getOrPut(cache) { mutableListOf() }
+
+    fun touch(
+        cache: MutableMap<OnboardingMapPreviewKey, Bitmap>,
+        key: OnboardingMapPreviewKey,
+    ) {
         synchronized(lock) {
+            val lruOrder = orderForLocked(cache)
             lruOrder.remove(key)
             lruOrder.add(key)
         }
@@ -142,19 +150,16 @@ private object OnboardingPreviewInFlightRegistry {
         key: OnboardingMapPreviewKey,
         bitmap: Bitmap,
     ) {
-        cache[key] = bitmap
-        val toEvict = synchronized(lock) {
+        synchronized(lock) {
+            cache[key] = bitmap
+            val lruOrder = orderForLocked(cache)
             lruOrder.remove(key)
             lruOrder.add(key)
-            val evicted = mutableListOf<OnboardingMapPreviewKey>()
             while (lruOrder.size > MAX_PREVIEW_CACHE_ENTRIES) {
-                evicted.add(lruOrder.removeAt(0))
-            }
-            evicted
-        }
-        for (oldKey in toEvict) {
-            if (oldKey != key) {
-                cache.remove(oldKey)
+                val oldKey = lruOrder.removeAt(0)
+                if (oldKey != key) {
+                    cache.remove(oldKey)
+                }
             }
         }
     }
@@ -164,10 +169,15 @@ private object OnboardingPreviewInFlightRegistry {
         cache: MutableMap<OnboardingMapPreviewKey, Bitmap>,
         render: suspend () -> Bitmap?,
     ): Bitmap? {
-        cache[key]?.takeIf { !it.isRecycled }?.let {
-            touch(key)
-            return it
+        val cached = synchronized(lock) {
+            cache[key]?.takeIf { !it.isRecycled }?.also {
+                val lruOrder = orderForLocked(cache)
+                lruOrder.remove(key)
+                lruOrder.add(key)
+            }
         }
+        if (cached != null) return cached
+
         val existing: CompletableDeferred<Bitmap?>?
         val created: CompletableDeferred<Bitmap?>?
         synchronized(lock) {
@@ -183,18 +193,19 @@ private object OnboardingPreviewInFlightRegistry {
         if (existing != null) {
             return existing.await()
         }
-        val result = try {
-            render()
+        var result: Bitmap? = null
+        try {
+            result = render()
+            if (result != null && !result.isRecycled) {
+                recordAndTrim(cache, key, result)
+            }
+            return result
         } finally {
             synchronized(lock) {
                 inFlight.remove(key)
             }
+            created?.complete(result)
         }
-        if (result != null && !result.isRecycled) {
-            recordAndTrim(cache, key, result)
-        }
-        created!!.complete(result)
-        return result
     }
 }
 

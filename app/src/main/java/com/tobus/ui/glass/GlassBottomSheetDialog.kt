@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -376,6 +377,7 @@ fun GlassBottomSheetDialog(
 
         val layoutDirection = LocalLayoutDirection.current
         val barInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+        val imeBottomPx = WindowInsets.ime.getBottom(density)
         val topInset = barInsets.calculateTopPadding()
         val startInset = barInsets.calculateStartPadding(layoutDirection)
         val endInset = barInsets.calculateEndPadding(layoutDirection)
@@ -440,13 +442,22 @@ fun GlassBottomSheetDialog(
                                 alpha = (p * 1.15f).coerceIn(0f, 1f)
                             }
                             .drawBehind {
-                                // Overscroll skirt seals the bottom edge during upward rubber-band stretch
-                                val skirtHeightPx = 28.dp.toPx()
-                                drawRect(
-                                    color = bottomSkirtColor,
-                                    topLeft = Offset(0f, size.height - 1f),
-                                    size = Size(size.width, skirtHeightPx + 1f),
-                                )
+                                // Overscroll skirt seals the bottom edge during entrance and upward rubber-band stretch
+                                if (imeBottomPx == 0 || dragOffsetPx.value < 0f) {
+                                    val maxSkirtPx = 28.dp.toPx()
+                                    val skirtHeightPx = if (imeBottomPx == 0) {
+                                        maxSkirtPx
+                                    } else {
+                                        (-dragOffsetPx.value).coerceIn(0f, maxSkirtPx)
+                                    }
+                                    if (skirtHeightPx > 0f) {
+                                        drawRect(
+                                            color = bottomSkirtColor,
+                                            topLeft = Offset(0f, size.height - 1f),
+                                            size = Size(size.width, skirtHeightPx + 1f),
+                                        )
+                                    }
+                                }
                             }
                             .clip(activeSheetShape)
                             .then(

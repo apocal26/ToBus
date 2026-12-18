@@ -71,10 +71,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -183,38 +195,131 @@ internal fun SelectedStopArrivalsCard(
             )
     }
 
+    val headerTouchTargets = remember { StopHeaderExpandedTouchTargets() }
+    val latestOnToggleFavorite by rememberUpdatedState(onToggleFavorite)
+    val latestOnRefresh by rememberUpdatedState(onRefresh)
+    val latestOnClose by rememberUpdatedState(onClose)
+    val latestPlayHaptics by rememberUpdatedState(playHeaderButtonHaptics)
+    val latestIsFavorite by rememberUpdatedState(isFavorite)
+    val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val touchSlopPx = LocalViewConfiguration.current.touchSlop
+
     val stopCardContent: @Composable () -> Unit = {
-        Column(
-            modifier = Modifier.padding(
-                start = 15.dp,
-                end = 10.dp,
-                top = 10.dp,
-                bottom = 14.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+        Box(
+            modifier = Modifier
+                .onGloballyPositioned { coords ->
+                    headerTouchTargets.containerOrigin = coords.boundsInRoot().topLeft
+                }
+                .pointerInput(density, isRtl, touchSlopPx) {
+                    val outerSidePx = with(density) { 6.dp.toPx() }
+                    val innerSidePx = with(density) { 1.dp.toPx() }
+                    val verticalPadPx = with(density) { 10.dp.toPx() }
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val down = event.changes.firstOrNull {
+                                it.changedToDownIgnoreConsumed() && !it.isConsumed
+                            } ?: continue
+                            val rootDown = headerTouchTargets.containerOrigin + down.position
+                            val targetId = headerTouchTargets.hitTestExpandedMargin(
+                                rootPos = rootDown,
+                                outerSidePx = outerSidePx,
+                                innerSidePx = innerSidePx,
+                                verticalPadPx = verticalPadPx,
+                                isRtl = isRtl,
+                            ) ?: continue
+                            val pointerId = down.id
+                            val startPos = down.position
+                            var cancelled = false
+                            while (true) {
+                                val nextEvent = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = nextEvent.changes.firstOrNull { it.id == pointerId }
+                                if (change == null) {
+                                    cancelled = true
+                                    break
+                                }
+                                if (change.changedToUpIgnoreConsumed()) {
+                                    if (!cancelled && !change.isConsumed) {
+                                        val rootUp = headerTouchTargets.containerOrigin + change.position
+                                        val upTarget = headerTouchTargets.hitTestExpandedMargin(
+                                            rootPos = rootUp,
+                                            outerSidePx = outerSidePx,
+                                            innerSidePx = innerSidePx,
+                                            verticalPadPx = verticalPadPx,
+                                            isRtl = isRtl,
+                                        )
+                                        if (upTarget == targetId) {
+                                            change.consume()
+                                            when (targetId) {
+                                                StopHeaderTouchTargetId.FAVORITE -> {
+                                                    if (latestPlayHaptics) {
+                                                        performLightHaptic(
+                                                            view,
+                                                            if (latestIsFavorite) LightHapticKind.TOGGLE_OFF else LightHapticKind.FAVORITE_ADD,
+                                                        )
+                                                    }
+                                                    latestOnToggleFavorite()
+                                                }
+                                                StopHeaderTouchTargetId.REFRESH -> {
+                                                    if (latestPlayHaptics) {
+                                                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                                    }
+                                                    latestOnRefresh()
+                                                }
+                                                StopHeaderTouchTargetId.CLOSE -> {
+                                                    if (latestPlayHaptics) {
+                                                        performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                                    }
+                                                    latestOnClose()
+                                                }
+                                            }
+                                        }
+                                    }
+                                    break
+                                }
+                                if (change.isConsumed || (change.position - startPos).getDistance() > touchSlopPx) {
+                                    cancelled = true
+                                }
+                            }
+                        }
+                    }
+                },
         ) {
-            StopArrivalsCardHeader(
-                displayStopName = displayStopName,
-                displayCode = stop.displayCode,
-                shortTerminus = shortTerminus,
-                badgeAccent = badgeAccent,
-                favoriteAccent = if (ToBusThemeTokens.isExpressive) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    Color(routeColorPalette.primaryArgb)
-                },
-                isFavorite = isFavorite,
-                isLoading = isLoading,
-                canOpenInMaps = canOpenInMaps,
-                onOpenInMaps = {
-                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                    openStopInGoogleMaps(context, stop, displayStopName)
-                },
-                onToggleFavorite = onToggleFavorite,
-                onRefresh = onRefresh,
-                onClose = onClose,
-                playHeaderButtonHaptics = playHeaderButtonHaptics,
-            )
+            Column(
+                modifier = Modifier.padding(
+                    start = 15.dp,
+                    end = 10.dp,
+                    top = 10.dp,
+                    bottom = 14.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                StopArrivalsCardHeader(
+                    displayStopName = displayStopName,
+                    displayCode = stop.displayCode,
+                    shortTerminus = shortTerminus,
+                    badgeAccent = badgeAccent,
+                    favoriteAccent = if (ToBusThemeTokens.isExpressive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color(routeColorPalette.primaryArgb)
+                    },
+                    isFavorite = isFavorite,
+                    isLoading = isLoading,
+                    canOpenInMaps = canOpenInMaps,
+                    onOpenInMaps = {
+                        if (playHeaderButtonHaptics) {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        }
+                        openStopInGoogleMaps(context, stop, displayStopName)
+                    },
+                    onToggleFavorite = onToggleFavorite,
+                    onRefresh = onRefresh,
+                    onClose = onClose,
+                    playHeaderButtonHaptics = playHeaderButtonHaptics,
+                    expandedTouchTargets = headerTouchTargets,
+                )
             Spacer(modifier = Modifier.height(if (ToBusThemeTokens.isExpressive) 14.dp else 11.dp))
 
             // Grouped arrivals content (one crisp card per line with time + minutes + Live/Stimato)
@@ -386,7 +491,10 @@ internal fun SelectedStopArrivalsCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
-                                        .glassInteractive(emptyTimetableInt, hapticKind = LightHapticKind.TAP_SOFT) {
+                                        .glassInteractive(
+                                            emptyTimetableInt,
+                                            hapticKind = if (playHeaderButtonHaptics) LightHapticKind.TAP_SOFT else null,
+                                        ) {
                                             onOpenLineTimetableClick(fallbackLine, shortTerminus, emptyList())
                                         }
                                         .then(
@@ -565,6 +673,7 @@ internal fun SelectedStopArrivalsCard(
                                             indexInList = lineIdx,
                                             totalLineCount = groupedLines.size,
                                             highlightQuickAlertBell = highlightQuickAlertBell,
+                                            playHaptics = playHeaderButtonHaptics,
                                         )
                                     }
                                 }
@@ -656,6 +765,7 @@ internal fun SelectedStopArrivalsCard(
                 }
             }
         }
+        }
     }
     if (drawContainerSurface) {
         LiquidGlassOverlaySurface(
@@ -688,6 +798,7 @@ private fun StopArrivalsCardHeader(
     onRefresh: () -> Unit,
     onClose: () -> Unit,
     playHeaderButtonHaptics: Boolean = true,
+    expandedTouchTargets: StopHeaderExpandedTouchTargets? = null,
 ) {
     val headerDragModifier = LocalDynamicIslandHeaderDragModifier.current
     val isReducedMotion = LocalToBusReducedMotion.current
@@ -809,7 +920,11 @@ private fun StopArrivalsCardHeader(
                             LightHapticKind.FAVORITE_ADD
                         },
                         onClick = onToggleFavorite,
-                        modifier = Modifier.testTag("favorite_stop_button"),
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                expandedTouchTargets?.favoriteRect = coords.boundsInRoot()
+                            }
+                            .testTag("favorite_stop_button"),
                     )
                     StopHeaderGhostActionButton(
                         icon = Icons.Rounded.Refresh,
@@ -826,7 +941,11 @@ private fun StopArrivalsCardHeader(
                         spinning = isLoading,
                         hapticKind = if (playHeaderButtonHaptics) LightHapticKind.TAP_SOFT else null,
                         onClick = onRefresh,
-                        modifier = Modifier.testTag("refresh_stop_arrivals_button"),
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                expandedTouchTargets?.refreshRect = coords.boundsInRoot()
+                            }
+                            .testTag("refresh_stop_arrivals_button"),
                     )
                     StopHeaderGhostActionButton(
                         icon = Icons.Rounded.Close,
@@ -839,7 +958,11 @@ private fun StopArrivalsCardHeader(
                         showSubtleBackdrop = true,
                         hapticKind = if (playHeaderButtonHaptics) LightHapticKind.SHEET_CLOSE else null,
                         onClick = onClose,
-                        modifier = Modifier.testTag("close_stop_card_button"),
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                expandedTouchTargets?.closeRect = coords.boundsInRoot()
+                            }
+                            .testTag("close_stop_card_button"),
                     )
                 }
             }
@@ -870,7 +993,11 @@ private fun StopArrivalsCardHeader(
                 if (canOpenInMaps) {
                     StopMapsPillButton(
                         onClick = onOpenInMaps,
-                        modifier = Modifier.testTag("open_stop_in_maps_button"),
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                expandedTouchTargets?.mapsRect = coords.boundsInRoot()
+                            }
+                            .testTag("open_stop_in_maps_button"),
                     )
                 }
             }
@@ -1148,6 +1275,67 @@ internal fun StopHeaderGhostActionButton(
                         scaleY = scale
                     },
             )
+        }
+    }
+}
+
+private enum class StopHeaderTouchTargetId {
+    FAVORITE,
+    REFRESH,
+    CLOSE,
+}
+
+private class StopHeaderExpandedTouchTargets {
+    @Volatile var containerOrigin: Offset = Offset.Zero
+    @Volatile var favoriteRect: Rect = Rect.Zero
+    @Volatile var refreshRect: Rect = Rect.Zero
+    @Volatile var closeRect: Rect = Rect.Zero
+    @Volatile var mapsRect: Rect = Rect.Zero
+
+    fun hitTestExpandedMargin(
+        rootPos: Offset,
+        outerSidePx: Float,
+        innerSidePx: Float,
+        verticalPadPx: Float,
+        isRtl: Boolean,
+    ): StopHeaderTouchTargetId? {
+        // Let the buttons themselves handle taps inside their own compact inner bounds.
+        if (favoriteRect.contains(rootPos) ||
+            refreshRect.contains(rootPos) ||
+            closeRect.contains(rootPos) ||
+            mapsRect.contains(rootPos)
+        ) {
+            return null
+        }
+        val favExpanded = favoriteRect.takeIf { !it.isEmpty }?.let { r ->
+            Rect(
+                left = r.left - if (isRtl) innerSidePx else outerSidePx,
+                top = r.top - verticalPadPx,
+                right = r.right + if (isRtl) outerSidePx else innerSidePx,
+                bottom = r.bottom + verticalPadPx,
+            )
+        }
+        val refreshExpanded = refreshRect.takeIf { !it.isEmpty }?.let { r ->
+            Rect(
+                left = r.left - innerSidePx,
+                top = r.top - verticalPadPx,
+                right = r.right + innerSidePx,
+                bottom = r.bottom + verticalPadPx,
+            )
+        }
+        val closeExpanded = closeRect.takeIf { !it.isEmpty }?.let { r ->
+            Rect(
+                left = r.left - if (isRtl) outerSidePx else innerSidePx,
+                top = r.top - verticalPadPx,
+                right = r.right + if (isRtl) innerSidePx else outerSidePx,
+                bottom = r.bottom + verticalPadPx,
+            )
+        }
+        return when {
+            closeExpanded?.contains(rootPos) == true -> StopHeaderTouchTargetId.CLOSE
+            refreshExpanded?.contains(rootPos) == true -> StopHeaderTouchTargetId.REFRESH
+            favExpanded?.contains(rootPos) == true -> StopHeaderTouchTargetId.FAVORITE
+            else -> null
         }
     }
 }

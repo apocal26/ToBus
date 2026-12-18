@@ -84,6 +84,7 @@ import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassSwitch
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.LocalGlassModalDismissThen
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
@@ -424,6 +425,7 @@ private fun DeleteArrivalRuleConfirmDialog(
         modifier = Modifier.testTag("confirm_delete_arrival_rule_dialog"),
     ) {
         val dismissModal = LocalGlassModalDismiss.current ?: onDismiss
+        val dismissThen = LocalGlassModalDismissThen.current
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -504,7 +506,14 @@ private fun DeleteArrivalRuleConfirmDialog(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .glassInteractive(confirmInt, onClick = onConfirmDelete)
+                    .glassInteractive(confirmInt) {
+                        if (dismissThen != null) {
+                            dismissThen(onConfirmDelete)
+                        } else {
+                            onConfirmDelete()
+                            dismissModal()
+                        }
+                    }
                     .testTag("confirm_delete_rule_confirm"),
                 shape = RoundedCornerShape(999.dp),
                 color = if (isExpressive) colorScheme.error else redInk,

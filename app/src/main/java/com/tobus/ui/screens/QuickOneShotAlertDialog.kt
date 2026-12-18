@@ -1100,6 +1100,7 @@ internal fun QuickOneShotAlertDialog(
                     .glassInteractive(confirmInt, hapticKind = LightHapticKind.SUCCESS) {
                         if (!hasSubmittedCreate) {
                             hasSubmittedCreate = true
+                            StopArrivalHapticGuard.markConfirmHaptic()
                             onStartOneShot(
                                 startNow,
                                 if (startNow) null else effectiveScheduledMinute,

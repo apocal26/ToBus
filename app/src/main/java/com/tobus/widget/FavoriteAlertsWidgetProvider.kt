@@ -197,7 +197,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     .toSet()
                 val matched = when {
                     affectedUpper.isNotEmpty() -> favOrdered.filter { it in affectedUpper && it in favSet }
-                    else -> favOrdered.filter { ServiceAlertOrganizer.matchesLine(alert, it) }
+                    else -> favOrdered.filter { ServiceAlertOrganizer.matchesLineText(alert, it) }
                 }
                 if (matched.isEmpty()) continue
 
