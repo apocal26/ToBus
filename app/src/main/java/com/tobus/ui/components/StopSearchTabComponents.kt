@@ -275,7 +275,7 @@ internal fun StopSearchTabContent(
                 }
             }
 
-            hubs.isEmpty() && stopSearchResults.isEmpty() && (!isQueryEmpty || activeFilter != StopSearchFilterMode.ALL) -> {
+            hubs.isEmpty() && stopSearchResults.isEmpty() && (!isQueryEmpty || activeFilter != StopSearchFilterMode.ALL || (favoriteStops.isEmpty() && recentSearchedStops.isEmpty())) -> {
                 StopSearchEmptyOrRecoveryState(
                     query = trimmedQuery,
                     activeFilter = activeFilter,

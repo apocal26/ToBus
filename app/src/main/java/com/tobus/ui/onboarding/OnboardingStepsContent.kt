@@ -370,7 +370,7 @@ internal fun OnboardingStyleStepContent(
         )
         Text(
             text = tr(
-                "Tocca uno stile per vedere trasformarsi subito l'interfaccia e il tuo pass. Potrai cambiarlo in qualsiasi momento.",
+                "Tocca uno stile per trasformare subito l'interfaccia e il tuo pass. Potrai cambiarlo in qualsiasi momento.",
                 "Tap a style to transform the interface and your pass live. Change it anytime.",
             ),
             style = MaterialTheme.typography.bodyMedium,

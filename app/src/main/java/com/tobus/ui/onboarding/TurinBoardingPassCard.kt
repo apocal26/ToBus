@@ -33,6 +33,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -63,9 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -82,6 +81,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -913,42 +913,87 @@ internal fun TurinBoardingPassCard(
             )
             .clip(ticketShape)
             .background(brush = ticketBgBrush)
-            .drawBehind {
-                val pointerDown = isPointerDownState.value
-                val phase = ambientPhaseState.value
-                val ambientWave = if (isReducedMotion) 0.35f else (sin(phase) + 1f) * 0.5f
-                val tilt = deviceTiltState.value
-                val activeSheenX = if (pointerDown) {
-                    sheenBiasXState.floatValue
-                } else {
-                    (0.5f + tilt.x * 0.42f + (ambientWave - 0.5f) * 0.34f).coerceIn(0.05f, 0.95f)
-                }
-                val activeSheenY = if (pointerDown) {
-                    sheenBiasYState.floatValue
-                } else {
-                    (0.45f + tilt.y * 0.38f + (cos(phase) * 0.16f)).coerceIn(0.08f, 0.92f)
-                }
-                drawTicketSurfaceDetails(
-                    isExpressive = isExpressive,
-                    isDarkSurface = isDarkSurface,
-                    primaryAccent = primaryAccent,
-                    secondaryAccent = secondaryAccent,
-                    liveEmerald = liveEmerald,
-                    isValidated = isValidated,
-                    insertProgress = insertProgressProvider(),
-                    ambientWave = ambientWave,
-                    sheenBiasX = activeSheenX,
-                    sheenBiasY = activeSheenY,
-                    isTouching = pointerDown,
-                    flashSweepProgress = flashSweepProgress.value,
-                    shockwaveProgress = shockwaveProgress.value,
-                    shockwaveColor = shockwaveColor,
-                    printScanProgress = printScanProgress.value,
-                    perforationFraction = perforationFraction,
-                    notchRadiusPx = notchRadius.toPx(),
-                    reusableWavePath = reusableWavePath,
-                    perforationDashEffect = reusableDashEffect,
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val glow1Radius = w * 0.68f
+                val glow2Radius = w * 0.56f
+                val glareRadius = w * 0.34f
+                val glowPrimary = if (isValidated) liveEmerald else primaryAccent
+                val glow1Brush = Brush.radialGradient(
+                    colors = listOf(glowPrimary, Color.Transparent),
+                    center = Offset.Zero,
+                    radius = glow1Radius.coerceAtLeast(1f),
                 )
+                val glow2Brush = Brush.radialGradient(
+                    colors = listOf(secondaryAccent, Color.Transparent),
+                    center = Offset.Zero,
+                    radius = glow2Radius.coerceAtLeast(1f),
+                )
+                val foilBrush = Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.32f to primaryAccent.copy(alpha = 0.55f),
+                        0.48f to Color.White,
+                        0.62f to secondaryAccent.copy(alpha = 0.65f),
+                        0.76f to Color(0xFFE879F9).copy(alpha = 0.38f),
+                        1.0f to Color.Transparent,
+                    ),
+                    start = Offset(-w * 0.46f, -h * 0.58f),
+                    end = Offset(w * 0.46f, h * 0.58f),
+                )
+                val glareBrush = Brush.radialGradient(
+                    colors = listOf(Color.White, Color.Transparent),
+                    center = Offset.Zero,
+                    radius = glareRadius.coerceAtLeast(1f),
+                )
+                val guillocheStroke = Stroke(width = 1.dp.toPx())
+                val notchRadiusPx = notchRadius.toPx()
+                val perfInsetPx = notchRadiusPx + 10.dp.toPx()
+                val perfStrokeWidthPx = 1.3.dp.toPx()
+                onDrawBehind {
+                    val pointerDown = isPointerDownState.value
+                    val phase = ambientPhaseState.value
+                    val ambientWave = if (isReducedMotion) 0.35f else (sin(phase) + 1f) * 0.5f
+                    val tilt = deviceTiltState.value
+                    val activeSheenX = if (pointerDown) {
+                        sheenBiasXState.floatValue
+                    } else {
+                        (0.5f + tilt.x * 0.42f + (ambientWave - 0.5f) * 0.34f).coerceIn(0.05f, 0.95f)
+                    }
+                    val activeSheenY = if (pointerDown) {
+                        sheenBiasYState.floatValue
+                    } else {
+                        (0.45f + tilt.y * 0.38f + (cos(phase) * 0.16f)).coerceIn(0.08f, 0.92f)
+                    }
+                    drawTicketSurfaceDetails(
+                        isExpressive = isExpressive,
+                        isDarkSurface = isDarkSurface,
+                        primaryAccent = primaryAccent,
+                        glow1Brush = glow1Brush,
+                        glow2Brush = glow2Brush,
+                        foilBrush = foilBrush,
+                        glareBrush = glareBrush,
+                        glow1Radius = glow1Radius,
+                        glow2Radius = glow2Radius,
+                        glareRadius = glareRadius,
+                        guillocheStroke = guillocheStroke,
+                        insertProgress = insertProgressProvider(),
+                        ambientWave = ambientWave,
+                        sheenBiasX = activeSheenX,
+                        sheenBiasY = activeSheenY,
+                        isTouching = pointerDown,
+                        flashSweepProgress = flashSweepProgress.value,
+                        shockwaveProgress = shockwaveProgress.value,
+                        shockwaveColor = shockwaveColor,
+                        printScanProgress = printScanProgress.value,
+                        perforationFraction = perforationFraction,
+                        perfInsetPx = perfInsetPx,
+                        perfStrokeWidthPx = perfStrokeWidthPx,
+                        reusableWavePath = reusableWavePath,
+                        perforationDashEffect = reusableDashEffect,
+                    )
+                }
             }
             .drawWithCache {
                 val outlinePath = buildTurinTicketPath(
@@ -1014,472 +1059,32 @@ internal fun TurinBoardingPassCard(
             },
     ) {
         if (!isBackFace) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val tp = tuckedProgressState.value
-                        compositingStrategy = if (tp > 0.01f) {
-                            CompositingStrategy.Offscreen
-                        } else {
-                            CompositingStrategy.Auto
-                        }
-                        if (!isReducedMotion) {
-                            translationX = (computeRotY() % 360f).coerceIn(-24f, 24f) * 0.24f
-                            translationY = -computeRotX().coerceIn(-20f, 20f) * 0.22f
-                        }
-                        alpha = 1f - tp * 0.42f
-                    }
-                    .drawWithCache {
-                        val fullyTuckedMaskBrush = Brush.horizontalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Black,
-                                0.48f to Color.Black,
-                                0.78f to Color.Black.copy(alpha = 0.34f),
-                                0.95f to Color.Transparent,
-                                1.0f to Color.Transparent,
-                            ),
-                        )
-                        onDrawWithContent {
-                            drawContent()
-                            val tp = tuckedProgressState.value
-                            if (tp >= 0.995f) {
-                                drawRect(
-                                    brush = fullyTuckedMaskBrush,
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            } else if (tp > 0.01f) {
-                                val edgeAlpha = (1f - tp).coerceIn(0f, 1f)
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        colorStops = arrayOf(
-                                            0.0f to Color.Black,
-                                            0.48f to Color.Black,
-                                            0.78f to Color.Black.copy(alpha = (0.34f + 0.66f * edgeAlpha).coerceIn(0f, 1f)),
-                                            0.95f to Color.Black.copy(alpha = edgeAlpha),
-                                            1.0f to Color.Black.copy(alpha = edgeAlpha),
-                                        ),
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                        }
-                    }
-                    .padding(horizontal = 20.dp, vertical = if (isCompact) 13.dp else 16.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-            // ── UPPER TICKET BODY (above the perforation tear line) ──
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(perforationFraction),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                // Header Row: TOBUS TORINO emblem + Live time & status
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isCompact) 32.dp else 36.dp)
-                                .background(
-                                    color = if (isExpressive) {
-                                        colorScheme.primaryContainer
-                                    } else {
-                                        primaryAccent.copy(alpha = 0.20f)
-                                    },
-                                    shape = RoundedCornerShape(11.dp),
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isExpressive) {
-                                        colorScheme.primary.copy(alpha = 0.32f)
-                                    } else {
-                                        primaryAccent.copy(alpha = 0.52f)
-                                    },
-                                    shape = RoundedCornerShape(11.dp),
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = ToBusIcons.DirectionsBus,
-                                contentDescription = null,
-                                tint = if (isExpressive) colorScheme.onPrimaryContainer else primaryAccent,
-                                modifier = Modifier.size(if (isCompact) 18.dp else 20.dp),
-                            )
-                        }
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = "TOBUS",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Black,
-                                        letterSpacing = 1.2.sp,
-                                    ),
-                                    color = ticketTextPrimary,
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .background(
-                                            color = if (isValidated) {
-                                                liveEmerald.copy(alpha = 0.20f)
-                                            } else {
-                                                primaryAccent.copy(alpha = 0.18f)
-                                            },
-                                            shape = RoundedCornerShape(999.dp),
-                                        )
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        text = if (isValidated) {
-                                            tr("VALIDO", "VALID")
-                                        } else {
-                                            "TORINO"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.8.sp,
-                                        ),
-                                        color = if (isValidated) liveEmerald else primaryAccent,
-                                    )
-                                }
-                            }
-                            Text(
-                                text = tr("Trasporto pubblico · Torino", "Public transit · Turin"),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.6.sp,
-                                ),
-                                color = ticketTextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = formattedTime,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = ticketTextPrimary,
-                        )
-                        Text(
-                            text = formattedDate,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                letterSpacing = 0.8.sp,
-                            ),
-                            color = ticketTextSecondary,
-                        )
-                    }
-                }
-
-                // Middle Live Printed Content: Style badge + Printed favorite lines
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(if (isCompact) 5.dp else 7.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = tr("LINEE A BORDO", "LINES ON BOARD"),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.1.sp,
-                            ),
-                            color = ticketTextSecondary,
-                        )
-                        // Active visual style + route direction dots micro-pill
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier
-                                .background(
-                                    color = if (isExpressive) {
-                                        colorScheme.secondaryContainer.copy(alpha = 0.82f)
-                                    } else {
-                                        Color.White.copy(alpha = 0.09f)
-                                    },
-                                    shape = RoundedCornerShape(999.dp),
-                                )
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .background(routeDir0Color, CircleShape),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .background(routeDir1Color, CircleShape),
-                            )
-                            Text(
-                                text = visualStyle.labelIt,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = if (isExpressive) colorScheme.onSecondaryContainer else ticketTextPrimary,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-
-                    AnimatedContent(
-                        targetState = favoriteLines,
-                        transitionSpec = {
-                            (fadeIn(tween(170)) + scaleIn(
-                                initialScale = 0.78f,
-                                animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f),
-                            )).togetherWith(fadeOut(tween(110)))
-                        },
-                        label = "ticket_printed_lines",
-                    ) { lines ->
-                        if (lines.isEmpty()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        color = if (isExpressive) {
-                                            colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
-                                        } else {
-                                            Color.White.copy(alpha = 0.06f)
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                    )
-                                    .padding(horizontal = 10.dp, vertical = if (isCompact) 6.dp else 8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = ToBusIcons.MapRounded,
-                                    contentDescription = null,
-                                    tint = primaryAccent,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(
-                                    text = tr(
-                                        "Rete GTT completa · tutte le linee live",
-                                        "Full GTT network · all lines live",
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = ticketTextPrimary.copy(alpha = 0.88f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        } else {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
-                                maxLines = 1,
-                            ) {
-                                val visibleCount = if (isCompact) 4 else 5
-                                lines.take(visibleCount).forEach { code ->
-                                    TicketPrintedLineBadge(
-                                        lineCode = code,
-                                        primaryAccent = primaryAccent,
-                                        isExpressive = isExpressive,
-                                    )
-                                }
-                                if (favoriteLines.size > visibleCount) {
-                                    Box(
-                                        modifier = Modifier
-                                            .background(
-                                                color = if (isExpressive) {
-                                                    colorScheme.tertiaryContainer
-                                                } else {
-                                                    secondaryAccent.copy(alpha = 0.24f)
-                                                },
-                                                shape = RoundedCornerShape(9.dp),
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    ) {
-                                        Text(
-                                            text = "+${favoriteLines.size - visibleCount}",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                            color = if (isExpressive) {
-                                                colorScheme.onTertiaryContainer
-                                            } else {
-                                                secondaryAccent
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── LOWER TICKET STUB (below the perforation tear line) ──
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f - perforationFraction)
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Procedural crisp vector barcode + serial
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    TicketBarcodeStrip(
-                        color = ticketTextPrimary.copy(alpha = if (isExpressive && !isDarkSurface) 0.58f else 0.45f),
-                        modifier = Modifier
-                            .width(if (isCompact) 116.dp else 136.dp)
-                            .height(if (isCompact) 15.dp else 18.dp),
-                    )
-                    Text(
-                        text = "TORINO · 45.07°N 7.69°E",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            letterSpacing = 0.8.sp,
-                        ),
-                        color = ticketTextSecondary.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // Right stub indicator: insert prompt on Step 4, or interactive hint / validated badge
-                val cueActive = showInsertCue && !isValidated && !isReducedMotion
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .graphicsLayer { alpha = if (cueActive) insertPulseState.value else 1f }
-                        .background(
-                            color = when {
-                                isValidated -> liveEmerald.copy(alpha = 0.18f)
-                                showInsertCue -> primaryAccent.copy(alpha = 0.20f)
-                                isExpressive -> colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
-                                else -> Color.White.copy(alpha = 0.07f)
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = when {
-                                isValidated -> liveEmerald.copy(alpha = 0.58f)
-                                showInsertCue -> primaryAccent.copy(alpha = 0.54f)
-                                else -> Color.Transparent
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                        )
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = when {
-                            isValidated -> tr("TIMBRATO", "STAMPED")
-                            showInsertCue -> tr("▲ INSERISCI", "▲ INSERT")
-                            else -> "ToBus v${BuildConfig.VERSION_NAME}"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.7.sp,
-                        ),
-                        color = when {
-                            isValidated -> liveEmerald
-                            showInsertCue -> primaryAccent
-                            else -> ticketTextSecondary
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-            // ── ANIMATED HIGH-IMPACT INK VALIDATION STAMP SEAL ──
-            if (showStampOverlay) {
-                val sealBg = when {
-                    isExpressive && !isDarkSurface -> Color(0xF0EAFBF3)
-                    else -> Color(0xE60B1D17)
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = if (isCompact) 48.dp else 54.dp)
-                        .graphicsLayer {
-                            val p = stampProgress.value
-                            val stampScale = (2.35f - (1.35f * p)).coerceAtLeast(0.88f)
-                            alpha = (p * 1.4f).coerceIn(0f, 1f)
-                            scaleX = stampScale
-                            scaleY = stampScale
-                            rotationZ = -7f + (1f - p) * 12f
-                        }
-                        .background(
-                            color = sealBg,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .background(
-                            color = liveEmerald.copy(alpha = if (isExpressive && !isDarkSurface) 0.16f else 0.18f),
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .border(
-                            width = 2.2.dp,
-                            color = liveEmerald.copy(alpha = 0.96f),
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .padding(3.dp)
-                        .border(
-                            width = 1.dp,
-                            color = liveEmerald.copy(alpha = 0.62f),
-                            shape = RoundedCornerShape(9.dp),
-                        )
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = tr("★ CONVALIDATO ★", "★ VALIDATED ★"),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 1.1.sp,
-                                fontSize = 10.sp,
-                            ),
-                            color = liveEmerald,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "TORINO · $formattedTime",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp,
-                                letterSpacing = 0.8.sp,
-                            ),
-                            color = liveEmerald.copy(alpha = 0.94f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+            TurinTicketFrontFace(
+                visualStyle = visualStyle,
+                routeDir0Color = routeDir0Color,
+                routeDir1Color = routeDir1Color,
+                favoriteLines = favoriteLines,
+                primaryAccent = primaryAccent,
+                secondaryAccent = secondaryAccent,
+                liveEmerald = liveEmerald,
+                ticketTextPrimary = ticketTextPrimary,
+                ticketTextSecondary = ticketTextSecondary,
+                isExpressive = isExpressive,
+                isDarkSurface = isDarkSurface,
+                isValidated = isValidated,
+                isCompact = isCompact,
+                showInsertCue = showInsertCue,
+                isReducedMotion = isReducedMotion,
+                perforationFraction = perforationFraction,
+                formattedTime = formattedTime,
+                formattedDate = formattedDate,
+                insertPulseState = insertPulseState,
+                tuckedProgressState = tuckedProgressState,
+                showStampOverlay = showStampOverlay,
+                stampProgressProvider = { stampProgress.value },
+                parallaxXProvider = { (computeRotY() % 360f).coerceIn(-24f, 24f) * 0.24f },
+                parallaxYProvider = { -computeRotX().coerceIn(-20f, 20f) * 0.22f },
+            )
         } else {
             TurinTicketBackFace(
                 isExpressive = isExpressive,
@@ -1504,6 +1109,500 @@ internal fun TurinBoardingPassCard(
                         }
                     },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.TurinTicketFrontFace(
+    visualStyle: AppVisualStyle,
+    routeDir0Color: Color,
+    routeDir1Color: Color,
+    favoriteLines: List<String>,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    liveEmerald: Color,
+    ticketTextPrimary: Color,
+    ticketTextSecondary: Color,
+    isExpressive: Boolean,
+    isDarkSurface: Boolean,
+    isValidated: Boolean,
+    isCompact: Boolean,
+    showInsertCue: Boolean,
+    isReducedMotion: Boolean,
+    perforationFraction: Float,
+    formattedTime: String,
+    formattedDate: String,
+    insertPulseState: State<Float>,
+    tuckedProgressState: State<Float>,
+    showStampOverlay: Boolean,
+    stampProgressProvider: () -> Float,
+    parallaxXProvider: () -> Float,
+    parallaxYProvider: () -> Float,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val tp = tuckedProgressState.value
+                compositingStrategy = if (tp > 0.01f) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
+                if (!isReducedMotion) {
+                    translationX = parallaxXProvider()
+                    translationY = parallaxYProvider()
+                }
+                alpha = 1f - tp * 0.42f
+            }
+            .drawWithCache {
+                val fullyTuckedMaskBrush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Black,
+                        0.48f to Color.Black,
+                        0.78f to Color.Black.copy(alpha = 0.34f),
+                        0.95f to Color.Transparent,
+                        1.0f to Color.Transparent,
+                    ),
+                )
+                onDrawWithContent {
+                    drawContent()
+                    val tp = tuckedProgressState.value
+                    if (tp >= 0.995f) {
+                        drawRect(
+                            brush = fullyTuckedMaskBrush,
+                            blendMode = BlendMode.DstIn,
+                        )
+                    } else if (tp > 0.01f) {
+                        val edgeAlpha = (1f - tp).coerceIn(0f, 1f)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Black,
+                                    0.48f to Color.Black,
+                                    0.78f to Color.Black.copy(alpha = (0.34f + 0.66f * edgeAlpha).coerceIn(0f, 1f)),
+                                    0.95f to Color.Black.copy(alpha = edgeAlpha),
+                                    1.0f to Color.Black.copy(alpha = edgeAlpha),
+                                ),
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                }
+            }
+            .padding(horizontal = 20.dp, vertical = if (isCompact) 13.dp else 16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // ── UPPER TICKET BODY (above the perforation tear line) ──
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(perforationFraction),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Header Row: TOBUS TORINO emblem + Live time & status
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (isCompact) 32.dp else 36.dp)
+                            .background(
+                                color = if (isExpressive) {
+                                    colorScheme.primaryContainer
+                                } else {
+                                    primaryAccent.copy(alpha = 0.20f)
+                                },
+                                shape = RoundedCornerShape(11.dp),
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isExpressive) {
+                                    colorScheme.primary.copy(alpha = 0.32f)
+                                } else {
+                                    primaryAccent.copy(alpha = 0.52f)
+                                },
+                                shape = RoundedCornerShape(11.dp),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ToBusIcons.DirectionsBus,
+                            contentDescription = null,
+                            tint = if (isExpressive) colorScheme.onPrimaryContainer else primaryAccent,
+                            modifier = Modifier.size(if (isCompact) 18.dp else 20.dp),
+                        )
+                    }
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "TOBUS",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.2.sp,
+                                ),
+                                color = ticketTextPrimary,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        color = if (isValidated) {
+                                            liveEmerald.copy(alpha = 0.20f)
+                                        } else {
+                                            primaryAccent.copy(alpha = 0.18f)
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                    )
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = if (isValidated) {
+                                        tr("VALIDO", "VALID")
+                                    } else {
+                                        "TORINO"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp,
+                                    ),
+                                    color = if (isValidated) liveEmerald else primaryAccent,
+                                )
+                            }
+                        }
+                        Text(
+                            text = tr("Trasporto pubblico · Torino", "Public transit · Turin"),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                letterSpacing = 0.6.sp,
+                            ),
+                            color = ticketTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = formattedTime,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = ticketTextPrimary,
+                    )
+                    Text(
+                        text = formattedDate,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                        ),
+                        color = ticketTextSecondary,
+                    )
+                }
+            }
+
+            // Middle Live Printed Content: Style badge + Printed favorite lines
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (isCompact) 5.dp else 7.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = tr("LINEE A BORDO", "LINES ON BOARD"),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp,
+                        ),
+                        color = ticketTextSecondary,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier
+                            .background(
+                                color = if (isExpressive) {
+                                    colorScheme.secondaryContainer.copy(alpha = 0.82f)
+                                } else {
+                                    Color.White.copy(alpha = 0.09f)
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                            )
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .background(routeDir0Color, CircleShape),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .background(routeDir1Color, CircleShape),
+                        )
+                        Text(
+                            text = visualStyle.labelIt,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = if (isExpressive) colorScheme.onSecondaryContainer else ticketTextPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                AnimatedContent(
+                    targetState = favoriteLines,
+                    transitionSpec = {
+                        (fadeIn(tween(170)) + scaleIn(
+                            initialScale = 0.78f,
+                            animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f),
+                        )).togetherWith(fadeOut(tween(110)))
+                    },
+                    label = "ticket_printed_lines",
+                ) { lines ->
+                    if (lines.isEmpty()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    color = if (isExpressive) {
+                                        colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.06f)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .padding(horizontal = 10.dp, vertical = if (isCompact) 6.dp else 8.dp),
+                        ) {
+                            Icon(
+                                imageVector = ToBusIcons.MapRounded,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = tr(
+                                    "Rete GTT completa · tutte le linee live",
+                                    "Full GTT network · all lines live",
+                                ),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = ticketTextPrimary.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                            maxLines = 1,
+                        ) {
+                            val visibleCount = if (isCompact) 4 else 5
+                            lines.take(visibleCount).forEach { code ->
+                                TicketPrintedLineBadge(
+                                    lineCode = code,
+                                    primaryAccent = primaryAccent,
+                                    isExpressive = isExpressive,
+                                )
+                            }
+                            if (favoriteLines.size > visibleCount) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            color = if (isExpressive) {
+                                                colorScheme.tertiaryContainer
+                                            } else {
+                                                secondaryAccent.copy(alpha = 0.24f)
+                                            },
+                                            shape = RoundedCornerShape(9.dp),
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        text = "+${favoriteLines.size - visibleCount}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = if (isExpressive) {
+                                            colorScheme.onTertiaryContainer
+                                        } else {
+                                            secondaryAccent
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── LOWER TICKET STUB (below the perforation tear line) ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f - perforationFraction)
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                TicketBarcodeStrip(
+                    color = ticketTextPrimary.copy(alpha = if (isExpressive && !isDarkSurface) 0.58f else 0.45f),
+                    modifier = Modifier
+                        .width(if (isCompact) 116.dp else 136.dp)
+                        .height(if (isCompact) 15.dp else 18.dp),
+                )
+                Text(
+                    text = "TORINO · 45.07°N 7.69°E",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.8.sp,
+                    ),
+                    color = ticketTextSecondary.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            val cueActive = showInsertCue && !isValidated && !isReducedMotion
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .graphicsLayer { alpha = if (cueActive) insertPulseState.value else 1f }
+                    .background(
+                        color = when {
+                            isValidated -> liveEmerald.copy(alpha = 0.18f)
+                            showInsertCue -> primaryAccent.copy(alpha = 0.20f)
+                            isExpressive -> colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                            else -> Color.White.copy(alpha = 0.07f)
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = when {
+                            isValidated -> liveEmerald.copy(alpha = 0.58f)
+                            showInsertCue -> primaryAccent.copy(alpha = 0.54f)
+                            else -> Color.Transparent
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                    )
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = when {
+                        isValidated -> tr("TIMBRATO", "STAMPED")
+                        showInsertCue -> tr("▲ INSERISCI", "▲ INSERT")
+                        else -> "ToBus v${BuildConfig.VERSION_NAME}"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp,
+                    ),
+                    color = when {
+                        isValidated -> liveEmerald
+                        showInsertCue -> primaryAccent
+                        else -> ticketTextSecondary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+
+    // ── ANIMATED HIGH-IMPACT INK VALIDATION STAMP SEAL ──
+    if (showStampOverlay) {
+        val sealBg = when {
+            isExpressive && !isDarkSurface -> Color(0xF0EAFBF3)
+            else -> Color(0xE60B1D17)
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (isCompact) 48.dp else 54.dp)
+                .graphicsLayer {
+                    val p = stampProgressProvider()
+                    val stampScale = (2.35f - (1.35f * p)).coerceAtLeast(0.88f)
+                    alpha = (p * 1.4f).coerceIn(0f, 1f)
+                    scaleX = stampScale
+                    scaleY = stampScale
+                    rotationZ = -7f + (1f - p) * 12f
+                }
+                .background(
+                    color = sealBg,
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .background(
+                    color = liveEmerald.copy(alpha = if (isExpressive && !isDarkSurface) 0.16f else 0.18f),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .border(
+                    width = 2.2.dp,
+                    color = liveEmerald.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .padding(3.dp)
+                .border(
+                    width = 1.dp,
+                    color = liveEmerald.copy(alpha = 0.62f),
+                    shape = RoundedCornerShape(9.dp),
+                )
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = tr("★ CONVALIDATO ★", "★ VALIDATED ★"),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.1.sp,
+                        fontSize = 10.sp,
+                    ),
+                    color = liveEmerald,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "TORINO · $formattedTime",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        letterSpacing = 0.8.sp,
+                    ),
+                    color = liveEmerald.copy(alpha = 0.94f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -1697,9 +1796,14 @@ private fun DrawScope.drawTicketSurfaceDetails(
     isExpressive: Boolean,
     isDarkSurface: Boolean,
     primaryAccent: Color,
-    secondaryAccent: Color,
-    liveEmerald: Color,
-    isValidated: Boolean,
+    glow1Brush: Brush,
+    glow2Brush: Brush,
+    foilBrush: Brush,
+    glareBrush: Brush,
+    glow1Radius: Float,
+    glow2Radius: Float,
+    glareRadius: Float,
+    guillocheStroke: Stroke,
     insertProgress: Float,
     ambientWave: Float,
     sheenBiasX: Float,
@@ -1710,40 +1814,40 @@ private fun DrawScope.drawTicketSurfaceDetails(
     shockwaveColor: Color,
     printScanProgress: Float,
     perforationFraction: Float,
-    notchRadiusPx: Float,
+    perfInsetPx: Float,
+    perfStrokeWidthPx: Float,
     reusableWavePath: Path,
     perforationDashEffect: PathEffect,
 ) {
     val w = size.width
     val h = size.height
 
-    // 1. Dynamic dual ambient glow that glides vividly with tilt & validator tension
-    val glowPrimary = if (isValidated) liveEmerald else primaryAccent
+    // 1. Dynamic dual ambient glow using cached unit radial shaders (zero allocations/frame)
     val glowAlpha = when {
         !isExpressive -> 0.24f + insertProgress * 0.14f + (if (isTouching) 0.08f else 0f)
         isDarkSurface -> 0.17f + insertProgress * 0.10f + (if (isTouching) 0.06f else 0f)
         else -> 0.13f + insertProgress * 0.08f + (if (isTouching) 0.05f else 0f)
     }
-    val glow1Center = Offset(w * (0.12f + sheenBiasX * 0.28f), h * (0.12f + sheenBiasY * 0.22f))
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(glowPrimary.copy(alpha = glowAlpha), Color.Transparent),
-            center = glow1Center,
-            radius = w * 0.68f,
-        ),
-        radius = w * 0.68f,
-        center = glow1Center,
-    )
-    val glow2Center = Offset(w * (0.94f - sheenBiasX * 0.24f), h * (0.82f - sheenBiasY * 0.18f))
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(secondaryAccent.copy(alpha = glowAlpha * 0.78f), Color.Transparent),
-            center = glow2Center,
-            radius = w * 0.56f,
-        ),
-        radius = w * 0.56f,
-        center = glow2Center,
-    )
+    val glow1X = w * (0.12f + sheenBiasX * 0.28f)
+    val glow1Y = h * (0.12f + sheenBiasY * 0.22f)
+    translate(left = glow1X, top = glow1Y) {
+        drawCircle(
+            brush = glow1Brush,
+            radius = glow1Radius,
+            center = Offset.Zero,
+            alpha = glowAlpha.coerceIn(0f, 1f),
+        )
+    }
+    val glow2X = w * (0.94f - sheenBiasX * 0.24f)
+    val glow2Y = h * (0.82f - sheenBiasY * 0.18f)
+    translate(left = glow2X, top = glow2Y) {
+        drawCircle(
+            brush = glow2Brush,
+            radius = glow2Radius,
+            center = Offset.Zero,
+            alpha = (glowAlpha * 0.78f).coerceIn(0f, 1f),
+        )
+    }
 
     // 2. Animated guilloché security wave lines (classic Turin transit ticket micro-texture)
     val guillocheColor = when {
@@ -1753,24 +1857,27 @@ private fun DrawScope.drawTicketSurfaceDetails(
     }
     val wavePhaseShift = (ambientWave - 0.5f) * 0.55f + (sheenBiasX - 0.5f) * 0.6f
     val wavePath = reusableWavePath
+    val steps = 20
+    val invSteps = 1f / steps
     for (row in 0..2) {
         wavePath.reset()
         val baseY = h * (0.28f + row * 0.14f)
-        val steps = 36
+        val rowPhase = row * 0.45f + wavePhaseShift
+        val amp = 5.8f + row * 1.4f
         for (i in 0..steps) {
-            val t = i.toFloat() / steps
+            val t = i * invSteps
             val x = t * w
-            val y = baseY + sin((t * 3.5f + row * 0.45f + wavePhaseShift) * PI).toFloat() * (5.8f + row * 1.4f)
+            val y = baseY + sin((t * 3.5f + rowPhase) * PI).toFloat() * amp
             if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
         }
         drawPath(
             path = wavePath,
             color = guillocheColor,
-            style = Stroke(width = 1.dp.toPx()),
+            style = guillocheStroke,
         )
     }
 
-    // 3. Prismatic iridescent holographic foil band reacting aggressively to gyro + touch tilt
+    // 3. Prismatic iridescent holographic foil band using cached linear shader (zero allocations/frame)
     val foilAlpha = when {
         !isExpressive -> if (isTouching) 0.24f else 0.15f
         isDarkSurface -> if (isTouching) 0.18f else 0.11f
@@ -1778,34 +1885,26 @@ private fun DrawScope.drawTicketSurfaceDetails(
     }
     val sheenCenterX = w * sheenBiasX
     val sheenCenterY = h * sheenBiasY
-    drawRect(
-        brush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.0f to Color.Transparent,
-                0.32f to primaryAccent.copy(alpha = foilAlpha * 0.55f),
-                0.48f to Color.White.copy(alpha = foilAlpha),
-                0.62f to secondaryAccent.copy(alpha = foilAlpha * 0.65f),
-                0.76f to Color(0xFFE879F9).copy(alpha = foilAlpha * 0.38f),
-                1.0f to Color.Transparent,
-            ),
-            start = Offset(sheenCenterX - w * 0.46f, sheenCenterY - h * 0.58f),
-            end = Offset(sheenCenterX + w * 0.46f, sheenCenterY + h * 0.58f),
-        ),
-    )
+    translate(left = sheenCenterX, top = sheenCenterY) {
+        drawRect(
+            brush = foilBrush,
+            topLeft = Offset(-sheenCenterX, -sheenCenterY),
+            size = size,
+            alpha = foilAlpha,
+        )
+    }
 
     // 4. Specular touch glare orb directly beneath pointer / tilt highlight
     if (isTouching || insertProgress > 0.12f) {
         val glareStrength = if (isTouching) 0.19f else insertProgress * 0.18f
-        val glareCenter = Offset(sheenCenterX, sheenCenterY)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = glareStrength), Color.Transparent),
-                center = glareCenter,
-                radius = w * 0.34f,
-            ),
-            radius = w * 0.34f,
-            center = glareCenter,
-        )
+        translate(left = sheenCenterX, top = sheenCenterY) {
+            drawCircle(
+                brush = glareBrush,
+                radius = glareRadius,
+                center = Offset.Zero,
+                alpha = glareStrength.coerceIn(0f, 1f),
+            )
+        }
     }
 
     // 5. High-energy holographic sweep flash (on dispense, step transition, theme flip, spin, validation)
@@ -1870,9 +1969,9 @@ private fun DrawScope.drawTicketSurfaceDetails(
     }
     drawLine(
         color = perfColor,
-        start = Offset(notchRadiusPx + 10.dp.toPx(), perfY),
-        end = Offset(w - notchRadiusPx - 10.dp.toPx(), perfY),
-        strokeWidth = 1.3.dp.toPx(),
+        start = Offset(perfInsetPx, perfY),
+        end = Offset(w - perfInsetPx, perfY),
+        strokeWidth = perfStrokeWidthPx,
         cap = StrokeCap.Round,
         pathEffect = perforationDashEffect,
     )
