@@ -8,12 +8,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.LocalToBusReducedMotion
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -202,5 +208,90 @@ class DynamicIslandMorphTest {
         composeRule.waitForIdle()
         assertTrue("Wide inspector should collapse to dock height (${lastSize.height})", lastSize.height < 200)
         assertTrue("Wide inspector should settle after closing", settled)
+    }
+
+    @Test
+    fun handleDrag_afterDynamicResize_reboundsUpAndSideAndDismissesDiagonallyDown() {
+        var isExpanded by mutableStateOf(true)
+        var keepMounted by mutableStateOf(true)
+        var expandedBodyHeight by mutableStateOf(220.dp)
+        var dismissCount = 0
+        var lastSize = IntSize.Zero
+
+        composeRule.setContent {
+            DynamicIslandMorphContainer(
+                isExpanded = isExpanded,
+                keepExpandedContentMounted = keepMounted,
+                accentTint = null,
+                isLightBasemap = false,
+                maxAvailableHeight = 800.dp,
+                onCollapseSettled = {
+                    if (!isExpanded) keepMounted = false
+                },
+                onSwipeDismiss = {
+                    dismissCount++
+                    isExpanded = false
+                },
+                dockContent = {
+                    Box(Modifier.fillMaxWidth().height(60.dp))
+                },
+                expandedContent = {
+                    Box(Modifier.fillMaxWidth().height(expandedBodyHeight))
+                },
+                modifier = Modifier
+                    .testTag("morph_shell")
+                    .onSizeChanged { lastSize = it },
+            )
+        }
+
+        composeRule.waitForIdle()
+        val initialExpandedHeight = lastSize.height
+
+        // Simulate popup expanding when async loading finishes
+        composeRule.runOnIdle {
+            expandedBodyHeight = 420.dp
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected resized height (${lastSize.height}) > initial ($initialExpandedHeight)",
+            lastSize.height > initialExpandedHeight + 100,
+        )
+
+        // 1. Upward pull on top handle must resist and NOT dismiss
+        composeRule.onNodeWithTag("morph_shell").performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, 18f),
+                end = Offset(width * 0.5f, -140f),
+                durationMillis = 220L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Upward pull must not dismiss", 0, dismissCount)
+        assertTrue("Popup must stay expanded after upward pull", isExpanded)
+
+        // 2. Sideways pull on top handle must resist and NOT dismiss
+        composeRule.onNodeWithTag("morph_shell").performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, 18f),
+                end = Offset(width * 0.5f + 160f, 18f),
+                durationMillis = 220L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Sideways pull must not dismiss", 0, dismissCount)
+        assertTrue("Popup must stay expanded after sideways pull", isExpanded)
+
+        // 3. Slightly diagonal downward swipe on top handle must dismiss reliably
+        composeRule.onNodeWithTag("morph_shell").performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, 18f),
+                end = Offset(width * 0.5f + 42f, 300f),
+                durationMillis = 260L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Diagonal downward swipe must dismiss once", 1, dismissCount)
+        assertFalse("Popup must collapse after downward swipe", isExpanded)
+        assertFalse("Expanded content must unmount after collapse settles", keepMounted)
     }
 }

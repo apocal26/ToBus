@@ -68,11 +68,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobus.R
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.data.model.VehicleHealthAssessment
+import com.tobus.data.model.isTurinMetroLine
+import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.tr
+import com.tobus.ui.components.StopSearchGrouping
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -432,6 +440,9 @@ internal fun ActiveBusDirectionGlassPill(
     directionAccent: Color?,
     isSelected: Boolean,
     isLightBasemap: Boolean = false,
+    distanceMeters: Int? = null,
+    directionLabel: String? = null,
+    showFleetLabelWithDistance: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -466,6 +477,57 @@ internal fun ActiveBusDirectionGlassPill(
         else -> null
     }
 
+    val safeDistanceMeters = distanceMeters?.coerceAtLeast(0)
+    val formattedDistance = remember(safeDistanceMeters) {
+        safeDistanceMeters?.let(StopSearchGrouping::formatDistanceMeters)
+    }
+    val primaryText = formattedDistance ?: "#${bus.label}"
+    val secondaryTag: String? = when {
+        statusTag != null -> statusTag
+        formattedDistance != null && showFleetLabelWithDistance && bus.label.isNotBlank() -> "#${bus.label}"
+        else -> null
+    }
+    val secondaryIsStatus = statusTag != null
+    val vehicleIcon = remember(bus.lineCode) { ToBusIcons.vehicleForLine(bus.lineCode) }
+    val vehicleTypeWord = when {
+        isTurinMetroLine(bus.lineCode) -> tr("Metro", "Metro")
+        isTurinTramLine(bus.lineCode) -> tr("Tram", "Tram")
+        else -> tr("Bus", "Bus")
+    }
+    val distanceA11y = formattedDistance?.let {
+        tr("a $it da te", "$it away")
+    }
+    val directionA11y = directionLabel?.takeIf { it.isNotBlank() }?.let {
+        tr("direzione $it", "towards $it")
+    }
+    val pillContentDescription = buildString {
+        append(vehicleTypeWord)
+        if (bus.label.isNotBlank()) {
+            append(' ')
+            append(bus.label)
+        }
+        if (distanceA11y != null) {
+            append(", ")
+            append(distanceA11y)
+        }
+        if (directionA11y != null) {
+            append(", ")
+            append(directionA11y)
+        }
+        if (statusTag != null) {
+            append(", ")
+            append(statusTag)
+        }
+    }
+    val labelLargeStyle = MaterialTheme.typography.labelLarge
+    val primaryTextStyle = remember(labelLargeStyle, formattedDistance != null) {
+        if (formattedDistance != null) {
+            labelLargeStyle.copy(fontFeatureSettings = "tnum")
+        } else {
+            labelLargeStyle
+        }
+    }
+
     val isDimmed = health.isInDepot || health.showBlockedWarningOnMap || health.isOffRoute
     val pillShape = RoundedCornerShape(999.dp)
     val interaction = remember { MutableInteractionSource() }
@@ -495,13 +557,23 @@ internal fun ActiveBusDirectionGlassPill(
             isDimmed -> colorScheme.onSurfaceVariant
             else -> colorScheme.onSurface
         }
+        val targetBorderColor = when {
+            !isSelected && !isDimmed && directionAccent != null ->
+                lerp(chrome.borderColor, directionAccent, 0.58f)
+            else -> chrome.borderColor
+        }
+        val targetBorderWidth = if (!isSelected && !isDimmed && directionAccent != null) {
+            maxOf(chrome.borderWidth, 1.35.dp)
+        } else {
+            chrome.borderWidth
+        }
         val animatedBg by animateColorAsState(
             targetValue = chrome.containerColor,
             animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "exp_bus_chip_bg_${bus.vehicleId}",
         )
         val animatedBorder by animateColorAsState(
-            targetValue = chrome.borderColor,
+            targetValue = targetBorderColor,
             animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "exp_bus_chip_border_${bus.vehicleId}",
         )
@@ -512,22 +584,29 @@ internal fun ActiveBusDirectionGlassPill(
         )
         Box(
             modifier = modifier
+                .testTag("bus_chip_${bus.vehicleId}")
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = pillContentDescription
+                    role = Role.Button
+                    selected = isSelected
+                }
                 .glassInteractive(
                     interactionSource = interaction,
                     hapticKind = LightHapticKind.SELECT_BUS,
                     onClick = onClick,
-                )
-                .shadow(elevation = chrome.shadowElevation, shape = expShape, clip = false)
-                .background(animatedBg, expShape)
-                .border(chrome.borderWidth, animatedBorder, expShape)
-                .testTag("bus_chip_${bus.vehicleId}"),
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             Row(
                 modifier = Modifier
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .shadow(elevation = chrome.shadowElevation, shape = expShape, clip = false)
+                    .background(animatedBg, expShape)
+                    .border(targetBorderWidth, animatedBorder, expShape)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .graphicsLayer { alpha = if (isDimmed && !isSelected) 0.84f else 1f },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 val dotFill = directionAccent ?: indicatorColor
                 Box(
@@ -547,21 +626,30 @@ internal fun ActiveBusDirectionGlassPill(
                             },
                         ),
                 )
-                Text(
-                    text = "#${bus.label}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = animatedLabel,
+                Icon(
+                    imageVector = vehicleIcon,
+                    contentDescription = null,
+                    tint = animatedLabel,
+                    modifier = Modifier.size(14.dp),
                 )
-                if (statusTag != null) {
-                    val statusTextColor = when {
+                Text(
+                    text = primaryText,
+                    style = primaryTextStyle,
+                    color = animatedLabel,
+                    maxLines = 1,
+                )
+                if (secondaryTag != null) {
+                    val secondaryColor = when {
                         isSelected -> colorScheme.onPrimary.copy(alpha = 0.88f)
+                        !secondaryIsStatus -> colorScheme.onSurfaceVariant
                         health.isAtTerminus -> colorScheme.onSurfaceVariant
                         else -> indicatorColor
                     }
                     Text(
-                        text = "· $statusTag",
+                        text = "· $secondaryTag",
                         style = MaterialTheme.typography.labelSmall,
-                        color = statusTextColor,
+                        color = secondaryColor,
+                        maxLines = 1,
                     )
                 }
             }
@@ -648,52 +736,73 @@ internal fun ActiveBusDirectionGlassPill(
 
     Box(
         modifier = modifier
+            .testTag("bus_chip_${bus.vehicleId}")
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = pillContentDescription
+                role = Role.Button
+                selected = isSelected
+            }
             .glassInteractive(
                 interactionSource = interaction,
                 hapticKind = LightHapticKind.SELECT_BUS,
                 onClick = onClick,
-            )
-            .shadow(elevation = pillElevation, shape = pillShape, clip = false)
-            .clip(pillShape)
-            .background(smokedBaseBrush, pillShape)
-            .background(glassTintBrush, pillShape)
-            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
-            .liquidGlassSpecularPress(
-                interactionSource = interaction,
-                tint = directionAccent ?: Color.White,
-            )
-            .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                brush = borderBrush,
-                shape = pillShape,
-            )
-            .testTag("bus_chip_${bus.vehicleId}"),
+            ),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier
+                .shadow(elevation = pillElevation, shape = pillShape, clip = false)
+                .clip(pillShape)
+                .background(smokedBaseBrush, pillShape)
+                .background(glassTintBrush, pillShape)
+                .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                .liquidGlassSpecularPress(
+                    interactionSource = interaction,
+                    tint = directionAccent ?: Color.White,
+                )
+                .border(
+                    width = if (isSelected) 1.5.dp else 1.dp,
+                    brush = borderBrush,
+                    shape = pillShape,
+                )
+                .padding(horizontal = 11.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.5.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(8.dp)
                     .background(
                         color = (directionAccent ?: indicatorColor).copy(
                             alpha = if (isDimmed && !isSelected) 0.72f else 1f,
                         ),
                         shape = CircleShape,
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        color = Color.White.copy(alpha = if (isSelected) 0.72f else 0.34f),
+                        shape = CircleShape,
                     ),
             )
-            Text(
-                text = "#${bus.label}",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (isDimmed && !isSelected) TextSubtitle else TextPrimary,
+            Icon(
+                imageVector = vehicleIcon,
+                contentDescription = null,
+                tint = if (isDimmed && !isSelected) TextSubtitle else TextPrimary,
+                modifier = Modifier.size(14.dp),
             )
-            if (statusTag != null) {
+            Text(
+                text = primaryText,
+                style = primaryTextStyle,
+                color = if (isDimmed && !isSelected) TextSubtitle else TextPrimary,
+                maxLines = 1,
+            )
+            if (secondaryTag != null) {
                 Text(
-                    text = "· $statusTag",
+                    text = "· $secondaryTag",
                     style = MaterialTheme.typography.labelSmall,
-                    color = indicatorColor,
+                    color = if (secondaryIsStatus) indicatorColor else TextSubtitle,
+                    maxLines = 1,
                 )
             }
         }

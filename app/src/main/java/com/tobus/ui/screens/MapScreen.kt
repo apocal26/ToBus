@@ -355,10 +355,24 @@ fun MapScreen(
             }
         }
     }
+    val distanceByVehicleId = remember(visibleMapVehicles, uiState.userLocation) {
+        val loc = uiState.userLocation ?: return@remember emptyMap()
+        visibleMapVehicles.associate { bus ->
+            bus.vehicleId to kotlin.math.round(
+                GttFleetAnalyzer.haversineMeters(
+                    loc.lat,
+                    loc.lon,
+                    bus.latitude,
+                    bus.longitude,
+                ),
+            ).toInt().coerceAtLeast(0)
+        }
+    }
     val sortedVehicles = remember(
         visibleMapVehicles,
         healthByVehicleId,
         resolvedDirectionById,
+        distanceByVehicleId,
         focusedDirectionFilter,
         uiState.selectedVehicleId,
     ) {
@@ -372,6 +386,7 @@ fun MapScreen(
                 compareBy<BusVehicle> { healthByVehicleId[it.vehicleId]?.isInDepot == true }
                     .thenBy { healthByVehicleId[it.vehicleId]?.isOffRoute == true }
                     .thenBy { healthByVehicleId[it.vehicleId]?.showBlockedWarningOnMap == true }
+                    .thenBy { distanceByVehicleId[it.vehicleId] ?: Int.MAX_VALUE }
                     .thenBy { it.vehicleId },
             )
     }
@@ -710,6 +725,8 @@ fun MapScreen(
                     uiState = uiState,
                     healthByVehicleId = healthByVehicleId,
                     resolvedDirectionById = resolvedDirectionById,
+                    distanceByVehicleId = distanceByVehicleId,
+                    directionTermini = directionTermini,
                     isWideScreen = isWideScreen,
                     isLightBasemap = isLightBasemap,
                     onSelectVehicle = { handleSelectVehicle(it) },
@@ -762,6 +779,8 @@ fun MapScreen(
                     uiState = uiState,
                     healthByVehicleId = healthByVehicleId,
                     resolvedDirectionById = resolvedDirectionById,
+                    distanceByVehicleId = distanceByVehicleId,
+                    directionTermini = directionTermini,
                     isWideScreen = isWideScreen,
                     isLightBasemap = isLightBasemap,
                     onSelectVehicle = { handleSelectVehicle(it) },

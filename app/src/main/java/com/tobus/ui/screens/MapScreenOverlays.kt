@@ -729,6 +729,8 @@ internal fun ActiveBusChipsBar(
     uiState: ToBusUiState,
     healthByVehicleId: Map<String, VehicleHealthAssessment>,
     resolvedDirectionById: Map<String, Int?>,
+    distanceByVehicleId: Map<String, Int> = emptyMap(),
+    directionTermini: Map<Int, String> = emptyMap(),
     isWideScreen: Boolean,
     isLightBasemap: Boolean,
     onSelectVehicle: (BusVehicle) -> Unit,
@@ -752,6 +754,7 @@ if (sortedVehicles.isNotEmpty()) {
                 uiState.settings.colorByDirection && resolvedDir == 1 -> paletteSecondary
                 else -> palettePrimary
             }
+            val directionLabel = resolvedDir?.let { directionTermini[it] }
             ActiveBusDirectionGlassPill(
                 bus = bus,
                 health = health,
@@ -759,6 +762,9 @@ if (sortedVehicles.isNotEmpty()) {
                 directionAccent = directionAccent,
                 isSelected = isSelected,
                 isLightBasemap = isLightBasemap,
+                distanceMeters = distanceByVehicleId[bus.vehicleId],
+                directionLabel = directionLabel,
+                showFleetLabelWithDistance = uiState.settings.showVehicleLabels,
                 onClick = { onSelectVehicle(bus) },
                 modifier = Modifier.animateItem(),
             )

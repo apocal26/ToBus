@@ -501,7 +501,7 @@ internal fun StopArrivalLineCard(
                             ) {
                                 if (!isReducedMotion) {
                                     val infinite = rememberInfiniteTransition(label = "highlight_bell_ring")
-                                    val ringProgress by infinite.animateFloat(
+                                    val ringProgressState = infinite.animateFloat(
                                         initialValue = 0f,
                                         targetValue = 1f,
                                         animationSpec = infiniteRepeatable(
@@ -514,6 +514,7 @@ internal fun StopArrivalLineCard(
                                         modifier = Modifier
                                             .size(38.dp)
                                             .graphicsLayer {
+                                                val ringProgress = ringProgressState.value
                                                 val s = 0.86f + ringProgress * 0.42f
                                                 scaleX = s
                                                 scaleY = s

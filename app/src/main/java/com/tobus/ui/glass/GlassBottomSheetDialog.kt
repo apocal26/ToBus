@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -202,24 +203,29 @@ fun GlassBottomSheetDialog(
 
     val dismissDistancePx = remember(density) { with(density) { 108.dp.toPx() } }
     val dismissVelocityPxPerSec = remember(density) { with(density) { 780.dp.toPx() } }
-    val maxUpwardStretchPx = remember(density) { with(density) { 14.dp.toPx() } }
+    val maxUpwardStretchPx = remember(density) { with(density) { 26.dp.toPx() } }
 
     val dragDismissModifier = remember(dismissDistancePx, dismissVelocityPxPerSec, maxUpwardStretchPx, isExpressive, isReducedMotion) {
         Modifier.pointerInput(isExpressive, isReducedMotion) {
             val velocityTracker = VelocityTracker()
             var accumulatedRawY = 0f
+            var lastResistanceBucket = 0
+            var snapJob: Job? = null
             detectVerticalDragGestures(
                 onDragStart = {
                     if (!isDismissing) {
+                        snapJob?.cancel()
                         isDragging = true
-                        accumulatedRawY = 0f
+                        accumulatedRawY = dragOffsetPx.value
+                        lastResistanceBucket = 0
                         velocityTracker.resetTracking()
                     }
                 },
                 onDragCancel = {
                     isDragging = false
                     if (!isDismissing) {
-                        scope.launch {
+                        snapJob?.cancel()
+                        snapJob = scope.launch {
                             if (isReducedMotion) {
                                 dragOffsetPx.snapTo(0f)
                             } else {
@@ -235,16 +241,28 @@ fun GlassBottomSheetDialog(
                     isDragging = false
                     if (!isDismissing) {
                         val vy = velocityTracker.calculateVelocity().y
-                        if (dragOffsetPx.value > dismissDistancePx || vy > dismissVelocityPxPerSec) {
+                        val currentY = dragOffsetPx.value
+                        if (currentY > dismissDistancePx || vy > dismissVelocityPxPerSec) {
                             triggerDragDismiss()
                         } else {
-                            scope.launch {
+                            val upTension = ((-currentY) / maxUpwardStretchPx).coerceIn(0f, 1f)
+                            if (upTension > 0.14f) {
+                                performRubberSnapBackHaptic(view, upTension)
+                            }
+                            snapJob?.cancel()
+                            snapJob = scope.launch {
                                 if (isReducedMotion) {
                                     dragOffsetPx.snapTo(0f)
                                 } else {
                                     dragOffsetPx.animateTo(
                                         targetValue = 0f,
-                                        animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
+                                        animationSpec = if (upTension > 0.14f) {
+                                            spring(dampingRatio = 0.44f, stiffness = 420f)
+                                        } else if (isExpressive) {
+                                            ExpressiveMotion.fastSpatial()
+                                        } else {
+                                            LiquidGlassMotion.silkyFast()
+                                        },
                                     )
                                 }
                             }
@@ -256,15 +274,24 @@ fun GlassBottomSheetDialog(
                         change.consume()
                         accumulatedRawY += dragAmount
                         velocityTracker.addPosition(change.uptimeMillis, Offset(0f, accumulatedRawY))
-                        val rawNext = dragOffsetPx.value + dragAmount
-                        val damped = if (rawNext >= 0f) {
-                            rawNext
+                        val damped = if (accumulatedRawY >= 0f) {
+                            accumulatedRawY
                         } else {
-                            // Subtle rubber-band stretch when nudging upward
-                            val overscroll = (-rawNext).coerceAtMost(240f)
-                            -(sqrt(overscroll) * 0.9f).coerceAtMost(maxUpwardStretchPx)
+                            val overscroll = (-accumulatedRawY).coerceAtMost(maxUpwardStretchPx * 4.5f)
+                            val stretched = -(maxUpwardStretchPx * (1f - kotlin.math.exp(-overscroll / (maxUpwardStretchPx * 1.45f))))
+                            val tension = ((-stretched) / maxUpwardStretchPx).coerceIn(0f, 1f)
+                            val resBucket = (tension * 5.5f).toInt()
+                            if (resBucket > lastResistanceBucket && tension > 0.18f) {
+                                lastResistanceBucket = resBucket
+                                performResistanceCreakHaptic(view, tension)
+                            } else if (resBucket < lastResistanceBucket) {
+                                lastResistanceBucket = resBucket
+                            }
+                            stretched
                         }
-                        scope.launch { dragOffsetPx.snapTo(damped) }
+                        dragOffsetPx.updateBounds(lowerBound = -maxUpwardStretchPx, upperBound = null)
+                        snapJob?.cancel()
+                        snapJob = scope.launch { dragOffsetPx.snapTo(damped) }
                     }
                 },
             )

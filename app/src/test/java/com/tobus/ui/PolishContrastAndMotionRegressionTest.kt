@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -368,5 +370,77 @@ class PolishContrastAndMotionRegressionTest {
         composeRule.waitForIdle()
         assertEquals(0, dismissed)
         composeRule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun activeBusPill_showsDistanceWithGpsAndFallbackWithoutGps() {
+        val busWithGps = BusVehicle(
+            entityId = "e_1",
+            vehicleId = "2810",
+            label = "2810",
+            rawRouteId = "4U",
+            lineCode = "4",
+            tripId = null,
+            directionId = 0,
+            latitude = 45.0703,
+            longitude = 7.6869,
+            bearing = 0f,
+            speedKmh = 20f,
+            timestampSeconds = 1_700_000_000L,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+        )
+        val busNoGps = busWithGps.copy(entityId = "e_2", vehicleId = "3215", label = "3215", lineCode = "12")
+        val healthy = VehicleHealthAssessment(
+            depotName = null,
+            isStaleGps = false,
+            isStuck = false,
+            isOffRoute = false,
+            gpsAgeSeconds = 5L,
+            stationarySeconds = 0L,
+        )
+
+        composeRule.setContent {
+            ToBusTheme(visualStyle = AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                Column {
+                    ActiveBusDirectionGlassPill(
+                        bus = busWithGps,
+                        health = healthy,
+                        nowMillis = 1_700_000_005_000L,
+                        directionAccent = Color(0xFF00A8E8),
+                        isSelected = false,
+                        distanceMeters = 350,
+                        directionLabel = "Falchera",
+                        onClick = {},
+                    )
+                    ActiveBusDirectionGlassPill(
+                        bus = busNoGps,
+                        health = healthy,
+                        nowMillis = 1_700_000_005_000L,
+                        directionAccent = Color(0xFFFFB703),
+                        isSelected = false,
+                        distanceMeters = null,
+                        directionLabel = "Allo Stadium",
+                        onClick = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bus_chip_2810")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionContains("Tram", substring = true)
+            .assertContentDescriptionContains("350 m", substring = true)
+            .assertContentDescriptionContains("Falchera", substring = true)
+        composeRule.onNodeWithText("350 m", useUnmergedTree = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("bus_chip_3215")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionContains("Bus", substring = true)
+            .assertContentDescriptionContains("3215", substring = true)
+            .assertContentDescriptionContains("Allo Stadium", substring = true)
+        composeRule.onNodeWithText("#3215", useUnmergedTree = true).assertIsDisplayed()
     }
 }

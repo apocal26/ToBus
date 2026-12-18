@@ -729,6 +729,8 @@ private object ToBusHapticSynthesizer {
         val hasLowTick: Boolean,
         val hasTick: Boolean,
         val hasClick: Boolean,
+        val hasThud: Boolean,
+        val hasQuickRise: Boolean,
     )
 
     private val lock = Any()
@@ -778,31 +780,55 @@ private object ToBusHapticSynthesizer {
         }
         val hasAmplitude = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             runCatching { vib.hasAmplitudeControl() }.getOrDefault(false)
-        val (hasLowTick, hasTick, hasClick) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val flags = runCatching {
-                vib.arePrimitivesSupported(
+        var hasLowTick = false
+        var hasTick = false
+        var hasClick = false
+        var hasThud = false
+        var hasQuickRise = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val primitives = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                intArrayOf(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK,
+                    VibrationEffect.Composition.PRIMITIVE_THUD,
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+                )
+            } else {
+                intArrayOf(
                     VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
                     VibrationEffect.Composition.PRIMITIVE_TICK,
                     VibrationEffect.Composition.PRIMITIVE_CLICK,
                 )
-            }.getOrNull()
-            if (flags != null && flags.size >= 3) {
-                Triple(flags[0], flags[1], flags[2])
-            } else {
-                Triple(
-                    runCatching { vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK) }.getOrDefault(false),
-                    runCatching { vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK) }.getOrDefault(false),
-                    runCatching { vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK) }.getOrDefault(false),
-                )
             }
-        } else {
-            Triple(false, false, false)
+            val flags = runCatching { vib.arePrimitivesSupported(*primitives) }.getOrNull()
+            if (flags != null && flags.size >= 3) {
+                hasLowTick = flags[0]
+                hasTick = flags[1]
+                hasClick = flags[2]
+                if (flags.size >= 5) {
+                    hasThud = flags[3]
+                    hasQuickRise = flags[4]
+                }
+            } else {
+                hasLowTick = runCatching {
+                    vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+                }.getOrDefault(false)
+                hasTick = runCatching {
+                    vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)
+                }.getOrDefault(false)
+                hasClick = runCatching {
+                    vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)
+                }.getOrDefault(false)
+            }
         }
         return VibratorCapabilities(
             hasAmplitudeControl = hasAmplitude,
             hasLowTick = hasLowTick,
             hasTick = hasTick,
             hasClick = hasClick,
+            hasThud = hasThud,
+            hasQuickRise = hasQuickRise,
         ).also { caps ->
             synchronized(lock) {
                 capabilityCache[vib] = caps
@@ -975,6 +1001,114 @@ private object ToBusHapticSynthesizer {
             HapticFeedbackConstants.LONG_PRESS
         }
     }
+    @SuppressLint("MissingPermission")
+    fun playResistanceCreak(view: View, tension: Float) {
+        val context = view.context ?: return
+        if (!isSystemHapticsEnabled(view, context)) return
+        val t = tension.coerceIn(0f, 1f)
+        val vib = resolveVibrator(context)
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val caps = capabilitiesFor(vib)
+            if (caps.hasLowTick || caps.hasTick || caps.hasClick) {
+                val composed = runCatching {
+                    val comp = VibrationEffect.startComposition()
+                    val lead = when {
+                        caps.hasLowTick -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                        caps.hasTick -> VibrationEffect.Composition.PRIMITIVE_TICK
+                        else -> VibrationEffect.Composition.PRIMITIVE_CLICK
+                    }
+                    comp.addPrimitive(lead, (0.48f + t * 0.42f).coerceIn(0.48f, 0.90f))
+                    val stopper = when {
+                        caps.hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                            VibrationEffect.Composition.PRIMITIVE_THUD
+                        caps.hasLowTick -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                        caps.hasClick -> VibrationEffect.Composition.PRIMITIVE_CLICK
+                        else -> VibrationEffect.Composition.PRIMITIVE_TICK
+                    }
+                    comp.addPrimitive(stopper, (0.55f + t * 0.45f).coerceIn(0.55f, 1.0f), 16)
+                    comp.compose()
+                }.getOrNull()
+                if (composed != null && dispatchEffect(vib, composed)) return
+            }
+        }
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val caps = capabilitiesFor(vib)
+            val amp = (110 + t * 135f).toInt().coerceIn(110, 245)
+            val timings = longArrayOf(0L, 14L, 14L, 16L + (t * 10f).toLong())
+            val amps = intArrayOf(0, (amp * 0.72f).toInt(), 0, amp)
+            val effect = if (caps.hasAmplitudeControl) {
+                VibrationEffect.createWaveform(timings, amps, -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
+            if (dispatchEffect(vib, effect)) return
+        }
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.REJECT
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        view.performHapticFeedback(fallbackConst)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun playRubberSnapBack(view: View, tension: Float) {
+        val context = view.context ?: return
+        if (!isSystemHapticsEnabled(view, context)) return
+        val t = tension.coerceIn(0.15f, 1f)
+        val vib = resolveVibrator(context)
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val caps = capabilitiesFor(vib)
+            if (caps.hasLowTick || caps.hasTick || caps.hasClick) {
+                val composed = runCatching {
+                    val comp = VibrationEffect.startComposition()
+                    if (caps.hasQuickRise && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        comp.addPrimitive(
+                            VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+                            (0.58f + t * 0.34f).coerceIn(0.58f, 0.92f),
+                        )
+                    } else {
+                        val lead = if (caps.hasClick) {
+                            VibrationEffect.Composition.PRIMITIVE_CLICK
+                        } else {
+                            VibrationEffect.Composition.PRIMITIVE_TICK
+                        }
+                        comp.addPrimitive(lead, (0.62f + t * 0.30f).coerceIn(0.62f, 0.92f))
+                    }
+                    val mid = if (caps.hasTick) {
+                        VibrationEffect.Composition.PRIMITIVE_TICK
+                    } else {
+                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                    }
+                    comp.addPrimitive(mid, (0.48f + t * 0.24f).coerceIn(0.48f, 0.72f), 28)
+                    if (caps.hasLowTick) {
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.36f, 26)
+                    }
+                    comp.compose()
+                }.getOrNull()
+                if (composed != null && dispatchEffect(vib, composed)) return
+            }
+        }
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val caps = capabilitiesFor(vib)
+            val timings = longArrayOf(0L, 18L, 26L, 14L, 24L, 10L)
+            val amps = intArrayOf(
+                0,
+                (145 + t * 95f).toInt().coerceIn(145, 240),
+                0,
+                (105 + t * 65f).toInt().coerceIn(105, 170),
+                0,
+                75,
+            )
+            val effect = if (caps.hasAmplitudeControl) {
+                VibrationEffect.createWaveform(timings, amps, -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
+            if (dispatchEffect(vib, effect)) return
+        }
+        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+    }
 }
 
 /**
@@ -984,4 +1118,19 @@ private object ToBusHapticSynthesizer {
  */
 fun performLightHaptic(view: View, kind: LightHapticKind) {
     ToBusHapticSynthesizer.play(view, kind)
+}
+
+/**
+ * Taut rubber-band resistance creak matching the boarding-pass validator feel.
+ * Escalates smoothly as [tension] climbs from 0f -> 1f.
+ */
+fun performResistanceCreakHaptic(view: View, tension: Float) {
+    ToBusHapticSynthesizer.playResistanceCreak(view, tension)
+}
+
+/**
+ * Elastic spring-rebound thump played when releasing a stretched Dynamic Island card or sheet.
+ */
+fun performRubberSnapBackHaptic(view: View, tension: Float) {
+    ToBusHapticSynthesizer.playRubberSnapBack(view, tension)
 }

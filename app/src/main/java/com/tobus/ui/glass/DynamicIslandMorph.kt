@@ -3,15 +3,15 @@ package com.tobus.ui.glass
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,23 +37,28 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
@@ -67,11 +74,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * Exposes the vertical swipe-down-to-dismiss drag modifier for expanded Dynamic Island cards.
- * Attach ONLY to the top header region of expanded cards so scrollable bodies never lose touch ownership.
+ * Exposes the 2D handle/header drag modifier for expanded Dynamic Island cards:
+ * - Swiping downward smoothly dismisses back into the Dynamic Island (tolerating slight diagonal flicks).
+ * - Pulling upward or sideways applies taut exponential rubber-band resistance, escalating haptic creaks,
+ *   subtle 3D tilt, and elastic spring rebound on release.
+ * Attach ONLY to the top header/handle region of expanded cards so scrollable bodies never lose touch ownership.
  */
 val LocalDynamicIslandHeaderDragModifier = compositionLocalOf<Modifier> { Modifier }
 
@@ -88,11 +100,34 @@ private val ExpressiveIslandOpenSpring = ExpressiveMotion.defaultSpatial<Float>(
 private val ExpressiveIslandCloseSpring = spring<Float>(dampingRatio = 0.88f, stiffness = 385f)
 private val ExpressiveIslandResizeSpring = ExpressiveMotion.defaultSpatial<Float>()
 
+private val ElasticReboundSpring = spring<Float>(dampingRatio = 0.42f, stiffness = 420f)
+private val DismissSettleSpring = spring<Float>(dampingRatio = 0.90f, stiffness = 360f)
+private val SoftSettleSpring = spring<Float>(dampingRatio = 0.78f, stiffness = 430f)
+
+private class DragSettleJobs {
+    var x: Job? = null
+    var y: Job? = null
+    var tension: Job? = null
+
+    fun cancelAll() {
+        x?.cancel()
+        y?.cancel()
+        tension?.cancel()
+        x = null
+        y = null
+        tension = null
+    }
+}
+
+private class LastIslandTargetHolder {
+    var target: DynamicIslandTargetSize? = null
+}
+
 /**
  * Apple Dynamic Island–style morphing Liquid Glass container.
  * Smoothly expands a compact glass pill into an inspector card (and collapses back)
- * with subtle elastic spring bounce while keeping inner popup text measured at full target width
- * so content never wraps or jitters during the size transition.
+ * without re-measuring children on every animation frame, and provides tactile rubber-band
+ * handle physics with escalating resistance haptics and spring rebound.
  */
 @Composable
 fun DynamicIslandMorphContainer(
@@ -120,11 +155,12 @@ fun DynamicIslandMorphContainer(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val isExpressive = ToBusThemeTokens.isExpressive
-    val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val colorScheme = MaterialTheme.colorScheme
     val latestIsExpressive by rememberUpdatedState(isExpressive)
+    val latestIsExpanded by rememberUpdatedState(isExpanded)
     val latestOnSwipeDismiss by rememberUpdatedState(onSwipeDismiss)
     val latestOnCollapseSettled by rememberUpdatedState(onCollapseSettled)
+    val latestHideShellWhenCollapsed by rememberUpdatedState(hideShellWhenCollapsed)
 
     val outerAlignment = when (horizontalAnchor) {
         Alignment.End -> Alignment.BottomEnd
@@ -158,39 +194,80 @@ fun DynamicIslandMorphContainer(
         val inspectorAlphaAnim = remember {
             Animatable(if (isExpanded && !animateInitialExpand) 1f else 0f)
         }
-        val dragOffsetY = remember { Animatable(0f) }
+
+        // Zero-allocation, draw-phase-only drag offsets & elastic tension
+        val dragXState = remember { mutableFloatStateOf(0f) }
+        val dragYState = remember { mutableFloatStateOf(0f) }
+        val dragTensionState = remember { mutableFloatStateOf(0f) }
+        val dragSettleJobs = remember { DragSettleJobs() }
         var isDraggingHandle by remember { mutableStateOf(false) }
+
         val isReducedMotion = LocalToBusReducedMotion.current
         val latestIsReducedMotion by rememberUpdatedState(isReducedMotion)
         val latestAnimateInitialExpand by rememberUpdatedState(animateInitialExpand)
         val latestDockWidthPx by rememberUpdatedState(dockWidthPx)
         val latestDockHeightPx by rememberUpdatedState(dockHeightPx)
-        val dismissThresholdPx = remember(density) { with(density) { 84.dp.toPx() } }
-        val flingVelocityThresholdPx = remember(density) { with(density) { 1180.dp.toPx() } }
-        val minFlingDragPx = remember(density) { with(density) { 26.dp.toPx() } }
+
+        val dismissThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
+        val flingVelocityThresholdPx = remember(density) { with(density) { 1080.dp.toPx() } }
+        val minFlingDragPx = remember(density) { with(density) { 24.dp.toPx() } }
+        val maxUpStretchPx = remember(density) { with(density) { 42.dp.toPx() } }
+        val maxSideStretchPx = remember(density) { with(density) { 34.dp.toPx() } }
+        val latestDismissThresholdPx by rememberUpdatedState(dismissThresholdPx)
+        val latestFlingVelocityPx by rememberUpdatedState(flingVelocityThresholdPx)
+        val latestMinFlingDragPx by rememberUpdatedState(minFlingDragPx)
+        val latestMaxUpStretchPx by rememberUpdatedState(maxUpStretchPx)
+        val latestMaxSideStretchPx by rememberUpdatedState(maxSideStretchPx)
+
         val targetSizeFlow = remember { MutableStateFlow<DynamicIslandTargetSize?>(null) }
+        val lastTargetHolder = remember { LastIslandTargetHolder() }
         var sizeSettledTick by remember { mutableIntStateOf(0) }
 
         LaunchedEffect(isExpanded, isReducedMotion, hideShellWhenCollapsed) {
-            if (!isExpanded && !hideShellWhenCollapsed && dragOffsetY.value != 0f && !dragOffsetY.isRunning) {
+            if (!isExpanded && !hideShellWhenCollapsed &&
+                (dragYState.floatValue != 0f || dragXState.floatValue != 0f) &&
+                dragSettleJobs.y?.isActive != true && dragSettleJobs.x?.isActive != true
+            ) {
                 if (isReducedMotion) {
-                    dragOffsetY.snapTo(0f)
+                    dragXState.floatValue = 0f
+                    dragYState.floatValue = 0f
+                    dragTensionState.floatValue = 0f
                 } else {
-                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.90f, stiffness = 360f))
+                    dragSettleJobs.cancelAll()
+                    dragSettleJobs.x = launch {
+                        animate(dragXState.floatValue, 0f, animationSpec = DismissSettleSpring) { v, _ ->
+                            dragXState.floatValue = v
+                        }
+                    }
+                    dragSettleJobs.y = launch {
+                        animate(dragYState.floatValue, 0f, animationSpec = DismissSettleSpring) { v, _ ->
+                            dragYState.floatValue = v
+                        }
+                    }
+                    dragSettleJobs.tension = launch {
+                        animate(dragTensionState.floatValue, 0f, animationSpec = DismissSettleSpring) { v, _ ->
+                            dragTensionState.floatValue = v
+                        }
+                    }
                 }
-            } else if (isExpanded && dragOffsetY.value != 0f) {
-                dragOffsetY.snapTo(0f)
+            } else if (isExpanded && !isDraggingHandle && (dragYState.floatValue != 0f || dragXState.floatValue != 0f)) {
+                dragSettleJobs.cancelAll()
+                dragXState.floatValue = 0f
+                dragYState.floatValue = 0f
+                dragTensionState.floatValue = 0f
             }
         }
 
         // Collapse target is known immediately without waiting for an extra layout pass.
         LaunchedEffect(isExpanded, dockWidthPx, dockHeightPx) {
             if (!isExpanded) {
-                targetSizeFlow.value = DynamicIslandTargetSize(
+                val target = DynamicIslandTargetSize(
                     widthPx = dockWidthPx,
                     heightPx = dockHeightPx,
                     isExpanded = false,
                 )
+                lastTargetHolder.target = target
+                targetSizeFlow.value = target
             }
         }
 
@@ -282,7 +359,7 @@ fun DynamicIslandMorphContainer(
                     } else {
                         shellAlphaAnim.animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 115, delayMillis = 0, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = 115, easing = FastOutSlowInEasing),
                         )
                     }
                 }
@@ -366,7 +443,7 @@ fun DynamicIslandMorphContainer(
 
         val effectiveExpandedCorner = if (isExpressive) 28.dp else expandedCornerRadius
         val effectiveDockCorner = if (isExpressive) 30.dp else dockCornerRadius
-        val cornerRadius by animateDpAsState(
+        val cornerRadiusState = animateDpAsState(
             targetValue = if (isExpanded || hideShellWhenCollapsed) effectiveExpandedCorner else effectiveDockCorner,
             animationSpec = when {
                 isReducedMotion -> snap()
@@ -375,10 +452,7 @@ fun DynamicIslandMorphContainer(
             },
             label = "dynamic_island_corner",
         )
-        val quantizedCornerHalfDp = (cornerRadius.value.coerceAtLeast(16f) * 2f).roundToInt()
-        val shellShape = remember(quantizedCornerHalfDp) {
-            RoundedCornerShape((quantizedCornerHalfDp / 2f).dp)
-        }
+        val shapeCache = remember { HashMap<Int, RoundedCornerShape>(16) }
 
         val expressiveDockChrome = expressiveMapControlChrome(
             tone = ExpressiveMapChromeTone.PRIMARY_TONAL,
@@ -393,7 +467,8 @@ fun DynamicIslandMorphContainer(
         val colorAnimSpec = if (isReducedMotion) snap<Color>() else tween(durationMillis = 220)
         val floatAnimSpec = if (isReducedMotion) snap<Float>() else tween(durationMillis = 200)
         val useInspectorChrome = isExpanded || hideShellWhenCollapsed
-        val surfaceTopColor by animateColorAsState(
+
+        val surfaceTopColorState = animateColorAsState(
             targetValue = when {
                 isExpressive && useInspectorChrome -> expressiveInspectorChrome.containerColor
                 isExpressive -> expressiveDockChrome.containerColor
@@ -405,7 +480,19 @@ fun DynamicIslandMorphContainer(
             animationSpec = colorAnimSpec,
             label = "island_surface_top",
         )
-        val expressiveBorderColor by animateColorAsState(
+        val surfaceBottomColorState = animateColorAsState(
+            targetValue = when {
+                isExpressive && useInspectorChrome -> expressiveInspectorChrome.containerColor
+                isExpressive -> expressiveDockChrome.containerColor
+                isExpanded && isLightBasemap -> OverlayCardLightBottom
+                isExpanded -> OverlayCardDarkBottom
+                isLightBasemap -> OverlayPillLightMapFill
+                else -> SmokedGlassFill
+            },
+            animationSpec = colorAnimSpec,
+            label = "island_surface_bottom",
+        )
+        val expressiveBorderColorState = animateColorAsState(
             targetValue = if (useInspectorChrome) {
                 expressiveInspectorChrome.borderColor
             } else {
@@ -414,224 +501,414 @@ fun DynamicIslandMorphContainer(
             animationSpec = colorAnimSpec,
             label = "island_expressive_border",
         )
-        val sheenTintColor by animateColorAsState(
+        val sheenTintColorState = animateColorAsState(
             targetValue = when {
                 isExpressive -> accentTint ?: colorScheme.primary
-                isExpanded -> (accentTint ?: Color.White)
+                isExpanded -> accentTint ?: Color.White
                 else -> Color.White
             },
             animationSpec = colorAnimSpec,
             label = "island_sheen_tint",
         )
-        val sheenAlpha by animateFloatAsState(
+        val sheenAlphaState = animateFloatAsState(
             targetValue = when {
                 isExpressive -> 0f
-                isExpanded -> {
-                    if (accentTint != null) {
-                        if (isLightBasemap) 0.17f else 0.13f
-                    } else {
-                        if (isLightBasemap) 0.14f else 0.10f
-                    }
+                isExpanded -> if (accentTint != null) {
+                    if (isLightBasemap) 0.17f else 0.13f
+                } else {
+                    if (isLightBasemap) 0.14f else 0.10f
                 }
                 else -> 0.08f
             },
             animationSpec = floatAnimSpec,
             label = "island_sheen_alpha",
         )
-
-        val surfaceBrush: Brush?
-        val rimBrush: Brush?
-        if (isExpressive) {
-            surfaceBrush = null
-            rimBrush = null
-        } else {
-            val surfaceBottomColor by animateColorAsState(
-                targetValue = when {
-                    isExpanded && isLightBasemap -> OverlayCardLightBottom
-                    isExpanded -> OverlayCardDarkBottom
-                    isLightBasemap -> OverlayPillLightMapFill
-                    else -> SmokedGlassFill
-                },
-                animationSpec = colorAnimSpec,
-                label = "island_surface_bottom",
-            )
-            val rimTopColor by animateColorAsState(
-                targetValue = Color.White.copy(
-                    alpha = if (isExpanded) (if (isLightBasemap) 0.66f else 0.56f) else 0.45f,
-                ),
-                animationSpec = colorAnimSpec,
-                label = "island_rim_top",
-            )
-            val rimMidColor by animateColorAsState(
-                targetValue = when {
-                    isExpanded && accentTint != null -> accentTint.copy(alpha = 0.44f)
-                    else -> Color.White.copy(alpha = if (isExpanded) 0.18f else 0.16f)
-                },
-                animationSpec = colorAnimSpec,
-                label = "island_rim_mid",
-            )
-            val rimBottomColor by animateColorAsState(
-                targetValue = Color.White.copy(
-                    alpha = if (isExpanded) (if (isLightBasemap) 0.24f else 0.28f) else 0.25f,
-                ),
-                animationSpec = colorAnimSpec,
-                label = "island_rim_bottom",
-            )
-            surfaceBrush = remember(surfaceTopColor, surfaceBottomColor) {
-                Brush.verticalGradient(listOf(surfaceTopColor, surfaceBottomColor))
-            }
-            rimBrush = remember(rimTopColor, rimMidColor, rimBottomColor) {
-                Brush.verticalGradient(listOf(rimTopColor, rimMidColor, rimBottomColor))
-            }
-        }
+        val rimTopColorState = animateColorAsState(
+            targetValue = Color.White.copy(
+                alpha = if (isExpanded) (if (isLightBasemap) 0.66f else 0.56f) else 0.45f,
+            ),
+            animationSpec = colorAnimSpec,
+            label = "island_rim_top",
+        )
+        val rimMidColorState = animateColorAsState(
+            targetValue = when {
+                isExpanded && accentTint != null -> accentTint.copy(alpha = 0.44f)
+                else -> Color.White.copy(alpha = if (isExpanded) 0.18f else 0.16f)
+            },
+            animationSpec = colorAnimSpec,
+            label = "island_rim_mid",
+        )
+        val rimBottomColorState = animateColorAsState(
+            targetValue = Color.White.copy(
+                alpha = if (isExpanded) (if (isLightBasemap) 0.24f else 0.28f) else 0.25f,
+            ),
+            animationSpec = colorAnimSpec,
+            label = "island_rim_bottom",
+        )
 
         val shellInteraction = remember { MutableInteractionSource() }
         val minWidthFloor = (dockWidthPx * 0.88f).roundToInt().coerceAtLeast(1)
         val minHeightFloor = (dockHeightPx * 0.84f).roundToInt().coerceAtLeast(1)
         val isShellClickable = !hideShellWhenCollapsed || isExpanded
 
-        val sheenBrush = remember(sheenTintColor, sheenAlpha) {
-            if (sheenAlpha > 0.005f) {
-                Brush.verticalGradient(
-                    colors = listOf(sheenTintColor.copy(alpha = sheenAlpha), Color.Transparent),
-                    endY = 240f,
-                )
-            } else {
-                null
-            }
-        }
-
-        val swipeDragModifier = remember(
-            isExpanded,
-            onSwipeDismiss != null,
-            dismissThresholdPx,
-            flingVelocityThresholdPx,
-            minFlingDragPx,
-            isReducedMotion,
-        ) {
+        val createSwipeDragModifier: () -> Modifier = {
             if (isExpanded && onSwipeDismiss != null) {
-                Modifier.pointerInput(dismissThresholdPx, isReducedMotion) {
-                    var velocityTracker: VelocityTracker? = null
-                    var currentDragY = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = {
-                            isDraggingHandle = true
-                            velocityTracker = VelocityTracker()
-                            currentDragY = dragOffsetY.value.coerceAtLeast(0f)
-                        },
-                        onVerticalDrag = { change, dragAmount ->
-                            change.consume()
-                            val resistance = if (currentDragY > dismissThresholdPx) 0.38f else 0.86f
-                            currentDragY = (currentDragY + dragAmount * resistance).coerceAtLeast(0f)
-                            velocityTracker?.addPosition(change.uptimeMillis, Offset(0f, currentDragY))
-                            scope.launch { dragOffsetY.snapTo(currentDragY) }
-                        },
-                        onDragEnd = {
-                            isDraggingHandle = false
-                            val vy = velocityTracker?.calculateVelocity()?.y ?: 0f
-                            velocityTracker = null
-                            val dragged = currentDragY
-                            val shouldDismiss = dragged >= dismissThresholdPx ||
-                                (vy >= flingVelocityThresholdPx && dragged >= minFlingDragPx)
+                var nodeCoords: LayoutCoordinates? = null
+                Modifier
+                    .onGloballyPositioned { nodeCoords = it }
+                    .pointerInput(Unit) {
+                        var velocityTracker: VelocityTracker? = null
+                        var lastRootPos: Offset? = null
+                        var rawX = 0f
+                        var rawY = 0f
+                        var lastResistanceBucket = 0
+                        var dismissThresholdLocked = false
+
+                        detectDragGestures(
+                            onDragStart = { startLocal ->
+                                if (!latestIsExpanded || latestOnSwipeDismiss == null) return@detectDragGestures
+                                dragSettleJobs.cancelAll()
+                                isDraggingHandle = true
+                                velocityTracker = VelocityTracker()
+                                lastRootPos = nodeCoords?.takeIf { it.isAttached }?.localToRoot(startLocal)
+                                rawX = 0f
+                                rawY = dragYState.floatValue.coerceAtLeast(0f)
+                                lastResistanceBucket = 0
+                                dismissThresholdLocked = false
+                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            },
+                            onDrag = { change, dragAmount ->
+                                if (!latestIsExpanded || latestOnSwipeDismiss == null) return@detectDragGestures
+                                change.consume()
+
+                                val coords = nodeCoords?.takeIf { it.isAttached }
+                                val delta = if (coords != null) {
+                                    val curRoot = coords.localToRoot(change.position)
+                                    val d = lastRootPos?.let { curRoot - it } ?: dragAmount
+                                    lastRootPos = curRoot
+                                    d
+                                } else {
+                                    dragAmount
+                                }
+
+                                val dismissThresh = latestDismissThresholdPx
+                                val maxUpPx = latestMaxUpStretchPx
+                                val maxSidePx = latestMaxSideStretchPx
+
+                                // 1. Vertical axis: free close downward, taut exponential resistance upward
+                                rawY += delta.y
+                                val nextY: Float
+                                val upNorm: Float
+                                if (rawY >= 0f) {
+                                    upNorm = 0f
+                                    nextY = if (rawY <= dismissThresh) {
+                                        rawY * 0.88f
+                                    } else {
+                                        val extra = rawY - dismissThresh
+                                        dismissThresh * 0.88f + extra * 0.34f
+                                    }
+                                } else {
+                                    val rawUp = (-rawY).coerceAtMost(maxUpPx * 4.5f)
+                                    val stretchedUp = maxUpPx * (1f - exp(-rawUp / (maxUpPx * 1.45f)))
+                                    nextY = -stretchedUp
+                                    upNorm = (stretchedUp / maxUpPx).coerceIn(0f, 1f)
+                                }
+
+                                // 2. Horizontal axis: taut exponential resistance in both directions
+                                rawX = (rawX + delta.x).coerceIn(-maxSidePx * 4.5f, maxSidePx * 4.5f)
+                                val rawSideAbs = abs(rawX)
+                                val stretchedSide = maxSidePx * (1f - exp(-rawSideAbs / (maxSidePx * 1.45f)))
+                                val nextX = if (rawX >= 0f) stretchedSide else -stretchedSide
+                                val sideNorm = (stretchedSide / maxSidePx).coerceIn(0f, 1f)
+
+                                // Downward close progress lock tick (measured on actual finger drag so damping never adds hidden travel)
+                                val downProgress = (rawY / dismissThresh).coerceIn(0f, 1f)
+                                if (rawY >= dismissThresh && !dismissThresholdLocked) {
+                                    dismissThresholdLocked = true
+                                    performLightHaptic(view, LightHapticKind.SWITCH_STOP)
+                                } else if (rawY < dismissThresh * 0.82f && dismissThresholdLocked) {
+                                    dismissThresholdLocked = false
+                                }
+
+                                // Combined elastic tension for upward/sideways pull (mirrors onboarding boarding pass)
+                                val tension = hypot(upNorm, sideNorm).coerceIn(0f, 1f)
+                                val resBucket = (tension * 6.5f).toInt()
+                                if (resBucket > lastResistanceBucket && tension > 0.14f && downProgress < 0.12f) {
+                                    lastResistanceBucket = resBucket
+                                    performResistanceCreakHaptic(view, tension)
+                                } else if (resBucket < lastResistanceBucket) {
+                                    lastResistanceBucket = resBucket
+                                }
+
+                                // Direct draw-phase writes: zero coroutine allocations & zero recompositions per touch event
+                                dragXState.floatValue = nextX
+                                dragYState.floatValue = nextY
+                                dragTensionState.floatValue = tension
+                                velocityTracker?.addPosition(change.uptimeMillis, Offset(rawX, rawY))
+                            },
+                            onDragEnd = {
+                                isDraggingHandle = false
+                                lastRootPos = null
+                                val vy = velocityTracker?.calculateVelocity()?.y ?: 0f
+                                velocityTracker = null
+                            val draggedRawY = rawY
+                            val draggedY = dragYState.floatValue
+                            val draggedX = dragXState.floatValue
+                            val tension = dragTensionState.floatValue
+                            val dismissThresh = latestDismissThresholdPx
+                            val reduced = latestIsReducedMotion
+
+                            val shouldDismiss = draggedRawY >= dismissThresh ||
+                                draggedY >= dismissThresh ||
+                                (vy >= latestFlingVelocityPx && (draggedRawY >= latestMinFlingDragPx || draggedY >= latestMinFlingDragPx))
+
+                            dragSettleJobs.cancelAll()
                             if (shouldDismiss) {
                                 performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
                                 latestOnSwipeDismiss?.invoke()
-                            }
-                            if (hideShellWhenCollapsed && shouldDismiss) {
-                                val exitTargetY = maxOf(dragged + 48f, dismissThresholdPx * 1.15f)
-                                scope.launch {
-                                    if (isReducedMotion) {
-                                        dragOffsetY.snapTo(exitTargetY)
-                                    } else {
-                                        dragOffsetY.animateTo(
-                                            targetValue = exitTargetY,
-                                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
-                                        )
+                                if (latestHideShellWhenCollapsed) {
+                                    val exitTargetY = maxOf(draggedY + 48f, dismissThresh * 1.15f)
+                                    dragSettleJobs.y = scope.launch {
+                                        if (reduced) {
+                                            dragYState.floatValue = exitTargetY
+                                        } else {
+                                            animate(
+                                                draggedY,
+                                                exitTargetY,
+                                                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                                            ) { v, _ -> dragYState.floatValue = v }
+                                        }
+                                    }
+                                } else {
+                                    dragSettleJobs.y = scope.launch {
+                                        if (reduced) {
+                                            dragYState.floatValue = 0f
+                                        } else {
+                                            animate(draggedY, 0f, animationSpec = DismissSettleSpring) { v, _ ->
+                                                dragYState.floatValue = v
+                                            }
+                                        }
                                     }
                                 }
+                                dragSettleJobs.x = scope.launch {
+                                    if (reduced) {
+                                        dragXState.floatValue = 0f
+                                    } else {
+                                        animate(draggedX, 0f, animationSpec = DismissSettleSpring) { v, _ ->
+                                            dragXState.floatValue = v
+                                        }
+                                    }
+                                }
+                                dragTensionState.floatValue = 0f
                             } else {
-                                val settleSpec = if (shouldDismiss) {
-                                    spring<Float>(dampingRatio = 0.90f, stiffness = 360f)
-                                } else {
-                                    spring<Float>(dampingRatio = 0.82f, stiffness = 430f)
+                                val wasRubberStretched = tension > 0.14f || abs(draggedX) > 3f || draggedY < -3f
+                                if (wasRubberStretched) {
+                                    performRubberSnapBackHaptic(view, tension.coerceAtLeast(0.18f))
                                 }
-                                scope.launch {
-                                    if (isReducedMotion) {
-                                        dragOffsetY.snapTo(0f)
+                                val reboundSpec = if (wasRubberStretched) ElasticReboundSpring else SoftSettleSpring
+                                dragSettleJobs.x = scope.launch {
+                                    if (reduced) {
+                                        dragXState.floatValue = 0f
                                     } else {
-                                        dragOffsetY.animateTo(0f, animationSpec = settleSpec)
+                                        animate(draggedX, 0f, animationSpec = reboundSpec) { v, _ ->
+                                            dragXState.floatValue = v
+                                        }
+                                    }
+                                }
+                                dragSettleJobs.y = scope.launch {
+                                    if (reduced) {
+                                        dragYState.floatValue = 0f
+                                    } else {
+                                        animate(draggedY, 0f, animationSpec = reboundSpec) { v, _ ->
+                                            dragYState.floatValue = v
+                                        }
+                                    }
+                                }
+                                dragSettleJobs.tension = scope.launch {
+                                    if (reduced) {
+                                        dragTensionState.floatValue = 0f
+                                    } else {
+                                        animate(tension, 0f, animationSpec = reboundSpec) { v, _ ->
+                                            dragTensionState.floatValue = v
+                                        }
                                     }
                                 }
                             }
                         },
-                        onDragCancel = {
-                            isDraggingHandle = false
-                            velocityTracker = null
-                            scope.launch {
-                                if (isReducedMotion) {
-                                    dragOffsetY.snapTo(0f)
-                                } else {
-                                    dragOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 430f))
+                            onDragCancel = {
+                                isDraggingHandle = false
+                                lastRootPos = null
+                                velocityTracker = null
+                                val startX = dragXState.floatValue
+                                val startY = dragYState.floatValue
+                                val startT = dragTensionState.floatValue
+                                val reduced = latestIsReducedMotion
+                                dragSettleJobs.cancelAll()
+                                dragSettleJobs.x = scope.launch {
+                                    if (reduced) {
+                                        dragXState.floatValue = 0f
+                                    } else {
+                                        animate(startX, 0f, animationSpec = SoftSettleSpring) { v, _ ->
+                                            dragXState.floatValue = v
+                                        }
+                                    }
                                 }
-                            }
-                        },
-                    )
-                }
+                                dragSettleJobs.y = scope.launch {
+                                    if (reduced) {
+                                        dragYState.floatValue = 0f
+                                    } else {
+                                        animate(startY, 0f, animationSpec = SoftSettleSpring) { v, _ ->
+                                            dragYState.floatValue = v
+                                        }
+                                    }
+                                }
+                                dragSettleJobs.tension = scope.launch {
+                                    if (reduced) {
+                                        dragTensionState.floatValue = 0f
+                                    } else {
+                                        animate(startT, 0f, animationSpec = SoftSettleSpring) { v, _ ->
+                                            dragTensionState.floatValue = v
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
             } else {
                 Modifier
             }
         }
+        val handleDragModifier = remember(isExpanded, onSwipeDismiss != null) { createSwipeDragModifier() }
+        val headerDragModifier = remember(isExpanded, onSwipeDismiss != null) { createSwipeDragModifier() }
 
         val expressiveShadowPx = with(density) { (if (isExpanded) 16.dp else 11.dp).toPx() }
         val glassShadowPx = with(density) {
             (if (isExpanded) LiquidGlassElevation.DockExpanded else LiquidGlassElevation.DockCollapsed).toPx()
         }
-        Layout(
+        val expressiveBorderWidthPx = with(density) { expressiveInspectorChrome.borderWidth.toPx() }
+        val glassBorderWidthPx = with(density) { 1.2.dp.toPx() }
+        val innerStableConstraints = remember(expandedWidthPx, maxExpandedHeightPx) {
+            Constraints(
+                minWidth = 0,
+                maxWidth = expandedWidthPx,
+                minHeight = 0,
+                maxHeight = maxExpandedHeightPx,
+            )
+        }
+
+        // Outer animated shell: reports animated (currentW, currentH) while passing CONSTANT constraints
+        // to the inner Layout so dock/expanded subtrees are NEVER re-measured on spring frames!
+        Box(
             modifier = Modifier
+                .layout { measurable, _ ->
+                    val placeable = measurable.measure(innerStableConstraints)
+                    val currentW = widthAnim.value.roundToInt().coerceAtLeast(minWidthFloor)
+                    val currentH = heightAnim.value.roundToInt().coerceAtLeast(minHeightFloor)
+                    layout(currentW, currentH) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }
                 .graphicsLayer {
+                    val cornerHalfDp = (cornerRadiusState.value.value.coerceAtLeast(16f) * 2f).roundToInt()
+                    val shellShape = shapeCache.getOrPut(cornerHalfDp) {
+                        RoundedCornerShape((cornerHalfDp / 2f).dp)
+                    }
                     alpha = shellAlphaAnim.value.coerceIn(0f, 1f)
                     shadowElevation = if (isExpressive) expressiveShadowPx else glassShadowPx
                     shape = shellShape
                     clip = true
-                    val dragPx = dragOffsetY.value.coerceAtLeast(0f)
-                    if (dragPx > 0.01f) {
-                        val dragFrac = (dragPx / dismissThresholdPx).coerceIn(0f, 1f)
-                        val dragScale = 1f - 0.04f * dragFrac
-                        translationY = dragPx
-                        scaleX = dragScale
-                        scaleY = dragScale
+
+                    val tx = dragXState.floatValue
+                    val ty = dragYState.floatValue
+                    val tension = dragTensionState.floatValue
+                    if (abs(tx) > 0.01f || abs(ty) > 0.01f) {
+                        translationX = tx
+                        translationY = ty
                         transformOrigin = TransformOrigin(0.5f, 1f)
+                        if (ty > 0.01f) {
+                            val dragFrac = (ty / dismissThresholdPx).coerceIn(0f, 1f)
+                            val dragScale = 1f - 0.04f * dragFrac
+                            scaleX = dragScale
+                            scaleY = dragScale
+                        } else if (!isReducedMotion && tension > 0.005f) {
+                            val upNorm = ((-ty) / maxUpStretchPx).coerceIn(0f, 1f)
+                            val sideNorm = (tx / maxSideStretchPx).coerceIn(-1f, 1f)
+                            scaleX = 1f - upNorm * 0.018f + abs(sideNorm) * 0.014f
+                            scaleY = 1f + upNorm * 0.022f - abs(sideNorm) * 0.010f
+                            rotationX = upNorm * 3.8f
+                            rotationY = sideNorm * 3.4f
+                            cameraDistance = 18f * density.density
+                        }
                     }
                 }
-                .then(
+                .drawBehind {
+                    val crPx = cornerRadiusState.value.toPx().coerceAtLeast(0f)
+                    val cr = CornerRadius(crPx, crPx)
                     if (isExpressive) {
-                        Modifier.background(surfaceTopColor)
-                    } else {
-                        Modifier.background(surfaceBrush!!)
-                    },
-                )
-                .then(
-                    if (sheenBrush != null) {
-                        Modifier.background(sheenBrush)
-                    } else {
-                        Modifier
-                    },
-                )
-                .then(
-                    when {
-                        isExpressive -> Modifier.border(
-                            width = expressiveInspectorChrome.borderWidth,
-                            color = expressiveBorderColor,
-                            shape = shellShape,
+                        drawRoundRect(
+                            color = surfaceTopColorState.value,
+                            cornerRadius = cr,
                         )
-                        rimBrush != null -> Modifier.border(
-                            width = 1.2.dp,
-                            brush = rimBrush,
-                            shape = shellShape,
+                        val strokePx = expressiveBorderWidthPx
+                        val half = strokePx * 0.5f
+                        drawRoundRect(
+                            color = expressiveBorderColorState.value,
+                            topLeft = Offset(half, half),
+                            size = Size(
+                                (size.width - strokePx).coerceAtLeast(0f),
+                                (size.height - strokePx).coerceAtLeast(0f),
+                            ),
+                            cornerRadius = CornerRadius(
+                                (crPx - half).coerceAtLeast(0f),
+                                (crPx - half).coerceAtLeast(0f),
+                            ),
+                            style = Stroke(width = strokePx),
                         )
-                        else -> Modifier
-                    },
-                )
+                    } else {
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(surfaceTopColorState.value, surfaceBottomColorState.value),
+                                startY = 0f,
+                                endY = size.height.coerceAtLeast(1f),
+                            ),
+                            cornerRadius = cr,
+                        )
+                        val sAlpha = sheenAlphaState.value
+                        if (sAlpha > 0.005f) {
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(sheenTintColorState.value.copy(alpha = sAlpha), Color.Transparent),
+                                    startY = 0f,
+                                    endY = 240f.coerceAtMost(size.height.coerceAtLeast(1f)),
+                                ),
+                                cornerRadius = cr,
+                            )
+                        }
+                        val strokePx = glassBorderWidthPx
+                        val half = strokePx * 0.5f
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    rimTopColorState.value,
+                                    rimMidColorState.value,
+                                    rimBottomColorState.value,
+                                ),
+                                startY = 0f,
+                                endY = size.height.coerceAtLeast(1f),
+                            ),
+                            topLeft = Offset(half, half),
+                            size = Size(
+                                (size.width - strokePx).coerceAtLeast(0f),
+                                (size.height - strokePx).coerceAtLeast(0f),
+                            ),
+                            cornerRadius = CornerRadius(
+                                (crPx - half).coerceAtLeast(0f),
+                                (crPx - half).coerceAtLeast(0f),
+                            ),
+                            style = Stroke(width = strokePx),
+                        )
+                    }
+                }
                 .then(
                     if (isShellClickable) {
                         Modifier.clickable(
@@ -643,159 +920,167 @@ fun DynamicIslandMorphContainer(
                         Modifier
                     },
                 ),
-            content = {
-                if (dockContent != null) {
-                    Box(
-                        modifier = Modifier
-                            .layoutId("dock")
-                            .graphicsLayer {
-                                val dockAlpha = dockAlphaAnim.value.coerceIn(0f, 1f)
-                                val dockScale = 0.88f + 0.12f * dockAlpha
-                                alpha = dockAlpha
-                                scaleX = dockScale
-                                scaleY = dockScale
-                                transformOrigin = TransformOrigin(0.5f, 0.5f)
-                            },
-                    ) {
-                        dockContent(!isExpanded)
-                    }
-                }
-
-                if (keepExpandedContentMounted) {
-                    val originX = when (horizontalAnchor) {
-                        Alignment.End -> 0.84f
-                        Alignment.Start -> 0.16f
-                        else -> 0.5f
-                    }
-                    val originY = if (isExpanded) 0.16f else 0.70f
-                    Box(
-                        modifier = Modifier
-                            .layoutId("expanded")
-                            .graphicsLayer {
-                                val inspectorAlpha = inspectorAlphaAnim.value.coerceIn(0f, 1f)
-                                val inspectorScale = if (isExpanded) {
-                                    0.93f + 0.07f * inspectorAlpha
-                                } else {
-                                    0.88f + 0.12f * inspectorAlpha
-                                }
-                                alpha = inspectorAlpha
-                                scaleX = inspectorScale
-                                scaleY = inspectorScale
-                                transformOrigin = TransformOrigin(originX, originY)
-                            },
-                    ) {
-                        CompositionLocalProvider(LocalDynamicIslandHeaderDragModifier provides swipeDragModifier) {
-                            if (onSwipeDismiss != null) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    val handleWidth: Dp
-                                    val handleColor: Color
-                                    if (isExpressive) {
-                                        handleWidth = 40.dp
-                                        handleColor = if (accentTint != null) {
-                                            lerp(
-                                                colorScheme.onSurfaceVariant,
-                                                sheenTintColor,
-                                                0.58f,
-                                            ).copy(alpha = 0.72f)
-                                        } else {
-                                            colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
-                                        }
+        ) {
+            Layout(
+                content = {
+                    if (dockContent != null) {
+                        Box(
+                            modifier = Modifier
+                                .layoutId("dock")
+                                .graphicsLayer {
+                                    val curW = widthAnim.value
+                                    val curH = heightAnim.value
+                                    translationX = (curW - dockWidthPx) * 0.5f
+                                    translationY = if (curH >= dockHeightPx) {
+                                        curH - dockHeightPx
                                     } else {
-                                        val glassHandleWidth by animateDpAsState(
-                                            targetValue = if (isDraggingHandle) 48.dp else 36.dp,
-                                            animationSpec = if (isReducedMotion) snap() else liquidGlassFastSpec(),
-                                            label = "island_glass_handle_width",
-                                        )
-                                        val glassHandleColor by animateColorAsState(
-                                            targetValue = when {
-                                                isDraggingHandle -> Color.White.copy(alpha = 0.78f)
-                                                isLightBasemap -> Color.White.copy(alpha = 0.46f)
-                                                else -> Color.White.copy(alpha = 0.34f)
-                                            },
-                                            animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(160),
-                                            label = "island_glass_handle_color",
-                                        )
-                                        handleWidth = glassHandleWidth
-                                        handleColor = glassHandleColor
+                                        (curH - dockHeightPx) * 0.5f
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(swipeDragModifier)
-                                            .padding(top = 8.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
+                                    val dockAlpha = dockAlphaAnim.value.coerceIn(0f, 1f)
+                                    val dockScale = 0.88f + 0.12f * dockAlpha
+                                    alpha = dockAlpha
+                                    scaleX = dockScale
+                                    scaleY = dockScale
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                },
+                        ) {
+                            dockContent(!isExpanded)
+                        }
+                    }
+
+                    if (keepExpandedContentMounted) {
+                        val originX = when (horizontalAnchor) {
+                            Alignment.End -> 0.84f
+                            Alignment.Start -> 0.16f
+                            else -> 0.5f
+                        }
+                        val originY = if (isExpanded) 0.16f else 0.70f
+                        Box(
+                            modifier = Modifier
+                                .layoutId("expanded")
+                                .graphicsLayer {
+                                    val curW = widthAnim.value
+                                    translationX = when (horizontalAnchor) {
+                                        Alignment.End -> curW - expandedWidthPx
+                                        Alignment.Start -> 0f
+                                        else -> (curW - expandedWidthPx) * 0.5f
+                                    }
+                                    val inspectorAlpha = inspectorAlphaAnim.value.coerceIn(0f, 1f)
+                                    val inspectorScale = if (isExpanded) {
+                                        0.93f + 0.07f * inspectorAlpha
+                                    } else {
+                                        0.88f + 0.12f * inspectorAlpha
+                                    }
+                                    alpha = inspectorAlpha
+                                    scaleX = inspectorScale
+                                    scaleY = inspectorScale
+                                    transformOrigin = TransformOrigin(originX, originY)
+                                },
+                        ) {
+                            CompositionLocalProvider(LocalDynamicIslandHeaderDragModifier provides headerDragModifier) {
+                                if (onSwipeDismiss != null) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        val handleWidth: Dp
+                                        val handleColor: Color
+                                        if (isExpressive) {
+                                            handleWidth = 40.dp
+                                            handleColor = if (accentTint != null) {
+                                                lerp(
+                                                    colorScheme.onSurfaceVariant,
+                                                    sheenTintColorState.value,
+                                                    0.58f,
+                                                ).copy(alpha = 0.72f)
+                                            } else {
+                                                colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                                            }
+                                        } else {
+                                            val glassHandleWidth by animateDpAsState(
+                                                targetValue = if (isDraggingHandle) 48.dp else 36.dp,
+                                                animationSpec = if (isReducedMotion) snap() else liquidGlassFastSpec(),
+                                                label = "island_glass_handle_width",
+                                            )
+                                            val glassHandleColor by animateColorAsState(
+                                                targetValue = when {
+                                                    isDraggingHandle -> Color.White.copy(alpha = 0.78f)
+                                                    isLightBasemap -> Color.White.copy(alpha = 0.46f)
+                                                    else -> Color.White.copy(alpha = 0.34f)
+                                                },
+                                                animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(160),
+                                                label = "island_glass_handle_color",
+                                            )
+                                            handleWidth = glassHandleWidth
+                                            handleColor = glassHandleColor
+                                        }
+                                        // Generous invisible grab strip around the visual handle pill
                                         Box(
                                             modifier = Modifier
-                                                .width(handleWidth)
-                                                .height(4.dp)
-                                                .background(
-                                                    color = handleColor,
-                                                    shape = CircleShape,
-                                                ),
-                                        )
+                                                .fillMaxWidth()
+                                                .then(handleDragModifier)
+                                                .padding(top = 8.dp, bottom = 6.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(handleWidth)
+                                                    .height(4.dp)
+                                                    .graphicsLayer {
+                                                        val t = dragTensionState.floatValue
+                                                        if (!isReducedMotion && t > 0.01f) {
+                                                            scaleX = 1f + t * 0.28f
+                                                            alpha = (0.85f + t * 0.15f).coerceIn(0f, 1f)
+                                                        }
+                                                    }
+                                                    .background(
+                                                        color = handleColor,
+                                                        shape = CircleShape,
+                                                    ),
+                                            )
+                                        }
+                                        expandedContent()
                                     }
+                                } else {
                                     expandedContent()
                                 }
-                            } else {
-                                expandedContent()
                             }
                         }
                     }
+                },
+            ) { measurables, _ ->
+                val dockMeasurable = measurables.firstOrNull { it.layoutId == "dock" }
+                val expandedMeasurable = measurables.firstOrNull { it.layoutId == "expanded" }
+
+                val dockPlaceable = dockMeasurable?.measure(
+                    Constraints.fixed(dockWidthPx, dockHeightPx),
+                )
+                val expandedPlaceable = expandedMeasurable?.measure(
+                    Constraints(
+                        minWidth = expandedWidthPx,
+                        maxWidth = expandedWidthPx,
+                        minHeight = 0,
+                        maxHeight = maxExpandedHeightPx,
+                    ),
+                )
+
+                val desiredW = if (isExpanded) expandedWidthPx else dockWidthPx
+                val desiredH = if (isExpanded && expandedPlaceable != null) {
+                    expandedPlaceable.height.coerceAtLeast(dockHeightPx)
+                } else {
+                    dockHeightPx
                 }
-            },
-        ) { measurables, _ ->
-            val dockMeasurable = measurables.firstOrNull { it.layoutId == "dock" }
-            val expandedMeasurable = measurables.firstOrNull { it.layoutId == "expanded" }
 
-            val dockPlaceable = dockMeasurable?.measure(
-                Constraints.fixed(dockWidthPx, dockHeightPx),
-            )
-            val expandedPlaceable = expandedMeasurable?.measure(
-                Constraints(
-                    minWidth = expandedWidthPx,
-                    maxWidth = expandedWidthPx,
-                    minHeight = 0,
-                    maxHeight = maxExpandedHeightPx,
-                ),
-            )
-
-            val desiredW = if (isExpanded) expandedWidthPx else dockWidthPx
-            val desiredH = if (isExpanded && expandedPlaceable != null) {
-                expandedPlaceable.height.coerceAtLeast(dockHeightPx)
-            } else {
-                dockHeightPx
-            }
-
-            val nextTarget = DynamicIslandTargetSize(
-                widthPx = desiredW,
-                heightPx = desiredH,
-                isExpanded = isExpanded,
-            )
-            if (targetSizeFlow.value != nextTarget) {
-                targetSizeFlow.value = nextTarget
-            }
-
-            val currentW = widthAnim.value.roundToInt().coerceAtLeast(minWidthFloor)
-            val currentH = heightAnim.value.roundToInt().coerceAtLeast(minHeightFloor)
-
-            layout(currentW, currentH) {
-                if (dockPlaceable != null && (dockAlphaAnim.value > 0.01f || !isExpanded)) {
-                    val dockX = (currentW - dockPlaceable.width) / 2
-                    val dockY = if (currentH >= dockPlaceable.height) {
-                        currentH - dockPlaceable.height
-                    } else {
-                        (currentH - dockPlaceable.height) / 2
-                    }
-                    dockPlaceable.placeRelative(dockX, dockY)
+                val nextTarget = DynamicIslandTargetSize(
+                    widthPx = desiredW,
+                    heightPx = desiredH,
+                    isExpanded = isExpanded,
+                )
+                if (lastTargetHolder.target != nextTarget) {
+                    lastTargetHolder.target = nextTarget
+                    targetSizeFlow.value = nextTarget
                 }
-                if (expandedPlaceable != null && (inspectorAlphaAnim.value > 0.01f || isExpanded)) {
-                    val expX = when (horizontalAnchor) {
-                        Alignment.End -> currentW - expandedPlaceable.width
-                        Alignment.Start -> 0
-                        else -> (currentW - expandedPlaceable.width) / 2
-                    }
-                    expandedPlaceable.placeRelative(expX, 0)
+
+                layout(expandedWidthPx, maxExpandedHeightPx) {
+                    dockPlaceable?.placeRelative(0, 0)
+                    expandedPlaceable?.placeRelative(0, 0)
                 }
             }
         }

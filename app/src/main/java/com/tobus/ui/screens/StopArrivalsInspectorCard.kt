@@ -287,12 +287,7 @@ internal fun SelectedStopArrivalsCard(
                 },
         ) {
             Column(
-                modifier = Modifier.padding(
-                    start = 15.dp,
-                    end = 10.dp,
-                    top = 10.dp,
-                    bottom = 14.dp,
-                ),
+                modifier = Modifier.padding(bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 StopArrivalsCardHeader(
@@ -320,8 +315,6 @@ internal fun SelectedStopArrivalsCard(
                     playHeaderButtonHaptics = playHeaderButtonHaptics,
                     expandedTouchTargets = headerTouchTargets,
                 )
-            Spacer(modifier = Modifier.height(if (ToBusThemeTokens.isExpressive) 14.dp else 11.dp))
-
             // Grouped arrivals content (one crisp card per line with time + minutes + Live/Stimato)
             val stopContentState = when {
                 isLoading && groupedLines.isEmpty() -> "loading"
@@ -331,6 +324,7 @@ internal fun SelectedStopArrivalsCard(
             val isBodyReducedMotion = LocalToBusReducedMotion.current
             AnimatedContent(
                 targetState = stopContentState,
+                modifier = Modifier.padding(start = 15.dp, end = 10.dp),
                 transitionSpec = {
                     if (isBodyReducedMotion) {
                         EnterTransition.None togetherWith ExitTransition.None
@@ -848,7 +842,12 @@ private fun StopArrivalsCardHeader(
         modifier = Modifier
             .fillMaxWidth()
             .then(headerDragModifier)
-            .padding(end = 2.dp),
+            .padding(
+                start = 15.dp,
+                end = 12.dp,
+                top = 10.dp,
+                bottom = if (isExpressiveHeader) 14.dp else 11.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.testTag("selected_stop_icon_badge")) {
