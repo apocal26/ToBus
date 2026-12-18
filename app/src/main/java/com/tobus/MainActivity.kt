@@ -782,7 +782,7 @@ private fun ToBusApp(
             )
             val leftRailClearance = if (useNavigationRail) 112.dp else 0.dp
 
-            val toastAtTop = !useNavigationRail && (isInspectingMapPopup || currentTab != AppDestination.MAP)
+            val toastAtTop = !useNavigationRail && isInspectingMapPopup
             val renderToastPill: @Composable (String) -> Unit = { message ->
                 val isExpressive = ToBusThemeTokens.isExpressive
                 val isReducedMotion = LocalToBusReducedMotion.current

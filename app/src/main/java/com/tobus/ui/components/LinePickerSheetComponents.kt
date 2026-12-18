@@ -1065,7 +1065,7 @@ private fun GlassLineTile(
         isNonLiveLine -> styleCache.dotNonLive
         else -> styleCache.dotZero
     }
-    val titleText = if (isSelected && !isReorderMode) "${summary.lineCode} ✓" else summary.lineCode
+    val titleText = summary.lineCode
     val titleColor = when {
         isBeingReordered -> styleCache.titleReordering
         isSelected -> styleCache.titleSelected
@@ -1195,6 +1195,18 @@ private fun GlassLineTile(
                         )
                     }
                     .padding(start = 10.dp),
+            )
+        }
+
+        if (isSelected && !isReorderMode) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = titleColor,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 8.dp, start = 8.dp)
+                    .size(14.dp),
             )
         }
 

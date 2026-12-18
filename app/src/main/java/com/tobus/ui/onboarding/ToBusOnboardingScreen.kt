@@ -554,16 +554,16 @@ private fun OnboardingTopBar(
     val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
 
-    Row(
+    Box(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
         if (currentStep > 0 && !isValidated) {
             val backInteraction = remember { MutableInteractionSource() }
             val backDesc = tr("Torna al passo precedente", "Go to previous step")
             Box(
                 modifier = Modifier
+                    .align(Alignment.CenterStart)
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics {
                         role = Role.Button
@@ -664,6 +664,7 @@ private fun OnboardingTopBar(
         val skipInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
+                .align(Alignment.CenterEnd)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .semantics(mergeDescendants = true) { role = Role.Button }
                 .glassInteractive(
@@ -1150,7 +1151,7 @@ private fun OnboardingContinuousHeroStage(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         OnboardingValidatorDragHint(
                             controller = validatorController,
                             isReducedMotion = isReducedMotion,

@@ -556,7 +556,11 @@ private fun StopSearchFilterBar(
         if (cleanLine.isNotEmpty()) {
             item(key = "filter_active_line") {
                 StopFilterGlassChip(
-                    label = tr("Solo L.$cleanLine", "Line $cleanLine only"),
+                    label = if (cleanLine.equals("METRO", ignoreCase = true) || cleanLine.equals("M1", ignoreCase = true)) {
+                        tr("Solo $cleanLine", "$cleanLine only")
+                    } else {
+                        tr("Solo L.$cleanLine", "Line $cleanLine only")
+                    },
                     icon = ToBusIcons.vehicleForLine(cleanLine),
                     selected = activeFilter == StopSearchFilterMode.ACTIVE_LINE,
                     accentColor = primaryAccent,
@@ -1097,7 +1101,11 @@ private fun StopSearchEmptyOrRecoveryState(
             }
 
             val filterLabel = when (activeFilter) {
-                StopSearchFilterMode.ACTIVE_LINE -> tr("Solo L.$selectedLine", "Line $selectedLine only")
+                StopSearchFilterMode.ACTIVE_LINE -> if (selectedLine.equals("METRO", ignoreCase = true) || selectedLine.equals("M1", ignoreCase = true)) {
+                    tr("Solo $selectedLine", "$selectedLine only")
+                } else {
+                    tr("Solo L.$selectedLine", "Line $selectedLine only")
+                }
                 StopSearchFilterMode.FAVORITE_LINES -> tr("Le mie linee", "My lines")
                 StopSearchFilterMode.NEARBY -> tr("Più vicine", "Nearest")
                 StopSearchFilterMode.ALL -> ""

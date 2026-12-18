@@ -796,18 +796,11 @@ fun DynamicIslandMorphContainer(
             )
         }
 
-        // Outer animated shell: reports animated (currentW, currentH) while passing CONSTANT constraints
-        // to the inner Layout so dock/expanded subtrees are NEVER re-measured on spring frames!
+        // Outer animated shell: Box receives exact animated (currentW, currentH) from the .layout
+        // modifier on the inner Layout, so shadow, clip, border, background and hit-testing always match
+        // the morphing pill while dock/expanded subtrees keep CONSTANT constraints (zero re-measure!).
         Box(
             modifier = Modifier
-                .layout { measurable, _ ->
-                    val placeable = measurable.measure(innerStableConstraints)
-                    val currentW = widthAnim.value.roundToInt().coerceAtLeast(minWidthFloor)
-                    val currentH = heightAnim.value.roundToInt().coerceAtLeast(minHeightFloor)
-                    layout(currentW, currentH) {
-                        placeable.placeRelative(0, 0)
-                    }
-                }
                 .graphicsLayer {
                     val cornerHalfDp = (cornerRadiusState.value.value.coerceAtLeast(16f) * 2f).roundToInt()
                     val shellShape = shapeCache.getOrPut(cornerHalfDp) {
@@ -922,6 +915,14 @@ fun DynamicIslandMorphContainer(
                 ),
         ) {
             Layout(
+                modifier = Modifier.layout { measurable, _ ->
+                    val placeable = measurable.measure(innerStableConstraints)
+                    val currentW = widthAnim.value.roundToInt().coerceAtLeast(minWidthFloor)
+                    val currentH = heightAnim.value.roundToInt().coerceAtLeast(minHeightFloor)
+                    layout(currentW, currentH) {
+                        placeable.placeRelative(0, 0)
+                    }
+                },
                 content = {
                     if (dockContent != null) {
                         Box(

@@ -1423,7 +1423,7 @@ internal fun TurinBoardingPassCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = if (isCompact) 42.dp else 48.dp)
+                        .padding(top = if (isCompact) 48.dp else 54.dp)
                         .graphicsLayer {
                             val p = stampProgress.value
                             val stampScale = (2.35f - (1.35f * p)).coerceAtLeast(0.88f)

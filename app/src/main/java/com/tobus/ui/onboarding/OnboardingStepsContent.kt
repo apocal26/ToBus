@@ -625,7 +625,7 @@ internal fun OnboardingLinesStepContent(
         catalogCodes.forEach { pool.add(it) }
 
         val list = if (canonicalQuery.isEmpty()) {
-            pool.take(18)
+            pool.take(16)
         } else {
             val matches = pool.filter { code ->
                 code.contains(canonicalQuery, ignoreCase = true)

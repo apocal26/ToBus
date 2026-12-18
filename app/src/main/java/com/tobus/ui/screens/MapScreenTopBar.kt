@@ -485,7 +485,7 @@ Column(
                                     !uiState.settings.hasSelectedLine -> tr("Scegli una linea", "Select a line")
                                     uiState.isLoadingFeed -> tr("Connessione…", "Connecting…")
                                     isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
-                                        tr("Orari stimati", "Scheduled")
+                                        tr("Orari", "Schedule")
                                     uiState.lineVehicles.isEmpty() ->
                                         if (isSelectedTramLine) tr("Nessun tram", "No trams") else tr("Nessun mezzo", "No buses")
                                     activeReliableCount == 0 && depotCount > 0 -> tr("$depotCount in deposito", "$depotCount in depot")

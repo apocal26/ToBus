@@ -1436,7 +1436,11 @@ internal fun OnboardingLiveAlertsStepContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (allReady) Icons.Rounded.Check else ToBusIcons.Schedule,
+                        imageVector = when {
+                            allReady -> Icons.Rounded.Check
+                            !notificationsGranted -> ToBusIcons.NotificationsActive
+                            else -> ToBusIcons.Schedule
+                        },
                         contentDescription = null,
                         tint = if (allReady) liveEmerald else secondaryAccent,
                         modifier = Modifier.size(18.dp),
