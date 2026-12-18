@@ -825,6 +825,13 @@ internal fun TurinBoardingPassCard(
     val routeDir0Color = Color(routePalette.primaryArgb)
     val routeDir1Color = Color(routePalette.secondaryArgb)
     val cardHeight = if (isCompact) 182.dp else 224.dp
+    val ticketBgBrush = remember(ticketBgTop, ticketBgBottom) {
+        Brush.linearGradient(
+            colors = listOf(ticketBgTop, ticketBgBottom),
+            start = Offset(0f, 0f),
+            end = Offset(900f, 700f),
+        )
+    }
 
     fun computeRotX(): Float {
         if (isReducedMotion) return 0f
@@ -905,13 +912,7 @@ internal fun TurinBoardingPassCard(
                 spotColor = if (isValidated) liveEmerald.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.65f),
             )
             .clip(ticketShape)
-            .background(
-                brush = Brush.linearGradient(
-                    colors = listOf(ticketBgTop, ticketBgBottom),
-                    start = Offset(0f, 0f),
-                    end = Offset(900f, 700f),
-                ),
-            )
+            .background(brush = ticketBgBrush)
             .drawBehind {
                 val pointerDown = isPointerDownState.value
                 val phase = ambientPhaseState.value
@@ -960,51 +961,53 @@ internal fun TurinBoardingPassCard(
                     width = if (isValidated) 1.85.dp.toPx() else 1.25.dp.toPx(),
                 )
                 val activeStroke = Stroke(width = 1.85.dp.toPx())
+                val validatedRimBrush = Brush.linearGradient(
+                    colors = listOf(
+                        liveEmerald.copy(alpha = 0.95f),
+                        Color.White.copy(alpha = 0.72f),
+                        liveEmerald.copy(alpha = 0.82f),
+                    ),
+                    start = Offset(-size.width * 0.35f, 0f),
+                    end = Offset(size.width * 1.35f, size.height),
+                )
+                val expressiveRimBrush = Brush.linearGradient(
+                    colors = listOf(
+                        colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.78f else 0.92f),
+                        colorScheme.primary.copy(alpha = 0.56f),
+                        colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.55f else 0.80f),
+                    ),
+                    start = Offset(-size.width * 0.35f, 0f),
+                    end = Offset(size.width * 1.35f, size.height),
+                )
+                val glassRimBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.58f),
+                        primaryAccent.copy(alpha = 0.46f),
+                        secondaryAccent.copy(alpha = 0.30f),
+                        Color.White.copy(alpha = 0.24f),
+                    ),
+                    start = Offset(-size.width * 0.35f, 0f),
+                    end = Offset(size.width * 1.35f, size.height),
+                )
                 onDrawWithContent {
                     drawContent()
                     val pointerDown = isPointerDownState.value
                     val phase = ambientPhaseState.value
                     val ambientWave = if (isReducedMotion) 0.35f else (sin(phase) + 1f) * 0.5f
-                    val tilt = deviceTiltState.value
-                    val activeSheenX = if (pointerDown) {
-                        sheenBiasXState.floatValue
-                    } else {
-                        (0.5f + tilt.x * 0.42f + (ambientWave - 0.5f) * 0.34f).coerceIn(0.05f, 0.95f)
-                    }
-                    val rimShift = (activeSheenX - 0.5f) * size.width * 0.65f
                     val borderBrush = when {
-                        isValidated -> Brush.linearGradient(
-                            colors = listOf(
-                                liveEmerald.copy(alpha = 0.95f),
-                                Color.White.copy(alpha = 0.65f),
-                                liveEmerald.copy(alpha = 0.82f),
-                            ),
-                            start = Offset(rimShift, 0f),
-                            end = Offset(size.width + rimShift, size.height),
-                        )
-                        isExpressive -> Brush.linearGradient(
-                            colors = listOf(
-                                colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.78f else 0.92f),
-                                colorScheme.primary.copy(alpha = if (pointerDown) 0.62f else 0.42f),
-                                colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.55f else 0.80f),
-                            ),
-                            start = Offset(rimShift, 0f),
-                            end = Offset(size.width + rimShift, size.height),
-                        )
-                        else -> Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (pointerDown) 0.65f else 0.46f),
-                                primaryAccent.copy(alpha = if (pointerDown) 0.52f else 0.34f),
-                                secondaryAccent.copy(alpha = 0.28f),
-                                Color.White.copy(alpha = 0.22f),
-                            ),
-                            start = Offset(rimShift, 0f),
-                            end = Offset(size.width + rimShift, size.height),
-                        )
+                        isValidated -> validatedRimBrush
+                        isExpressive -> expressiveRimBrush
+                        else -> glassRimBrush
+                    }
+                    val rimAlpha = when {
+                        isValidated || pointerDown -> 1f
+                        isReducedMotion -> 0.88f
+                        else -> 0.72f + 0.28f * ambientWave
                     }
                     drawPath(
                         path = outlinePath,
                         brush = borderBrush,
+                        alpha = rimAlpha,
                         style = if (isValidated || pointerDown) activeStroke else borderStroke,
                     )
                 }
@@ -1027,23 +1030,39 @@ internal fun TurinBoardingPassCard(
                         }
                         alpha = 1f - tp * 0.42f
                     }
-                    .drawWithContent {
-                        drawContent()
-                        val tp = tuckedProgressState.value
-                        if (tp > 0.01f) {
-                            val edgeAlpha = 1f - tp
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    colorStops = arrayOf(
-                                        0.0f to Color.Black,
-                                        0.48f to Color.Black,
-                                        0.78f to Color.Black.copy(alpha = (0.34f + 0.66f * edgeAlpha).coerceIn(0f, 1f)),
-                                        0.95f to Color.Black.copy(alpha = edgeAlpha),
-                                        1.0f to Color.Black.copy(alpha = edgeAlpha),
+                    .drawWithCache {
+                        val fullyTuckedMaskBrush = Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Black,
+                                0.48f to Color.Black,
+                                0.78f to Color.Black.copy(alpha = 0.34f),
+                                0.95f to Color.Transparent,
+                                1.0f to Color.Transparent,
+                            ),
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            val tp = tuckedProgressState.value
+                            if (tp >= 0.995f) {
+                                drawRect(
+                                    brush = fullyTuckedMaskBrush,
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            } else if (tp > 0.01f) {
+                                val edgeAlpha = (1f - tp).coerceIn(0f, 1f)
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color.Black,
+                                            0.48f to Color.Black,
+                                            0.78f to Color.Black.copy(alpha = (0.34f + 0.66f * edgeAlpha).coerceIn(0f, 1f)),
+                                            0.95f to Color.Black.copy(alpha = edgeAlpha),
+                                            1.0f to Color.Black.copy(alpha = edgeAlpha),
+                                        ),
                                     ),
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
                         }
                     }
                     .padding(horizontal = 20.dp, vertical = if (isCompact) 13.dp else 16.dp),
@@ -1505,14 +1524,16 @@ private fun TurinTicketBackFace(
     formattedDate: String,
     modifier: Modifier = Modifier,
 ) {
-    val stripeBrush = Brush.horizontalGradient(
-        colors = listOf(
-            Color(0xFF0A0E17),
-            Color(0xFF1E293B),
-            primaryAccent.copy(alpha = 0.32f),
-            Color(0xFF0F172A),
-        ),
-    )
+    val stripeBrush = remember(primaryAccent) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                Color(0xFF0A0E17),
+                Color(0xFF1E293B),
+                primaryAccent.copy(alpha = 0.32f),
+                Color(0xFF0F172A),
+            ),
+        )
+    }
     Column(
         modifier = modifier.padding(vertical = if (isCompact) 12.dp else 14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -1561,8 +1582,8 @@ private fun TurinTicketBackFace(
                 }
                 Text(
                     text = tr(
-                        "Rete urbana e suburbana · Tocca per tornare al fronte.",
-                        "Urban & suburban transit · Tap to flip back.",
+                        "Rete urbana e suburbana di Torino · Pass digitale dimostrativo",
+                        "Turin urban & suburban transit · Digital demo pass",
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = ticketTextSecondary,

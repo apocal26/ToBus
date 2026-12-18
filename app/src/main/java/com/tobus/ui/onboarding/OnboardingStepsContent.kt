@@ -43,6 +43,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -88,6 +90,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -95,6 +98,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -177,7 +181,7 @@ internal fun OnboardingWelcomeStepContent(
                 icon = ToBusIcons.DirectionsBus,
                 accent = primaryAccent,
                 title = tr("Mezzi live su mappa", "Live vehicles on map"),
-                subtitle = tr("Posizione GPS, capolinea e affollamento", "GPS position, terminus & crowding"),
+                subtitle = tr("Più fonti live, capolinea e capienza", "Multi-source live GPS & crowding"),
                 isExpressive = isExpressive,
                 isReducedMotion = isReducedMotion,
                 containerColor = if (isExpressive) colorScheme.surfaceContainerLow else GlassCardFill,
@@ -590,6 +594,7 @@ internal fun OnboardingLinesStepContent(
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val liveEmerald = ToBusThemeTokens.liveEmerald
     val isReducedMotion = LocalToBusReducedMotion.current
+    val focusManager = LocalFocusManager.current
 
     var query by remember { mutableStateOf("") }
 
@@ -632,11 +637,7 @@ internal fun OnboardingLinesStepContent(
                     { it },
                 ),
             )
-            if (matches.isEmpty() && canonicalQuery.length <= 6 && canonicalQuery.all { it.isLetterOrDigit() }) {
-                listOf(canonicalQuery)
-            } else {
-                matches.take(18)
-            }
+            matches.take(18)
         }
         list
     }
@@ -676,8 +677,8 @@ internal fun OnboardingLinesStepContent(
         }
         Text(
             text = tr(
-                "Tocca le linee che prendi più spesso: le stampiamo sul pass e la prima si apre subito sulla mappa.",
-                "Tap the lines you ride most: we'll print them on your pass and open the first one on the map.",
+                "Tocca le linee che prendi più spesso: le stampiamo sul pass e partiamo dalla tua preferita.",
+                "Tap the lines you ride most: we'll print them on your pass and start from your favorite.",
             ),
             style = MaterialTheme.typography.bodySmall,
             color = TextSubtitle,
@@ -700,7 +701,7 @@ internal fun OnboardingLinesStepContent(
                         Modifier.border(1.dp, GlassPillBorder, searchShape)
                     },
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(start = 14.dp, end = if (query.isNotEmpty()) 4.dp else 14.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -724,6 +725,8 @@ internal fun OnboardingLinesStepContent(
                     value = query,
                     onValueChange = { if (it.length <= 10) query = it },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         color = TextPrimary,
                         fontWeight = FontWeight.SemiBold,
@@ -738,7 +741,7 @@ internal fun OnboardingLinesStepContent(
                 val clearInt = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(48.dp)
                         .glassInteractive(clearInt, enableHoverScale = false) { query = "" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -753,6 +756,17 @@ internal fun OnboardingLinesStepContent(
         }
 
         // Tactile line picker FlowRow
+        if (displayedLines.isEmpty()) {
+            Text(
+                text = tr(
+                    "Nessuna linea trovata per \"$query\"",
+                    "No line found for \"$query\"",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            )
+        } else {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -844,6 +858,7 @@ internal fun OnboardingLinesStepContent(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1602,6 +1617,11 @@ internal fun OnboardingValidatorSparksOverlay(
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val liveEmerald = ToBusThemeTokens.liveEmerald
+    val neutralSpark = if (ToBusThemeTokens.isExpressive && !ToBusThemeTokens.isDarkSurface) {
+        primaryAccent.copy(alpha = 0.85f)
+    } else {
+        Color.White
+    }
 
     val showSparks by remember(controller, isReducedMotion) {
         derivedStateOf {
@@ -1637,7 +1657,7 @@ internal fun OnboardingValidatorSparksOverlay(
                 val sparkColor = when (i % 4) {
                     0 -> liveEmerald
                     1 -> primaryAccent
-                    2 -> Color.White
+                    2 -> neutralSpark
                     else -> secondaryAccent
                 }
                 drawLine(

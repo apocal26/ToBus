@@ -1199,6 +1199,23 @@ internal fun OnboardingLiveAlertsStepContent(
         Color.White.copy(alpha = 0.12f)
     }
 
+    val routineEnter = remember { Animatable(if (isReducedMotion) 1f else 0f) }
+    val permEnter = remember { Animatable(if (isReducedMotion) 1f else 0f) }
+    LaunchedEffect(isReducedMotion) {
+        if (isReducedMotion) {
+            routineEnter.snapTo(1f)
+            permEnter.snapTo(1f)
+        } else {
+            routineEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
+        }
+    }
+    LaunchedEffect(isReducedMotion) {
+        if (!isReducedMotion) {
+            kotlinx.coroutines.delay(75L)
+            permEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1214,8 +1231,8 @@ internal fun OnboardingLiveAlertsStepContent(
             )
             Text(
                 text = tr(
-                    "Quando aspetti il bus, puoi ricevere un avviso al volo direttamente dalla fermata.",
-                    "Get notified right before your bus reaches the stop directly from any stop card.",
+                    "Tocca la campanella su una fermata per essere avvisato prima che il bus arrivi.",
+                    "Tap the bell on any stop card to get notified before your bus arrives.",
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,
@@ -1268,8 +1285,11 @@ internal fun OnboardingLiveAlertsStepContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    scaleX = routineScale.value
-                    scaleY = routineScale.value
+                    val p = routineEnter.value
+                    alpha = p.coerceIn(0f, 1f)
+                    translationY = (1f - p) * 20f
+                    scaleX = (0.95f + 0.05f * p) * routineScale.value
+                    scaleY = (0.95f + 0.05f * p) * routineScale.value
                 }
                 .glassInteractive(routineInteraction, enableHoverScale = false, hapticKind = null) {
                     haptics.playFeatureCardPop(1)
@@ -1294,8 +1314,8 @@ internal fun OnboardingLiveAlertsStepContent(
                 )
                 Text(
                     text = tr(
-                        "Vuoi che partano da soli ogni mattina negli stessi giorni? Si configurano a parte nelle Impostazioni:",
-                        "Want alerts to start automatically on weekdays? Configure them separately inside Settings:",
+                        "Per farli partire da soli ogni settimana, impostali qui:",
+                        "For automatic weekday alerts, set them up here:",
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSubtitle,
@@ -1388,6 +1408,14 @@ internal fun OnboardingLiveAlertsStepContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    val p = permEnter.value
+                    alpha = p.coerceIn(0f, 1f)
+                    translationY = (1f - p) * 20f
+                    val s = 0.95f + 0.05f * p
+                    scaleX = s
+                    scaleY = s
+                }
                 .background(permBg, cardShape)
                 .border(1.dp, permBorder, cardShape)
                 .padding(horizontal = 13.dp, vertical = 12.dp)
@@ -1523,16 +1551,16 @@ internal fun OnboardingLiveAlertsStepContent(
             Text(
                 text = when {
                     allReady -> tr(
-                        "ToBus potrà mostrarti le notifiche di arrivo sullo schermo e far partire gli avvisi programmati al minuto esatto anche a telefono bloccato.",
-                        "ToBus can show live bus arrival notifications on your screen and start scheduled routines on the exact minute, even while your phone is locked.",
+                        "Notifiche live e avvisi programmati al minuto esatto sono pronti.",
+                        "Live notifications and exact-minute scheduled alerts are ready.",
                     )
                     !notificationsGranted -> tr(
-                        "Serve per mostrarti sullo schermo la notifica quando il bus sta arrivando alla fermata. Se lo attivi ora non dovrai farlo dopo (puoi sempre cambiarlo nelle impostazioni).",
-                        "Needed to show an alert on your screen as your bus approaches the stop. Optional — you can also allow it later.",
+                        "Facoltativo: mostra la notifica quando il bus è vicino. Puoi attivarlo anche dopo.",
+                        "Optional: notifies you as the bus approaches. You can enable it later.",
                     )
                     else -> tr(
-                        "Serve ad Android per avviare gli avvisi programmati al minuto esatto che hai scelto, anche con schermo spento e senza consumare batteria di continuo.",
-                        "Lets Android start your scheduled arrival alerts on the exact minute you chose, even while idle and without draining battery continuously.",
+                        "Facoltativo: avvia le routine al minuto esatto anche a schermo spento.",
+                        "Optional: triggers scheduled routines on the exact minute while idle.",
                     )
                 },
                 style = MaterialTheme.typography.bodySmall,

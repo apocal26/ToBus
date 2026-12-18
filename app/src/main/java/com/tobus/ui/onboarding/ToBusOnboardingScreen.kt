@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -67,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,6 +110,7 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private const val TOTAL_ONBOARDING_STEPS = 6
 
@@ -605,7 +608,7 @@ private fun OnboardingTopBar(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             for (index in 0 until TOTAL_ONBOARDING_STEPS) {
                 val isCurrent = index == currentStep
@@ -618,7 +621,7 @@ private fun OnboardingTopBar(
                 val dotColor by animateColorAsState(
                     targetValue = when {
                         isCurrent -> primaryAccent
-                        isCompleted -> primaryAccent.copy(alpha = 0.45f)
+                        isCompleted -> primaryAccent.copy(alpha = 0.48f)
                         isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.65f)
                         else -> Color.White.copy(alpha = 0.22f)
                     },
@@ -626,22 +629,35 @@ private fun OnboardingTopBar(
                     label = "onboarding_dot_c_$index",
                 )
                 val dotInt = remember(index) { MutableInteractionSource() }
+                val stepDesc = tr("Torna al passo ${index + 1} di $TOTAL_ONBOARDING_STEPS", "Go to step ${index + 1} of $TOTAL_ONBOARDING_STEPS")
                 Box(
                     modifier = Modifier
-                        .height(8.dp)
-                        .width(width)
-                        .clip(CircleShape)
-                        .background(dotColor, CircleShape)
+                        .defaultMinSize(minWidth = 12.dp, minHeight = 32.dp)
                         .then(
                             if (isCompleted && !isValidated) {
-                                Modifier.glassInteractive(dotInt, enableHoverScale = false, hapticKind = null) {
-                                    onJumpToStep(index)
-                                }
+                                Modifier
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = stepDesc
+                                    }
+                                    .glassInteractive(dotInt, enableHoverScale = false, hapticKind = null) {
+                                        onJumpToStep(index)
+                                    }
                             } else {
                                 Modifier
                             },
-                        ),
-                )
+                        )
+                        .padding(horizontal = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .height(8.dp)
+                            .width(width)
+                            .clip(CircleShape)
+                            .background(dotColor, CircleShape),
+                    )
+                }
             }
         }
 
@@ -812,9 +828,17 @@ private fun OnboardingPrimaryCtaBar(
     }
 }
 
-private val ClipAboveTopShape = GenericShape { size, _ ->
-    addRect(Rect(left = -240f, top = 0f, right = size.width + 240f, bottom = size.height + 260f))
-}
+private fun buildClipAboveTopShape(horizontalPadPx: Float, bottomPadPx: Float): GenericShape =
+    GenericShape { size, _ ->
+        addRect(
+            Rect(
+                left = -horizontalPadPx,
+                top = 0f,
+                right = size.width + horizontalPadPx,
+                bottom = size.height + bottomPadPx,
+            ),
+        )
+    }
 
 @Composable
 private fun OnboardingContinuousHeroStage(
@@ -834,22 +858,30 @@ private fun OnboardingContinuousHeroStage(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val isPassFocused = currentStep == 0 || currentStep == 1 || currentStep == 4
     val isValidatorStep = currentStep == 5
     val isCenteredCard = isPassFocused || isValidatorStep
+    val clipAboveTopShape = remember(density) {
+        val hPadPx = with(density) { 120.dp.toPx() }
+        val bPadPx = with(density) { 140.dp.toPx() }
+        buildClipAboveTopShape(hPadPx, bPadPx)
+    }
+    val peekNudge = remember { Animatable(0f) }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
     ) {
         val stageWidthPx = with(density) { maxWidth.toPx() }
-        val peekVisiblePx = with(density) { 28.dp.toPx() }
+        val peekVisiblePx = with(density) { 30.dp.toPx() }
+        val peekNudgeMaxPx = with(density) { 26.dp.toPx() }
         val passSpring = if (isReducedMotion) {
             snap<Float>()
         } else {
             spring(dampingRatio = 0.72f, stiffness = 265f)
         }
-        val passTx by animateFloatAsState(
+        val passTxState = animateFloatAsState(
             targetValue = when {
                 isCenteredCard -> 0f
                 isWidePane -> -stageWidthPx * 0.62f
@@ -858,7 +890,7 @@ private fun OnboardingContinuousHeroStage(
             animationSpec = passSpring,
             label = "continuous_pass_tx",
         )
-        val passScale by animateFloatAsState(
+        val passScaleState = animateFloatAsState(
             targetValue = when {
                 isCenteredCard -> 1f
                 isWidePane -> 0.78f
@@ -867,7 +899,7 @@ private fun OnboardingContinuousHeroStage(
             animationSpec = passSpring,
             label = "continuous_pass_scale",
         )
-        val passRotZ by animateFloatAsState(
+        val passRotZState = animateFloatAsState(
             targetValue = when {
                 isCenteredCard -> 0f
                 isWidePane -> -6f
@@ -876,8 +908,8 @@ private fun OnboardingContinuousHeroStage(
             animationSpec = passSpring,
             label = "continuous_pass_rotz",
         )
-        val passAlpha by animateFloatAsState(
-            targetValue = if (isCenteredCard) 1f else 0.91f,
+        val passAlphaState = animateFloatAsState(
+            targetValue = if (isCenteredCard) 1f else 0.92f,
             animationSpec = if (isReducedMotion) snap() else tween(220),
             label = "continuous_pass_alpha",
         )
@@ -976,7 +1008,7 @@ private fun OnboardingContinuousHeroStage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = validatorClipTopPad.coerceAtLeast(0.dp))
-                        .then(if (isValidatorStep) Modifier.clip(ClipAboveTopShape) else Modifier)
+                        .then(if (isValidatorStep) Modifier.clip(clipAboveTopShape) else Modifier)
                         .padding(top = validatorPassTopGap.coerceAtLeast(0.dp)),
                     contentAlignment = if (isWidePane) Alignment.Center else Alignment.CenterStart,
                 ) {
@@ -1002,15 +1034,17 @@ private fun OnboardingContinuousHeroStage(
                             .then(if (isValidatorStep) validatorController.dragModifier else Modifier)
                             .graphicsLayer {
                                 val tension = if (isValidatorStep) validatorController.resistanceTension else 0f
+                                val nudge = if (!isCenteredCard && !isReducedMotion) peekNudge.value else 0f
                                 val stretchScaleX = if (!isReducedMotion && tension > 0.005f) 1f - tension * 0.028f else 1f
                                 val stretchScaleY = if (!isReducedMotion && tension > 0.005f) 1f + tension * 0.032f else 1f
-                                translationX = passTx
+                                val nudgeScale = 1f + nudge * 0.045f
+                                translationX = passTxState.value + nudge * peekNudgeMaxPx
                                 translationY = validatorController.slideOffsetPx.value
-                                scaleX = passScale * stretchScaleX
-                                scaleY = passScale * stretchScaleY
+                                scaleX = passScaleState.value * stretchScaleX * nudgeScale
+                                scaleY = passScaleState.value * stretchScaleY * nudgeScale
                                 rotationX = if (!isReducedMotion && tension > 0.005f) -tension * 10.5f else 0f
-                                rotationZ = passRotZ
-                                alpha = passAlpha
+                                rotationZ = passRotZState.value + nudge * 5.2f
+                                alpha = (passAlphaState.value + nudge * 0.08f).coerceIn(0f, 1f)
                                 if (!isReducedMotion && tension > 0.005f) {
                                     cameraDistance = 15f * density.density
                                 }
@@ -1023,6 +1057,18 @@ private fun OnboardingContinuousHeroStage(
                                     ) {
                                         haptics.playTicketPickup()
                                         onTuckedTap()
+                                        if (!isReducedMotion) {
+                                            scope.launch {
+                                                peekNudge.animateTo(
+                                                    targetValue = 1f,
+                                                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f),
+                                                )
+                                                peekNudge.animateTo(
+                                                    targetValue = 0f,
+                                                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 290f),
+                                                )
+                                            }
+                                        }
                                     }
                                 } else {
                                     Modifier
@@ -1051,21 +1097,46 @@ private fun OnboardingContinuousHeroStage(
                             .zIndex(1f)
                             .padding(start = if (isWidePane) 38.dp else 36.dp),
                     ) {
-                        when (currentStep) {
-                            2 -> OnboardingRealMapPreviewCard(
-                                mapStyle = effectiveMapStyle,
-                                autoMapStyle = uiState.settings.autoMapStyle,
-                                routePalette = uiState.settings.routeColorPalette,
-                                sharedBitmapCache = sharedMapPreviewCache,
-                                modifier = if (isWidePane) Modifier.widthIn(max = 420.dp) else Modifier,
-                            )
-                            3 -> OnboardingStopPopupDemoCard(
-                                routePalette = uiState.settings.routeColorPalette,
-                                nowMillis = uiState.nowMillis,
-                                isLightBasemap = !effectiveMapIsDark,
-                                haptics = haptics,
-                                modifier = if (isWidePane) Modifier.widthIn(max = 420.dp) else Modifier,
-                            )
+                        var lastPreviewStep by remember { mutableIntStateOf(2) }
+                        if (currentStep == 2 || currentStep == 3) {
+                            lastPreviewStep = currentStep
+                        }
+                        AnimatedContent(
+                            targetState = lastPreviewStep,
+                            transitionSpec = {
+                                if (isReducedMotion) {
+                                    fadeIn(tween(120)) togetherWith fadeOut(tween(80))
+                                } else {
+                                    val forward = targetState >= initialState
+                                    val enterSlide = slideInHorizontally(
+                                        spring(dampingRatio = 0.76f, stiffness = 340f),
+                                    ) { if (forward) it / 3 else -it / 3 }
+                                    val exitSlide = slideOutHorizontally(
+                                        tween(180, easing = FastOutSlowInEasing),
+                                    ) { if (forward) -it / 4 else it / 4 }
+                                    (fadeIn(tween(210)) + enterSlide + scaleIn(initialScale = 0.96f))
+                                        .togetherWith(fadeOut(tween(140)) + exitSlide + scaleOut(targetScale = 0.96f))
+                                        .using(SizeTransform(clip = false))
+                                }
+                            },
+                            label = "onboarding_hero_preview_swap",
+                        ) { previewStep ->
+                            when (previewStep) {
+                                2 -> OnboardingRealMapPreviewCard(
+                                    mapStyle = effectiveMapStyle,
+                                    autoMapStyle = uiState.settings.autoMapStyle,
+                                    routePalette = uiState.settings.routeColorPalette,
+                                    sharedBitmapCache = sharedMapPreviewCache,
+                                    modifier = if (isWidePane) Modifier.widthIn(max = 420.dp) else Modifier,
+                                )
+                                else -> OnboardingStopPopupDemoCard(
+                                    routePalette = uiState.settings.routeColorPalette,
+                                    nowMillis = uiState.nowMillis,
+                                    isLightBasemap = !effectiveMapIsDark,
+                                    haptics = haptics,
+                                    modifier = if (isWidePane) Modifier.widthIn(max = 420.dp) else Modifier,
+                                )
+                            }
                         }
                     }
                 }
