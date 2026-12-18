@@ -29,14 +29,16 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -295,11 +297,12 @@ fun WidgetStudioScreen(
         }
     }
 
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .padding(start = leftRailClearance),
     ) {
         val isWideScreen = maxWidth >= 680.dp && maxHeight >= 480.dp
@@ -311,7 +314,7 @@ fun WidgetStudioScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .padding(start = 24.dp, end = 24.dp, top = statusBarTop + 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 StudioTopBar()
@@ -328,7 +331,7 @@ fun WidgetStudioScreen(
                             .fillMaxHeight()
                             .testTag("widget_studio_scroll_list"),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
-                        contentPadding = PaddingValues(bottom = bottomNavClearance + 16.dp),
+                        contentPadding = PaddingValues(bottom = bottomNavClearance + navBarBottom + 16.dp),
                     ) {
                         widgetControlsItems(
                             uiState = uiState,
@@ -377,7 +380,7 @@ fun WidgetStudioScreen(
                             .weight(0.96f)
                             .fillMaxHeight(),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
-                        contentPadding = PaddingValues(bottom = bottomNavClearance + 16.dp),
+                        contentPadding = PaddingValues(bottom = bottomNavClearance + navBarBottom + 16.dp),
                     ) {
                         item(key = "widget_showcase_header") {
                             WidgetShowcasePaneHeader()
@@ -436,8 +439,8 @@ fun WidgetStudioScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 12.dp,
-                    bottom = bottomNavClearance + 28.dp,
+                    top = statusBarTop + 12.dp,
+                    bottom = bottomNavClearance + navBarBottom + 28.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

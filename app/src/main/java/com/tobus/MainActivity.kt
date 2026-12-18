@@ -1230,6 +1230,7 @@ private fun ToBusApp(
                         viewModel.toggleFavoriteLine(line, showToast = false)
                     },
                     onEnsureLineCatalogLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
+                    onLocationPermissionResult = viewModel::onLocationPermissionResult,
                     onMarkOnboardingCompleted = viewModel::markOnboardingCompleted,
                     onFinishOnboarding = {
                         viewModel.completeOnboarding()

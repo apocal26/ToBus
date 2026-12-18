@@ -132,6 +132,7 @@ internal fun ToBusOnboardingScreen(
     onSelectRouteColorPalette: (RouteColorPalette) -> Unit,
     onToggleFavoriteLine: (String) -> Unit,
     onEnsureLineCatalogLoaded: () -> Unit,
+    onLocationPermissionResult: (Boolean) -> Unit = {},
     onMarkOnboardingCompleted: () -> Unit = {},
     onFinishOnboarding: () -> Unit,
     onSkipOnboarding: () -> Unit,
@@ -139,7 +140,14 @@ internal fun ToBusOnboardingScreen(
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val primaryAccent = ToBusThemeTokens.primaryAccent
+    val colorScheme = MaterialTheme.colorScheme
     val isReducedMotion = LocalToBusReducedMotion.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val rootBackground by animateColorAsState(
+        targetValue = if (isExpressive) colorScheme.surface else GlassRootBlack,
+        animationSpec = if (isReducedMotion) snap() else tween(260),
+        label = "onboarding_root_bg",
+    )
     val systemDark = isSystemInDarkTheme()
     val effectiveMapStyle = uiState.settings.resolvedMapStyle(systemDark)
     val effectiveMapIsDark = effectiveMapStyle.isDark
@@ -169,11 +177,20 @@ internal fun ToBusOnboardingScreen(
         onEnsureLineCatalogLoaded()
     }
 
+    var finishDispatched by rememberSaveable { mutableStateOf(false) }
+    val dispatchFinish: () -> Unit = {
+        if (!finishDispatched) {
+            finishDispatched = true
+            onMarkOnboardingCompleted()
+            onFinishOnboarding()
+        }
+    }
+
     LaunchedEffect(isValidated, isReducedMotion) {
         if (isValidated) {
             onMarkOnboardingCompleted()
-            delay(if (isReducedMotion) 260L else 1_350L)
-            onFinishOnboarding()
+            delay(if (isReducedMotion) 240L else 950L)
+            dispatchFinish()
         }
     }
 
@@ -191,7 +208,7 @@ internal fun ToBusOnboardingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassRootBlack),
+            .background(rootBackground),
     ) {
         // Touch blocker behind onboarding so stray taps/drags never bleed into MapView underneath
         Box(
@@ -325,6 +342,7 @@ internal fun ToBusOnboardingScreen(
                                     onToggleAutoMapStyle = onToggleAutoMapStyle,
                                     onSelectRouteColorPalette = onSelectRouteColorPalette,
                                     onToggleFavoriteLine = onToggleFavoriteLine,
+                                    onLocationPermissionResult = onLocationPermissionResult,
                                 )
                             }
 
@@ -340,6 +358,8 @@ internal fun ToBusOnboardingScreen(
                                         currentStep += 1
                                     } else if (!isValidated) {
                                         isValidated = true
+                                    } else {
+                                        dispatchFinish()
                                     }
                                 },
                             )
@@ -362,12 +382,19 @@ internal fun ToBusOnboardingScreen(
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         val collapseHeroForSearch = currentStep == 4 && isImeVisible
+                        val isValidatorStepCompact = currentStep == 5
+                        val validatorOpticalTopPad = ((this@BoxWithConstraints.maxHeight - 620.dp) * 0.30f)
+                            .coerceIn(12.dp, 68.dp)
                         val compactTopPadding by animateDpAsState(
-                            targetValue = if (currentStep == 5 || collapseHeroForSearch) 10.dp else 22.dp,
+                            targetValue = when {
+                                collapseHeroForSearch -> 10.dp
+                                isValidatorStepCompact -> validatorOpticalTopPad
+                                else -> 20.dp
+                            },
                             animationSpec = if (isReducedMotion) snap() else tween(220),
                             label = "compact_top_padding",
                         )
-                        val isCompactScrollEnabled = currentStep != 5 || compactScrollState.maxValue > 0
+                        val isCompactScrollEnabled = !isValidatorStepCompact || compactScrollState.maxValue > 0
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -377,7 +404,7 @@ internal fun ToBusOnboardingScreen(
                                     top = compactTopPadding,
                                     bottom = 8.dp,
                                 ),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isValidatorStepCompact) 10.dp else 14.dp),
                         ) {
                             AnimatedVisibility(
                                 visible = !collapseHeroForSearch,
@@ -433,6 +460,7 @@ internal fun ToBusOnboardingScreen(
                                 onToggleAutoMapStyle = onToggleAutoMapStyle,
                                 onSelectRouteColorPalette = onSelectRouteColorPalette,
                                 onToggleFavoriteLine = onToggleFavoriteLine,
+                                onLocationPermissionResult = onLocationPermissionResult,
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                         }
@@ -450,9 +478,61 @@ internal fun ToBusOnboardingScreen(
                                         currentStep += 1
                                     } else if (!isValidated) {
                                         isValidated = true
+                                    } else {
+                                        dispatchFinish()
                                     }
                                 },
                             )
+                        } else {
+                            val doneInt = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp, bottom = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (uiState.favoriteLines.isEmpty()) {
+                                        tr("Scegli una o più linee", "Pick one or more lines")
+                                    } else {
+                                        tr(
+                                            "${uiState.favoriteLines.size} preferite selezionate",
+                                            "${uiState.favoriteLines.size} favorites selected",
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextSubtitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics(mergeDescendants = true) { role = Role.Button }
+                                        .glassInteractive(doneInt, enableHoverScale = false, hapticKind = LightHapticKind.TAP_SOFT) {
+                                            focusManager.clearFocus()
+                                        }
+                                        .testTag("onboarding_search_done_button"),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .background(
+                                                color = if (isExpressive) colorScheme.primary else primaryAccent,
+                                                shape = RoundedCornerShape(999.dp),
+                                            )
+                                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                                    ) {
+                                        Text(
+                                            text = tr("Fatto", "Done"),
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = ToBusThemeTokens.onPrimaryAccent,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -477,6 +557,7 @@ private fun OnboardingStepAnimatedBody(
     onToggleAutoMapStyle: (Boolean) -> Unit,
     onSelectRouteColorPalette: (RouteColorPalette) -> Unit,
     onToggleFavoriteLine: (String) -> Unit,
+    onLocationPermissionResult: (Boolean) -> Unit,
 ) {
     AnimatedContent(
         targetState = currentStep,
@@ -527,6 +608,7 @@ private fun OnboardingStepAnimatedBody(
                 isLightBasemap = !effectiveMapIsDark,
                 showInlineStopDemo = showInlineStopDemo,
                 haptics = haptics,
+                onLocationPermissionResult = onLocationPermissionResult,
             )
             4 -> OnboardingLinesStepContent(
                 allActiveLines = uiState.allActiveLines,
@@ -658,7 +740,7 @@ private fun OnboardingTopBar(
                 val stepDesc = tr("Torna al passo ${index + 1} di $TOTAL_ONBOARDING_STEPS", "Go to step ${index + 1} of $TOTAL_ONBOARDING_STEPS")
                 Box(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 12.dp, minHeight = 32.dp)
+                        .defaultMinSize(minWidth = if (isCompleted && !isValidated) 24.dp else 12.dp, minHeight = 48.dp)
                         .then(
                             if (isCompleted && !isValidated) {
                                 Modifier
@@ -803,16 +885,10 @@ private fun OnboardingPrimaryCtaBar(
             .fillMaxWidth()
             .height(56.dp)
             .semantics(mergeDescendants = true) { role = Role.Button }
-            .then(
-                if (!isValidated) {
-                    Modifier.glassInteractive(
-                        interactionSource = interaction,
-                        hapticKind = null,
-                        onClick = onPrimaryClick,
-                    )
-                } else {
-                    Modifier
-                },
+            .glassInteractive(
+                interactionSource = interaction,
+                hapticKind = null,
+                onClick = onPrimaryClick,
             )
             .then(surfaceModifier)
             .testTag(buttonTag),
@@ -1066,7 +1142,7 @@ private fun OnboardingContinuousHeroStage(
                                 val stretchScaleY = if (!isReducedMotion && tension > 0.005f) 1f + tension * 0.032f else 1f
                                 val nudgeScale = 1f + nudge * 0.045f
                                 translationX = passTxState.value + nudge * peekNudgeMaxPx
-                                translationY = validatorController.slideOffsetPx.value
+                                translationY = validatorController.slideOffsetPx
                                 scaleX = passScaleState.value * stretchScaleX * nudgeScale
                                 scaleY = passScaleState.value * stretchScaleY * nudgeScale
                                 rotationX = if (!isReducedMotion && tension > 0.005f) -tension * 10.5f else 0f
@@ -1168,7 +1244,24 @@ private fun OnboardingContinuousHeroStage(
                     }
                 }
 
-                // Clear upward drag cue placed underneath the pass so nothing sits between ticket and validator slot
+                // Dedicated subtle affordance on Step 0 inviting users to tilt/tap the boarding pass
+                AnimatedVisibility(
+                    visible = currentStep == 0,
+                    enter = fadeIn(tween(240)),
+                    exit = fadeOut(tween(120)),
+                ) {
+                    Text(
+                        text = tr("Tocca o inclina il pass", "Tap or tilt your pass"),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.25.sp,
+                        ),
+                        color = TextSubtitle.copy(alpha = 0.72f),
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+
+                // Reserved cushion below the ticket so rubber-band downward pulls NEVER overlap the hint or headline
                 AnimatedVisibility(
                     visible = isValidatorStep,
                     enter = fadeIn(tween(200)),
@@ -1177,7 +1270,7 @@ private fun OnboardingContinuousHeroStage(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(44.dp))
                         OnboardingValidatorDragHint(
                             controller = validatorController,
                             isReducedMotion = isReducedMotion,

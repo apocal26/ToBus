@@ -1127,6 +1127,7 @@ internal fun OnboardingLiveAlertsStepContent(
     isLightBasemap: Boolean,
     showInlineStopDemo: Boolean,
     haptics: OnboardingHaptics,
+    onLocationPermissionResult: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1149,8 +1150,14 @@ internal fun OnboardingLiveAlertsStepContent(
         return runtimeGranted && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
+    fun checkLocationReady(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
     var requestedNotifOnce by rememberSaveable { mutableStateOf(false) }
     var notificationsGranted by remember { mutableStateOf(checkNotificationsReady()) }
+    var requestedLocationOnce by rememberSaveable { mutableStateOf(false) }
+    var locationGranted by remember { mutableStateOf(checkLocationReady()) }
     var exactAlarmsGranted by remember {
         mutableStateOf(StopArrivalLiveNotifier.canScheduleExactAlarms(context))
     }
@@ -1165,6 +1172,19 @@ internal fun OnboardingLiveAlertsStepContent(
         notificationsGranted = readyNow
     }
 
+    val locationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        val grantedNow = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            checkLocationReady()
+        if (grantedNow && !locationGranted) {
+            haptics.playStepTransition(forward = true)
+        }
+        locationGranted = grantedNow
+        onLocationPermissionResult(grantedNow)
+    }
+
     // Auto-refresh permissions immediately when returning from Android Settings
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1174,6 +1194,13 @@ internal fun OnboardingLiveAlertsStepContent(
                     haptics.playStepTransition(forward = true)
                 }
                 notificationsGranted = nowNotif
+
+                val nowLoc = checkLocationReady()
+                if (nowLoc != locationGranted) {
+                    locationGranted = nowLoc
+                    if (nowLoc) haptics.playStepTransition(forward = true)
+                    onLocationPermissionResult(nowLoc)
+                }
 
                 val nowExact = StopArrivalLiveNotifier.canScheduleExactAlarms(context)
                 if (nowExact != exactAlarmsGranted) {
@@ -1565,6 +1592,160 @@ internal fun OnboardingLiveAlertsStepContent(
                     else -> tr(
                         "Facoltativo: avvia le routine al minuto esatto anche a schermo spento.",
                         "Optional: triggers scheduled routines on the exact minute while idle.",
+                    )
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
+            )
+        }
+
+        // ── OPTIONAL LOCATION PERMISSION CARD (NEARBY STOPS & LIVE BUS DISTANCES) ──
+        val locBg = if (locationGranted) {
+            liveEmerald.copy(alpha = if (isExpressive) 0.14f else 0.12f)
+        } else {
+            cardBg
+        }
+        val locBorder = when {
+            locationGranted -> liveEmerald.copy(alpha = 0.65f)
+            isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.55f)
+            else -> GlassCardBorder
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val p = permEnter.value
+                    alpha = p.coerceIn(0f, 1f)
+                    translationY = (1f - p) * 24f
+                    val s = 0.95f + 0.05f * p
+                    scaleX = s
+                    scaleY = s
+                }
+                .background(locBg, cardShape)
+                .border(1.dp, locBorder, cardShape)
+                .padding(horizontal = 13.dp, vertical = 11.dp)
+                .testTag("onboarding_location_permission_card"),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(
+                            color = (if (locationGranted) liveEmerald else primaryAccent).copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(10.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (locationGranted) Icons.Rounded.Check else ToBusIcons.MyLocation,
+                        contentDescription = null,
+                        tint = if (locationGranted) liveEmerald else primaryAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(
+                    text = if (locationGranted) {
+                        tr("Posizione attiva", "Location ready")
+                    } else {
+                        tr("Posizione (fermate vicine)", "Location (nearby stops)")
+                    },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+
+                if (locationGranted) {
+                    Row(
+                        modifier = Modifier
+                            .background(liveEmerald.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = liveEmerald,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = tr("Attiva", "Ready"),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = liveEmerald,
+                        )
+                    }
+                } else {
+                    val locInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .semantics(mergeDescendants = true) { role = Role.Button }
+                            .glassInteractive(locInteraction, enableHoverScale = false, hapticKind = null) {
+                                haptics.playPaletteSpark()
+                                val activity = context.findActivity()
+                                val permanentlyDenied = requestedLocationOnce &&
+                                    activity != null &&
+                                    !ActivityCompat.shouldShowRequestPermissionRationale(
+                                        activity,
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                    ) &&
+                                    !ActivityCompat.shouldShowRequestPermissionRationale(
+                                        activity,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    )
+                                if (permanentlyDenied) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = Uri.fromParts("package", context.packageName, null)
+                                            },
+                                        )
+                                    }
+                                } else {
+                                    requestedLocationOnce = true
+                                    locationLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        ),
+                                    )
+                                }
+                            }
+                            .testTag("onboarding_request_location_button"),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = if (isExpressive) colorScheme.primary else primaryAccent,
+                                    shape = RoundedCornerShape(999.dp),
+                                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = tr("Consenti", "Allow"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = ToBusThemeTokens.onPrimaryAccent,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = if (locationGranted) {
+                    tr(
+                        "Mostriamo subito la distanza dei bus e le fermate più vicine a te.",
+                        "Live bus distances and nearby stops are ready to go.",
+                    )
+                } else {
+                    tr(
+                        "Facoltativo: mostra la distanza reale dei mezzi e centra la mappa su di te.",
+                        "Optional: shows real bus distances and centers the map on you.",
                     )
                 },
                 style = MaterialTheme.typography.bodySmall,

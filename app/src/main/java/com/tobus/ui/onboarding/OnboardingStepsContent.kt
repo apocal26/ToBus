@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -17,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -872,7 +874,7 @@ internal class OnboardingValidatorController(
     val isValidated: Boolean,
     val maxTravelPx: Float,
     val maxDownStretchPx: Float,
-    val slideOffsetPx: Animatable<Float, *>,
+    val slideOffsetState: androidx.compose.runtime.MutableFloatState,
     val housingRecoilY: Animatable<Float, *>,
     val housingScale: Animatable<Float, *>,
     val burstProgress: Animatable<Float, *>,
@@ -882,8 +884,9 @@ internal class OnboardingValidatorController(
 ) {
     val showStamp: Boolean get() = showStampState.value
     val validationTriggered: Boolean get() = validationTriggeredState.value
-    val progress: Float get() = ((-slideOffsetPx.value) / maxTravelPx).coerceIn(0f, 1f)
-    val resistanceTension: Float get() = (slideOffsetPx.value / maxDownStretchPx).coerceIn(0f, 1f)
+    val slideOffsetPx: Float get() = slideOffsetState.floatValue
+    val progress: Float get() = ((-slideOffsetState.floatValue) / maxTravelPx).coerceIn(0f, 1f)
+    val resistanceTension: Float get() = (slideOffsetState.floatValue / maxDownStretchPx).coerceIn(0f, 1f)
     val isArmed: Boolean get() = progress >= 0.55f && !validationTriggered && !isValidated
 }
 
@@ -898,24 +901,43 @@ internal fun rememberOnboardingValidatorController(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    val maxTravelPx = with(density) { 128.dp.toPx() }
-    val maxDownStretchPx = with(density) { 46.dp.toPx() }
+    val maxTravelPx = with(density) { 124.dp.toPx() }
+    val maxDownStretchPx = with(density) { 38.dp.toPx() }
     val armThreshold = 0.55f
-    val slideOffsetPx = remember { Animatable(0f) }
+    // Direct draw-phase float state: zero coroutine allocations per touch event at 120Hz
+    val slideOffsetState = remember { mutableFloatStateOf(0f) }
+    val slideJobHolder = remember { object { var job: Job? = null } }
     val housingRecoilY = remember { Animatable(0f) }
     val housingScale = remember { Animatable(1f) }
     val burstProgress = remember { Animatable(0f) }
     var lastDetentIndex by remember { mutableIntStateOf(-1) }
     var lastResistanceBucket by remember { mutableIntStateOf(0) }
-    var rawDownPullPx by remember { mutableStateOf(0f) }
-    var currentDragOffsetPx by remember { mutableStateOf(0f) }
+    var rawDownPullPx by remember { mutableFloatStateOf(0f) }
     var thresholdLocked by remember { mutableStateOf(false) }
     val validationTriggered = remember { mutableStateOf(isValidated) }
     val showStamp = remember { mutableStateOf(false) }
 
+    fun animateSlideTo(target: Float, spec: androidx.compose.animation.core.AnimationSpec<Float>, onDone: (suspend () -> Unit)? = null) {
+        slideJobHolder.job?.cancel()
+        slideJobHolder.job = scope.launch {
+            if (isReducedMotion) {
+                slideOffsetState.floatValue = target
+            } else {
+                animate(
+                    initialValue = slideOffsetState.floatValue,
+                    targetValue = target,
+                    animationSpec = spec,
+                ) { value, _ ->
+                    slideOffsetState.floatValue = value
+                }
+            }
+            onDone?.invoke()
+        }
+    }
+
     val isArmed by remember(isActive, isValidated, maxTravelPx) {
         derivedStateOf {
-            val p = ((-slideOffsetPx.value) / maxTravelPx).coerceIn(0f, 1f)
+            val p = ((-slideOffsetState.floatValue) / maxTravelPx).coerceIn(0f, 1f)
             isActive && p >= armThreshold && !validationTriggered.value && !isValidated
         }
     }
@@ -924,13 +946,12 @@ internal fun rememberOnboardingValidatorController(
     LaunchedEffect(isActive, isValidated) {
         if (!isActive && !isValidated) {
             rawDownPullPx = 0f
-            currentDragOffsetPx = 0f
             lastResistanceBucket = 0
             lastDetentIndex = -1
             thresholdLocked = false
-            slideOffsetPx.animateTo(
-                targetValue = 0f,
-                animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.74f, stiffness = 320f),
+            animateSlideTo(
+                target = 0f,
+                spec = if (isReducedMotion) snap() else spring(dampingRatio = 0.74f, stiffness = 320f),
             )
         }
     }
@@ -978,21 +999,24 @@ internal fun rememberOnboardingValidatorController(
     LaunchedEffect(isValidated) {
         if (isValidated && !validationTriggered.value) {
             validationTriggered.value = true
+            slideJobHolder.job?.cancel()
             if (isReducedMotion) {
                 haptics.playValidatorStamp()
                 showStamp.value = true
-                slideOffsetPx.snapTo(-maxTravelPx * 0.28f)
+                slideOffsetState.floatValue = -maxTravelPx * 0.28f
             } else {
-                slideOffsetPx.animateTo(
+                animate(
+                    initialValue = slideOffsetState.floatValue,
                     targetValue = -maxTravelPx * 0.96f,
                     animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing),
-                )
+                ) { v, _ -> slideOffsetState.floatValue = v }
                 fireStampImpactTheatrics()
                 delay(150L)
-                slideOffsetPx.animateTo(
+                animate(
+                    initialValue = slideOffsetState.floatValue,
                     targetValue = -maxTravelPx * 0.20f,
                     animationSpec = spring(dampingRatio = 0.56f, stiffness = 340f),
-                )
+                ) { v, _ -> slideOffsetState.floatValue = v }
             }
         }
     }
@@ -1002,18 +1026,18 @@ internal fun rememberOnboardingValidatorController(
             val velocityTracker = VelocityTracker()
             detectVerticalDragGestures(
                 onDragStart = {
+                    slideJobHolder.job?.cancel()
                     velocityTracker.resetTracking()
                     lastDetentIndex = -1
                     lastResistanceBucket = 0
                     rawDownPullPx = 0f
-                    currentDragOffsetPx = slideOffsetPx.value
                     thresholdLocked = false
                     haptics.playTicketPickup()
                 },
                 onVerticalDrag = { change, dragAmount ->
                     if (validationTriggered.value) return@detectVerticalDragGestures
                     change.consume()
-                    val currentVal = currentDragOffsetPx
+                    val currentVal = slideOffsetState.floatValue
                     val next: Float
                     if (rawDownPullPx > 0f || (currentVal >= 0f && dragAmount > 0f)) {
                         val updatedRaw = rawDownPullPx + dragAmount
@@ -1036,7 +1060,7 @@ internal fun rememberOnboardingValidatorController(
                     } else {
                         next = (currentVal + dragAmount).coerceIn(-maxTravelPx, 0f)
                     }
-                    currentDragOffsetPx = next
+                    slideOffsetState.floatValue = next
                     velocityTracker.addPosition(
                         change.uptimeMillis,
                         Offset(0f, next),
@@ -1056,11 +1080,10 @@ internal fun rememberOnboardingValidatorController(
                     } else if (nextProgress < armThreshold - 0.10f && thresholdLocked) {
                         thresholdLocked = false
                     }
-                    scope.launch { slideOffsetPx.snapTo(next) }
                 },
                 onDragEnd = {
                     if (validationTriggered.value) return@detectVerticalDragGestures
-                    val currentOffset = currentDragOffsetPx
+                    val currentOffset = slideOffsetState.floatValue
                     val currentProgress = ((-currentOffset) / maxTravelPx).coerceIn(0f, 1f)
                     val vy = velocityTracker.calculateVelocity().y
                     val isUpwardFlick = vy < -with(density) { 650.dp.toPx() } && currentProgress >= 0.28f
@@ -1068,74 +1091,66 @@ internal fun rememberOnboardingValidatorController(
                     lastResistanceBucket = 0
                     if (currentProgress >= armThreshold || isUpwardFlick) {
                         validationTriggered.value = true
-                        scope.launch {
-                            slideOffsetPx.animateTo(
-                                targetValue = -maxTravelPx * 0.96f,
-                                animationSpec = if (isReducedMotion) snap() else tween(95, easing = FastOutSlowInEasing),
-                            )
+                        slideJobHolder.job?.cancel()
+                        slideJobHolder.job = scope.launch {
+                            if (isReducedMotion) {
+                                slideOffsetState.floatValue = -maxTravelPx * 0.96f
+                            } else {
+                                animate(
+                                    initialValue = currentOffset,
+                                    targetValue = -maxTravelPx * 0.96f,
+                                    animationSpec = tween(95, easing = FastOutSlowInEasing),
+                                ) { v, _ -> slideOffsetState.floatValue = v }
+                            }
                             fireStampImpactTheatrics()
                             onValidated()
                             delay(150L)
-                            slideOffsetPx.animateTo(
-                                targetValue = -maxTravelPx * 0.20f,
-                                animationSpec = if (isReducedMotion) {
-                                    snap()
-                                } else {
-                                    spring(dampingRatio = 0.56f, stiffness = 340f)
-                                },
-                            )
+                            if (isReducedMotion) {
+                                slideOffsetState.floatValue = -maxTravelPx * 0.20f
+                            } else {
+                                animate(
+                                    initialValue = slideOffsetState.floatValue,
+                                    targetValue = -maxTravelPx * 0.20f,
+                                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 340f),
+                                ) { v, _ -> slideOffsetState.floatValue = v }
+                            }
                         }
                     } else if (currentOffset > 4f) {
                         val tension = (currentOffset / maxDownStretchPx).coerceIn(0f, 1f)
                         thresholdLocked = false
                         haptics.playRubberSnapBack(tension)
-                        scope.launch {
-                            slideOffsetPx.animateTo(
-                                targetValue = 0f,
-                                animationSpec = if (isReducedMotion) {
-                                    snap()
-                                } else {
-                                    spring(dampingRatio = 0.38f, stiffness = 420f)
-                                },
-                            )
-                        }
+                        animateSlideTo(
+                            target = 0f,
+                            spec = if (isReducedMotion) snap() else spring(dampingRatio = 0.38f, stiffness = 420f),
+                        )
                     } else {
                         thresholdLocked = false
                         if (currentProgress > 0.10f) {
                             haptics.playSnapBack()
                         }
-                        scope.launch {
-                            slideOffsetPx.animateTo(
-                                targetValue = 0f,
-                                animationSpec = if (isReducedMotion) {
-                                    snap()
-                                } else {
-                                    spring(dampingRatio = 0.54f, stiffness = 380f)
-                                },
-                            )
-                        }
+                        animateSlideTo(
+                            target = 0f,
+                            spec = if (isReducedMotion) snap() else spring(dampingRatio = 0.54f, stiffness = 380f),
+                        )
                     }
                 },
                 onDragCancel = {
                     if (validationTriggered.value) return@detectVerticalDragGestures
-                    val wasDown = slideOffsetPx.value > 4f
+                    val wasDown = slideOffsetState.floatValue > 4f
                     rawDownPullPx = 0f
-                    currentDragOffsetPx = 0f
                     lastResistanceBucket = 0
                     thresholdLocked = false
-                    scope.launch {
-                        slideOffsetPx.animateTo(
-                            targetValue = 0f,
-                            animationSpec = if (isReducedMotion) {
-                                snap()
-                            } else {
-                                spring(
-                                    dampingRatio = if (wasDown) 0.40f else 0.58f,
-                                    stiffness = 400f,
-                                )
-                            },
-                        )
-                    }
+                    animateSlideTo(
+                        target = 0f,
+                        spec = if (isReducedMotion) {
+                            snap()
+                        } else {
+                            spring(
+                                dampingRatio = if (wasDown) 0.40f else 0.58f,
+                                stiffness = 400f,
+                            )
+                        },
+                    )
                 },
             )
         }
@@ -1148,7 +1163,7 @@ internal fun rememberOnboardingValidatorController(
         isValidated = isValidated,
         maxTravelPx = maxTravelPx,
         maxDownStretchPx = maxDownStretchPx,
-        slideOffsetPx = slideOffsetPx,
+        slideOffsetState = slideOffsetState,
         housingRecoilY = housingRecoilY,
         housingScale = housingScale,
         burstProgress = burstProgress,
@@ -1252,10 +1267,12 @@ internal fun OnboardingValidatorHousingBlock(
     val pillStage by remember(controller) {
         derivedStateOf {
             val p = controller.progress
+            val t = controller.resistanceTension
             when {
                 controller.isValidated || controller.validationTriggered -> 3
                 p >= 0.55f -> 2
                 p >= 0.10f -> 1
+                t >= 0.22f -> -1
                 else -> 0
             }
         }
@@ -1426,6 +1443,7 @@ internal fun OnboardingValidatorHousingBlock(
                         val activeColor = when (stage) {
                             3, 2 -> liveEmerald
                             1 -> lerp(primaryAccent, liveEmerald, (chargeBucketPct / 100f).coerceIn(0f, 1f))
+                            -1 -> Color(0xFFF5A524)
                             else -> primaryAccent
                         }
                         Box(
@@ -1441,6 +1459,7 @@ internal fun OnboardingValidatorHousingBlock(
                                     3 -> tr("BUON VIAGGIO", "HAVE A GOOD RIDE")
                                     2 -> tr("RILASCIA ORA!", "RELEASE NOW!")
                                     1 -> tr("CARICA $chargeBucketPct%", "CHARGING $chargeBucketPct%")
+                                    -1 -> tr("VERSO L'ALTO ↑", "SLIDE UP ↑")
                                     else -> tr("IN ATTESA", "READY")
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(
@@ -1575,9 +1594,9 @@ internal fun OnboardingValidatorDragHint(
                 translationY = if (isReducedMotion) {
                     0f
                 } else {
-                    chevronBobState.value - tension * 8f
+                    chevronBobState.value + tension * 5f
                 }
-                val hintScale = 1f + tension * 0.08f
+                val hintScale = 1f + tension * 0.05f
                 scaleX = hintScale
                 scaleY = hintScale
             },
@@ -1751,7 +1770,7 @@ internal fun OnboardingValidatorStage(
                         .padding(horizontal = 18.dp)
                         .then(controller.dragModifier)
                         .graphicsLayer {
-                            translationY = controller.slideOffsetPx.value
+                            translationY = controller.slideOffsetPx
                             val tension = controller.resistanceTension
                             if (!isReducedMotion && tension > 0.005f) {
                                 rotationX = -tension * 10.5f
