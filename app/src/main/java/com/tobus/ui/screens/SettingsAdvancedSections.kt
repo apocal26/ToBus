@@ -1,9 +1,15 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -376,8 +382,8 @@ internal fun AdvancedSettingsSection(
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .liquidGlassSpecularPress(advancedInt, tint = liveEmerald, pressAlpha = 0.14f)
                     .glassInteractive(advancedInt, enableHoverScale = false) { onToggleAdvanced() }
+                    .liquidGlassSpecularPress(advancedInt, tint = liveEmerald, pressAlpha = 0.14f)
                     .padding(vertical = 4.dp)
                     .testTag("settings_advanced_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -419,7 +425,11 @@ internal fun AdvancedSettingsSection(
             }
         }
 
-        AnimatedVisibility(visible = showAdvanced) {
+        AnimatedVisibility(
+            visible = showAdvanced,
+            enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+            exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+        ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = GlassBandBorder)

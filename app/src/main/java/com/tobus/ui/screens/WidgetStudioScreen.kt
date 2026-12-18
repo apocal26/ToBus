@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -159,8 +161,8 @@ fun WidgetStudioScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var showHiddenDebugDialog by remember { mutableStateOf(false) }
-    var showBugReportDialog by remember { mutableStateOf(false) }
+    var showHiddenDebugDialog by rememberSaveable { mutableStateOf(false) }
+    var showBugReportDialog by rememberSaveable { mutableStateOf(false) }
     var showCreditsDialog by rememberSaveable { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var pendingImportBackup by remember { mutableStateOf<ToBusConfigBackup?>(null) }
@@ -248,8 +250,12 @@ fun WidgetStudioScreen(
     }
 
     val systemDark = isSystemInDarkTheme()
-    LaunchedEffect(uiState.settings.appVisualStyle, systemDark) {
-        if (uiState.widgetPreviewBitmap == null || uiState.settings.appVisualStyle != AppVisualStyle.LIQUID_GLASS || systemDark) {
+    LaunchedEffect(uiState.settings.appVisualStyle, uiState.settings.autoMapStyle, systemDark) {
+        if (uiState.widgetPreviewBitmap == null ||
+            uiState.settings.appVisualStyle != AppVisualStyle.LIQUID_GLASS ||
+            uiState.settings.autoMapStyle ||
+            systemDark
+        ) {
             onEnsurePreviewRendered()
         }
     }
@@ -592,6 +598,7 @@ private fun LiveWidgetShowcaseBand(
         ) {
             // Only the widget card inside the stage reflects the device's OS theme,
             // matching how default Android Home Screen widgets appear without jarring black framing.
+            val isStageReducedMotion = LocalToBusReducedMotion.current
             ToBusTheme(
                 palette = uiState.settings.routeColorPalette,
                 visualStyle = uiState.settings.appVisualStyle,
@@ -600,10 +607,15 @@ private fun LiveWidgetShowcaseBand(
                 AnimatedContent(
                     targetState = uiState.previewSize,
                     transitionSpec = {
-                        (fadeIn(tween(175, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.97f, animationSpec = tween(190, easing = FastOutSlowInEasing)))
-                            .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
-                            .using(SizeTransform(clip = false))
+                        if (isStageReducedMotion) {
+                            (EnterTransition.None togetherWith ExitTransition.None)
+                                .using(SizeTransform(clip = false))
+                        } else {
+                            (fadeIn(tween(175, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.97f, animationSpec = tween(190, easing = FastOutSlowInEasing)))
+                                .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
+                                .using(SizeTransform(clip = false))
+                        }
                     },
                     contentAlignment = Alignment.Center,
                     label = "widget_preview_stage",
@@ -759,9 +771,14 @@ private fun PinWidgetActionButton(
             AnimatedContent(
                 targetState = previewSize,
                 transitionSpec = {
-                    fadeIn(tween(150, easing = FastOutSlowInEasing))
-                        .togetherWith(fadeOut(tween(95, easing = FastOutSlowInEasing)))
-                        .using(SizeTransform(clip = false))
+                    if (isReducedMotion) {
+                        (EnterTransition.None togetherWith ExitTransition.None)
+                            .using(SizeTransform(clip = false))
+                    } else {
+                        fadeIn(tween(150, easing = FastOutSlowInEasing))
+                            .togetherWith(fadeOut(tween(95, easing = FastOutSlowInEasing)))
+                            .using(SizeTransform(clip = false))
+                    }
                 },
                 label = "pin_widget_cta_content",
             ) { target ->

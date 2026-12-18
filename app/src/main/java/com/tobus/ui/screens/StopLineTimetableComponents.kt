@@ -312,8 +312,8 @@ internal fun TimetablePastTogglePill(
         modifier = modifier
             .height(30.dp)
             .clip(JumpChipShape)
-            .liquidGlassSpecularPress(pastInt)
             .glassInteractive(pastInt, hapticKind = LightHapticKind.TAP_SOFT, onClick = onTogglePast)
+            .liquidGlassSpecularPress(pastInt)
             .testTag("timetable_toggle_past_button"),
         shape = JumpChipShape,
         color = pillFill,
@@ -367,7 +367,11 @@ internal fun TimetableEditorialHourRow(
     val isExpressive = ToBusThemeTokens.isExpressive
     val cs = MaterialTheme.colorScheme
     val fontScale = LocalDensity.current.fontScale
-    val columns = if (fontScale >= 1.25f) 3 else 4
+    val columns = when {
+        fontScale >= 1.6f -> 2
+        fontScale >= 1.15f -> 3
+        else -> 4
+    }
     val hourText = remember(group.hourOfDay) {
         String.format(Locale.US, "%02d", group.hourOfDay)
     }
@@ -711,12 +715,12 @@ private fun TimetableTimeCell(
             .then(
                 if (interactive) {
                     Modifier
-                        .liquidGlassSpecularPress(interactionSource, tint = accent)
                         .glassInteractive(
                             interactionSource = interactionSource,
                             hapticKind = LightHapticKind.SWITCH_STOP,
                             onClick = onClick,
                         )
+                        .liquidGlassSpecularPress(interactionSource, tint = accent)
                 } else {
                     Modifier
                 },
@@ -740,6 +744,7 @@ private fun TimetableTimeCell(
             ),
             color = textColor,
             maxLines = 1,
+            softWrap = false,
         )
 
         // Breathing luminous underline clearly anchors the next scheduled departure
@@ -987,10 +992,10 @@ internal fun TimetableFloatingAlertCapsule(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .clip(JumpChipShape)
-                        .liquidGlassSpecularPress(ctaInt, tint = accent)
                         .glassInteractive(ctaInt, hapticKind = LightHapticKind.TOGGLE_ON) {
                             onOpenQuickAlert(departure)
                         }
+                        .liquidGlassSpecularPress(ctaInt, tint = accent)
                         .testTag("timetable_create_quick_alert_button"),
                     shape = JumpChipShape,
                     color = accent,

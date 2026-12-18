@@ -190,4 +190,78 @@ class StopSearchHubGroupingTest {
         // Clearing filter restores all 3 poles
         assertEquals(3, StopSearchGrouping.filterHubPolesForLine(hub, null).size)
     }
+
+    @Test
+    fun groupStopsIntoHubs_groupKeyIsInvariantToFavoriteDistanceAndInputOrder() {
+        val poleA = StopSearchEntry(
+            stopId = "100",
+            stopCode = "100",
+            name = "PORTA SUSA",
+            lat = 45.0721,
+            lon = 7.6656,
+            lines = listOf("10", "13"),
+            headsigns = listOf("Massari"),
+            lineHeadsigns = mapOf("10" to "Massari"),
+        )
+        val poleB = StopSearchEntry(
+            stopId = "101",
+            stopCode = "101",
+            name = "PORTA SUSA",
+            lat = 45.0718,
+            lon = 7.6658,
+            lines = listOf("10", "51"),
+            headsigns = listOf("Settembrini"),
+            lineHeadsigns = mapOf("10" to "Settembrini"),
+        )
+
+        val hubBefore = StopSearchGrouping.groupStopsIntoHubs(
+            entries = listOf(poleA, poleB),
+            query = "Porta Susa",
+            selectedLine = "10",
+            favoriteLines = emptySet(),
+            favoriteStopIds = emptySet(),
+            userLat = 45.0720,
+            userLon = 7.6657,
+        ).single()
+
+        val hubAfter = StopSearchGrouping.groupStopsIntoHubs(
+            entries = listOf(poleB, poleA),
+            query = "Porta Susa",
+            selectedLine = "10",
+            favoriteLines = setOf("51"),
+            favoriteStopIds = setOf("101"),
+            userLat = 45.0500,
+            userLon = 7.6400,
+        ).single()
+
+        assertEquals(hubBefore.groupKey, hubAfter.groupKey)
+    }
+
+    @Test
+    fun groupStopsIntoHubs_hashPrefixedStopCodeDoesNotHighlightMatchingLineAsQueryMatch() {
+        val stopWithLine42 = StopSearchEntry(
+            stopId = "42",
+            stopCode = "42",
+            name = "PORTA NUOVA",
+            lat = 45.0622,
+            lon = 7.6786,
+            lines = listOf("4", "42"),
+            headsigns = listOf("Falchera", "Ventimiglia"),
+            lineHeadsigns = mapOf("4" to "Falchera", "42" to "Ventimiglia"),
+        )
+
+        val hub = StopSearchGrouping.groupStopsIntoHubs(
+            entries = listOf(stopWithLine42),
+            query = "#42",
+            selectedLine = "4",
+            favoriteLines = emptySet(),
+            favoriteStopIds = emptySet(),
+        ).single()
+
+        val line42Chip = hub.poles.single().visibleLines.first { it.code == "42" }
+        assertTrue(
+            "Pole code query '#42' must not mark line 42 as QUERY_MATCH (was ${line42Chip.tier})",
+            line42Chip.tier != StopLineChipTier.QUERY_MATCH,
+        )
+    }
 }

@@ -2,6 +2,8 @@ package com.tobus.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -360,17 +362,17 @@ fun StopArrivalAlertsScreen(
         val isReducedMotionScreen = LocalToBusReducedMotion.current
         AnimatedVisibility(
             visible = isEditorVisible,
-            enter = if (!isExpressiveScreen && !isReducedMotionScreen) {
-                fadeIn(LiquidGlassMotion.silkyEffects(190)) +
+            enter = when {
+                isReducedMotionScreen -> EnterTransition.None
+                !isExpressiveScreen -> fadeIn(LiquidGlassMotion.silkyEffects(190)) +
                     slideInVertically(LiquidGlassMotion.silkySpatial()) { it / 5 }
-            } else {
-                fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 5 }
+                else -> fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 5 }
             },
-            exit = if (!isExpressiveScreen && !isReducedMotionScreen) {
-                fadeOut(LiquidGlassMotion.silkyEffects(150)) +
+            exit = when {
+                isReducedMotionScreen -> ExitTransition.None
+                !isExpressiveScreen -> fadeOut(LiquidGlassMotion.silkyEffects(150)) +
                     slideOutVertically(LiquidGlassMotion.silkySpatial()) { it / 5 }
-            } else {
-                fadeOut(tween(140)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 5 }
+                else -> fadeOut(tween(140)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 5 }
             },
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -714,12 +716,8 @@ private fun ArrivalAlertsEmptyState(
                         )
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = primaryAccent.copy(alpha = 0.22f),
-                            border = if (isExpressive) {
-                                BorderStroke(1.dp, primaryAccent.copy(alpha = 0.55f))
-                            } else {
-                                BorderStroke(1.dp, previewPillRim)
-                            },
+                            color = if (isExpressive) colorScheme.primaryContainer else primaryAccent.copy(alpha = 0.22f),
+                            border = if (isExpressive) null else BorderStroke(1.dp, previewPillRim),
                         ) {
                             Box(
                                 modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
@@ -727,7 +725,7 @@ private fun ArrivalAlertsEmptyState(
                                 Text(
                                     text = "7 min",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = primaryAccent,
+                                    color = if (isExpressive) colorScheme.onPrimaryContainer else primaryAccent,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
@@ -838,6 +836,8 @@ private fun StopArrivalRuleCard(
     val redInk = ToBusThemeTokens.redInk
     val cardInt = remember { MutableInteractionSource() }
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val colorScheme = MaterialTheme.colorScheme
     val borderColor = when {
         isExpressive -> Color.Transparent
         isLiveActive -> liveEmerald.copy(alpha = 0.65f)
@@ -879,16 +879,10 @@ private fun StopArrivalRuleCard(
                         .clip(lineBadgeShape)
                         .then(
                             if (isExpressive) {
-                                Modifier
-                                    .background(
-                                        if (rule.enabled) primaryAccent.copy(alpha = 0.20f) else GlassRowFill,
-                                        lineBadgeShape,
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (rule.enabled) primaryAccent.copy(alpha = 0.55f) else GlassRowBorder,
-                                        lineBadgeShape,
-                                    )
+                                Modifier.background(
+                                    if (rule.enabled) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh,
+                                    lineBadgeShape,
+                                )
                             } else if (rule.enabled) {
                                 Modifier
                                     .background(primaryAccent.copy(alpha = 0.20f), lineBadgeShape)
@@ -905,7 +899,12 @@ private fun StopArrivalRuleCard(
                     Text(
                         text = rule.lineCode,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = if (rule.enabled) primaryAccent else TextSubtitle,
+                        color = when {
+                            isExpressive && rule.enabled -> colorScheme.onPrimaryContainer
+                            isExpressive -> colorScheme.onSurfaceVariant
+                            rule.enabled -> primaryAccent
+                            else -> TextSubtitle
+                        },
                         maxLines = 1,
                     )
                 }
@@ -924,14 +923,15 @@ private fun StopArrivalRuleCard(
                         )
                         if (isLiveActive) {
                             Spacer(modifier = Modifier.width(6.dp))
+                            val liveBadgeBg = when {
+                                isExpressive && !isDarkSurface -> Color(0xFFD1FAE5)
+                                isExpressive -> Color(0xFF0E3B2B)
+                                else -> liveEmerald.copy(alpha = 0.22f)
+                            }
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = liveEmerald.copy(alpha = 0.22f),
-                                border = if (isExpressive) {
-                                    BorderStroke(1.dp, liveEmerald.copy(alpha = 0.7f))
-                                } else {
-                                    BorderStroke(1.dp, liveRimBrush)
-                                },
+                                color = liveBadgeBg,
+                                border = if (isExpressive) null else BorderStroke(1.dp, liveRimBrush),
                             ) {
                                 Box(
                                     modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
@@ -981,15 +981,13 @@ private fun StopArrivalRuleCard(
             }
 
             // Schedule & lead-time summary strip
-            val summaryStripShape = RoundedCornerShape(12.dp)
+            val summaryStripShape = RoundedCornerShape(if (isExpressive) 14.dp else 12.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
                         if (isExpressive) {
-                            Modifier
-                                .background(GlassRowFill, summaryStripShape)
-                                .border(1.dp, GlassRowBorder, summaryStripShape)
+                            Modifier.background(colorScheme.surfaceContainerLow, summaryStripShape)
                         } else {
                             Modifier
                                 .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, summaryStripShape)
@@ -1012,12 +1010,14 @@ private fun StopArrivalRuleCard(
                 val isTramRule = isTurinTramLine(rule.lineCode)
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (isHighlightedModePill) primaryAccent.copy(alpha = 0.18f) else GlassPillFill,
+                    color = when {
+                        isExpressive && isHighlightedModePill -> colorScheme.primaryContainer
+                        isExpressive -> colorScheme.surfaceContainerHighest
+                        isHighlightedModePill -> primaryAccent.copy(alpha = 0.18f)
+                        else -> GlassPillFill
+                    },
                     border = if (isExpressive) {
-                        BorderStroke(
-                            1.dp,
-                            if (isHighlightedModePill) primaryAccent.copy(alpha = 0.50f) else GlassPillBorder,
-                        )
+                        null
                     } else {
                         BorderStroke(
                             0.95.dp,
@@ -1034,24 +1034,25 @@ private fun StopArrivalRuleCard(
                                 if (isTramRule) tr("Solo 1° tram", "1st tram") else tr("Solo 1° bus", "1st bus")
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isHighlightedModePill) primaryAccent else TextSubtitle,
+                        color = when {
+                            isExpressive && isHighlightedModePill -> colorScheme.onPrimaryContainer
+                            isExpressive -> colorScheme.onSurfaceVariant
+                            isHighlightedModePill -> primaryAccent
+                            else -> TextSubtitle
+                        },
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = secondaryAccent.copy(alpha = 0.16f),
-                    border = if (isExpressive) {
-                        BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.40f))
-                    } else {
-                        BorderStroke(0.95.dp, secondaryRimBrush)
-                    },
+                    color = if (isExpressive) colorScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.16f),
+                    border = if (isExpressive) null else BorderStroke(0.95.dp, secondaryRimBrush),
                 ) {
                     Text(
                         text = "≤ ${rule.leadMinutes} min",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = secondaryAccent,
+                        color = if (isExpressive) colorScheme.onSecondaryContainer else secondaryAccent,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
@@ -1072,12 +1073,8 @@ private fun StopArrivalRuleCard(
                             .glassInteractive(stopInt, onClick = onStopLive)
                             .testTag("arrival_rule_live_action_${rule.id}"),
                         shape = RoundedCornerShape(999.dp),
-                        color = redInk.copy(alpha = 0.18f),
-                        border = if (isExpressive) {
-                            BorderStroke(1.dp, redInk.copy(alpha = 0.55f))
-                        } else {
-                            BorderStroke(1.dp, redRimBrush)
-                        },
+                        color = if (isExpressive) colorScheme.errorContainer else redInk.copy(alpha = 0.18f),
+                        border = if (isExpressive) null else BorderStroke(1.dp, redRimBrush),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1097,14 +1094,14 @@ private fun StopArrivalRuleCard(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = null,
-                                tint = redInk,
+                                tint = if (isExpressive) colorScheme.onErrorContainer else redInk,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = tr("Ferma Live", "Stop Live"),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = TextPrimary,
+                                color = if (isExpressive) colorScheme.onErrorContainer else TextPrimary,
                                 maxLines = 1,
                             )
                         }
@@ -1120,12 +1117,8 @@ private fun StopArrivalRuleCard(
                             .glassInteractive(editInt, onClick = onEdit)
                             .testTag("arrival_rule_edit_${rule.id}"),
                         shape = RoundedCornerShape(999.dp),
-                        color = GlassPillFill,
-                        border = if (isExpressive) {
-                            BorderStroke(1.dp, GlassPillBorder)
-                        } else {
-                            BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush)
-                        },
+                        color = if (isExpressive) colorScheme.secondaryContainer else GlassPillFill,
+                        border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1145,7 +1138,7 @@ private fun StopArrivalRuleCard(
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
                                 contentDescription = if (isLiveActive) tr("Modifica", "Edit") else null,
-                                tint = TextPrimary,
+                                tint = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                                 modifier = Modifier.size(16.dp),
                             )
                             if (!isLiveActive) {
@@ -1153,7 +1146,7 @@ private fun StopArrivalRuleCard(
                                 Text(
                                     text = tr("Modifica", "Edit"),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = TextPrimary,
+                                    color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                                     maxLines = 1,
                                 )
                             }
@@ -1170,12 +1163,12 @@ private fun StopArrivalRuleCard(
                         .glassInteractive(delInt, onClick = onDelete)
                         .testTag("arrival_rule_delete_${rule.id}"),
                     shape = RoundedCornerShape(999.dp),
-                    color = GlassPillFill,
-                    border = if (isExpressive) {
-                        BorderStroke(1.dp, redInk.copy(alpha = 0.35f))
-                    } else {
-                        BorderStroke(1.dp, redRimBrush)
+                    color = when {
+                        isExpressive && showExpandedCancel -> colorScheme.errorContainer
+                        isExpressive -> colorScheme.surfaceContainerHighest
+                        else -> GlassPillFill
                     },
+                    border = if (isExpressive) null else BorderStroke(1.dp, redRimBrush),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1195,7 +1188,7 @@ private fun StopArrivalRuleCard(
                         Icon(
                             imageVector = Icons.Rounded.Delete,
                             contentDescription = if (showExpandedCancel) null else tr("Elimina", "Delete"),
-                            tint = redInk,
+                            tint = if (isExpressive && showExpandedCancel) colorScheme.onErrorContainer else redInk,
                             modifier = Modifier.size(16.dp),
                         )
                         if (showExpandedCancel) {
@@ -1203,7 +1196,7 @@ private fun StopArrivalRuleCard(
                             Text(
                                 text = tr("Annulla avviso", "Cancel alert"),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = TextPrimary,
+                                color = if (isExpressive) colorScheme.onErrorContainer else TextPrimary,
                                 maxLines = 1,
                             )
                         }

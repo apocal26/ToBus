@@ -1,6 +1,8 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -125,15 +127,20 @@ internal fun QuickOneShotAlertDialog(
     var hasSubmittedCreate by remember(stop.stopId, lineCode) { mutableStateOf(false) }
 
     if (!openedInCreateMode && existingOneShotRule != null) {
-        val isWindowCurrentlyOpen = remember(existingOneShotRule, nowMillis) {
-            ArrivalScheduleCalculator.findActiveWindow(existingOneShotRule, nowMillis) != null
+        val isRuleExpired = remember(existingOneShotRule, nowMillis) {
+            ArrivalScheduleCalculator.isOneShotRuleExpired(existingOneShotRule, nowMillis)
+        }
+        val isWindowCurrentlyOpen = remember(existingOneShotRule, nowMillis, isRuleExpired) {
+            !isRuleExpired && ArrivalScheduleCalculator.findActiveWindow(existingOneShotRule, nowMillis) != null
         }
         val statusAccent = when {
+            isRuleExpired -> amberInk
             isLiveActive -> liveEmerald
             isWindowCurrentlyOpen -> primaryAccent
             else -> secondaryAccent
         }
         val statusLabel = when {
+            isRuleExpired -> tr("Scaduto", "Expired")
             isLiveActive -> tr("Live GPS attivo", "Live GPS active")
             isWindowCurrentlyOpen -> tr("In ricerca ora", "Searching now")
             else -> tr("Programmato", "Scheduled")
@@ -182,6 +189,7 @@ internal fun QuickOneShotAlertDialog(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (isExpressive) {
                                     when {
+                                        isRuleExpired -> amberInk.copy(alpha = if (isDarkSurface) 0.22f else 0.14f)
                                         isLiveActive -> liveEmerald.copy(alpha = if (isDarkSurface) 0.24f else 0.16f)
                                         isWindowCurrentlyOpen -> cs.primaryContainer
                                         else -> cs.secondaryContainer
@@ -199,6 +207,7 @@ internal fun QuickOneShotAlertDialog(
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = if (isExpressive) {
                                             when {
+                                                isRuleExpired -> amberInk
                                                 isLiveActive -> liveEmerald
                                                 isWindowCurrentlyOpen -> cs.onPrimaryContainer
                                                 else -> cs.onSecondaryContainer
@@ -328,7 +337,7 @@ internal fun QuickOneShotAlertDialog(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .glassInteractive(closeInt, hapticKind = null, onClick = dismissModal)
                             .testTag("quick_alert_close_existing_button"),
                         shape = RoundedCornerShape(999.dp),
@@ -360,7 +369,7 @@ internal fun QuickOneShotAlertDialog(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .glassInteractive(cancelInt, hapticKind = LightHapticKind.TOGGLE_OFF) {
                                 onCancelExisting(existingOneShotRule.id)
                                 dismissModal()
@@ -716,17 +725,17 @@ internal fun QuickOneShotAlertDialog(
                     } else {
                         if (startNow) TextPrimary else TextSubtitle
                     },
-                    animationSpec = if (isExpressive) {
-                        if (isReducedMotion) snap() else expressiveDefaultEffects()
-                    } else {
-                        liquidGlassEffectsSpec(190)
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> expressiveDefaultEffects()
+                        else -> liquidGlassEffectsSpec(190)
                     },
                     label = "qa_now_text",
                 )
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .glassInteractive(nowInt, hapticKind = LightHapticKind.TOGGLE_ON) { startNow = true }
                         .testTag("quick_alert_mode_now"),
                     shape = RoundedCornerShape(nowCorner),
@@ -787,17 +796,17 @@ internal fun QuickOneShotAlertDialog(
                     } else {
                         if (!startNow) TextPrimary else TextSubtitle
                     },
-                    animationSpec = if (isExpressive) {
-                        if (isReducedMotion) snap() else expressiveDefaultEffects()
-                    } else {
-                        liquidGlassEffectsSpec(190)
+                    animationSpec = when {
+                        isReducedMotion -> snap()
+                        isExpressive -> expressiveDefaultEffects()
+                        else -> liquidGlassEffectsSpec(190)
                     },
                     label = "qa_time_text",
                 )
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .glassInteractive(timeInt, hapticKind = LightHapticKind.TOGGLE_ON) { startNow = false }
                         .testTag("quick_alert_mode_time"),
                     shape = RoundedCornerShape(timeCorner),
@@ -836,18 +845,18 @@ internal fun QuickOneShotAlertDialog(
 
             AnimatedVisibility(
                 visible = !startNow,
-                enter = if (isExpressive) {
-                    fadeIn() + expandVertically()
-                } else {
-                    fadeIn(liquidGlassEffectsSpec(180)) + expandVertically(
-                        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkySpatial(),
+                enter = when {
+                    isReducedMotion -> EnterTransition.None
+                    isExpressive -> fadeIn() + expandVertically()
+                    else -> fadeIn(liquidGlassEffectsSpec(180)) + expandVertically(
+                        animationSpec = LiquidGlassMotion.silkySpatial(),
                     )
                 },
-                exit = if (isExpressive) {
-                    fadeOut() + shrinkVertically()
-                } else {
-                    fadeOut(liquidGlassEffectsSpec(140)) + shrinkVertically(
-                        animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkySpatial(),
+                exit = when {
+                    isReducedMotion -> ExitTransition.None
+                    isExpressive -> fadeOut() + shrinkVertically()
+                    else -> fadeOut(liquidGlassEffectsSpec(140)) + shrinkVertically(
+                        animationSpec = LiquidGlassMotion.silkySpatial(),
                     )
                 },
             ) {
@@ -886,32 +895,41 @@ internal fun QuickOneShotAlertDialog(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = tr("Inizia alle $scheduledTimeStr", "Start at $scheduledTimeStr"),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (isExpressive) cs.onSecondaryContainer else TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (isExpressive) cs.surfaceContainerLowest else GlassPillFill,
-                                border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = scheduledDayLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isExpressive) cs.onSurface else secondaryAccent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    text = tr("Inizia alle $scheduledTimeStr", "Start at $scheduledTimeStr"),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isExpressive) cs.onSecondaryContainer else TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (isExpressive) cs.surfaceContainerLowest else GlassPillFill,
+                                    border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
+                                ) {
+                                    Text(
+                                        text = scheduledDayLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (isExpressive) cs.onSurface else secondaryAccent,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.weight(1f))
+                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = tr("Cambia", "Change"),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (isExpressive) cs.onSecondaryContainer else secondaryAccent,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -963,17 +981,17 @@ internal fun QuickOneShotAlertDialog(
                         } else {
                             if (isSelected) TextPrimary else TextSubtitle
                         },
-                        animationSpec = if (isExpressive) {
-                            if (isReducedMotion) snap() else expressiveDefaultEffects()
-                        } else {
-                            liquidGlassEffectsSpec(190)
+                        animationSpec = when {
+                            isReducedMotion -> snap()
+                            isExpressive -> expressiveDefaultEffects()
+                            else -> liquidGlassEffectsSpec(190)
                         },
                         label = "qa_lead_text_$mins",
                     )
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP) {
                                 selectedLeadMinutes = mins
                                 if (preselectedArrivalEpochSeconds != null && !hasManualTimeOverride) {
@@ -1017,6 +1035,8 @@ internal fun QuickOneShotAlertDialog(
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 ),
                                 color = chipTextColor,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -1076,7 +1096,7 @@ internal fun QuickOneShotAlertDialog(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .glassInteractive(confirmInt, hapticKind = LightHapticKind.SUCCESS) {
                         if (!hasSubmittedCreate) {
                             hasSubmittedCreate = true

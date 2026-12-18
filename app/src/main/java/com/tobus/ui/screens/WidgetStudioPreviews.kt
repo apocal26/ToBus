@@ -789,6 +789,7 @@ private fun PreviewStopCardRow(
     }
     val statusColor = when {
         hasAnyLive -> liveInk
+        isExpressive && isPrimaryLine -> colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
         isExpressive -> colorScheme.onSurfaceVariant
         else -> WidgetTextSubtitle
     }
@@ -905,7 +906,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
     val favorites = uiState.favoriteLines
     val refreshInt = remember { MutableInteractionSource() }
     val isItalian = com.tobus.data.model.AppLocale.isItalian()
-    val rows = remember(uiState.allAlerts, favorites, uiState.nowMillis, isItalian) {
+    val rows = remember(uiState.allAlerts, favorites, uiState.nowMillis / 60_000L, isItalian) {
         FavoriteAlertsWidgetProvider.buildAlertRows(
             alerts = uiState.allAlerts,
             favoriteLines = favorites,
@@ -1148,6 +1149,16 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                             val morePillBg = if (isExpressive) colorScheme.secondaryContainer else OverlayPillFill
                             val morePillInk = if (isExpressive) colorScheme.onSecondaryContainer else WidgetTextPrimary
                             val statusInk = expColors?.onContainer ?: style.softText
+                            val rowTitleColor = if (isExpressive && expColors != null && row.isActiveNow) {
+                                expColors.onContainer
+                            } else {
+                                titleColor
+                            }
+                            val rowBodyColor = if (isExpressive && expColors != null && row.isActiveNow) {
+                                expColors.onContainer.copy(alpha = 0.85f)
+                            } else {
+                                bodyColor
+                            }
 
                             Column(
                                 modifier = Modifier
@@ -1210,7 +1221,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                                 Text(
                                     text = row.title,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = titleColor,
+                                    color = rowTitleColor,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1218,7 +1229,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                                     Text(
                                         text = row.body,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = bodyColor,
+                                        color = rowBodyColor,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )

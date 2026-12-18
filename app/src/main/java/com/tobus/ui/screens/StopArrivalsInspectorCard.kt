@@ -1,6 +1,8 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -59,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -116,6 +119,7 @@ import com.tobus.ui.theme.expressiveDirectionColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 internal fun SelectedStopArrivalsCard(
@@ -141,6 +145,7 @@ internal fun SelectedStopArrivalsCard(
     drawContainerSurface: Boolean = true,
     animateBodySize: Boolean = true,
     highlightQuickAlertBell: Boolean = false,
+    playHeaderButtonHaptics: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val isAltDir = colorByDirection && stop.directionId == 1
@@ -156,7 +161,11 @@ internal fun SelectedStopArrivalsCard(
     }
     val context = LocalContext.current
     val view = LocalView.current
-    val clockFormat = remember { SimpleDateFormat("HH:mm", Locale.ITALY) }
+    val clockFormat = remember {
+        SimpleDateFormat("HH:mm", Locale.ITALY).apply {
+            timeZone = TimeZone.getTimeZone("Europe/Rome")
+        }
+    }
     val displayStopName = remember(stop.name) { shortTurinPlaceName(stop.name) }
     val shortTerminus = remember(terminusName) { terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName) }
     val canOpenInMaps = remember(stop.lat, stop.lon) { hasValidStopCoordinates(stop.lat, stop.lon) }
@@ -204,6 +213,7 @@ internal fun SelectedStopArrivalsCard(
                 onToggleFavorite = onToggleFavorite,
                 onRefresh = onRefresh,
                 onClose = onClose,
+                playHeaderButtonHaptics = playHeaderButtonHaptics,
             )
             Spacer(modifier = Modifier.height(if (ToBusThemeTokens.isExpressive) 14.dp else 11.dp))
 
@@ -213,20 +223,25 @@ internal fun SelectedStopArrivalsCard(
                 groupedLines.isEmpty() -> "empty"
                 else -> "list"
             }
+            val isBodyReducedMotion = LocalToBusReducedMotion.current
             AnimatedContent(
                 targetState = stopContentState,
                 transitionSpec = {
-                    fadeIn(tween(180, easing = FastOutSlowInEasing))
-                        .togetherWith(fadeOut(tween(110)))
-                        .using(
-                            if (animateBodySize) {
-                                SizeTransform(clip = true) { _, _ ->
-                                    tween(durationMillis = 210, easing = FastOutSlowInEasing)
-                                }
-                            } else {
-                                SizeTransform(clip = false) { _, _ -> snap() }
-                            },
-                        )
+                    if (isBodyReducedMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        fadeIn(tween(180, easing = FastOutSlowInEasing))
+                            .togetherWith(fadeOut(tween(110)))
+                            .using(
+                                if (animateBodySize) {
+                                    SizeTransform(clip = true) { _, _ ->
+                                        tween(durationMillis = 210, easing = FastOutSlowInEasing)
+                                    }
+                                } else {
+                                    SizeTransform(clip = false) { _, _ -> snap() }
+                                },
+                            )
+                    }
                 },
                 label = "stop_arrivals_body_transition",
             ) { bodyState ->
@@ -482,33 +497,45 @@ internal fun SelectedStopArrivalsCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                    .drawWithContent {
-                                        drawContent()
+                                    .drawWithCache {
                                         val topFadePx = 18.dp.toPx().coerceAtMost(size.height * 0.25f)
                                         val bottomFadePx = 38.dp.toPx().coerceAtMost(size.height * 0.35f)
-                                        if (canScrollUp && topFadePx > 0f) {
-                                            drawRect(
-                                                brush = Brush.verticalGradient(
-                                                    colors = listOf(Color.Transparent, Color.Black),
-                                                    startY = 0f,
-                                                    endY = topFadePx,
-                                                ),
-                                                topLeft = Offset.Zero,
-                                                size = Size(size.width, topFadePx),
-                                                blendMode = BlendMode.DstIn,
+                                        val topFadeBrush = if (topFadePx > 0f) {
+                                            Brush.verticalGradient(
+                                                colors = listOf(Color.Transparent, Color.Black),
+                                                startY = 0f,
+                                                endY = topFadePx,
                                             )
+                                        } else {
+                                            null
                                         }
-                                        if (canScrollDown && bottomFadePx > 0f) {
-                                            drawRect(
-                                                brush = Brush.verticalGradient(
-                                                    colors = listOf(Color.Black, Color.Transparent),
-                                                    startY = size.height - bottomFadePx,
-                                                    endY = size.height,
-                                                ),
-                                                topLeft = Offset(0f, size.height - bottomFadePx),
-                                                size = Size(size.width, bottomFadePx),
-                                                blendMode = BlendMode.DstIn,
+                                        val bottomFadeBrush = if (bottomFadePx > 0f) {
+                                            Brush.verticalGradient(
+                                                colors = listOf(Color.Black, Color.Transparent),
+                                                startY = size.height - bottomFadePx,
+                                                endY = size.height,
                                             )
+                                        } else {
+                                            null
+                                        }
+                                        onDrawWithContent {
+                                            drawContent()
+                                            if (canScrollUp && topFadeBrush != null) {
+                                                drawRect(
+                                                    brush = topFadeBrush,
+                                                    topLeft = Offset.Zero,
+                                                    size = Size(size.width, topFadePx),
+                                                    blendMode = BlendMode.DstIn,
+                                                )
+                                            }
+                                            if (canScrollDown && bottomFadeBrush != null) {
+                                                drawRect(
+                                                    brush = bottomFadeBrush,
+                                                    topLeft = Offset(0f, size.height - bottomFadePx),
+                                                    size = Size(size.width, bottomFadePx),
+                                                    blendMode = BlendMode.DstIn,
+                                                )
+                                            }
                                         }
                                     }
                                     .verticalScroll(scrollState)
@@ -546,8 +573,8 @@ internal fun SelectedStopArrivalsCard(
                             // Minimal floating frosted chevron micro-pill (zero text; auto-hides at bottom)
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = canScrollDown,
-                                enter = fadeIn(tween(180)),
-                                exit = fadeOut(tween(150)),
+                                enter = if (isBodyReducedMotion) EnterTransition.None else fadeIn(tween(180)),
+                                exit = if (isBodyReducedMotion) ExitTransition.None else fadeOut(tween(150)),
                                 modifier = Modifier.align(Alignment.BottomCenter),
                             ) {
                                 val isReducedMotion = LocalToBusReducedMotion.current
@@ -660,6 +687,7 @@ private fun StopArrivalsCardHeader(
     onToggleFavorite: () -> Unit,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
+    playHeaderButtonHaptics: Boolean = true,
 ) {
     val headerDragModifier = LocalDynamicIslandHeaderDragModifier.current
     val isReducedMotion = LocalToBusReducedMotion.current
@@ -773,6 +801,13 @@ private fun StopArrivalsCardHeader(
                         discSize = actionDiscSize,
                         activeHaloColor = if (isFavorite) favoriteAccent else Color.Unspecified,
                         iconScaleProvider = { favIconBounceScale.value },
+                        hapticKind = if (!playHeaderButtonHaptics) {
+                            null
+                        } else if (isFavorite) {
+                            LightHapticKind.TOGGLE_OFF
+                        } else {
+                            LightHapticKind.FAVORITE_ADD
+                        },
                         onClick = onToggleFavorite,
                         modifier = Modifier.testTag("favorite_stop_button"),
                     )
@@ -789,6 +824,7 @@ private fun StopArrivalsCardHeader(
                         buttonHeight = actionHeight,
                         discSize = actionDiscSize,
                         spinning = isLoading,
+                        hapticKind = if (playHeaderButtonHaptics) LightHapticKind.TAP_SOFT else null,
                         onClick = onRefresh,
                         modifier = Modifier.testTag("refresh_stop_arrivals_button"),
                     )
@@ -801,6 +837,7 @@ private fun StopArrivalsCardHeader(
                         buttonHeight = actionHeight,
                         discSize = actionDiscSize,
                         showSubtleBackdrop = true,
+                        hapticKind = if (playHeaderButtonHaptics) LightHapticKind.SHEET_CLOSE else null,
                         onClick = onClose,
                         modifier = Modifier.testTag("close_stop_card_button"),
                     )
@@ -850,6 +887,7 @@ private fun StopMapsPillButton(
     val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val isReducedMotion = LocalToBusReducedMotion.current
     val fill by animateColorAsState(
         targetValue = when {
             isExpressive && pressed -> colorScheme.primaryContainer
@@ -857,10 +895,10 @@ private fun StopMapsPillButton(
             pressed -> Color(0x2CFFFFFF)
             else -> Color(0x16FFFFFF)
         },
-        animationSpec = if (isExpressive) {
-            com.tobus.ui.expressive.expressiveDefaultEffects()
-        } else {
-            tween(durationMillis = 150)
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> com.tobus.ui.expressive.expressiveDefaultEffects()
+            else -> tween(durationMillis = 150)
         },
         label = "stop_maps_pill_fill",
     )
@@ -870,16 +908,16 @@ private fun StopMapsPillButton(
             isExpressive -> colorScheme.onSurfaceVariant
             else -> TextPrimary.copy(alpha = 0.86f)
         },
-        animationSpec = if (isExpressive) {
-            com.tobus.ui.expressive.expressiveDefaultEffects()
-        } else {
-            tween(durationMillis = 150)
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> com.tobus.ui.expressive.expressiveDefaultEffects()
+            else -> tween(durationMillis = 150)
         },
         label = "stop_maps_pill_tint",
     )
     val pillCorner by animateDpAsState(
-        targetValue = if (isExpressive && pressed) 8.dp else 12.dp,
-        animationSpec = if (isExpressive) {
+        targetValue = if (isExpressive && pressed && !isReducedMotion) 8.dp else 12.dp,
+        animationSpec = if (isExpressive && !isReducedMotion) {
             com.tobus.ui.expressive.expressiveFastSpatial()
         } else {
             snap()

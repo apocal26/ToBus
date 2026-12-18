@@ -152,9 +152,10 @@ internal fun StartupGlassLoadingOverlay(
         1 -> 0.56f
         else -> 0.32f
     }
+    val isReducedMotion = LocalToBusReducedMotion.current
     val animatedProgress by animateFloatAsState(
         targetValue = stepProgressTarget,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "startup_glass_progress",
     )
     val cardShape = remember(isExpressive) { RoundedCornerShape(if (isExpressive) 32.dp else 28.dp) }
@@ -334,17 +335,18 @@ private fun StartupStepChip(
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
     val liveEmerald = ToBusThemeTokens.liveEmerald
     val accent = if (done) liveEmerald else ToBusThemeTokens.primaryAccent
     val glassStepBg by animateColorAsState(
         targetValue = if (done) AccentEmerald.copy(alpha = 0.16f) else Color(0x14FFFFFF),
-        animationSpec = liquidGlassEffectsSpec(),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
         label = "startup_step_bg_$label",
     )
     val glassStepTextColor by animateColorAsState(
         targetValue = if (done) TextPrimary else TextSubtitle,
-        animationSpec = liquidGlassEffectsSpec(),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
         label = "startup_step_text_$label",
     )
     val glassStepBorderBrush = remember(done) {
@@ -434,15 +436,16 @@ internal fun ActiveBusDirectionGlassPill(
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
     val liveEmerald = ToBusThemeTokens.liveEmerald
     val redInk = ToBusThemeTokens.redInk
     val amberInk = ToBusThemeTokens.amberInk
     val freshness = bus.freshness(nowMillis)
     val indicatorColor = when {
-        health.isInDepot -> if (isExpressive) amberInk else Color(0xFFD97706)
-        health.isOffRoute -> if (isExpressive) amberInk else Color(0xFFD97706)
-        health.showBlockedWarningOnMap -> redInk
+        health.isInDepot -> amberInk
+        health.isOffRoute -> amberInk
+        health.showBlockedWarningOnMap -> if (isExpressive) redInk else Color(0xFFFF8A8A)
         health.isAtTerminus -> directionAccent ?: ToBusThemeTokens.secondaryAccent
         freshness == VehicleFreshness.LIVE -> liveEmerald
         else -> amberInk
@@ -470,7 +473,7 @@ internal fun ActiveBusDirectionGlassPill(
     if (isExpressive) {
         val busCorner by animateDpAsState(
             targetValue = if (isSelected) 12.dp else 22.dp,
-            animationSpec = expressiveFastSpatial(),
+            animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
             label = "exp_bus_chip_corner_${bus.vehicleId}",
         )
         val expShape = RoundedCornerShape(busCorner)
@@ -494,17 +497,17 @@ internal fun ActiveBusDirectionGlassPill(
         }
         val animatedBg by animateColorAsState(
             targetValue = chrome.containerColor,
-            animationSpec = expressiveDefaultEffects(),
+            animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "exp_bus_chip_bg_${bus.vehicleId}",
         )
         val animatedBorder by animateColorAsState(
             targetValue = chrome.borderColor,
-            animationSpec = expressiveDefaultEffects(),
+            animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "exp_bus_chip_border_${bus.vehicleId}",
         )
         val animatedLabel by animateColorAsState(
             targetValue = labelColor,
-            animationSpec = expressiveDefaultEffects(),
+            animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "exp_bus_chip_label_${bus.vehicleId}",
         )
         Box(
@@ -614,9 +617,14 @@ internal fun ActiveBusDirectionGlassPill(
     val borderBrush = remember(directionAccent, isSelected, isDimmed, isLightBasemap) {
         when {
             directionAccent == null -> liquidGlassRimBrush(
-                topAlpha = if (isSelected) 0.72f else if (isLightBasemap) 0.56f else 0.46f,
-                midAlpha = 0.16f,
-                bottomAlpha = 0.26f,
+                topAlpha = when {
+                    isSelected -> 0.72f
+                    isDimmed -> 0.28f
+                    isLightBasemap -> 0.40f
+                    else -> 0.46f
+                },
+                midAlpha = if (isDimmed) 0.10f else 0.16f,
+                bottomAlpha = if (isDimmed) 0.18f else 0.26f,
             )
             isSelected -> liquidGlassTintedRimBrush(
                 accent = directionAccent,
@@ -626,26 +634,20 @@ internal fun ActiveBusDirectionGlassPill(
             )
             else -> liquidGlassTintedRimBrush(
                 accent = directionAccent,
-                topWhiteAlpha = if (isDimmed) 0.30f else if (isLightBasemap) 0.60f else 0.48f,
-                midAccentAlpha = if (isDimmed) 0.14f else 0.28f,
-                bottomAccentAlpha = if (isDimmed) 0.20f else 0.46f,
+                topWhiteAlpha = if (isDimmed) 0.26f else if (isLightBasemap) 0.42f else 0.48f,
+                midAccentAlpha = if (isDimmed) 0.12f else 0.28f,
+                bottomAccentAlpha = if (isDimmed) 0.18f else 0.46f,
             )
         }
     }
     val pillElevation by animateDpAsState(
         targetValue = if (isSelected) 9.dp else LiquidGlassElevation.MapChip,
-        animationSpec = liquidGlassFastSpec(),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassFastSpec(),
         label = "glass_bus_pill_elevation_${bus.vehicleId}",
-    )
-    val pillAlpha by animateFloatAsState(
-        targetValue = if (isDimmed && !isSelected) 0.72f else 1f,
-        animationSpec = liquidGlassEffectsSpec(),
-        label = "glass_bus_pill_alpha_${bus.vehicleId}",
     )
 
     Box(
         modifier = modifier
-            .graphicsLayer { alpha = pillAlpha }
             .glassInteractive(
                 interactionSource = interaction,
                 hapticKind = LightHapticKind.SELECT_BUS,
@@ -675,12 +677,17 @@ internal fun ActiveBusDirectionGlassPill(
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .background(directionAccent ?: indicatorColor, CircleShape),
+                    .background(
+                        color = (directionAccent ?: indicatorColor).copy(
+                            alpha = if (isDimmed && !isSelected) 0.72f else 1f,
+                        ),
+                        shape = CircleShape,
+                    ),
             )
             Text(
                 text = "#${bus.label}",
                 style = MaterialTheme.typography.labelLarge,
-                color = if (health.isInDepot) TextSubtitle else TextPrimary,
+                color = if (isDimmed && !isSelected) TextSubtitle else TextPrimary,
             )
             if (statusTag != null) {
                 Text(
@@ -747,7 +754,7 @@ internal fun GttAlertsGlassButton(
             hasUnreadGeneralAlerts -> TextPrimary.copy(alpha = 0.92f)
             else -> TextSubtitle
         },
-        animationSpec = liquidGlassEffectsSpec(),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
         label = "glass_alerts_icon_tint",
     )
     val iconTint = if (isExpressive) expressiveAlertOnContainer else glassIconTint
@@ -777,12 +784,12 @@ internal fun GttAlertsGlassButton(
             )
             val animatedContainer by animateColorAsState(
                 targetValue = expressiveAlertContainer,
-                animationSpec = expressiveDefaultEffects(),
+                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
                 label = "alerts_btn_container",
             )
             val animatedBorder by animateColorAsState(
                 targetValue = expressiveAlertBorder,
-                animationSpec = expressiveDefaultEffects(),
+                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
                 label = "alerts_btn_border",
             )
             val expressiveShape = RoundedCornerShape(expressiveCorner)
@@ -996,12 +1003,12 @@ internal fun UserLocationGlassButton(
             )
             val animatedGpsBg by animateColorAsState(
                 targetValue = gpsChrome.containerColor,
-                animationSpec = expressiveDefaultEffects(),
+                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
                 label = "gps_btn_bg",
             )
             val animatedGpsBorder by animateColorAsState(
                 targetValue = gpsChrome.borderColor,
-                animationSpec = expressiveDefaultEffects(),
+                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
                 label = "gps_btn_border",
             )
             Modifier
@@ -1138,7 +1145,7 @@ internal fun RefreshProgressGlassButton(
         Box(
             modifier = modifier
                 .size(48.dp)
-                .glassInteractive(interaction, onClick = onClick),
+                .glassInteractive(interaction, hapticKind = LightHapticKind.TAP_SOFT, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -1199,13 +1206,13 @@ internal fun RefreshProgressGlassButton(
     Box(
         modifier = modifier
             .size(48.dp)
-            .glassInteractive(interaction, onClick = onClick),
+            .glassInteractive(interaction, hapticKind = LightHapticKind.TAP_SOFT, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         val secondaryAccent = ToBusThemeTokens.secondaryAccent
         val refreshIconTint by animateColorAsState(
             targetValue = if (isRefreshing) secondaryAccent else TextPrimary,
-            animationSpec = liquidGlassEffectsSpec(),
+            animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
             label = "glass_refresh_icon_tint",
         )
         val trackRimColor = Color.White.copy(alpha = 0.20f)

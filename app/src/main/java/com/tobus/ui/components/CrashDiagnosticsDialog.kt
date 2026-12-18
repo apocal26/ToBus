@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,6 +67,7 @@ import com.tobus.data.model.tr
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.GlassModalDialog
 import com.tobus.ui.glass.LocalGlassModalDismiss
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentCyan
@@ -110,7 +113,7 @@ fun CrashDiagnosticsDialog(
 
     GlassModalDialog(
         onDismissRequest = onDismiss,
-        accentTint = AccentRed,
+        accentTint = ToBusThemeTokens.redInk,
         maxWidth = 560.dp,
     ) {
         Column(
@@ -172,12 +175,20 @@ fun CrashDiagnosticsDialog(
 
             if (!statusBanner.isNullOrBlank()) {
                 val isExpressive = ToBusThemeTokens.isExpressive
-                val bannerBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xCC0A0E17)
+                val bannerShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
+                val bannerBg = if (isExpressive) MaterialTheme.colorScheme.secondaryContainer else Color(0xCC0A0E17)
+                val bannerInk = if (isExpressive) MaterialTheme.colorScheme.onSecondaryContainer else TextBody
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(bannerBg, RoundedCornerShape(12.dp))
-                        .border(1.dp, ToBusThemeTokens.cyanInk.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .background(bannerBg, bannerShape)
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.dp, ToBusThemeTokens.cyanInk.copy(alpha = 0.35f), bannerShape)
+                            },
+                        )
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                         .testTag("crash_diagnostics_status"),
                 ) {
@@ -187,7 +198,7 @@ fun CrashDiagnosticsDialog(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.5.sp,
                         ),
-                        color = TextBody,
+                        color = bannerInk,
                     )
                 }
             }
@@ -202,6 +213,9 @@ internal fun CrashDiagnosticsContent(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val colorScheme = MaterialTheme.colorScheme
     val records by CrashDiagnosticsStore.recordsFlow.collectAsStateWithLifecycle()
     var osExits by remember { mutableStateOf<List<OsProcessExitSummary>>(emptyList()) }
     var refreshTick by remember { mutableIntStateOf(0) }
@@ -360,11 +374,21 @@ internal fun CrashDiagnosticsContent(
         // Crash cards or empty state
         if (records.isEmpty()) {
             val okInk = ToBusThemeTokens.liveEmerald
+            val emptyShape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GlassRowFill, RoundedCornerShape(16.dp))
-                    .border(1.dp, okInk.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                    .background(
+                        if (isExpressive) colorScheme.surfaceContainerLow else GlassRowFill,
+                        emptyShape,
+                    )
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier.border(1.dp, okInk.copy(alpha = 0.35f), emptyShape)
+                        },
+                    )
                     .padding(14.dp)
                     .testTag("crash_empty_state"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -420,11 +444,21 @@ internal fun CrashDiagnosticsContent(
 
         // Android OS Historical Process Exits (ApplicationExitInfo)
         val exitsInteraction = remember { MutableInteractionSource() }
+        val exitsCardShape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(GlassRowFill, RoundedCornerShape(16.dp))
-                .border(1.dp, GlassRowBorder, RoundedCornerShape(16.dp))
+                .background(
+                    if (isExpressive) colorScheme.surfaceContainerLow else GlassRowFill,
+                    exitsCardShape,
+                )
+                .then(
+                    if (isExpressive) {
+                        Modifier
+                    } else {
+                        Modifier.border(1.dp, GlassRowBorder, exitsCardShape)
+                    },
+                )
                 .padding(12.dp)
                 .testTag("crash_os_exits_card"),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -470,8 +504,8 @@ internal fun CrashDiagnosticsContent(
             }
             AnimatedVisibility(
                 visible = showOsExits,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
             ) {
                 val isExpressiveExits = ToBusThemeTokens.isExpressive
                 val exitLogBg = if (isExpressiveExits) {
@@ -641,10 +675,11 @@ private fun CrashRecordCard(
             )
         }
 
+        val isReducedMotion = LocalToBusReducedMotion.current
         AnimatedVisibility(
             visible = isExpanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+            exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -734,12 +769,19 @@ fun PostCrashAlertBanner(
 
     val isExpressive = ToBusThemeTokens.isExpressive
     val bannerBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xF0160B11)
+    val bannerShape = RoundedCornerShape(if (isExpressive) 24.dp else 20.dp)
     Column(
         modifier = modifier
             .widthIn(max = 560.dp)
             .fillMaxWidth()
-            .background(bannerBg, RoundedCornerShape(20.dp))
-            .border(1.1.dp, accent.copy(alpha = 0.62f), RoundedCornerShape(20.dp))
+            .background(bannerBg, bannerShape)
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier.border(1.1.dp, accent.copy(alpha = 0.62f), bannerShape)
+                },
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("post_crash_banner"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -752,8 +794,10 @@ fun PostCrashAlertBanner(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .background(accent.copy(alpha = 0.22f), CircleShape)
-                    .border(1.dp, accent.copy(alpha = 0.50f), CircleShape),
+                    .background(accent.copy(alpha = if (isExpressive) 0.16f else 0.22f), CircleShape)
+                    .then(
+                        if (isExpressive) Modifier else Modifier.border(1.dp, accent.copy(alpha = 0.50f), CircleShape),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -888,9 +932,13 @@ private fun CrashActionPill(
         modifier = modifier
             .heightIn(min = 48.dp)
             .alpha(if (enabled) 1f else 0.45f)
-            .glassInteractive(interaction, enableHoverScale = false) {
-                if (enabled) onClick()
-            }
+            .then(
+                if (enabled) {
+                    Modifier.glassInteractive(interaction, enableHoverScale = false, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .background(
                 if (isExpressive) colorScheme.surfaceContainerHigh else GlassPillFill,
                 pillShape,

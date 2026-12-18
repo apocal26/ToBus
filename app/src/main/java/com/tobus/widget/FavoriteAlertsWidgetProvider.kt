@@ -15,6 +15,7 @@ import android.widget.RemoteViews
 import com.tobus.MainActivity
 import com.tobus.R
 import com.tobus.data.model.ServiceAlertInfo
+import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.tr
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
@@ -32,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Scalable Dark-Glass Home Screen Widget ("ToBus · Avvisi Preferite"):
@@ -191,9 +193,12 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 }
                 val affectedUpper = alert.affectedLines
                     .map { it.trim().uppercase(Locale.ROOT) }
-                    .filter { it.isNotEmpty() }
+                    .filter { it.isNotEmpty() && it != "?" }
                     .toSet()
-                val matched = favOrdered.filter { it in affectedUpper && it in favSet }
+                val matched = when {
+                    affectedUpper.isNotEmpty() -> favOrdered.filter { it in affectedUpper && it in favSet }
+                    else -> favOrdered.filter { ServiceAlertOrganizer.matchesLine(alert, it) }
+                }
                 if (matched.isEmpty()) continue
 
                 val contentFp = FavoriteAlertNotifier.computeContentFingerprint(alert)
@@ -349,7 +354,9 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 FavoriteAlertsWidgetCache.saveRows(context, rows, updatedAtMillis = nowMillis)
             }
 
-            val timeStr = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(nowMillis))
+            val timeStr = SimpleDateFormat("HH:mm", Locale.ITALY).apply {
+                timeZone = TimeZone.getTimeZone("Europe/Rome")
+            }.format(Date(nowMillis))
             val favPreview = favorites.take(4).joinToString(", ") + if (favorites.size > 4) "…" else ""
             val primaryOpenLine = rows.firstOrNull()?.primaryLine ?: favorites.firstOrNull().orEmpty()
 

@@ -68,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.DirectionColorBadge
+import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
@@ -221,7 +222,11 @@ internal fun SelectedBusInspectorCard(
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.CenterVertically)
-                                        .glassInteractive(switchInteraction, onClick = onSwitchToLine)
+                                        .glassInteractive(
+                                            interactionSource = switchInteraction,
+                                            hapticKind = LightHapticKind.TAP_SOFT,
+                                            onClick = onSwitchToLine,
+                                        )
                                         .background(colorScheme.tertiaryContainer, RoundedCornerShape(999.dp))
                                         .padding(horizontal = 9.dp, vertical = 3.dp)
                                         .testTag("switch_to_external_line_button"),
@@ -275,10 +280,10 @@ internal fun SelectedBusInspectorCard(
                                 },
                                 tint = if (isFollowingBus) followActiveColor else colorScheme.onSurfaceVariant,
                                 iconSize = 18.dp,
-                                buttonWidth = 42.dp,
+                                buttonWidth = 48.dp,
                                 buttonHeight = 48.dp,
                                 activeHaloColor = if (isFollowingBus) followActiveColor else Color.Unspecified,
-                                hapticKind = null,
+                                hapticKind = LightHapticKind.SELECT_BUS,
                                 onClick = onRecenterBus,
                                 modifier = Modifier.testTag("follow_bus_button"),
                             )
@@ -288,10 +293,10 @@ internal fun SelectedBusInspectorCard(
                             contentDescription = stringResource(R.string.cd_close),
                             tint = colorScheme.onSurfaceVariant,
                             iconSize = 16.dp,
-                            buttonWidth = 42.dp,
+                            buttonWidth = 48.dp,
                             buttonHeight = 48.dp,
                             showSubtleBackdrop = true,
-                            hapticKind = null,
+                            hapticKind = LightHapticKind.SHEET_CLOSE,
                             onClick = onClose,
                             modifier = Modifier.testTag("close_bus_card_button"),
                         )
@@ -344,7 +349,11 @@ internal fun SelectedBusInspectorCard(
                                 val switchInteraction = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
-                                        .glassInteractive(switchInteraction, onClick = onSwitchToLine)
+                                        .glassInteractive(
+                                            interactionSource = switchInteraction,
+                                            hapticKind = LightHapticKind.TAP_SOFT,
+                                            onClick = onSwitchToLine,
+                                        )
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(badgeAccent.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                                         .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
@@ -411,9 +420,11 @@ internal fun SelectedBusInspectorCard(
                                 },
                                 tint = if (isFollowingBus) badgeAccent else TextSubtitle.copy(alpha = 0.78f),
                                 iconSize = 18.dp,
-                                buttonWidth = 38.dp,
-                                buttonHeight = 36.dp,
+                                buttonWidth = 48.dp,
+                                buttonHeight = 48.dp,
+                                discSize = 32.dp,
                                 activeHaloColor = if (isFollowingBus) badgeAccent else Color.Unspecified,
+                                hapticKind = LightHapticKind.SELECT_BUS,
                                 onClick = onRecenterBus,
                                 modifier = Modifier.testTag("follow_bus_button"),
                             )
@@ -423,9 +434,11 @@ internal fun SelectedBusInspectorCard(
                             contentDescription = stringResource(R.string.cd_close),
                             tint = TextSubtitle.copy(alpha = 0.88f),
                             iconSize = 16.dp,
-                            buttonWidth = 38.dp,
-                            buttonHeight = 36.dp,
+                            buttonWidth = 48.dp,
+                            buttonHeight = 48.dp,
+                            discSize = 32.dp,
                             showSubtleBackdrop = true,
+                            hapticKind = LightHapticKind.SHEET_CLOSE,
                             onClick = onClose,
                             modifier = Modifier.testTag("close_bus_card_button"),
                         )

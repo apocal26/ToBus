@@ -8,6 +8,7 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -369,6 +370,7 @@ Column(
                     val isSelectedNonLiveLine = com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(
                         uiState.settings.selectedLine,
                     )
+                    val isReducedMotion = LocalToBusReducedMotion.current
                     val animatedStatusDotColor by animateColorAsState(
                         targetValue = when {
                             uiState.errorMessage != null -> ToBusThemeTokens.redInk
@@ -377,22 +379,21 @@ Column(
                             activeReliableCount == 0 -> ToBusThemeTokens.amberInk
                             else -> liveEmerald
                         },
-                        animationSpec = tween(durationMillis = 220),
+                        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220),
                         label = "top_pill_status_dot",
                     )
                     val animatedLineBadgeBg by animateColorAsState(
                         targetValue = primaryAccent,
-                        animationSpec = tween(durationMillis = 240),
+                        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 240),
                         label = "top_pill_line_badge_bg",
                     )
                     val animatedLineBadgeFg by animateColorAsState(
                         targetValue = onPrimaryAccent,
-                        animationSpec = tween(durationMillis = 240),
+                        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 240),
                         label = "top_pill_line_badge_fg",
                     )
                     val lineBadgeText = uiState.settings.selectedLine.ifBlank { "—" }
                     val useExpressiveCookieBadge = isExpressive && lineBadgeText.length <= 2
-                    val isReducedMotion = LocalToBusReducedMotion.current
                     val lineLabelContent: @Composable () -> Unit = {
                         AnimatedContent(
                             targetState = lineBadgeText,
@@ -570,11 +571,16 @@ Column(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val isReducedMotionDots = LocalToBusReducedMotion.current
                         for (dotIndex in 0 until favDotCount) {
                             val isActiveDot = dotIndex == favActiveDotIndex
                             val dotWidth by animateDpAsState(
                                 targetValue = if (isActiveDot) 9.dp else 2.5.dp,
-                                animationSpec = if (isExpressive) spring(dampingRatio = 0.78f, stiffness = 520f) else LiquidGlassMotion.silkyFast(),
+                                animationSpec = when {
+                                    isReducedMotionDots -> snap()
+                                    isExpressive -> spring(dampingRatio = 0.78f, stiffness = 520f)
+                                    else -> LiquidGlassMotion.silkyFast()
+                                },
                                 label = "fav_swipe_dot_width_$dotIndex",
                             )
                             val dotColor by animateColorAsState(
@@ -583,7 +589,7 @@ Column(
                                 } else {
                                     TextSubtitle.copy(alpha = 0.34f)
                                 },
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = if (isReducedMotionDots) snap() else tween(durationMillis = 180),
                                 label = "fav_swipe_dot_color_$dotIndex",
                             )
                             Box(
@@ -664,6 +670,7 @@ Column(
             }
         }
         val isExpressiveChips = ToBusThemeTokens.isExpressive
+        val isChipsReducedMotion = LocalToBusReducedMotion.current
         val chipColorScheme = MaterialTheme.colorScheme
         val neutralPillRim = remember {
             liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.14f, bottomAlpha = 0.24f)
@@ -696,7 +703,7 @@ Column(
                     val chipShape = if (isExpressiveChips) {
                         val expressiveDirCorner by animateDpAsState(
                             targetValue = if (isFiltered) 11.dp else 20.dp,
-                            animationSpec = expressiveFastSpatial(),
+                            animationSpec = if (isChipsReducedMotion) snap() else expressiveFastSpatial(),
                             label = "exp_dir_chip_corner",
                         )
                         RoundedCornerShape(expressiveDirCorner)
@@ -788,9 +795,13 @@ Column(
                             AnimatedContent(
                                 targetState = focusedDirectionFilter,
                                 transitionSpec = {
-                                    (fadeIn(tween(150)) + slideInVertically(tween(170)) { -it / 4 })
-                                        .togetherWith(fadeOut(tween(100)))
-                                        .using(SizeTransform(clip = false))
+                                    if (isChipsReducedMotion) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        (fadeIn(tween(150)) + slideInVertically(tween(170)) { -it / 4 })
+                                            .togetherWith(fadeOut(tween(100)))
+                                            .using(SizeTransform(clip = false))
+                                    }
                                 },
                                 label = "direction_chip_transition",
                             ) { dirFilter ->
@@ -863,7 +874,7 @@ Column(
                 val favShape = if (isExpressiveChips) {
                     val expressiveFavCorner by animateDpAsState(
                         targetValue = if (isSelectedFav) 11.dp else 20.dp,
-                        animationSpec = expressiveFastSpatial(),
+                        animationSpec = if (isChipsReducedMotion) snap() else expressiveFastSpatial(),
                         label = "exp_fav_chip_corner_${fav.stopId}",
                     )
                     RoundedCornerShape(expressiveFavCorner)
@@ -1004,10 +1015,11 @@ Column(
         !uiState.isUpdateDialogOpen &&
         uiState.selectedVehicle == null &&
         uiState.selectedStop == null
+    val isBannerReducedMotion = LocalToBusReducedMotion.current
     AnimatedVisibility(
         visible = showUpdateBanner,
-        enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 2 },
-        exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 2 },
+        enter = if (isBannerReducedMotion) EnterTransition.None else fadeIn(tween(220)) + slideInVertically(tween(240)) { -it / 2 },
+        exit = if (isBannerReducedMotion) ExitTransition.None else fadeOut(tween(150)) + slideOutVertically(tween(180)) { -it / 2 },
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),

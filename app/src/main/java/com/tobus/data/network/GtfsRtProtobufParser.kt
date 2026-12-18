@@ -450,7 +450,7 @@ object GtfsRtProtobufParser {
                         when {
                             tField == 1 && tWire == WIRE_LENGTH_DELIMITED -> tripId = sub.readString()
                             tField == 5 && tWire == WIRE_LENGTH_DELIMITED -> routeId = sub.readString()
-                            tField == 6 && tWire == WIRE_VARINT -> directionId = sub.readVarint32()
+                            tField == 6 && tWire == WIRE_VARINT -> directionId = sub.readVarint32().takeIf { it == 0 || it == 1 }
                             else -> sub.skipField(tWire)
                         }
                     }
@@ -547,6 +547,7 @@ object GtfsRtProtobufParser {
             contributingSources = setOf(sourceName),
             fetchedAtMillis = fetchedAtMillis,
             occupancyStatus = occupancyStatus,
+            hasExplicitTimestamp = normalizedTs > 0L,
         )
     }
 

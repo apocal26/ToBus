@@ -307,7 +307,8 @@ private fun LineSelectChip(
     val favRim = remember(primaryAccent) { liquidGlassTintedRimBrush(primaryAccent) }
     Surface(
         modifier = Modifier
-            .height(if (isExpressive) 44.dp else 40.dp)
+            .minimumInteractiveComponentSize()
+            .heightIn(min = if (isExpressive) 44.dp else 40.dp)
             .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP, onClick = onClick)
             .testTag("editor_line_chip_$lineCode"),
         shape = RoundedCornerShape(chipCorner),
@@ -559,7 +560,7 @@ internal fun TimeWindowRangeRow(
         Surface(
             modifier = Modifier
                 .weight(1f)
-                .height(54.dp)
+                .heightIn(min = 54.dp)
                 .glassInteractive(startInt, hapticKind = LightHapticKind.SHEET_OPEN, onClick = onPickStart)
                 .testTag("${tagPrefix}_start"),
             shape = pillShape,
@@ -598,7 +599,7 @@ internal fun TimeWindowRangeRow(
         Surface(
             modifier = Modifier
                 .weight(1f)
-                .height(54.dp)
+                .heightIn(min = 54.dp)
                 .glassInteractive(endInt, hapticKind = LightHapticKind.SHEET_OPEN, onClick = onPickEnd)
                 .testTag("${tagPrefix}_end"),
             shape = pillShape,
@@ -675,7 +676,7 @@ internal fun QuickPillChip(
     Surface(
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .height(if (isExpressive) 38.dp else 34.dp)
+            .heightIn(min = if (isExpressive) 38.dp else 34.dp)
             .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP, onClick = onClick)
             .testTag(testTag),
         shape = RoundedCornerShape(999.dp),
@@ -697,7 +698,7 @@ internal fun QuickPillChip(
                             .liquidGlassSpecularPress(chipInt, tint = accentColor)
                     },
                 )
-                .padding(horizontal = 13.dp),
+                .padding(horizontal = 13.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(

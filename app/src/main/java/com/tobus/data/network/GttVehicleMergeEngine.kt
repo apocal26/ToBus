@@ -272,7 +272,13 @@ internal object GttVehicleMergeEngine {
         }
         val existingIdx = baseSummaries.indexOfFirst { it.lineCode.equals(target, ignoreCase = true) }
         if (count == 0) {
-            return if (existingIdx < 0) baseSummaries else baseSummaries.filterIndexed { i, _ -> i != existingIdx }
+            if (existingIdx < 0) return baseSummaries
+            val existing = baseSummaries[existingIdx]
+            if (existing.activeVehicleCount == 0) return baseSummaries
+            val copy = ArrayList<LineSummary>(baseSummaries.size)
+            copy.addAll(baseSummaries)
+            copy[existingIdx] = existing.copy(activeVehicleCount = 0)
+            return copy
         }
         if (existingIdx >= 0) {
             val existing = baseSummaries[existingIdx]

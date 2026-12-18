@@ -267,20 +267,43 @@ internal fun rememberExpressivePressedShape(
         label = "exp_card_press",
     )
     if (pressFraction <= 0.002f) return restingShape
-    val density = LocalDensity.current
-    val pressedPx = with(density) { 14.dp.toPx() }
-    val refSize = Size(1000f, 1000f)
     val t = pressFraction.coerceIn(0f, 1f)
-    val ts = restingShape.topStart.toPx(refSize, density)
-    val te = restingShape.topEnd.toPx(refSize, density)
-    val bs = restingShape.bottomStart.toPx(refSize, density)
-    val be = restingShape.bottomEnd.toPx(refSize, density)
-    return RoundedCornerShape(
-        topStart = (ts + (pressedPx - ts) * t).coerceAtLeast(0f),
-        topEnd = (te + (pressedPx - te) * t).coerceAtLeast(0f),
-        bottomStart = (bs + (pressedPx - bs) * t).coerceAtLeast(0f),
-        bottomEnd = (be + (pressedPx - be) * t).coerceAtLeast(0f),
-    )
+    return remember(restingShape, t) {
+        object : Shape {
+            override fun createOutline(
+                size: Size,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                density: androidx.compose.ui.unit.Density,
+            ): androidx.compose.ui.graphics.Outline {
+                val pressedPx = with(density) { 14.dp.toPx() }
+                val ts = restingShape.topStart.toPx(size, density)
+                val te = restingShape.topEnd.toPx(size, density)
+                val bs = restingShape.bottomStart.toPx(size, density)
+                val be = restingShape.bottomEnd.toPx(size, density)
+                val mTs = (ts + (pressedPx - ts) * t).coerceAtLeast(0f)
+                val mTe = (te + (pressedPx - te) * t).coerceAtLeast(0f)
+                val mBs = (bs + (pressedPx - bs) * t).coerceAtLeast(0f)
+                val mBe = (be + (pressedPx - be) * t).coerceAtLeast(0f)
+                val isLtr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
+                val tl = if (isLtr) mTs else mTe
+                val tr = if (isLtr) mTe else mTs
+                val bl = if (isLtr) mBs else mBe
+                val br = if (isLtr) mBe else mBs
+                return androidx.compose.ui.graphics.Outline.Rounded(
+                    androidx.compose.ui.geometry.RoundRect(
+                        left = 0f,
+                        top = 0f,
+                        right = size.width,
+                        bottom = size.height,
+                        topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(tl),
+                        topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(tr),
+                        bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(br),
+                        bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(bl),
+                    ),
+                )
+            }
+        }
+    }
 }
 
 /**

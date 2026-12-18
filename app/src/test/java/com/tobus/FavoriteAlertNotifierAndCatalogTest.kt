@@ -920,4 +920,50 @@ class FavoriteAlertNotifierAndCatalogTest {
         assertTrue(stateAlertOnly.isVehicleCrowded(gttCleared))
         assertTrue(stateAlertOnly.isVehicleCrowded(gttFull))
     }
+
+    @Test
+    fun singleVehicleRegex_doesNotSilenceTwoDigitLineSuspensionsOrDetours() {
+        val now = 1_764_200_000L
+        val activePeriod = listOf(AlertTimeRange(startEpochSeconds = now - 300L, endEpochSeconds = now + 7_200L))
+
+        val tram15Suspended = ServiceAlertInfo(
+            id = "tram_15_susp",
+            headerText = "Tram 15: linea sospesa per incidente",
+            descriptionText = "Circolazione sospesa tra Porta Nuova e Sassi.",
+            affectedLines = setOf("15"),
+            activePeriods = activePeriod,
+        )
+        val bus68Detour = ServiceAlertInfo(
+            id = "bus_68_detour",
+            headerText = "Bus 68 deviato",
+            descriptionText = "Percorso deviato in corso Vittorio Emanuele II.",
+            affectedLines = setOf("68"),
+            activePeriods = activePeriod,
+        )
+        val singleVehicleCapacity2430 = ServiceAlertInfo(
+            id = "veh_2430_cap",
+            headerText = "Capacità posti disponibili non garantita sul mezzo 2430",
+            descriptionText = "La capacità massima dei posti disponibili è stata raggiunta.",
+            affectedLines = setOf("15"),
+            activePeriods = activePeriod,
+            gtfsEffect = 1,
+        )
+
+        assertEquals(com.tobus.data.model.ServiceAlertCategory.CRITICAL, tram15Suspended.classifyCategory())
+        assertEquals(com.tobus.data.model.ServiceAlertCategory.DISRUPTION, bus68Detour.classifyCategory())
+        assertEquals(com.tobus.data.model.ServiceAlertCategory.INFO, singleVehicleCapacity2430.classifyCategory())
+
+        assertFalse(FavoriteAlertNotifier.isLowValueVehicleOrGenericPushNoise(tram15Suspended))
+        assertFalse(FavoriteAlertNotifier.isLowValueVehicleOrGenericPushNoise(bus68Detour))
+        assertTrue(FavoriteAlertNotifier.isLowValueVehicleOrGenericPushNoise(singleVehicleCapacity2430))
+
+        val matches = FavoriteAlertNotifier.findNewFavoriteLineAlerts(
+            alerts = listOf(tram15Suspended, bus68Detour, singleVehicleCapacity2430),
+            favoriteLines = listOf("15", "68"),
+            seenFingerprints = emptySet(),
+            nowEpochSeconds = now,
+            allowedCategories = com.tobus.data.model.ServiceAlertCategory.entries.toSet(),
+        )
+        assertEquals(setOf("tram_15_susp", "bus_68_detour"), matches.map { it.alert.id }.toSet())
+    }
 }

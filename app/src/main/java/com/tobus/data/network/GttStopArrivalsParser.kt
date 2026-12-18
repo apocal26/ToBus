@@ -109,11 +109,11 @@ internal object GttStopArrivalsParser {
         val romeTz = TimeZone.getTimeZone("Europe/Rome")
         val todayStartSec = Calendar.getInstance(romeTz).apply {
             timeInMillis = nowMillis
-            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.HOUR_OF_DAY, 12)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-        }.timeInMillis / 1000L
+        }.timeInMillis / 1000L - 43_200L
 
         if (endpoints.isEmpty()) return emptyList()
         val prefEp = preferredMatoEndpointIdx.get().coerceIn(0, endpoints.lastIndex)
@@ -389,13 +389,14 @@ internal object GttStopArrivalsParser {
         if (!trimmed.startsWith("[")) return emptyList()
         val nowSec = nowMillis / 1000L
         val romeTz = TimeZone.getTimeZone("Europe/Rome")
-        val midnightSec = Calendar.getInstance(romeTz).apply {
+        val serviceDayAnchorSec = Calendar.getInstance(romeTz).apply {
             timeInMillis = nowMillis
-            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.HOUR_OF_DAY, 12)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-        }.timeInMillis / 1000L
+        }.timeInMillis / 1000L - 43_200L
+        val clockCal = Calendar.getInstance(romeTz)
 
         fun resolveClockToEpoch(rawTime: String): Pair<Long, Boolean>? {
             val cleaned = rawTime.trim()
@@ -407,7 +408,16 @@ internal object GttStopArrivalsParser {
             val hh = clock.substring(0, colon).toIntOrNull() ?: return null
             val mm = clock.substring(colon + 1).take(2).toIntOrNull() ?: return null
             if (hh !in 0..27 || mm !in 0..59) return null
-            var epoch = midnightSec + hh * 3600L + mm * 60L
+            var epoch = if (hh < 24) {
+                clockCal.timeInMillis = nowMillis
+                clockCal.set(Calendar.HOUR_OF_DAY, hh)
+                clockCal.set(Calendar.MINUTE, mm)
+                clockCal.set(Calendar.SECOND, 0)
+                clockCal.set(Calendar.MILLISECOND, 0)
+                clockCal.timeInMillis / 1000L
+            } else {
+                serviceDayAnchorSec + hh * 3600L + mm * 60L
+            }
             val diff = epoch - nowSec
             if (diff < -12L * 3600L) epoch += 86_400L
             else if (diff > 12L * 3600L) epoch -= 86_400L

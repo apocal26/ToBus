@@ -3,9 +3,15 @@ package com.tobus.ui.components
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -566,19 +573,19 @@ fun WidgetMapConfigStep(
     val cleanLine = initialConfig.lineCode.trim().uppercase()
     val systemDark = isSystemInDarkTheme()
 
-    var directionFilter by remember(cleanLine, initialConfig) {
+    var directionFilter by rememberSaveable(cleanLine, initialConfig.directionFilter) {
         mutableStateOf(initialConfig.directionFilter)
     }
-    var cameraMode by remember(cleanLine, initialConfig) {
+    var cameraMode by rememberSaveable(cleanLine, initialConfig.cameraMode) {
         mutableStateOf(initialConfig.cameraMode ?: WidgetCameraMode.AUTO_FIT_BUSES)
     }
-    var framingRadius by remember(cleanLine, initialConfig) {
+    var framingRadius by rememberSaveable(cleanLine, initialConfig.framingRadius) {
         mutableStateOf(initialConfig.framingRadius ?: WidgetFramingRadius.BALANCED)
     }
-    var anchorStopId by remember(cleanLine, initialConfig) {
+    var anchorStopId by rememberSaveable(cleanLine, initialConfig.anchorStopId) {
         mutableStateOf(initialConfig.anchorStopId)
     }
-    var themeMode by remember(cleanLine, initialConfig) {
+    var themeMode by rememberSaveable(cleanLine, initialConfig.themeMode) {
         mutableStateOf(initialConfig.themeMode)
     }
 
@@ -719,8 +726,16 @@ fun WidgetMapConfigStep(
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val useSecondaryBadge = colorByDirection && directionFilter == WidgetDirectionFilter.DIR_1
-    val badgeBg = Color(if (useSecondaryBadge) palette.secondaryArgb else palette.primaryArgb)
-    val badgeFg = Color(if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb)
+    val badgeBg = if (ToBusThemeTokens.isExpressive) {
+        if (useSecondaryBadge) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    } else {
+        Color(if (useSecondaryBadge) palette.secondaryArgb else palette.primaryArgb)
+    }
+    val badgeFg = if (ToBusThemeTokens.isExpressive) {
+        if (useSecondaryBadge) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary
+    } else {
+        Color(if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb)
+    }
 
     val selectableModes = remember(initialConfig.cameraMode) {
         if (initialConfig.cameraMode == WidgetCameraMode.FIXED_AREA) {
@@ -975,7 +990,7 @@ fun WidgetMapConfigStep(
                         isSquare = isSquareWidget,
                         aspectRatio = if (isSquareWidget) 1f else 1.88f,
                         bitmap = previewBitmap,
-                        isRefreshing = isRenderingPreview && previewBitmap == null,
+                        isRefreshing = isRenderingPreview,
                         displayedCount = previewDisplayedCount,
                         timeLabel = previewTimeLabel,
                         routeColorPalette = palette,
@@ -1095,7 +1110,12 @@ fun WidgetMapConfigStep(
                     }
                 }
 
-                AnimatedVisibility(visible = cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) {
+                val isConfigReducedMotion = LocalToBusReducedMotion.current
+                AnimatedVisibility(
+                    visible = cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP,
+                    enter = if (isConfigReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                    exit = if (isConfigReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1120,7 +1140,11 @@ fun WidgetMapConfigStep(
                     }
                 }
 
-                AnimatedVisibility(visible = cameraMode == WidgetCameraMode.AROUND_ME) {
+                AnimatedVisibility(
+                    visible = cameraMode == WidgetCameraMode.AROUND_ME,
+                    enter = if (isConfigReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                    exit = if (isConfigReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

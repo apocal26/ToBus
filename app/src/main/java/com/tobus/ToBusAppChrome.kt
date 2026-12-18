@@ -118,6 +118,8 @@ import com.tobus.ui.components.WidgetStopConfigurator
 import com.tobus.ui.components.sortStopWidgetLineCodes
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.screens.QuickOneShotAlertDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.tobus.ui.screens.QuickOneShotAlertRequest
 import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.screens.StopLineTimetableDialog
@@ -130,8 +132,6 @@ import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.util.runSuspendCatching
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal enum class AppDestination(
     val route: String,
@@ -313,11 +313,20 @@ internal fun ToBusAppOverlays(
                 installState.launchSeq != lastLaunchedInstallSeq
             ) {
                 val apkFile = File(installState.apkFilePath)
-                if (apkFile.exists()) {
+                val exists = withContext(Dispatchers.IO) { apkFile.exists() }
+                if (exists) {
                     lastLaunchedInstallSeq = installState.launchSeq
                     runCatching {
                         ctx.startActivity(AppUpdateDownloader.buildInstallApkIntent(ctx, apkFile))
+                    }.onFailure { err ->
+                        viewModel.reportUpdateInstallLaunchError(
+                            err.message ?: tr("Impossibile avviare l'installer APK", "Unable to launch APK installer"),
+                        )
                     }
+                } else {
+                    viewModel.reportUpdateInstallLaunchError(
+                        tr("File APK non trovato, riprova il download", "APK file not found, retry download"),
+                    )
                 }
             }
         }
@@ -407,6 +416,7 @@ internal fun ToBusAppOverlays(
                     )
                 },
                 onDismiss = onDismissTimetable,
+                colorByDirection = uiState.settings.colorByDirection,
             )
         }
     }
@@ -484,7 +494,7 @@ private fun LinePickerHost(
         }
     }
     val onSelectLineStable = remember(viewModel) { viewModel::selectLine }
-    val onToggleFavoriteLineStable = remember(viewModel) { viewModel::toggleFavoriteLine }
+    val onToggleFavoriteLineStable = remember(viewModel) { { line: String -> viewModel.toggleFavoriteLine(line) } }
     val onReorderFavoriteLinesStable = remember(viewModel) { viewModel::reorderFavoriteLines }
     val onSearchStopsStable = remember(viewModel) { { query: String -> viewModel.searchStops(query) } }
     val onSearchStopsWithFilterStable = remember(viewModel) { viewModel::searchStops }
@@ -686,22 +696,30 @@ internal fun FloatingGlassBottomBarContent(
             },
             label = "bottom_nav_slider_x",
         )
-        val sliderAccentBrush = remember(primaryAccent) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    primaryAccent.copy(alpha = 0.24f),
-                    GlassSliderMid,
-                    GlassSliderBottom,
-                ),
-            )
+        val sliderAccentBrush = if (isExpressive) {
+            null
+        } else {
+            remember(primaryAccent) {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        primaryAccent.copy(alpha = 0.24f),
+                        GlassSliderMid,
+                        GlassSliderBottom,
+                    ),
+                )
+            }
         }
-        val sliderBorderBrush = remember(primaryAccent) {
-            liquidGlassTintedRimBrush(
-                accent = primaryAccent,
-                topWhiteAlpha = 0.68f,
-                midAccentAlpha = 0.36f,
-                bottomAccentAlpha = 0.56f,
-            )
+        val sliderBorderBrush = if (isExpressive) {
+            null
+        } else {
+            remember(primaryAccent) {
+                liquidGlassTintedRimBrush(
+                    accent = primaryAccent,
+                    topWhiteAlpha = 0.68f,
+                    midAccentAlpha = 0.36f,
+                    bottomAccentAlpha = 0.56f,
+                )
+            }
         }
 
         // Sliding indicator: bold solid primary pill in Expressive (Vibrant Floating Toolbar), refracted glass pill in Glass
@@ -718,9 +736,9 @@ internal fun FloatingGlassBottomBarContent(
                         Modifier.background(colorScheme.primary, NavSliderShape)
                     } else {
                         Modifier
-                            .background(sliderAccentBrush, NavSliderShape)
+                            .background(sliderAccentBrush!!, NavSliderShape)
                             .background(LiquidGlassBrushes.PillSpecularSheenBrush, NavSliderShape)
-                            .border(1.35.dp, sliderBorderBrush, NavSliderShape)
+                            .border(1.35.dp, sliderBorderBrush!!, NavSliderShape)
                     },
                 ),
         )
@@ -754,25 +772,24 @@ internal fun FloatingGlassBottomBarContent(
                     },
                     label = "bottom_nav_item_scale",
                 )
-                val glassIconTint by animateColorAsState(
-                    targetValue = if (isSelected) primaryAccent else TextSubtitle,
-                    animationSpec = liquidGlassEffectsSpec(),
-                    label = "bottom_nav_glass_icon_${dest.route}",
-                )
-                val glassLabelColor by animateColorAsState(
-                    targetValue = if (isSelected) TextPrimary else TextSubtitle,
-                    animationSpec = liquidGlassEffectsSpec(),
-                    label = "bottom_nav_glass_label_${dest.route}",
-                )
-                val iconTint = if (isExpressive) {
-                    if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
+                val iconTint: Color
+                val labelColor: Color
+                if (isExpressive) {
+                    iconTint = if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
+                    labelColor = iconTint
                 } else {
-                    glassIconTint
-                }
-                val labelColor = if (isExpressive) {
-                    if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
-                } else {
-                    glassLabelColor
+                    val glassIconTint by animateColorAsState(
+                        targetValue = if (isSelected) primaryAccent else TextSubtitle,
+                        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
+                        label = "bottom_nav_glass_icon_${dest.route}",
+                    )
+                    val glassLabelColor by animateColorAsState(
+                        targetValue = if (isSelected) TextPrimary else TextSubtitle,
+                        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
+                        label = "bottom_nav_glass_label_${dest.route}",
+                    )
+                    iconTint = glassIconTint
+                    labelColor = glassLabelColor
                 }
                 Row(
                     modifier = Modifier
@@ -861,22 +878,30 @@ internal fun GlassNavigationRail(
         },
         label = "rail_slider_y",
     )
-    val railSliderBrush = remember(primaryAccent) {
-        Brush.verticalGradient(
-            colors = listOf(
-                primaryAccent.copy(alpha = 0.24f),
-                GlassSliderMid,
-                GlassSliderBottom,
-            ),
-        )
+    val railSliderBrush = if (isExpressive) {
+        null
+    } else {
+        remember(primaryAccent) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    primaryAccent.copy(alpha = 0.24f),
+                    GlassSliderMid,
+                    GlassSliderBottom,
+                ),
+            )
+        }
     }
-    val railSliderBorderBrush = remember(primaryAccent) {
-        liquidGlassTintedRimBrush(
-            accent = primaryAccent,
-            topWhiteAlpha = 0.68f,
-            midAccentAlpha = 0.36f,
-            bottomAccentAlpha = 0.56f,
-        )
+    val railSliderBorderBrush = if (isExpressive) {
+        null
+    } else {
+        remember(primaryAccent) {
+            liquidGlassTintedRimBrush(
+                accent = primaryAccent,
+                topWhiteAlpha = 0.68f,
+                midAccentAlpha = 0.36f,
+                bottomAccentAlpha = 0.56f,
+            )
+        }
     }
 
     val expressiveRailChrome = if (isExpressive) {
@@ -926,9 +951,9 @@ internal fun GlassNavigationRail(
                                 Modifier.background(colorScheme.primary, RoundedCornerShape(24.dp))
                             } else {
                                 Modifier
-                                    .background(railSliderBrush, NavRailSliderShape)
+                                    .background(railSliderBrush!!, NavRailSliderShape)
                                     .background(LiquidGlassBrushes.PillSpecularSheenBrush, NavRailSliderShape)
-                                    .border(1.35.dp, railSliderBorderBrush, NavRailSliderShape)
+                                    .border(1.35.dp, railSliderBorderBrush!!, NavRailSliderShape)
                             },
                         ),
                 )
@@ -952,25 +977,24 @@ internal fun GlassNavigationRail(
                             },
                             label = "rail_nav_item_scale",
                         )
-                        val glassRailIconTint by animateColorAsState(
-                            targetValue = if (isSelected) primaryAccent else TextSubtitle,
-                            animationSpec = liquidGlassEffectsSpec(),
-                            label = "rail_nav_glass_icon_${dest.route}",
-                        )
-                        val glassRailLabelColor by animateColorAsState(
-                            targetValue = if (isSelected) TextPrimary else TextSubtitle,
-                            animationSpec = liquidGlassEffectsSpec(),
-                            label = "rail_nav_glass_label_${dest.route}",
-                        )
-                        val iconTint = if (isExpressive) {
-                            if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
+                        val iconTint: Color
+                        val labelColor: Color
+                        if (isExpressive) {
+                            iconTint = if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
+                            labelColor = iconTint
                         } else {
-                            glassRailIconTint
-                        }
-                        val labelColor = if (isExpressive) {
-                            if (isSelected) colorScheme.onPrimary else colorScheme.onPrimaryContainer
-                        } else {
-                            glassRailLabelColor
+                            val glassRailIconTint by animateColorAsState(
+                                targetValue = if (isSelected) primaryAccent else TextSubtitle,
+                                animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
+                                label = "rail_nav_glass_icon_${dest.route}",
+                            )
+                            val glassRailLabelColor by animateColorAsState(
+                                targetValue = if (isSelected) TextPrimary else TextSubtitle,
+                                animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(),
+                                label = "rail_nav_glass_label_${dest.route}",
+                            )
+                            iconTint = glassRailIconTint
+                            labelColor = glassRailLabelColor
                         }
                         Column(
                             modifier = Modifier

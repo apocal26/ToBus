@@ -218,6 +218,7 @@ fun ConfigBackupImportDialog(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .clip(pillShape)
+                        .glassInteractive(cancelInt, hapticKind = null, enableHoverScale = false, onClick = dismissModal)
                         .background(if (isExpressive) cs.secondaryContainer else GlassPillFill, pillShape)
                         .then(
                             if (isExpressive) {
@@ -229,7 +230,6 @@ fun ConfigBackupImportDialog(
                                     .liquidGlassSpecularPress(cancelInt)
                             },
                         )
-                        .glassInteractive(cancelInt, hapticKind = null, enableHoverScale = false, onClick = dismissModal)
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .testTag("backup_import_cancel_button"),
                     contentAlignment = Alignment.Center,
@@ -247,6 +247,12 @@ fun ConfigBackupImportDialog(
                         .weight(1.1f)
                         .heightIn(min = 48.dp)
                         .clip(pillShape)
+                        .glassInteractive(
+                            interactionSource = confirmInt,
+                            hapticKind = LightHapticKind.SUCCESS,
+                            enableHoverScale = false,
+                            onClick = onConfirm,
+                        )
                         .background(primaryAccent, pillShape)
                         .then(
                             if (isExpressive) {
@@ -257,12 +263,6 @@ fun ConfigBackupImportDialog(
                                     .border(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush, pillShape)
                                     .liquidGlassSpecularPress(confirmInt, tint = Color.White, pressAlpha = 0.24f)
                             },
-                        )
-                        .glassInteractive(
-                            interactionSource = confirmInt,
-                            hapticKind = LightHapticKind.SUCCESS,
-                            enableHoverScale = false,
-                            onClick = onConfirm,
                         )
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .testTag("backup_import_confirm_button"),

@@ -7,6 +7,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -425,6 +426,7 @@ fun GlassBottomSheetDialog(
 
                 val activeSheetShape = if (isExpressive) ExpressiveBottomSheetTopShape else BottomSheetTopShape
                 val activeSheetCornerDp = if (isExpressive) 32.dp else 30.dp
+                val bottomSkirtColor = if (isExpressive) colorScheme.surfaceContainerLow else Color(0xFE090C13)
                 CompositionLocalProvider(LocalGlassModalDismiss provides triggerAnimatedDismiss) {
                     Box(
                         modifier = modifier
@@ -437,6 +439,16 @@ fun GlassBottomSheetDialog(
                                 translationY = slideInOffset + dragOffsetPx.value
                                 alpha = (p * 1.15f).coerceIn(0f, 1f)
                             }
+                            .drawBehind {
+                                // Overscroll skirt seals the bottom edge during upward rubber-band stretch
+                                val skirtHeightPx = 28.dp.toPx()
+                                drawRect(
+                                    color = bottomSkirtColor,
+                                    topLeft = Offset(0f, size.height - 1f),
+                                    size = Size(size.width, skirtHeightPx + 1f),
+                                )
+                            }
+                            .clip(activeSheetShape)
                             .then(
                                 if (isExpressive) {
                                     Modifier.background(colorScheme.surfaceContainerLow, activeSheetShape)
@@ -487,7 +499,11 @@ fun GlassBottomSheetDialog(
                                 }
                                 val handleColor by animateColorAsState(
                                     targetValue = targetHandleColor,
-                                    animationSpec = if (isExpressive) expressiveDefaultEffects() else liquidGlassEffectsSpec(180),
+                                    animationSpec = when {
+                                        isReducedMotion -> snap()
+                                        isExpressive -> expressiveDefaultEffects()
+                                        else -> liquidGlassEffectsSpec(180)
+                                    },
                                     label = "sheet_handle_color",
                                 )
                                 val handleWidth by animateDpAsState(
@@ -497,7 +513,11 @@ fun GlassBottomSheetDialog(
                                         isDragging -> 50.dp
                                         else -> 38.dp
                                     },
-                                    animationSpec = if (isExpressive) expressiveFastSpatial() else liquidGlassFastSpec(),
+                                    animationSpec = when {
+                                        isReducedMotion -> snap()
+                                        isExpressive -> expressiveFastSpatial()
+                                        else -> liquidGlassFastSpec()
+                                    },
                                     label = "sheet_handle_width",
                                 )
                                 Box(

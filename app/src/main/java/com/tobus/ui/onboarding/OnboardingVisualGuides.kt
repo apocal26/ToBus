@@ -1,11 +1,19 @@
 package com.tobus.ui.onboarding
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -50,6 +58,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +107,7 @@ import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,18 +116,115 @@ import kotlinx.coroutines.withContext
 // STEP 2: REAL TURIN MAP THEME & LIVE ROUTE PALETTE PREVIEW
 // ═══════════════════════════════════════════════════════════════════════════
 
+internal data class OnboardingMapPreviewKey(
+    val style: MapStyle,
+    val palette: RouteColorPalette,
+    val widthBucket: Int,
+    val heightBucket: Int,
+)
+
+private const val MAX_PREVIEW_CACHE_ENTRIES = 6
+
+private object OnboardingPreviewInFlightRegistry {
+    private val lock = Any()
+    private val lruOrder = mutableListOf<OnboardingMapPreviewKey>()
+    private val inFlight = HashMap<OnboardingMapPreviewKey, CompletableDeferred<Bitmap?>>()
+
+    fun touch(key: OnboardingMapPreviewKey) {
+        synchronized(lock) {
+            lruOrder.remove(key)
+            lruOrder.add(key)
+        }
+    }
+
+    fun recordAndTrim(
+        cache: MutableMap<OnboardingMapPreviewKey, Bitmap>,
+        key: OnboardingMapPreviewKey,
+        bitmap: Bitmap,
+    ) {
+        cache[key] = bitmap
+        val toEvict = synchronized(lock) {
+            lruOrder.remove(key)
+            lruOrder.add(key)
+            val evicted = mutableListOf<OnboardingMapPreviewKey>()
+            while (lruOrder.size > MAX_PREVIEW_CACHE_ENTRIES) {
+                evicted.add(lruOrder.removeAt(0))
+            }
+            evicted
+        }
+        for (oldKey in toEvict) {
+            if (oldKey != key) {
+                cache.remove(oldKey)
+            }
+        }
+    }
+
+    suspend fun getOrRender(
+        key: OnboardingMapPreviewKey,
+        cache: MutableMap<OnboardingMapPreviewKey, Bitmap>,
+        render: suspend () -> Bitmap?,
+    ): Bitmap? {
+        cache[key]?.takeIf { !it.isRecycled }?.let {
+            touch(key)
+            return it
+        }
+        val existing: CompletableDeferred<Bitmap?>?
+        val created: CompletableDeferred<Bitmap?>?
+        synchronized(lock) {
+            val current = inFlight[key]
+            if (current != null) {
+                existing = current
+                created = null
+            } else {
+                existing = null
+                created = CompletableDeferred<Bitmap?>().also { inFlight[key] = it }
+            }
+        }
+        if (existing != null) {
+            return existing.await()
+        }
+        val result = try {
+            render()
+        } finally {
+            synchronized(lock) {
+                inFlight.remove(key)
+            }
+        }
+        if (result != null && !result.isRecycled) {
+            recordAndTrim(cache, key, result)
+        }
+        created!!.complete(result)
+        return result
+    }
+}
+
+private fun bucketDimension(px: Int): Int = ((px + 31) / 32) * 32
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 internal suspend fun warmOnboardingMapPreviewCache(
-    context: android.content.Context,
+    context: Context,
     widthPx: Int,
     heightPx: Int,
     density: Float,
     activeStyle: MapStyle,
     routePalette: RouteColorPalette,
-    bitmapCache: MutableMap<Pair<MapStyle, RouteColorPalette>, Bitmap>,
+    bitmapCache: MutableMap<OnboardingMapPreviewKey, Bitmap>,
 ) {
-    val activeKey = activeStyle to routePalette
-    if (!bitmapCache.containsKey(activeKey)) {
-        val rendered = withContext(Dispatchers.Default) {
+    val wBucket = bucketDimension(widthPx)
+    val hBucket = bucketDimension(heightPx)
+    val activeKey = OnboardingMapPreviewKey(
+        style = activeStyle,
+        palette = routePalette,
+        widthBucket = wBucket,
+        heightBucket = hBucket,
+    )
+    OnboardingPreviewInFlightRegistry.getOrRender(activeKey, bitmapCache) {
+        withContext(Dispatchers.Default) {
             runCatching {
                 TransitMapBitmapRenderer.renderOnboardingMapPreview(
                     context = context,
@@ -129,27 +236,28 @@ internal suspend fun warmOnboardingMapPreviewCache(
                 )
             }.getOrNull()
         }
-        if (rendered != null) {
-            bitmapCache[activeKey] = rendered
-        }
     }
     for (otherStyle in MapStyle.entries) {
-        val key = otherStyle to routePalette
-        if (bitmapCache.containsKey(key)) continue
-        val rendered = withContext(Dispatchers.Default) {
-            runCatching {
-                TransitMapBitmapRenderer.renderOnboardingMapPreview(
-                    context = context,
-                    widthPx = widthPx,
-                    heightPx = heightPx,
-                    density = density,
-                    mapStyle = otherStyle,
-                    routePalette = routePalette,
-                )
-            }.getOrNull()
-        }
-        if (rendered != null) {
-            bitmapCache[key] = rendered
+        if (otherStyle == activeStyle) continue
+        val key = OnboardingMapPreviewKey(
+            style = otherStyle,
+            palette = routePalette,
+            widthBucket = wBucket,
+            heightBucket = hBucket,
+        )
+        OnboardingPreviewInFlightRegistry.getOrRender(key, bitmapCache) {
+            withContext(Dispatchers.Default) {
+                runCatching {
+                    TransitMapBitmapRenderer.renderOnboardingMapPreview(
+                        context = context,
+                        widthPx = widthPx,
+                        heightPx = heightPx,
+                        density = density,
+                        mapStyle = otherStyle,
+                        routePalette = routePalette,
+                    )
+                }.getOrNull()
+            }
         }
     }
 }
@@ -159,7 +267,7 @@ internal fun OnboardingRealMapPreviewCard(
     mapStyle: MapStyle,
     autoMapStyle: Boolean,
     routePalette: RouteColorPalette,
-    sharedBitmapCache: MutableMap<Pair<MapStyle, RouteColorPalette>, Bitmap>? = null,
+    sharedBitmapCache: MutableMap<OnboardingMapPreviewKey, Bitmap>? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -169,7 +277,7 @@ internal fun OnboardingRealMapPreviewCard(
     val isReducedMotion = LocalToBusReducedMotion.current
     val cardShape = RoundedCornerShape(if (isExpressive) 26.dp else 22.dp)
 
-    val bitmapCache = sharedBitmapCache ?: remember { mutableStateMapOf<Pair<MapStyle, RouteColorPalette>, Bitmap>() }
+    val bitmapCache = sharedBitmapCache ?: remember { mutableStateMapOf<OnboardingMapPreviewKey, Bitmap>() }
 
     val cardPop = remember { Animatable(1f) }
     var prevCombo by remember { mutableStateOf(mapStyle to routePalette) }
@@ -204,8 +312,9 @@ internal fun OnboardingRealMapPreviewCard(
     ) {
         val widthPx = with(density) { maxWidth.toPx().toInt() }.coerceIn(360, 960)
         val heightPx = with(density) { maxHeight.toPx().toInt() }.coerceIn(220, 640)
+        val widthBucket = bucketDimension(widthPx)
+        val heightBucket = bucketDimension(heightPx)
 
-        // Render active map+palette if not already pre-warmed on Steps 0..1, then warm remaining themes
         LaunchedEffect(mapStyle, routePalette, widthPx, heightPx) {
             warmOnboardingMapPreviewCache(
                 context = context,
@@ -230,7 +339,13 @@ internal fun OnboardingRealMapPreviewCard(
             label = "onboarding_real_map_preview",
             modifier = Modifier.fillMaxSize(),
         ) { (targetStyle, targetPalette) ->
-            val bmp = bitmapCache[targetStyle to targetPalette]
+            val previewKey = OnboardingMapPreviewKey(
+                style = targetStyle,
+                palette = targetPalette,
+                widthBucket = widthBucket,
+                heightBucket = heightBucket,
+            )
+            val bmp = bitmapCache[previewKey]
             val targetBaseColor = when (targetStyle) {
                 MapStyle.DARK -> Color(0xFF22252A)
                 MapStyle.POSITRON -> Color(0xFFECEFF3)
@@ -531,104 +646,153 @@ internal fun OnboardingMapThemeStepContent(
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = TextSubtitle,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                RouteColorPalette.entries.forEach { palette ->
-                    val isSelected = palette == selectedPalette
-                    val interaction = remember(palette) { MutableInteractionSource() }
-                    val swatchScale = remember(palette) { Animatable(1f) }
-                    LaunchedEffect(isSelected, isReducedMotion) {
-                        if (isSelected && !isReducedMotion) {
-                            swatchScale.snapTo(1.11f)
-                            swatchScale.animateTo(
-                                targetValue = 1f,
-                                animationSpec = spring(dampingRatio = 0.50f, stiffness = 500f),
-                            )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useTwoByTwoGrid = maxWidth < 340.dp || LocalDensity.current.fontScale > 1.15f
+                if (useTwoByTwoGrid) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RouteColorPalette.entries.chunked(2).forEach { rowPalettes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                rowPalettes.forEach { palette ->
+                                    OnboardingRoutePaletteChip(
+                                        palette = palette,
+                                        isSelected = palette == selectedPalette,
+                                        isExpressive = isExpressive,
+                                        isReducedMotion = isReducedMotion,
+                                        onClick = {
+                                            haptics.playPaletteSpark()
+                                            onSelectPalette(palette)
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
                         }
                     }
-                    val shape = RoundedCornerShape(14.dp)
-                    val bg by animateColorAsState(
-                        targetValue = when {
-                            isSelected && isExpressive -> colorScheme.primaryContainer
-                            isExpressive -> colorScheme.surfaceContainerLow
-                            isSelected -> Color(palette.primaryArgb).copy(alpha = 0.20f)
-                            else -> GlassPillFill
-                        },
-                        animationSpec = if (isReducedMotion) snap() else tween(180),
-                        label = "onboarding_palette_bg_${palette.id}",
-                    )
-                    val border by animateColorAsState(
-                        targetValue = when {
-                            isSelected && isExpressive -> colorScheme.primary
-                            isSelected -> Color(palette.primaryArgb).copy(alpha = 0.78f)
-                            isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.45f)
-                            else -> GlassPillBorder
-                        },
-                        animationSpec = if (isReducedMotion) snap() else tween(180),
-                        label = "onboarding_palette_border_${palette.id}",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 56.dp)
-                            .graphicsLayer {
-                                scaleX = swatchScale.value
-                                scaleY = swatchScale.value
-                            }
-                            .semantics {
-                                role = Role.RadioButton
-                                selected = isSelected
-                            }
-                            .glassInteractive(interaction, enableHoverScale = false, hapticKind = null) {
-                                haptics.playPaletteSpark()
-                                onSelectPalette(palette)
-                            }
-                            .background(bg, shape)
-                            .border(if (isSelected) 1.5.dp else 1.dp, border, shape)
-                            .padding(horizontal = 6.dp, vertical = 8.dp)
-                            .testTag("onboarding_palette_${palette.id}"),
-                        contentAlignment = Alignment.Center,
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(11.dp)
-                                        .background(Color(palette.primaryArgb), CircleShape),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(11.dp)
-                                        .background(Color(palette.secondaryArgb), CircleShape),
-                                )
-                            }
-                            Text(
-                                text = palette.labelIt,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                                color = when {
-                                    isSelected && isExpressive -> colorScheme.onPrimaryContainer
-                                    isSelected -> TextPrimary
-                                    else -> TextSubtitle
+                        RouteColorPalette.entries.forEach { palette ->
+                            OnboardingRoutePaletteChip(
+                                palette = palette,
+                                isSelected = palette == selectedPalette,
+                                isExpressive = isExpressive,
+                                isReducedMotion = isReducedMotion,
+                                onClick = {
+                                    haptics.playPaletteSpark()
+                                    onSelectPalette(palette)
                                 },
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingRoutePaletteChip(
+    palette: RouteColorPalette,
+    isSelected: Boolean,
+    isExpressive: Boolean,
+    isReducedMotion: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val interaction = remember(palette) { MutableInteractionSource() }
+    val swatchScale = remember(palette) { Animatable(1f) }
+    LaunchedEffect(isSelected, isReducedMotion) {
+        if (isSelected && !isReducedMotion) {
+            swatchScale.snapTo(1.11f)
+            swatchScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.50f, stiffness = 500f),
+            )
+        }
+    }
+    val shape = RoundedCornerShape(14.dp)
+    val bg by animateColorAsState(
+        targetValue = when {
+            isSelected && isExpressive -> colorScheme.primaryContainer
+            isExpressive -> colorScheme.surfaceContainerLow
+            isSelected -> Color(palette.primaryArgb).copy(alpha = 0.20f)
+            else -> GlassPillFill
+        },
+        animationSpec = if (isReducedMotion) snap() else tween(180),
+        label = "onboarding_palette_bg_${palette.id}",
+    )
+    val border by animateColorAsState(
+        targetValue = when {
+            isSelected && isExpressive -> colorScheme.primary
+            isSelected -> Color(palette.primaryArgb).copy(alpha = 0.78f)
+            isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.45f)
+            else -> GlassPillBorder
+        },
+        animationSpec = if (isReducedMotion) snap() else tween(180),
+        label = "onboarding_palette_border_${palette.id}",
+    )
+    Box(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .graphicsLayer {
+                scaleX = swatchScale.value
+                scaleY = swatchScale.value
+            }
+            .semantics {
+                role = Role.RadioButton
+                selected = isSelected
+            }
+            .glassInteractive(interaction, enableHoverScale = false, hapticKind = null, onClick = onClick)
+            .background(bg, shape)
+            .border(if (isSelected) 1.5.dp else 1.dp, border, shape)
+            .padding(horizontal = 6.dp, vertical = 8.dp)
+            .testTag("onboarding_palette_${palette.id}"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .background(Color(palette.primaryArgb), CircleShape),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .background(Color(palette.secondaryArgb), CircleShape),
+                )
+            }
+            Text(
+                text = palette.labelIt,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = when {
+                    isSelected && isExpressive -> colorScheme.onPrimaryContainer
+                    isSelected -> TextPrimary
+                    else -> TextSubtitle
+                },
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -879,6 +1043,7 @@ internal fun OnboardingStopPopupDemoCard(
             drawContainerSurface = true,
             animateBodySize = false,
             highlightQuickAlertBell = true,
+            playHeaderButtonHaptics = false,
         )
 
         // Direct interactive callout beneath the popup pointing to the highlighted bell
@@ -966,13 +1131,15 @@ internal fun OnboardingLiveAlertsStepContent(
     val needsNotifRuntime = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val needsExactAlarm = StopArrivalLiveNotifier.needsExactAlarmPermission()
 
-    var notificationsGranted by remember {
-        mutableStateOf(
-            !needsNotifRuntime ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
+    fun checkNotificationsReady(): Boolean {
+        val runtimeGranted = !needsNotifRuntime ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        return runtimeGranted && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
+
+    var requestedNotifOnce by rememberSaveable { mutableStateOf(false) }
+    var notificationsGranted by remember { mutableStateOf(checkNotificationsReady()) }
     var exactAlarmsGranted by remember {
         mutableStateOf(StopArrivalLiveNotifier.canScheduleExactAlarms(context))
     }
@@ -980,19 +1147,18 @@ internal fun OnboardingLiveAlertsStepContent(
     val notifLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        notificationsGranted = granted
-        if (granted) {
+        val readyNow = granted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (readyNow && !notificationsGranted) {
             haptics.playStepTransition(forward = true)
         }
+        notificationsGranted = readyNow
     }
 
     // Auto-refresh permissions immediately when returning from Android Settings
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                val nowNotif = !needsNotifRuntime ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                    PackageManager.PERMISSION_GRANTED
+                val nowNotif = checkNotificationsReady()
                 if (nowNotif && !notificationsGranted) {
                     haptics.playStepTransition(forward = true)
                 }
@@ -1282,7 +1448,38 @@ internal fun OnboardingLiveAlertsStepContent(
                             .glassInteractive(actionInteraction, enableHoverScale = false, hapticKind = null) {
                                 haptics.playPaletteSpark()
                                 if (!notificationsGranted) {
-                                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    val hasRuntimePerm = !needsNotifRuntime ||
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                                        PackageManager.PERMISSION_GRANTED
+                                    val activity = context.findActivity()
+                                    val permanentlyDenied = needsNotifRuntime &&
+                                        requestedNotifOnce &&
+                                        activity != null &&
+                                        !ActivityCompat.shouldShowRequestPermissionRationale(
+                                            activity,
+                                            Manifest.permission.POST_NOTIFICATIONS,
+                                        )
+                                    if (hasRuntimePerm || permanentlyDenied) {
+                                        val openedNotifSettings = runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                },
+                                            )
+                                        }.isSuccess
+                                        if (!openedNotifSettings) {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                        data = Uri.fromParts("package", context.packageName, null)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        requestedNotifOnce = true
+                                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
                                 } else {
                                     runCatching {
                                         context.startActivity(

@@ -44,7 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -501,30 +501,42 @@ private fun StopSearchFilterBar(
         state = rowState,
         modifier = Modifier
             .fillMaxWidth()
-            .drawWithContent {
-                drawContent()
+            .drawWithCache {
                 val fadePx = 22.dp.toPx().coerceAtMost(size.width * 0.14f)
-                if (canScrollLeft && fadePx > 0f) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(sheetFadeColor, Color.Transparent),
-                            startX = 0f,
-                            endX = fadePx,
-                        ),
-                        topLeft = Offset.Zero,
-                        size = Size(fadePx, size.height),
+                val leftBrush = if (fadePx > 0f) {
+                    Brush.horizontalGradient(
+                        colors = listOf(sheetFadeColor, Color.Transparent),
+                        startX = 0f,
+                        endX = fadePx,
                     )
+                } else {
+                    null
                 }
-                if (canScrollRight && fadePx > 0f) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, sheetFadeColor),
-                            startX = size.width - fadePx,
-                            endX = size.width,
-                        ),
-                        topLeft = Offset(size.width - fadePx, 0f),
-                        size = Size(fadePx, size.height),
+                val rightBrush = if (fadePx > 0f) {
+                    Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, sheetFadeColor),
+                        startX = size.width - fadePx,
+                        endX = size.width,
                     )
+                } else {
+                    null
+                }
+                onDrawWithContent {
+                    drawContent()
+                    if (canScrollLeft && leftBrush != null) {
+                        drawRect(
+                            brush = leftBrush,
+                            topLeft = Offset.Zero,
+                            size = Size(fadePx, size.height),
+                        )
+                    }
+                    if (canScrollRight && rightBrush != null) {
+                        drawRect(
+                            brush = rightBrush,
+                            topLeft = Offset(size.width - fadePx, 0f),
+                            size = Size(fadePx, size.height),
+                        )
+                    }
                 }
             }
             .testTag("stop_search_filter_bar"),
@@ -652,15 +664,18 @@ private fun StopFilterGlassChip(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .drawBehind {
+            .drawWithCache {
                 val r = size.height * 0.5f
                 val corner = CornerRadius(r, r)
-                drawRoundRect(color = fillColor, cornerRadius = corner)
-                drawRoundRect(
-                    color = borderColor,
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.dp.toPx()),
-                )
+                val borderStroke = Stroke(width = 1.dp.toPx())
+                onDrawBehind {
+                    drawRoundRect(color = fillColor, cornerRadius = corner)
+                    drawRoundRect(
+                        color = borderColor,
+                        cornerRadius = corner,
+                        style = borderStroke,
+                    )
+                }
             }
             .padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

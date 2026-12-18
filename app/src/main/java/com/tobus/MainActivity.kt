@@ -26,6 +26,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -165,7 +167,7 @@ class MainActivity : ComponentActivity() {
         window.decorView.setBackgroundColor(
             if (isInitialExpressiveLight) 0xFFFAF8FF.toInt() else 0xFF0C1117.toInt(),
         )
-        val initialBarStyle = if (!initialMapIsDark) {
+        val initialBarStyle = if (isInitialExpressiveLight) {
             SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         } else {
             SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -445,6 +447,7 @@ private fun ToBusApp(
         if (pendingOpenStopSeq <= 0L) return@LaunchedEffect
         val targetStopId = pendingOpenStopId ?: return@LaunchedEffect
         currentTab = AppDestination.MAP
+        showOnboarding = false
         showLinePicker = false
         pendingPinMapPreviewSize = null
         showPinStopWidgetConfigurator = false
@@ -456,6 +459,7 @@ private fun ToBusApp(
     LaunchedEffect(pendingOpenAlertsSeq) {
         if (pendingOpenAlertsSeq <= 0L) return@LaunchedEffect
         currentTab = AppDestination.MAP
+        showOnboarding = false
         showLinePicker = false
         val line = pendingOpenAlertsLine?.trim().orEmpty()
         if (line.isNotEmpty() && !line.equals(uiState.settings.selectedLine, ignoreCase = true)) {
@@ -473,6 +477,7 @@ private fun ToBusApp(
         val targetLine = pendingOpenWidgetLine?.trim()?.uppercase().orEmpty()
         if (targetLine.isNotEmpty()) {
             currentTab = AppDestination.MAP
+            showOnboarding = false
             showLinePicker = false
             pendingPinMapPreviewSize = null
             showPinStopWidgetConfigurator = false
@@ -487,6 +492,7 @@ private fun ToBusApp(
         val target = pendingArrivalAlertTarget
         if (target != null) {
             currentTab = AppDestination.MAP
+            showOnboarding = false
             showLinePicker = false
             pendingPinMapPreviewSize = null
             showPinStopWidgetConfigurator = false
@@ -539,6 +545,10 @@ private fun ToBusApp(
         viewModel.setLinePickerOpen(showLinePicker)
     }
 
+    LaunchedEffect(showOnboarding) {
+        viewModel.setOnboardingVisible(showOnboarding)
+    }
+
     LaunchedEffect(uiState.statusToast) {
         val message = uiState.statusToast ?: return@LaunchedEffect
         val lower = message.lowercase()
@@ -550,10 +560,9 @@ private fun ToBusApp(
             lower.contains("disabled") ||
             lower.contains("non concesso") ||
             lower.contains("denied")
-        performLightHaptic(
-            rootView,
-            if (isWarningToast) LightHapticKind.ALERT_NOTICE else LightHapticKind.TAP_SOFT,
-        )
+        if (isWarningToast) {
+            performLightHaptic(rootView, LightHapticKind.ALERT_NOTICE)
+        }
         snackbarHostState.currentSnackbarData?.dismiss()
         val autoDismissJob = launch {
             delay(2_200L)
@@ -669,6 +678,11 @@ private fun ToBusApp(
     val useLightNavigationBars = isLightMapVisible ||
         (isExpressiveLightUi && (hasLightExpressiveFullOverlay || showLinePicker))
     val activity = LocalActivity.current as? ComponentActivity
+    LaunchedEffect(activity, isExpressiveLightUi) {
+        activity?.window?.decorView?.setBackgroundColor(
+            if (isExpressiveLightUi) 0xFFFAF8FF.toInt() else 0xFF0C1117.toInt(),
+        )
+    }
     LaunchedEffect(activity, useLightStatusBars, useLightNavigationBars) {
         activity?.enableEdgeToEdge(
             statusBarStyle = if (useLightStatusBars) {
@@ -1020,7 +1034,9 @@ private fun ToBusApp(
                     AnimatedContent(
                         targetState = currentTab,
                         transitionSpec = {
-                            if (targetState == AppDestination.WIDGET) {
+                            if (isReducedMotion) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else if (targetState == AppDestination.WIDGET) {
                                 (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
                                     scaleIn(initialScale = 0.97f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f)) +
                                     slideInVertically(spring(dampingRatio = 0.82f, stiffness = 440f)) { it / 22 })
@@ -1060,11 +1076,19 @@ private fun ToBusApp(
 
                     AnimatedVisibility(
                         visible = isSettingsOverlayVisible,
-                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.97f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f)) +
-                            slideInVertically(spring(dampingRatio = 0.82f, stiffness = 440f)) { it / 22 },
-                        exit = fadeOut(tween(150)) +
-                            slideOutVertically(tween(190)) { it / 22 },
+                        enter = if (isReducedMotion) {
+                            EnterTransition.None
+                        } else {
+                            fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                scaleIn(initialScale = 0.97f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f)) +
+                                slideInVertically(spring(dampingRatio = 0.82f, stiffness = 440f)) { it / 22 }
+                        },
+                        exit = if (isReducedMotion) {
+                            ExitTransition.None
+                        } else {
+                            fadeOut(tween(150)) +
+                                slideOutVertically(tween(190)) { it / 22 }
+                        },
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         Box(
@@ -1185,9 +1209,13 @@ private fun ToBusApp(
 
             AnimatedVisibility(
                 visible = showOnboarding,
-                enter = fadeIn(tween(260, easing = FastOutSlowInEasing)),
-                exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
-                    scaleOut(targetScale = 1.04f, animationSpec = tween(280, easing = FastOutSlowInEasing)),
+                enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(260, easing = FastOutSlowInEasing)),
+                exit = if (isReducedMotion) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(260, easing = FastOutSlowInEasing)) +
+                        scaleOut(targetScale = 1.04f, animationSpec = tween(280, easing = FastOutSlowInEasing))
+                },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 ToBusOnboardingScreen(
@@ -1198,16 +1226,27 @@ private fun ToBusApp(
                     onSelectMapStyle = viewModel::setMapStyle,
                     onToggleAutoMapStyle = viewModel::setAutoMapStyle,
                     onSelectRouteColorPalette = viewModel::setRouteColorPalette,
-                    onToggleFavoriteLine = viewModel::toggleFavoriteLine,
+                    onToggleFavoriteLine = { line ->
+                        viewModel.toggleFavoriteLine(line, showToast = false)
+                    },
                     onEnsureLineCatalogLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
+                    onMarkOnboardingCompleted = viewModel::markOnboardingCompleted,
                     onFinishOnboarding = {
                         viewModel.completeOnboarding()
                         currentTab = AppDestination.MAP
                         showOnboarding = false
+                        if (!viewModel.uiState.value.settings.hasSelectedLine) {
+                            viewModel.setLinePickerOpen(true)
+                            showLinePicker = true
+                        }
                     },
                     onSkipOnboarding = {
                         viewModel.completeOnboarding()
                         showOnboarding = false
+                        if (!viewModel.uiState.value.settings.hasSelectedLine) {
+                            viewModel.setLinePickerOpen(true)
+                            showLinePicker = true
+                        }
                     },
                 )
             }
@@ -1216,8 +1255,8 @@ private fun ToBusApp(
             val activeUnreadCrash = unreadCrash
             AnimatedVisibility(
                 visible = activeUnreadCrash != null && !showCrashDiagnosticsDialog,
-                enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { -it },
-                exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it },
+                enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(220)) + slideInVertically(tween(240)) { -it },
+                exit = if (isReducedMotion) ExitTransition.None else fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()

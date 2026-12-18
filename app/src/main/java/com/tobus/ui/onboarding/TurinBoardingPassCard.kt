@@ -5,6 +5,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
+import android.view.Surface
+import android.view.WindowManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -49,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -89,6 +94,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tobus.BuildConfig
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.RouteColorPalette
@@ -99,11 +107,13 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.coroutines.launch
 
 /**
@@ -185,9 +195,10 @@ internal fun buildTurinTicketPath(
 @Composable
 private fun rememberDeviceTiltOffset(enabled: Boolean): State<Offset> {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val tiltState = remember { mutableStateOf(Offset.Zero) }
 
-    DisposableEffect(context, enabled) {
+    DisposableEffect(context, lifecycleOwner, enabled) {
         if (!enabled) {
             tiltState.value = Offset.Zero
             return@DisposableEffect onDispose {}
@@ -205,48 +216,131 @@ private fun rememberDeviceTiltOffset(enabled: Boolean): State<Offset> {
         var baselineY: Float? = null
         var smoothX = 0f
         var smoothY = 0f
+        var isRegistered = false
         val rotMatrix = FloatArray(9)
+        val remappedMatrix = FloatArray(9)
         val orientation = FloatArray(3)
+
+        @Suppress("DEPRECATION")
+        fun currentDisplayRotation(): Int = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                context.display?.rotation
+            } else {
+                (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+                    ?.defaultDisplay
+                    ?.rotation
+            }
+        }.getOrNull() ?: Surface.ROTATION_0
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                val rawX: Float
-                val rawY: Float
-                if (event.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR) {
-                    SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
-                    SensorManager.getOrientation(rotMatrix, orientation)
-                    // orientation[2] = roll, orientation[1] = pitch (radians)
-                    rawX = (orientation[2] / 0.55f).coerceIn(-1.5f, 1.5f)
-                    rawY = (orientation[1] / 0.55f).coerceIn(-1.5f, 1.5f)
-                } else {
-                    rawX = (-event.values[0] / 6.0f).coerceIn(-1.5f, 1.5f)
-                    rawY = (event.values[1] / 6.0f).coerceIn(-1.5f, 1.5f)
-                }
-                if (baselineX == null || baselineY == null) {
-                    baselineX = rawX
-                    baselineY = rawY
-                }
-                val relX = (rawX - (baselineX ?: 0f)).coerceIn(-1f, 1f)
-                val relY = (rawY - (baselineY ?: 0f)).coerceIn(-1f, 1f)
-                // Gently adapt baseline so holding the device at any angle re-centers over time
-                baselineX = (baselineX ?: rawX) * 0.996f + rawX * 0.004f
-                baselineY = (baselineY ?: rawY) * 0.996f + rawY * 0.004f
+                runCatching {
+                    val rot = currentDisplayRotation()
+                    val rawX: Float
+                    val rawY: Float
+                    if (event.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR) {
+                        SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
+                        val mappedOk = when (rot) {
+                            Surface.ROTATION_90 -> SensorManager.remapCoordinateSystem(
+                                rotMatrix,
+                                SensorManager.AXIS_Y,
+                                SensorManager.AXIS_MINUS_X,
+                                remappedMatrix,
+                            )
+                            Surface.ROTATION_180 -> SensorManager.remapCoordinateSystem(
+                                rotMatrix,
+                                SensorManager.AXIS_MINUS_X,
+                                SensorManager.AXIS_MINUS_Y,
+                                remappedMatrix,
+                            )
+                            Surface.ROTATION_270 -> SensorManager.remapCoordinateSystem(
+                                rotMatrix,
+                                SensorManager.AXIS_MINUS_Y,
+                                SensorManager.AXIS_X,
+                                remappedMatrix,
+                            )
+                            else -> false
+                        }
+                        SensorManager.getOrientation(
+                            if (mappedOk) remappedMatrix else rotMatrix,
+                            orientation,
+                        )
+                        // orientation[2] = roll, orientation[1] = pitch (radians)
+                        rawX = (orientation[2] / 0.55f).coerceIn(-1.5f, 1.5f)
+                        rawY = (orientation[1] / 0.55f).coerceIn(-1.5f, 1.5f)
+                    } else {
+                        if (event.values.size < 3) return
+                        val ax = event.values[0]
+                        val ay = event.values[1]
+                        val az = event.values[2]
+                        val len = sqrt(ax * ax + ay * ay + az * az)
+                        if (!len.isFinite() || len <= 0.01f) return
+                        val nx = ax / len
+                        val ny = ay / len
+                        val (rx, ry) = when (rot) {
+                            Surface.ROTATION_90 -> ny to nx
+                            Surface.ROTATION_180 -> nx to -ny
+                            Surface.ROTATION_270 -> -ny to -nx
+                            else -> -nx to ny
+                        }
+                        rawX = (rx * 1.65f).coerceIn(-1.5f, 1.5f)
+                        rawY = (ry * 1.65f).coerceIn(-1.5f, 1.5f)
+                    }
+                    if (!rawX.isFinite() || !rawY.isFinite()) return
+                    if (baselineX == null || baselineY == null) {
+                        baselineX = rawX
+                        baselineY = rawY
+                    }
+                    val relX = (rawX - (baselineX ?: 0f)).coerceIn(-1f, 1f)
+                    val relY = (rawY - (baselineY ?: 0f)).coerceIn(-1f, 1f)
+                    // Gently adapt baseline so holding the device at any angle re-centers over time
+                    baselineX = (baselineX ?: rawX) * 0.996f + rawX * 0.004f
+                    baselineY = (baselineY ?: rawY) * 0.996f + rawY * 0.004f
 
-                smoothX += (relX - smoothX) * 0.16f
-                smoothY += (relY - smoothY) * 0.16f
-                if (abs(smoothX - tiltState.value.x) > 0.008f || abs(smoothY - tiltState.value.y) > 0.008f) {
-                    tiltState.value = Offset(smoothX, smoothY)
+                    smoothX += (relX - smoothX) * 0.16f
+                    smoothY += (relY - smoothY) * 0.16f
+                    if (abs(smoothX - tiltState.value.x) > 0.008f || abs(smoothY - tiltState.value.y) > 0.008f) {
+                        tiltState.value = Offset(smoothX, smoothY)
+                    }
                 }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
 
-        runCatching {
-            sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        fun registerSensor() {
+            if (!isRegistered) {
+                baselineX = null
+                baselineY = null
+                isRegistered = runCatching {
+                    sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+                }.getOrDefault(false)
+            }
         }
+
+        fun unregisterSensor() {
+            if (isRegistered) {
+                runCatching { sensorManager.unregisterListener(listener) }
+                isRegistered = false
+                tiltState.value = Offset.Zero
+            }
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> registerSensor()
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> unregisterSensor()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            registerSensor()
+        }
+
         onDispose {
-            runCatching { sensorManager.unregisterListener(listener) }
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            unregisterSensor()
         }
     }
 
@@ -275,7 +369,7 @@ internal fun TurinBoardingPassCard(
     isValidated: Boolean = false,
     enableTouchTilt: Boolean = true,
     isTucked: Boolean = false,
-    insertProgress: Float = 0f,
+    insertProgressProvider: () -> Float = { 0f },
     pulseAccent: Color? = null,
     pulseSeq: Int = 0,
     haptics: OnboardingHaptics? = null,
@@ -329,8 +423,8 @@ internal fun TurinBoardingPassCard(
         label = "ticket_text_secondary",
     )
 
-    // Real-time hardware tilt parallax (active on Steps 0..2 when motion is enabled)
-    val deviceTilt by rememberDeviceTiltOffset(enabled = enableTouchTilt && !isReducedMotion)
+    // Real-time hardware tilt parallax (active on Steps 0..1 & 4 when motion is enabled)
+    val deviceTiltState = rememberDeviceTiltOffset(enabled = enableTouchTilt && !isReducedMotion)
 
     // Interactive 3D touch-tilt, drag float, spin-360° & expressive choreography Animatables
     val touchTiltX = remember { Animatable(0f) }
@@ -354,9 +448,9 @@ internal fun TurinBoardingPassCard(
     val shockwaveProgress = remember { Animatable(0f) }
     var shockwaveColor by remember { mutableStateOf(primaryAccent) }
 
-    var isPointerDown by remember { mutableStateOf(false) }
-    var sheenBiasX by remember { mutableFloatStateOf(0.32f) }
-    var sheenBiasY by remember { mutableFloatStateOf(0.24f) }
+    val isPointerDownState = remember { mutableStateOf(false) }
+    val sheenBiasXState = remember { mutableFloatStateOf(0.32f) }
+    val sheenBiasYState = remember { mutableFloatStateOf(0.24f) }
 
     // 1. Theatrical entrance dispense when boarding pass first appears
     LaunchedEffect(Unit) {
@@ -575,31 +669,35 @@ internal fun TurinBoardingPassCard(
         }
     }
 
-    // Living levitation & iridescent ambient phase so the ticket is NEVER visually dead
-    val infinite = rememberInfiniteTransition(label = "ticket_ambient")
-    val ambientPhase by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6_400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "ticket_levitation_phase",
-    )
-    val insertPulse by infinite.animateFloat(
-        initialValue = 0.42f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 820, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "ticket_insert_pulse",
-    )
-
-    val idleFloatY = if (isReducedMotion || !enableTouchTilt) 0f else sin(ambientPhase) * 9.5f
-    val idleTiltY = if (isReducedMotion || !enableTouchTilt) 0f else sin(ambientPhase) * 3.4f
-    val idleTiltX = if (isReducedMotion || !enableTouchTilt) 0f else cos(ambientPhase * 0.85f) * 2.2f
-    val ambientWave = (sin(ambientPhase) + 1f) * 0.5f
+    // Living levitation & iridescent ambient phase — strictly gated so idle Steps 2/3/5 do zero work
+    val ambientPhaseState: State<Float> = if (!isReducedMotion && enableTouchTilt) {
+        val infinite = rememberInfiniteTransition(label = "ticket_ambient")
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6_400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "ticket_levitation_phase",
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+    val insertPulseState: State<Float> = if (!isReducedMotion && showInsertCue && !isValidated) {
+        val infinite = rememberInfiniteTransition(label = "ticket_insert_cue")
+        infinite.animateFloat(
+            initialValue = 0.42f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 820, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "ticket_insert_pulse",
+        )
+    } else {
+        remember { mutableFloatStateOf(1f) }
+    }
 
     val perforationFraction = if (isCompact) 0.67f else 0.70f
     val cornerRadius = if (isExpressive) 26.dp else 22.dp
@@ -611,12 +709,18 @@ internal fun TurinBoardingPassCard(
             perforationFraction = perforationFraction,
         )
     }
+    val reusableWavePath = remember { Path() }
+    val reusableDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 10f), 0f) }
 
     val formattedTime = remember(nowMillis / 30_000L) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))
+        SimpleDateFormat("HH:mm", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("Europe/Rome")
+        }.format(Date(nowMillis))
     }
     val formattedDate = remember(nowMillis / 600_000L) {
-        SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(nowMillis)).uppercase(Locale.getDefault())
+        SimpleDateFormat("dd MMM", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("Europe/Rome")
+        }.format(Date(nowMillis)).uppercase(Locale.getDefault())
     }
 
     val tiltModifier = if (enableTouchTilt && !isReducedMotion) {
@@ -628,8 +732,9 @@ internal fun TurinBoardingPassCard(
                 var maxTravelPx = 0f
                 var lastScrubBucketX = Int.MIN_VALUE
                 var lastScrubBucketY = Int.MIN_VALUE
+                var wasConsumedByParent = false
 
-                isPointerDown = true
+                isPointerDownState.value = true
                 haptics?.playTicketPickup()
                 scope.launch {
                     touchScale.animateTo(1.045f, spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMedium))
@@ -638,8 +743,8 @@ internal fun TurinBoardingPassCard(
                 fun applyPointer(pos: Offset, emitScrub: Boolean) {
                     val nx = ((pos.x / size.width.coerceAtLeast(1)) - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
                     val ny = ((pos.y / size.height.coerceAtLeast(1)) - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
-                    sheenBiasX = (0.5f + nx * 0.44f).coerceIn(0.06f, 0.94f)
-                    sheenBiasY = (0.5f + ny * 0.44f).coerceIn(0.06f, 0.94f)
+                    sheenBiasXState.floatValue = (0.5f + nx * 0.44f).coerceIn(0.06f, 0.94f)
+                    sheenBiasYState.floatValue = (0.5f + ny * 0.44f).coerceIn(0.06f, 0.94f)
                     val bx = (nx * 2.6f).toInt()
                     val by = (ny * 2.2f).toInt()
                     if (emitScrub && (bx != lastScrubBucketX || by != lastScrubBucketY)) {
@@ -663,16 +768,20 @@ internal fun TurinBoardingPassCard(
                 while (true) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) {
+                        wasConsumedByParent = true
+                        break
+                    }
                     if (!change.pressed) break
                     val dist = hypot(change.position.x - startPos.x, change.position.y - startPos.y)
                     if (dist > maxTravelPx) maxTravelPx = dist
                     applyPointer(change.position, emitScrub = dist > 16f)
                 }
 
-                isPointerDown = false
+                isPointerDownState.value = false
                 val elapsedMs = System.currentTimeMillis() - downTimeMs
                 val tapSlop = (viewConfiguration.touchSlop * 1.4f).coerceAtLeast(36f)
-                val isQuickTap = elapsedMs < 360L && maxTravelPx < tapSlop
+                val isQuickTap = !wasConsumedByParent && elapsedMs < 360L && maxTravelPx < tapSlop
 
                 scope.launch {
                     launch { touchTiltX.animateTo(0f, spring(dampingRatio = 0.44f, stiffness = 280f)) }
@@ -717,61 +826,47 @@ internal fun TurinBoardingPassCard(
     val routeDir1Color = Color(routePalette.secondaryArgb)
     val cardHeight = if (isCompact) 182.dp else 224.dp
 
-    // Combined 3D transforms from entrance dispense + live gyro + idle float + touch + choreography kicks
-    val e = entranceProgress.value
-    val combinedRotX = if (isReducedMotion) {
-        0f
-    } else {
-        (1f - e) * 26f +
+    fun computeRotX(): Float {
+        if (isReducedMotion) return 0f
+        val e = entranceProgress.value
+        val insertProg = insertProgressProvider()
+        val pointerDown = isPointerDownState.value
+        val phase = ambientPhaseState.value
+        val idleTiltX = if (!enableTouchTilt) 0f else cos(phase * 0.85f) * 2.2f
+        val tilt = deviceTiltState.value
+        return (1f - e) * 26f +
             touchTiltX.value +
             kickRotX.value +
-            (if (!isPointerDown) idleTiltX + deviceTilt.y * 8.5f else 0f) +
-            insertProgress * 15f
+            (if (!pointerDown) idleTiltX + tilt.y * 8.5f else 0f) +
+            insertProg * 15f
     }
-    val combinedRotY = if (isReducedMotion) {
-        0f
-    } else {
-        touchTiltY.value +
+
+    fun computeRotY(): Float {
+        if (isReducedMotion) return 0f
+        val pointerDown = isPointerDownState.value
+        val phase = ambientPhaseState.value
+        val idleTiltY = if (!enableTouchTilt) 0f else sin(phase) * 3.4f
+        val tilt = deviceTiltState.value
+        return touchTiltY.value +
             kickRotY.value +
             spinRotationY.value +
-            (if (!isPointerDown) idleTiltY + deviceTilt.x * 11.5f else 0f)
-    }
-    val combinedRotZ = if (isReducedMotion) 0f else kickRotZ.value
-    val combinedScaleX = if (isReducedMotion) {
-        1f
-    } else {
-        (0.84f + 0.16f * e) * touchScale.value * kickScale.value * (1f - insertProgress * 0.045f)
-    }
-    val combinedScaleY = if (isReducedMotion) {
-        1f
-    } else {
-        (0.84f + 0.16f * e) * touchScale.value * kickScale.value
-    }
-    val combinedTranslateX = if (isReducedMotion) 0f else touchDragX.value + (if (!isPointerDown) deviceTilt.x * 7f else 0f)
-    val combinedTranslateY = if (isReducedMotion) {
-        0f
-    } else {
-        (1f - e) * -52f + idleFloatY + touchDragY.value + kickTranslateY.value + (if (!isPointerDown) deviceTilt.y * 5f else 0f)
+            (if (!pointerDown) idleTiltY + tilt.x * 11.5f else 0f)
     }
 
-    // Effective holographic light bias blends touch, hardware gyro, and idle wave
-    val activeSheenX = if (isPointerDown) {
-        sheenBiasX
-    } else {
-        (0.5f + deviceTilt.x * 0.42f + (ambientWave - 0.5f) * 0.34f).coerceIn(0.05f, 0.95f)
+    val isBackFace by remember(isReducedMotion, enableTouchTilt) {
+        derivedStateOf {
+            if (isReducedMotion) {
+                false
+            } else {
+                val norm = ((computeRotY() % 360f) + 360f) % 360f
+                norm in 90f..270f
+            }
+        }
     }
-    val activeSheenY = if (isPointerDown) {
-        sheenBiasY
-    } else {
-        (0.45f + deviceTilt.y * 0.38f + (cos(ambientPhase) * 0.16f)).coerceIn(0.08f, 0.92f)
+    val showStampOverlay by remember {
+        derivedStateOf { stampProgress.value > 0.01f }
     }
-
-    // Subtle 3D inner parallax shifts foreground typography & line chips for true physical depth
-    val innerParallaxX = if (isReducedMotion) 0f else (combinedRotY % 360f).coerceIn(-24f, 24f) * 0.24f
-    val innerParallaxY = if (isReducedMotion) 0f else -combinedRotX.coerceIn(-20f, 20f) * 0.22f
-    val normalizedRotY = if (isReducedMotion) 0f else ((combinedRotY % 360f) + 360f) % 360f
-    val isBackFace = !isReducedMotion && normalizedRotY in 90f..270f
-    val tuckedProgress by animateFloatAsState(
+    val tuckedProgressState = animateFloatAsState(
         targetValue = if (isTucked) 1f else 0f,
         animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 220),
         label = "ticket_tucked_progress",
@@ -784,14 +879,22 @@ internal fun TurinBoardingPassCard(
             .then(tiltModifier)
             .graphicsLayer {
                 if (!isReducedMotion) {
+                    val e = entranceProgress.value
+                    val insertProg = insertProgressProvider()
+                    val pointerDown = isPointerDownState.value
+                    val phase = ambientPhaseState.value
+                    val idleFloatY = if (!enableTouchTilt) 0f else sin(phase) * 9.5f
+                    val tilt = deviceTiltState.value
                     alpha = e.coerceIn(0f, 1f)
-                    rotationX = combinedRotX
-                    rotationY = combinedRotY
-                    rotationZ = combinedRotZ
-                    scaleX = combinedScaleX
-                    scaleY = combinedScaleY
-                    translationX = combinedTranslateX
-                    translationY = combinedTranslateY
+                    rotationX = computeRotX()
+                    rotationY = computeRotY()
+                    rotationZ = kickRotZ.value
+                    val baseScale = (0.84f + 0.16f * e) * touchScale.value * kickScale.value
+                    scaleX = baseScale * (1f - insertProg * 0.045f)
+                    scaleY = baseScale
+                    translationX = touchDragX.value + (if (!pointerDown) tilt.x * 7f else 0f)
+                    translationY = (1f - e) * -52f + idleFloatY + touchDragY.value + kickTranslateY.value +
+                        (if (!pointerDown) tilt.y * 5f else 0f)
                     cameraDistance = 15f * density.density
                 }
             }
@@ -810,6 +913,20 @@ internal fun TurinBoardingPassCard(
                 ),
             )
             .drawBehind {
+                val pointerDown = isPointerDownState.value
+                val phase = ambientPhaseState.value
+                val ambientWave = if (isReducedMotion) 0.35f else (sin(phase) + 1f) * 0.5f
+                val tilt = deviceTiltState.value
+                val activeSheenX = if (pointerDown) {
+                    sheenBiasXState.floatValue
+                } else {
+                    (0.5f + tilt.x * 0.42f + (ambientWave - 0.5f) * 0.34f).coerceIn(0.05f, 0.95f)
+                }
+                val activeSheenY = if (pointerDown) {
+                    sheenBiasYState.floatValue
+                } else {
+                    (0.45f + tilt.y * 0.38f + (cos(phase) * 0.16f)).coerceIn(0.08f, 0.92f)
+                }
                 drawTicketSurfaceDetails(
                     isExpressive = isExpressive,
                     isDarkSurface = isDarkSurface,
@@ -817,63 +934,80 @@ internal fun TurinBoardingPassCard(
                     secondaryAccent = secondaryAccent,
                     liveEmerald = liveEmerald,
                     isValidated = isValidated,
-                    insertProgress = insertProgress,
-                    ambientWave = if (isReducedMotion) 0.35f else ambientWave,
+                    insertProgress = insertProgressProvider(),
+                    ambientWave = ambientWave,
                     sheenBiasX = activeSheenX,
                     sheenBiasY = activeSheenY,
-                    isTouching = isPointerDown,
+                    isTouching = pointerDown,
                     flashSweepProgress = flashSweepProgress.value,
                     shockwaveProgress = shockwaveProgress.value,
                     shockwaveColor = shockwaveColor,
                     printScanProgress = printScanProgress.value,
                     perforationFraction = perforationFraction,
                     notchRadiusPx = notchRadius.toPx(),
+                    reusableWavePath = reusableWavePath,
+                    perforationDashEffect = reusableDashEffect,
                 )
             }
-            .drawWithContent {
-                drawContent()
+            .drawWithCache {
                 val outlinePath = buildTurinTicketPath(
                     size = size,
                     cornerRadiusPx = cornerRadius.toPx(),
                     notchRadiusPx = notchRadius.toPx(),
                     perforationFraction = perforationFraction,
                 )
-                val rimShift = (activeSheenX - 0.5f) * size.width * 0.65f
-                val borderBrush = when {
-                    isValidated -> Brush.linearGradient(
-                        colors = listOf(
-                            liveEmerald.copy(alpha = 0.95f),
-                            Color.White.copy(alpha = 0.65f),
-                            liveEmerald.copy(alpha = 0.82f),
-                        ),
-                        start = Offset(rimShift, 0f),
-                        end = Offset(size.width + rimShift, size.height),
-                    )
-                    isExpressive -> Brush.linearGradient(
-                        colors = listOf(
-                            colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.78f else 0.92f),
-                            colorScheme.primary.copy(alpha = if (isPointerDown) 0.62f else 0.42f),
-                            colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.55f else 0.80f),
-                        ),
-                        start = Offset(rimShift, 0f),
-                        end = Offset(size.width + rimShift, size.height),
-                    )
-                    else -> Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (isPointerDown) 0.65f else 0.46f),
-                            primaryAccent.copy(alpha = if (isPointerDown) 0.52f else 0.34f),
-                            secondaryAccent.copy(alpha = 0.28f),
-                            Color.White.copy(alpha = 0.22f),
-                        ),
-                        start = Offset(rimShift, 0f),
-                        end = Offset(size.width + rimShift, size.height),
+                val borderStroke = Stroke(
+                    width = if (isValidated) 1.85.dp.toPx() else 1.25.dp.toPx(),
+                )
+                val activeStroke = Stroke(width = 1.85.dp.toPx())
+                onDrawWithContent {
+                    drawContent()
+                    val pointerDown = isPointerDownState.value
+                    val phase = ambientPhaseState.value
+                    val ambientWave = if (isReducedMotion) 0.35f else (sin(phase) + 1f) * 0.5f
+                    val tilt = deviceTiltState.value
+                    val activeSheenX = if (pointerDown) {
+                        sheenBiasXState.floatValue
+                    } else {
+                        (0.5f + tilt.x * 0.42f + (ambientWave - 0.5f) * 0.34f).coerceIn(0.05f, 0.95f)
+                    }
+                    val rimShift = (activeSheenX - 0.5f) * size.width * 0.65f
+                    val borderBrush = when {
+                        isValidated -> Brush.linearGradient(
+                            colors = listOf(
+                                liveEmerald.copy(alpha = 0.95f),
+                                Color.White.copy(alpha = 0.65f),
+                                liveEmerald.copy(alpha = 0.82f),
+                            ),
+                            start = Offset(rimShift, 0f),
+                            end = Offset(size.width + rimShift, size.height),
+                        )
+                        isExpressive -> Brush.linearGradient(
+                            colors = listOf(
+                                colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.78f else 0.92f),
+                                colorScheme.primary.copy(alpha = if (pointerDown) 0.62f else 0.42f),
+                                colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.55f else 0.80f),
+                            ),
+                            start = Offset(rimShift, 0f),
+                            end = Offset(size.width + rimShift, size.height),
+                        )
+                        else -> Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (pointerDown) 0.65f else 0.46f),
+                                primaryAccent.copy(alpha = if (pointerDown) 0.52f else 0.34f),
+                                secondaryAccent.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.22f),
+                            ),
+                            start = Offset(rimShift, 0f),
+                            end = Offset(size.width + rimShift, size.height),
+                        )
+                    }
+                    drawPath(
+                        path = outlinePath,
+                        brush = borderBrush,
+                        style = if (isValidated || pointerDown) activeStroke else borderStroke,
                     )
                 }
-                drawPath(
-                    path = outlinePath,
-                    brush = borderBrush,
-                    style = Stroke(width = if (isValidated || isPointerDown) 1.85.dp.toPx() else 1.25.dp.toPx()),
-                )
             },
     ) {
         if (!isBackFace) {
@@ -881,17 +1015,23 @@ internal fun TurinBoardingPassCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        if (tuckedProgress > 0.01f) {
-                            compositingStrategy = CompositingStrategy.Offscreen
+                        val tp = tuckedProgressState.value
+                        compositingStrategy = if (tp > 0.01f) {
+                            CompositingStrategy.Offscreen
+                        } else {
+                            CompositingStrategy.Auto
                         }
-                        translationX = innerParallaxX
-                        translationY = innerParallaxY
-                        alpha = 1f - tuckedProgress * 0.42f
+                        if (!isReducedMotion) {
+                            translationX = (computeRotY() % 360f).coerceIn(-24f, 24f) * 0.24f
+                            translationY = -computeRotX().coerceIn(-20f, 20f) * 0.22f
+                        }
+                        alpha = 1f - tp * 0.42f
                     }
                     .drawWithContent {
                         drawContent()
-                        if (tuckedProgress > 0.01f) {
-                            val edgeAlpha = 1f - tuckedProgress
+                        val tp = tuckedProgressState.value
+                        if (tp > 0.01f) {
+                            val edgeAlpha = 1f - tp
                             drawRect(
                                 brush = Brush.horizontalGradient(
                                     colorStops = arrayOf(
@@ -1002,6 +1142,8 @@ internal fun TurinBoardingPassCard(
                                     letterSpacing = 0.6.sp,
                                 ),
                                 color = ticketTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -1083,7 +1225,7 @@ internal fun TurinBoardingPassCard(
                     }
 
                     AnimatedContent(
-                        targetState = favoriteLines.take(6),
+                        targetState = favoriteLines,
                         transitionSpec = {
                             (fadeIn(tween(170)) + scaleIn(
                                 initialScale = 0.78f,
@@ -1198,16 +1340,18 @@ internal fun TurinBoardingPassCard(
                             letterSpacing = 0.8.sp,
                         ),
                         color = ticketTextSecondary.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
                 // Right stub indicator: insert prompt on Step 4, or interactive hint / validated badge
-                val cueAlpha = if (showInsertCue && !isValidated && !isReducedMotion) insertPulse else 1f
+                val cueActive = showInsertCue && !isValidated && !isReducedMotion
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
-                        .graphicsLayer { alpha = cueAlpha }
+                        .graphicsLayer { alpha = if (cueActive) insertPulseState.value else 1f }
                         .background(
                             color = when {
                                 isValidated -> liveEmerald.copy(alpha = 0.18f)
@@ -1244,15 +1388,15 @@ internal fun TurinBoardingPassCard(
                             showInsertCue -> primaryAccent
                             else -> ticketTextSecondary
                         },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
 
             // ── ANIMATED HIGH-IMPACT INK VALIDATION STAMP SEAL ──
-            if (stampProgress.value > 0.01f) {
-                val p = stampProgress.value
-                val stampScale = (2.35f - (1.35f * p)).coerceAtLeast(0.88f)
+            if (showStampOverlay) {
                 val sealBg = when {
                     isExpressive && !isDarkSurface -> Color(0xF0EAFBF3)
                     else -> Color(0xE60B1D17)
@@ -1262,6 +1406,8 @@ internal fun TurinBoardingPassCard(
                         .align(Alignment.TopCenter)
                         .padding(top = if (isCompact) 42.dp else 48.dp)
                         .graphicsLayer {
+                            val p = stampProgress.value
+                            val stampScale = (2.35f - (1.35f * p)).coerceAtLeast(0.88f)
                             alpha = (p * 1.4f).coerceIn(0f, 1f)
                             scaleX = stampScale
                             scaleY = stampScale
@@ -1297,6 +1443,8 @@ internal fun TurinBoardingPassCard(
                                 fontSize = 10.sp,
                             ),
                             color = liveEmerald,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "TORINO · $formattedTime",
@@ -1307,6 +1455,8 @@ internal fun TurinBoardingPassCard(
                                 letterSpacing = 0.8.sp,
                             ),
                             color = liveEmerald.copy(alpha = 0.94f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -1329,8 +1479,10 @@ internal fun TurinBoardingPassCard(
                     .fillMaxSize()
                     .graphicsLayer {
                         rotationY = 180f
-                        translationX = -innerParallaxX
-                        translationY = innerParallaxY
+                        if (!isReducedMotion) {
+                            translationX = -(computeRotY() % 360f).coerceIn(-24f, 24f) * 0.24f
+                            translationY = -computeRotX().coerceIn(-20f, 20f) * 0.22f
+                        }
                     },
             )
         }
@@ -1538,6 +1690,8 @@ private fun DrawScope.drawTicketSurfaceDetails(
     printScanProgress: Float,
     perforationFraction: Float,
     notchRadiusPx: Float,
+    reusableWavePath: Path,
+    perforationDashEffect: PathEffect,
 ) {
     val w = size.width
     val h = size.height
@@ -1577,7 +1731,7 @@ private fun DrawScope.drawTicketSurfaceDetails(
         else -> primaryAccent.copy(alpha = 0.075f)
     }
     val wavePhaseShift = (ambientWave - 0.5f) * 0.55f + (sheenBiasX - 0.5f) * 0.6f
-    val wavePath = Path()
+    val wavePath = reusableWavePath
     for (row in 0..2) {
         wavePath.reset()
         val baseY = h * (0.28f + row * 0.14f)
@@ -1699,6 +1853,6 @@ private fun DrawScope.drawTicketSurfaceDetails(
         end = Offset(w - notchRadiusPx - 10.dp.toPx(), perfY),
         strokeWidth = 1.3.dp.toPx(),
         cap = StrokeCap.Round,
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 10f), 0f),
+        pathEffect = perforationDashEffect,
     )
 }

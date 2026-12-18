@@ -146,7 +146,10 @@ internal fun ToBusPreferences.readSettings(): UserWidgetSettings {
         hasCompletedOnboarding = if (prefs.contains(ToBusPreferences.KEY_HAS_COMPLETED_ONBOARDING)) {
             prefs.getBoolean(ToBusPreferences.KEY_HAS_COMPLETED_ONBOARDING, false)
         } else {
-            migratedSelected.isNotEmpty()
+            migratedSelected.isNotEmpty() ||
+                readFavoriteLines().isNotEmpty() ||
+                readFavoriteStops().isNotEmpty() ||
+                readStopArrivalAlertRules().isNotEmpty()
         },
     )
 }

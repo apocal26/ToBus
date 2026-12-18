@@ -111,6 +111,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     internal var isStudioTabActiveFlag = false
     @Volatile
+    internal var isOnboardingVisibleFlag = false
+    @Volatile
     internal var pendingMatoSyncOnPickerClose = false
     @Volatile
     internal var consecutivePollFailures = 0
@@ -317,7 +319,14 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun setStudioTabActive(active: Boolean) {
         isStudioTabActiveFlag = active
         widgetCoordinator.setStudioTabActive(active)
-        if (!active && !isLinePickerOpen) {
+        if (!active && !isLinePickerOpen && !isOnboardingVisibleFlag) {
+            _uiState.update { it.copy(nowMillis = System.currentTimeMillis()) }
+        }
+    }
+
+    fun setOnboardingVisible(visible: Boolean) {
+        isOnboardingVisibleFlag = visible
+        if (!visible && !isLinePickerOpen && !isStudioTabActiveFlag) {
             _uiState.update { it.copy(nowMillis = System.currentTimeMillis()) }
         }
     }
@@ -427,7 +436,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         if (clockTickerJob?.isActive != true) {
             clockTickerJob = viewModelScope.launch {
                 while (isActive) {
-                    val isPausedOverlay = isLinePickerOpen || isStudioTabActiveFlag
+                    val isPausedOverlay = isLinePickerOpen || isStudioTabActiveFlag || isOnboardingVisibleFlag
                     if (!isPausedOverlay) {
                         _uiState.update { it.copy(nowMillis = System.currentTimeMillis()) }
                     }
@@ -567,7 +576,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeFavoriteStop(stopId: String) = alertCoordinator.removeFavoriteStop(stopId)
 
-    fun toggleFavoriteLine(lineCode: String) = alertCoordinator.toggleFavoriteLine(lineCode)
+    fun toggleFavoriteLine(lineCode: String, showToast: Boolean = true) =
+        alertCoordinator.toggleFavoriteLine(lineCode, showToast = showToast)
 
     fun reorderFavoriteLines(orderedLines: List<String>) = alertCoordinator.reorderFavoriteLines(orderedLines)
 
@@ -581,6 +591,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAppVisualStyle(style: AppVisualStyle, showToast: Boolean = true) =
         setAppVisualStyleImpl(style, showToast = showToast)
+
+    fun markOnboardingCompleted() = markOnboardingCompletedImpl()
 
     fun completeOnboarding(preferredInitialLine: String? = null) =
         completeOnboardingImpl(preferredInitialLine)
@@ -671,6 +683,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun onInstallPermissionReturned() = updateCoordinator.onInstallPermissionReturned()
 
     fun retriggerReadyApkInstall() = updateCoordinator.retriggerReadyApkInstall()
+
+    fun reportUpdateInstallLaunchError(message: String) = updateCoordinator.reportInstallLaunchError(message)
 
     fun dismissUpdateDialog() = updateCoordinator.dismissUpdateDialog()
 

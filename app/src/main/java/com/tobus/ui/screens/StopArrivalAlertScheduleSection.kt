@@ -1,11 +1,17 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -153,32 +160,11 @@ internal fun AlertScheduleAndLeadSections(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .sizeIn(maxWidth = 44.dp, maxHeight = 44.dp)
-                        .aspectRatio(1f)
+                        .heightIn(min = 48.dp)
                         .semantics(mergeDescendants = true) {
                             contentDescription = dayFullLabel
                             selected = isActive
                         }
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .clip(CircleShape)
-                        .background(fill, CircleShape)
-                        .then(
-                            if (isExpressive) {
-                                Modifier
-                            } else {
-                                Modifier
-                                    .then(if (isActive) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape) else Modifier)
-                                    .border(
-                                        width = if (isActive) 1.2.dp else 0.95.dp,
-                                        brush = if (isActive) secondaryRimBrush else LiquidGlassBrushes.SubtleCircleRimBrush,
-                                        shape = CircleShape,
-                                    )
-                                    .liquidGlassSpecularPress(dayInt, tint = secondaryAccent)
-                            },
-                        )
                         .glassInteractive(
                             interactionSource = dayInt,
                             hapticKind = if (isActive) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
@@ -197,17 +183,45 @@ internal fun AlertScheduleAndLeadSections(
                         .testTag("editor_day_$isoDay"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = StopArrivalAlertRule.isoDayInitial(isoDay),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = if (isExpressive) {
-                            if (isActive) cs.onSecondaryContainer else cs.onSurfaceVariant
-                        } else {
-                            if (isActive) TextPrimary else TextSubtitle
-                        },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .sizeIn(maxWidth = 44.dp, maxHeight = 44.dp)
+                            .aspectRatio(1f)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clip(CircleShape)
+                            .background(fill, CircleShape)
+                            .then(
+                                if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .then(if (isActive) Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape) else Modifier)
+                                        .border(
+                                            width = if (isActive) 1.2.dp else 0.95.dp,
+                                            brush = if (isActive) secondaryRimBrush else LiquidGlassBrushes.SubtleCircleRimBrush,
+                                            shape = CircleShape,
+                                        )
+                                        .liquidGlassSpecularPress(dayInt, tint = secondaryAccent)
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = StopArrivalAlertRule.isoDayInitial(isoDay),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (isExpressive) {
+                                if (isActive) cs.onSecondaryContainer else cs.onSurfaceVariant
+                            } else {
+                                if (isActive) TextPrimary else TextSubtitle
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -331,7 +345,11 @@ internal fun AlertScheduleAndLeadSections(
             )
         }
 
-        AnimatedVisibility(visible = usePerDayWindows && selectedDays.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = usePerDayWindows && selectedDays.isNotEmpty(),
+            enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+            exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+        ) {
             Column(
                 modifier = Modifier.padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -344,7 +362,7 @@ internal fun AlertScheduleAndLeadSections(
                             .fillMaxWidth()
                             .then(
                                 if (isExpressive) {
-                                    Modifier.background(cs.surfaceContainerLowest, perDayCardShape)
+                                    Modifier.background(cs.surfaceContainer, perDayCardShape)
                                 } else {
                                     Modifier
                                         .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, perDayCardShape)

@@ -56,7 +56,10 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,15 +69,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -888,8 +896,12 @@ internal fun rememberOnboardingValidatorController(
     val validationTriggered = remember { mutableStateOf(isValidated) }
     val showStamp = remember { mutableStateOf(false) }
 
-    val progress = ((-slideOffsetPx.value) / maxTravelPx).coerceIn(0f, 1f)
-    val isArmed = isActive && progress >= armThreshold && !validationTriggered.value && !isValidated
+    val isArmed by remember(isActive, isValidated, maxTravelPx) {
+        derivedStateOf {
+            val p = ((-slideOffsetPx.value) / maxTravelPx).coerceIn(0f, 1f)
+            isActive && p >= armThreshold && !validationTriggered.value && !isValidated
+        }
+    }
 
     // Reset offset cleanly when navigating away from validator before stamping
     LaunchedEffect(isActive, isValidated) {
@@ -1042,14 +1054,18 @@ internal fun rememberOnboardingValidatorController(
                         scope.launch {
                             slideOffsetPx.animateTo(
                                 targetValue = -maxTravelPx * 0.96f,
-                                animationSpec = tween(95, easing = FastOutSlowInEasing),
+                                animationSpec = if (isReducedMotion) snap() else tween(95, easing = FastOutSlowInEasing),
                             )
                             fireStampImpactTheatrics()
                             onValidated()
                             delay(150L)
                             slideOffsetPx.animateTo(
                                 targetValue = -maxTravelPx * 0.20f,
-                                animationSpec = spring(dampingRatio = 0.56f, stiffness = 340f),
+                                animationSpec = if (isReducedMotion) {
+                                    snap()
+                                } else {
+                                    spring(dampingRatio = 0.56f, stiffness = 340f)
+                                },
                             )
                         }
                     } else if (currentOffset > 4f) {
@@ -1059,7 +1075,11 @@ internal fun rememberOnboardingValidatorController(
                         scope.launch {
                             slideOffsetPx.animateTo(
                                 targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.38f, stiffness = 420f),
+                                animationSpec = if (isReducedMotion) {
+                                    snap()
+                                } else {
+                                    spring(dampingRatio = 0.38f, stiffness = 420f)
+                                },
                             )
                         }
                     } else {
@@ -1070,7 +1090,11 @@ internal fun rememberOnboardingValidatorController(
                         scope.launch {
                             slideOffsetPx.animateTo(
                                 targetValue = 0f,
-                                animationSpec = spring(dampingRatio = 0.54f, stiffness = 380f),
+                                animationSpec = if (isReducedMotion) {
+                                    snap()
+                                } else {
+                                    spring(dampingRatio = 0.54f, stiffness = 380f)
+                                },
                             )
                         }
                     }
@@ -1085,10 +1109,14 @@ internal fun rememberOnboardingValidatorController(
                     scope.launch {
                         slideOffsetPx.animateTo(
                             targetValue = 0f,
-                            animationSpec = spring(
-                                dampingRatio = if (wasDown) 0.40f else 0.58f,
-                                stiffness = 400f,
-                            ),
+                            animationSpec = if (isReducedMotion) {
+                                snap()
+                            } else {
+                                spring(
+                                    dampingRatio = if (wasDown) 0.40f else 0.58f,
+                                    stiffness = 400f,
+                                )
+                            },
                         )
                     }
                 },
@@ -1116,60 +1144,55 @@ internal fun rememberOnboardingValidatorController(
 @Composable
 internal fun OnboardingValidatorSlotBackplate(
     controller: OnboardingValidatorController,
-    isReducedMotion: Boolean,
+    @Suppress("UNUSED_PARAMETER") isReducedMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val liveEmerald = ToBusThemeTokens.liveEmerald
-    val progress = controller.progress
-    val validationTriggered = controller.validationTriggered
-    val isValidated = controller.isValidated
-    val ledColor by animateColorAsState(
-        targetValue = when {
-            isValidated || validationTriggered -> liveEmerald
-            progress >= 0.55f -> liveEmerald
-            progress > 0.08f -> lerp(primaryAccent, liveEmerald, ((progress - 0.08f) / 0.47f).coerceIn(0f, 1f))
-            else -> primaryAccent.copy(alpha = 0.78f)
-        },
-        animationSpec = if (isReducedMotion) snap() else tween(110),
-        label = "validator_slot_backplate_led",
-    )
 
-    // Deep recessed cavity rendered behind the ticket (zIndex 0f) so the narrower card
-    // visibly slides inside an open dark throat with glowing interior walls on both sides.
+    // Deep recessed cavity rendered behind the ticket (zIndex 0f) using drawBehind so dragging
+    // updates the LED pocket glow smoothly at 60/120fps without triggering recomposition.
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .height(26.dp)
+            .height(30.dp)
             .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
-            .background(Color(0xFF04060B))
-            .border(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        ledColor.copy(alpha = (0.28f + progress * 0.48f).coerceIn(0.28f, 0.85f)),
-                    ),
-                ),
-                shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp),
-            ),
-    ) {
-        // Vertical interior throat depth shadow & scanner glow from upper mouth down into pocket
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(10.dp)
-                .background(
-                    Brush.verticalGradient(
+            .drawBehind {
+                val progress = controller.progress
+                val done = controller.isValidated || controller.validationTriggered
+                val ledColor = when {
+                    done || progress >= 0.55f -> liveEmerald
+                    progress > 0.08f -> lerp(primaryAccent, liveEmerald, ((progress - 0.08f) / 0.47f).coerceIn(0f, 1f))
+                    else -> primaryAccent.copy(alpha = 0.78f)
+                }
+                drawRect(Color(0xFF04060B))
+                val throatGlowH = 12.dp.toPx().coerceAtMost(size.height)
+                drawRect(
+                    brush = Brush.verticalGradient(
                         colors = listOf(
                             ledColor.copy(alpha = (0.24f + progress * 0.34f).coerceIn(0.24f, 0.65f)),
                             Color.Transparent,
                         ),
+                        startY = 0f,
+                        endY = throatGlowH,
                     ),
-                ),
-        )
-    }
+                    size = androidx.compose.ui.geometry.Size(size.width, throatGlowH),
+                )
+                val borderW = 1.dp.toPx()
+                val cornerR = 12.dp.toPx()
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            ledColor.copy(alpha = (0.28f + progress * 0.48f).coerceIn(0.28f, 0.85f)),
+                        ),
+                    ),
+                    cornerRadius = CornerRadius(cornerR, cornerR),
+                    style = Stroke(width = borderW),
+                )
+            },
+    )
 }
 
 @Composable
@@ -1177,6 +1200,7 @@ internal fun OnboardingValidatorHousingBlock(
     controller: OnboardingValidatorController,
     isReducedMotion: Boolean,
     modifier: Modifier = Modifier,
+    onUpperCasingHeightChanged: (Int) -> Unit = {},
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val isDarkSurface = ToBusThemeTokens.isDarkSurface
@@ -1185,83 +1209,143 @@ internal fun OnboardingValidatorHousingBlock(
     val liveEmerald = ToBusThemeTokens.liveEmerald
     val density = LocalDensity.current
 
-    val progress = controller.progress
     val validationTriggered = controller.validationTriggered
     val isValidated = controller.isValidated
-    val isArmed = controller.isArmed
 
-    val infinite = rememberInfiniteTransition(label = "validator_housing")
-    val tensionJitter by infinite.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 46, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "validator_tension_jitter",
-    )
-
-    val chargeGlowColor = when {
-        isValidated || validationTriggered -> liveEmerald
-        progress >= 0.55f -> liveEmerald
-        progress > 0.08f -> lerp(primaryAccent, liveEmerald, ((progress - 0.08f) / 0.47f).coerceIn(0f, 1f))
-        else -> primaryAccent.copy(alpha = 0.78f)
+    val isTremorActive by remember(controller) {
+        derivedStateOf {
+            !controller.validationTriggered && !controller.isValidated && controller.progress > 0.20f
+        }
     }
-    val ledColor by animateColorAsState(
-        targetValue = chargeGlowColor,
-        animationSpec = if (isReducedMotion) snap() else tween(110),
-        label = "validator_led_color",
-    )
+    val tensionJitterState: State<Float> = if (!isReducedMotion && isTremorActive) {
+        val infinite = rememberInfiniteTransition(label = "validator_housing")
+        infinite.animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 46, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "validator_tension_jitter",
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+
+    val pillStage by remember(controller) {
+        derivedStateOf {
+            val p = controller.progress
+            when {
+                controller.isValidated || controller.validationTriggered -> 3
+                p >= 0.55f -> 2
+                p >= 0.10f -> 1
+                else -> 0
+            }
+        }
+    }
+    val chargeBucketPct by remember(controller) {
+        derivedStateOf {
+            val p = controller.progress
+            (((p / 0.55f) * 20f).roundToInt() * 5).coerceIn(5, 95)
+        }
+    }
 
     val housingBg = when {
         !isExpressive -> Color(0xFF141B2B)
         isDarkSurface -> colorScheme.surfaceContainerHigh
         else -> colorScheme.surfaceContainerHighest
     }
-    val housingBorder = when {
-        isValidated || validationTriggered -> liveEmerald.copy(alpha = 0.92f)
-        progress >= 0.55f -> liveEmerald.copy(alpha = 0.88f)
-        progress > 0.08f -> ledColor.copy(alpha = 0.45f + progress * 0.48f)
-        isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.70f)
-        else -> Color.White.copy(alpha = 0.18f)
+    val baseExpressiveBorder = colorScheme.outlineVariant.copy(alpha = 0.70f)
+    val baseGlassBorder = Color.White.copy(alpha = 0.18f)
+
+    fun resolveLedColor(p: Float, done: Boolean): Color = when {
+        done || p >= 0.55f -> liveEmerald
+        p > 0.08f -> lerp(primaryAccent, liveEmerald, ((p - 0.08f) / 0.47f).coerceIn(0f, 1f))
+        else -> primaryAccent.copy(alpha = 0.78f)
     }
 
-    val chargeTremorFactor = if (!validationTriggered && !isValidated && !isReducedMotion) {
-        ((progress - 0.22f) / 0.36f).coerceIn(0f, 1f)
-    } else {
-        0f
+    fun resolveHousingBorderColor(p: Float, done: Boolean, led: Color): Color = when {
+        done -> liveEmerald.copy(alpha = 0.92f)
+        p >= 0.55f -> liveEmerald.copy(alpha = 0.88f)
+        p > 0.08f -> led.copy(alpha = 0.45f + p * 0.48f)
+        isExpressive -> baseExpressiveBorder
+        else -> baseGlassBorder
     }
-    val jitterPx = with(density) { (tensionJitter * 2.6f * chargeTremorFactor).dp.toPx() }
-    val magneticSwell = if (!validationTriggered && !isValidated && !isReducedMotion) {
-        1f + progress * 0.022f
-    } else {
-        1f
-    }
+
+    val discreteBorderColor by animateColorAsState(
+        targetValue = when (pillStage) {
+            3 -> liveEmerald.copy(alpha = 0.92f)
+            2 -> liveEmerald.copy(alpha = 0.88f)
+            1 -> lerp(primaryAccent, liveEmerald, (chargeBucketPct / 100f).coerceIn(0f, 1f)).copy(alpha = 0.65f)
+            else -> if (isExpressive) baseExpressiveBorder else baseGlassBorder
+        },
+        animationSpec = if (isReducedMotion) snap() else tween(110),
+        label = "validator_jaw_border",
+    )
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
+                val p = controller.progress
+                val done = controller.validationTriggered || controller.isValidated
+                val chargeTremorFactor = if (!done && !isReducedMotion) {
+                    ((p - 0.22f) / 0.36f).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                val jitterPx = (tensionJitterState.value * 2.6f * chargeTremorFactor).dp.toPx()
+                val magneticSwell = if (!done && !isReducedMotion) {
+                    1f + p * 0.022f
+                } else {
+                    1f
+                }
                 translationX = jitterPx
-                translationY = with(density) { controller.housingRecoilY.value.dp.toPx() }
+                translationY = controller.housingRecoilY.value.dp.toPx()
                 scaleX = controller.housingScale.value * magneticSwell
                 scaleY = controller.housingScale.value * magneticSwell
             },
     ) {
-        // Upper front validator casing (zIndex 3f) — covers the ticket cleanly ABOVE the mouth opening,
-        // ending with the glowing upper scanner lip and NO solid wall sealing the bottom center!
+        val upperShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+        // Upper front validator casing (zIndex 3f) — dynamically measured so slot backplate & card clip line align at any fontScale
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                .onSizeChanged { onUpperCasingHeightChanged(it.height) }
+                .clip(upperShape)
                 .background(housingBg)
-                .border(
-                    width = if (isValidated || isArmed) 1.6.dp else (1.1f + progress * 0.55f).dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(housingBorder, housingBorder.copy(alpha = 0.35f)),
-                    ),
-                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
-                ),
+                .drawWithContent {
+                    drawContent()
+                    val p = controller.progress
+                    val done = controller.validationTriggered || controller.isValidated
+                    val led = resolveLedColor(p, done)
+                    val borderCol = resolveHousingBorderColor(p, done, led)
+                    val strokeW = (if (done || p >= 0.55f) 1.6f else 1.1f + p * 0.55f).dp.toPx()
+                    val topR = 24.dp.toPx()
+                    val botR = 4.dp.toPx()
+                    val half = strokeW * 0.5f
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        addRoundRect(
+                            androidx.compose.ui.geometry.RoundRect(
+                                left = half,
+                                top = half,
+                                right = size.width - half,
+                                bottom = size.height - half,
+                                topLeftCornerRadius = CornerRadius(topR, topR),
+                                topRightCornerRadius = CornerRadius(topR, topR),
+                                bottomRightCornerRadius = CornerRadius(botR, botR),
+                                bottomLeftCornerRadius = CornerRadius(botR, botR),
+                            ),
+                        )
+                    }
+                    drawPath(
+                        path = path,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(borderCol, borderCol.copy(alpha = 0.35f)),
+                        ),
+                        style = Stroke(width = strokeW),
+                    )
+                },
         ) {
             Column(
                 modifier = Modifier
@@ -1280,10 +1364,22 @@ internal fun OnboardingValidatorHousingBlock(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size((12f + progress * 3f).dp)
-                                .background(ledColor.copy(alpha = 0.26f + progress * 0.34f), CircleShape)
-                                .padding(2.dp)
-                                .background(ledColor, CircleShape),
+                                .size(15.dp)
+                                .drawBehind {
+                                    val p = controller.progress
+                                    val done = controller.validationTriggered || controller.isValidated
+                                    val led = resolveLedColor(p, done)
+                                    val haloRadius = (12f + p * 3f).dp.toPx() * 0.5f
+                                    val innerRadius = (haloRadius - 2.dp.toPx()).coerceAtLeast(2.dp.toPx())
+                                    drawCircle(
+                                        color = led.copy(alpha = (0.26f + p * 0.34f).coerceIn(0f, 1f)),
+                                        radius = haloRadius,
+                                    )
+                                    drawCircle(
+                                        color = led,
+                                        radius = innerRadius,
+                                    )
+                                },
                         )
                         Text(
                             text = tr("OBLITERATRICE", "VALIDATOR"),
@@ -1296,13 +1392,6 @@ internal fun OnboardingValidatorHousingBlock(
                         )
                     }
 
-                    val pillStage = when {
-                        isValidated || validationTriggered -> 3
-                        progress >= 0.55f -> 2
-                        progress >= 0.10f -> 1
-                        else -> 0
-                    }
-                    val chargePct = ((progress / 0.55f) * 100f).roundToInt().coerceIn(5, 99)
                     AnimatedContent(
                         targetState = pillStage,
                         transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
@@ -1310,7 +1399,7 @@ internal fun OnboardingValidatorHousingBlock(
                     ) { stage ->
                         val activeColor = when (stage) {
                             3, 2 -> liveEmerald
-                            1 -> ledColor
+                            1 -> lerp(primaryAccent, liveEmerald, (chargeBucketPct / 100f).coerceIn(0f, 1f))
                             else -> primaryAccent
                         }
                         Box(
@@ -1325,7 +1414,7 @@ internal fun OnboardingValidatorHousingBlock(
                                 text = when (stage) {
                                     3 -> tr("BUON VIAGGIO", "HAVE A GOOD RIDE")
                                     2 -> tr("RILASCIA ORA!", "RELEASE NOW!")
-                                    1 -> tr("CARICA $chargePct%", "CHARGING $chargePct%")
+                                    1 -> tr("CARICA $chargeBucketPct%", "CHARGING $chargeBucketPct%")
                                     else -> tr("IN ATTESA", "READY")
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(
@@ -1339,43 +1428,43 @@ internal fun OnboardingValidatorHousingBlock(
                     }
                 }
 
-                // Glowing upper scanner laser beam right on the front entry lip
+                // Glowing upper scanner laser beam drawn in Canvas/drawBehind so drag updates smoothly without recomposing
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(
-                                fraction = if (isValidated || validationTriggered) {
-                                    1f
-                                } else {
-                                    (0.22f + progress * 0.78f).coerceIn(0.22f, 1f)
-                                },
-                            )
-                            .height((2.5f + progress * 2f).dp)
-                            .background(
+                        .height(5.dp)
+                        .drawBehind {
+                            val p = controller.progress
+                            val done = controller.validationTriggered || controller.isValidated
+                            val led = resolveLedColor(p, done)
+                            val fraction = if (done) 1f else (0.22f + p * 0.78f).coerceIn(0.22f, 1f)
+                            val beamW = size.width * fraction
+                            val beamH = (2.5f + p * 2f).dp.toPx().coerceAtMost(size.height)
+                            val left = (size.width - beamW) * 0.5f
+                            val top = (size.height - beamH) * 0.5f
+                            val cornerR = beamH * 0.5f
+                            drawRoundRect(
                                 brush = Brush.horizontalGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        ledColor.copy(alpha = 0.85f),
-                                        lerp(ledColor, Color.White, progress * 0.55f),
-                                        ledColor.copy(alpha = 0.85f),
+                                        led.copy(alpha = 0.85f),
+                                        lerp(led, Color.White, p * 0.55f),
+                                        led.copy(alpha = 0.85f),
                                         Color.Transparent,
                                     ),
+                                    startX = left,
+                                    endX = left + beamW,
                                 ),
-                                shape = RoundedCornerShape(999.dp),
-                            ),
-                    )
-                }
+                                topLeft = Offset(left, top),
+                                size = androidx.compose.ui.geometry.Size(beamW, beamH),
+                                cornerRadius = CornerRadius(cornerR, cornerR),
+                            )
+                        },
+                )
             }
         }
 
         // Open-center mouth jaws (Left cheek + OPEN transparent pass-through + Right cheek)
-        // Because the center has ZERO front wall or border, the ticket glides straight INTO
-        // the black recessed slot cavity cleanly between both jaws and under the scanner lip!
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1391,7 +1480,7 @@ internal fun OnboardingValidatorHousingBlock(
                     )
                     .border(
                         width = 1.25.dp,
-                        color = housingBorder.copy(alpha = 0.78f),
+                        color = discreteBorderColor.copy(alpha = 0.78f),
                         shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 3.dp),
                     ),
             )
@@ -1406,7 +1495,7 @@ internal fun OnboardingValidatorHousingBlock(
                     )
                     .border(
                         width = 1.25.dp,
-                        color = housingBorder.copy(alpha = 0.78f),
+                        color = discreteBorderColor.copy(alpha = 0.78f),
                         shape = RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 12.dp),
                     ),
             )
@@ -1421,27 +1510,36 @@ internal fun OnboardingValidatorDragHint(
     modifier: Modifier = Modifier,
 ) {
     val primaryAccent = ToBusThemeTokens.primaryAccent
-    val infinite = rememberInfiniteTransition(label = "validator_chevrons")
-    val chevronBob by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = -6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 780, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "validator_chevron_bob",
-    )
-    val guideAlpha = (1f - controller.progress * 2.6f).coerceIn(0f, 1f)
-    if (!controller.isValidated && !controller.validationTriggered && guideAlpha > 0.02f) {
+    val showHint by remember(controller) {
+        derivedStateOf {
+            !controller.isValidated && !controller.validationTriggered && controller.progress < 0.38f
+        }
+    }
+    val chevronBobState: State<Float> = if (!isReducedMotion && showHint) {
+        val infinite = rememberInfiniteTransition(label = "validator_chevrons")
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = -6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 780, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "validator_chevron_bob",
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+    if (showHint) {
         Row(
             modifier = modifier.graphicsLayer {
-                alpha = guideAlpha
+                alpha = (1f - controller.progress * 2.6f).coerceIn(0f, 1f)
+                val tension = controller.resistanceTension
                 translationY = if (isReducedMotion) {
                     0f
                 } else {
-                    chevronBob - controller.resistanceTension * 8f
+                    chevronBobState.value - tension * 8f
                 }
-                val hintScale = 1f + controller.resistanceTension * 0.08f
+                val hintScale = 1f + tension * 0.08f
                 scaleX = hintScale
                 scaleY = hintScale
             },
@@ -1482,7 +1580,12 @@ internal fun OnboardingValidatorSparksOverlay(
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val liveEmerald = ToBusThemeTokens.liveEmerald
 
-    if (controller.burstProgress.value in 0.005f..0.995f && !isReducedMotion) {
+    val showSparks by remember(controller, isReducedMotion) {
+        derivedStateOf {
+            !isReducedMotion && controller.burstProgress.value in 0.005f..0.995f
+        }
+    }
+    if (showSparks) {
         Canvas(
             modifier = modifier
                 .fillMaxWidth()
@@ -1553,26 +1656,32 @@ internal fun OnboardingValidatorStage(
         haptics = haptics,
         onValidated = onValidated,
     )
+    val defaultUpperPx = with(density) { 54.dp.roundToPx() }
+    var upperCasingHeightPx by remember { mutableIntStateOf(defaultUpperPx) }
+    val upperHeightDp = with(density) { upperCasingHeightPx.toDp() }
+    val backplateTopOffsetPx = (upperCasingHeightPx - with(density) { 6.dp.roundToPx() }).coerceAtLeast(0)
+    val clipTopDp = (upperHeightDp - 4.dp).coerceAtLeast(0.dp)
 
     Box(modifier = modifier.fillMaxWidth()) {
         OnboardingValidatorSlotBackplate(
             controller = controller,
             isReducedMotion = isReducedMotion,
             modifier = Modifier
-                .padding(top = 40.dp)
+                .offset { IntOffset(0, backplateTopOffsetPx) }
                 .zIndex(0f),
         )
 
         OnboardingValidatorHousingBlock(
             controller = controller,
             isReducedMotion = isReducedMotion,
+            onUpperCasingHeightChanged = { upperCasingHeightPx = it },
             modifier = Modifier.zIndex(3f),
         )
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 46.dp)
+                .padding(top = clipTopDp)
                 .zIndex(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -1580,7 +1689,7 @@ internal fun OnboardingValidatorStage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clipToBounds()
-                    .padding(top = 24.dp, bottom = 10.dp),
+                    .padding(top = 28.dp, bottom = 10.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 TurinBoardingPassCard(
@@ -1593,17 +1702,18 @@ internal fun OnboardingValidatorStage(
                     showInsertCue = true,
                     isValidated = controller.showStamp,
                     enableTouchTilt = false,
-                    insertProgress = controller.progress,
+                    insertProgressProvider = { controller.progress },
                     haptics = haptics,
                     modifier = Modifier
                         .padding(horizontal = 18.dp)
                         .then(controller.dragModifier)
                         .graphicsLayer {
                             translationY = controller.slideOffsetPx.value
-                            if (!isReducedMotion && controller.resistanceTension > 0.005f) {
-                                rotationX = -controller.resistanceTension * 10.5f
-                                scaleX = 1f - controller.resistanceTension * 0.028f
-                                scaleY = 1f + controller.resistanceTension * 0.032f
+                            val tension = controller.resistanceTension
+                            if (!isReducedMotion && tension > 0.005f) {
+                                rotationX = -tension * 10.5f
+                                scaleX = 1f - tension * 0.028f
+                                scaleY = 1f + tension * 0.032f
                                 cameraDistance = 15f * density.density
                             }
                         }

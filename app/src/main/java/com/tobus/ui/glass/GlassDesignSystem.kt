@@ -63,6 +63,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -351,7 +353,7 @@ fun GlassBand(
             .then(
                 if (isExpressive) {
                     Modifier.background(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         shape = shape,
                     )
                 } else {
@@ -404,7 +406,7 @@ fun GlassCard(
                 if (isExpressive) {
                     Modifier
                         .background(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
                             shape = shape,
                         )
                         .then(
@@ -442,7 +444,12 @@ fun AccentIconBadge(
     val isExpressive = ToBusThemeTokens.isExpressive
     if (isExpressive) {
         val isDark = ToBusThemeTokens.isDarkSurface
-        val containerFill = accent.copy(alpha = if (isDark) 0.28f else 0.20f)
+        val containerFill = accent.copy(alpha = if (isDark) 0.28f else 0.16f)
+        val iconTint = if (!isDark && accent.luminance() > 0.16f) {
+            lerp(accent, Color(0xFF0A0D14), 0.54f)
+        } else {
+            accent
+        }
         Box(
             modifier = Modifier
                 .size(size)
@@ -452,7 +459,7 @@ fun AccentIconBadge(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = accent,
+                tint = iconTint,
                 modifier = Modifier.size(iconSize + 1.dp),
             )
         }
@@ -553,6 +560,7 @@ fun GlassCircleIconButton(
     visualSize: Dp = 30.dp,
     spinning: Boolean = false,
     isActive: Boolean = false,
+    hapticKind: LightHapticKind? = LightHapticKind.TAP_SOFT,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val interactionSource = remember { MutableInteractionSource() }
@@ -585,7 +593,7 @@ fun GlassCircleIconButton(
                 isActive -> 12.dp
                 else -> effectiveSize / 2f
             },
-            animationSpec = expressiveFastSpatial(),
+            animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
             label = "expressive_icon_btn_corner",
         )
         val containerColor by animateColorAsState(
@@ -595,7 +603,7 @@ fun GlassCircleIconButton(
                 highContrastOverlay -> cs.surfaceContainerHighest
                 else -> cs.secondaryContainer
             },
-            animationSpec = expressiveDefaultEffects(),
+            animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "expressive_icon_btn_fill",
         )
         val resolvedTint = when {
@@ -610,7 +618,7 @@ fun GlassCircleIconButton(
                 .size(48.dp)
                 .glassInteractive(
                     interactionSource = interactionSource,
-                    hapticKind = LightHapticKind.TAP_SOFT,
+                    hapticKind = hapticKind,
                     onClick = onClick,
                 ),
             contentAlignment = Alignment.Center,
@@ -636,7 +644,7 @@ fun GlassCircleIconButton(
         return
     }
 
-    val colorSpec = liquidGlassEffectsSpec<Color>()
+    val colorSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec<Color>()
     val fillColor by animateColorAsState(
         targetValue = when {
             highContrastOverlay && pressed -> OverlayPillPressedFill
@@ -675,7 +683,7 @@ fun GlassCircleIconButton(
             .size(48.dp)
             .glassInteractive(
                 interactionSource = interactionSource,
-                hapticKind = LightHapticKind.TAP_SOFT,
+                hapticKind = hapticKind,
                 onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
@@ -817,7 +825,7 @@ fun <T> SlidingGlassSegmentedControl(
                 )
                 val labelColor by animateColorAsState(
                     targetValue = if (isSelected) TextPrimary else TextSubtitle,
-                    animationSpec = liquidGlassEffectsSpec(180),
+                    animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(180),
                     label = "segment_label_color_$idx",
                 )
                 Box(
@@ -904,7 +912,7 @@ private fun <T> ExpressiveConnectedButtonGroup(
                     pressed -> pressedInnerRadius
                     else -> innerRestingRadius
                 },
-                animationSpec = expressiveFastSpatial(),
+                animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
                 label = "exp_seg_start_corner_$idx",
             )
             val endCorner by animateDpAsState(
@@ -913,7 +921,7 @@ private fun <T> ExpressiveConnectedButtonGroup(
                     pressed -> pressedInnerRadius
                     else -> innerRestingRadius
                 },
-                animationSpec = expressiveFastSpatial(),
+                animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
                 label = "exp_seg_end_corner_$idx",
             )
             val segmentWeight by animateFloatAsState(
@@ -930,7 +938,7 @@ private fun <T> ExpressiveConnectedButtonGroup(
                     pressed -> cs.primaryContainer
                     else -> cs.surfaceContainerLowest
                 },
-                animationSpec = expressiveDefaultEffects(),
+                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
                 label = "exp_seg_fill_$idx",
             )
             val contentColor by animateColorAsState(
@@ -939,7 +947,7 @@ private fun <T> ExpressiveConnectedButtonGroup(
                     pressed -> cs.onPrimaryContainer
                     else -> cs.onSurfaceVariant
                 },
-                animationSpec = expressiveDefaultEffects(),
+                animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
                 label = "exp_seg_content_$idx",
             )
             val shape = RoundedCornerShape(

@@ -145,32 +145,28 @@ internal fun StopLineTimetableDialog(
     loadDayTimetable: suspend (dayOffset: Int) -> StopLineDayTimetable,
     onOpenQuickAlertForDeparture: (ScheduledStopDeparture?) -> Unit,
     onDismiss: () -> Unit,
+    colorByDirection: Boolean = true,
 ) {
     val view = LocalView.current
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
+    val isSecondaryDir = colorByDirection && request.stop.directionId == 1
     val lineAccent = if (ToBusThemeTokens.isExpressive) {
         MaterialTheme.colorScheme.primary
-    } else if (request.stop.directionId == 1) {
+    } else if (isSecondaryDir) {
         secondaryAccent
     } else {
         primaryAccent
     }
 
     GlassBottomSheetDialog(
-        onDismissRequest = {
-            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-            onDismiss()
-        },
+        onDismissRequest = onDismiss,
         accentTint = lineAccent,
         maxWidth = 540.dp,
         heightFraction = 0.87f,
         modifier = Modifier.testTag("stop_line_timetable_dialog"),
     ) { dragDismissModifier ->
-        val animatedDismiss = LocalGlassModalDismiss.current ?: {
-            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-            onDismiss()
-        }
+        val animatedDismiss = LocalGlassModalDismiss.current ?: onDismiss
         StopLineTimetableContent(
             request = request,
             nowMillis = nowMillis,
@@ -180,6 +176,7 @@ internal fun StopLineTimetableDialog(
             loadDayTimetable = loadDayTimetable,
             onOpenQuickAlertForDeparture = onOpenQuickAlertForDeparture,
             onClosePanel = { animatedDismiss() },
+            colorByDirection = colorByDirection,
             isInlineWidePanel = false,
             dragDismissModifier = dragDismissModifier,
             modifier = Modifier.fillMaxSize(),
@@ -201,6 +198,7 @@ internal fun StopLineTimetableContent(
     loadDayTimetable: suspend (dayOffset: Int) -> StopLineDayTimetable,
     onOpenQuickAlertForDeparture: (ScheduledStopDeparture?) -> Unit,
     onClosePanel: () -> Unit,
+    colorByDirection: Boolean = true,
     isInlineWidePanel: Boolean = false,
     onBackToStop: (() -> Unit)? = null,
     dragDismissModifier: Modifier = Modifier,
@@ -217,7 +215,7 @@ internal fun StopLineTimetableContent(
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
-    val isSecondaryDir = request.stop.directionId == 1
+    val isSecondaryDir = colorByDirection && request.stop.directionId == 1
     val lineAccent = if (isExpressive) {
         cs.primary
     } else if (isSecondaryDir) {
@@ -379,10 +377,7 @@ internal fun StopLineTimetableContent(
                         iconSize = 18.dp,
                         buttonSize = 48.dp,
                         showSubtleBackdrop = true,
-                        onClick = {
-                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                            onBackToStop()
-                        },
+                        onClick = onBackToStop,
                         modifier = Modifier.testTag("timetable_back_button"),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -495,10 +490,8 @@ internal fun StopLineTimetableContent(
                     iconSize = 17.dp,
                     buttonSize = 48.dp,
                     showSubtleBackdrop = true,
-                    onClick = {
-                        performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-                        onClosePanel()
-                    },
+                    hapticKind = if (isInlineWidePanel) LightHapticKind.SHEET_CLOSE else null,
+                    onClick = onClosePanel,
                     modifier = Modifier.testTag("close_timetable_dialog_button"),
                 )
             }
@@ -781,10 +774,10 @@ internal fun StopLineTimetableContent(
                             modifier = Modifier
                                 .heightIn(min = 30.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .liquidGlassSpecularPress(activeInt, tint = badgeColor)
                                 .glassInteractive(activeInt) {
                                     onOpenQuickAlertForDeparture(null)
                                 }
+                                .liquidGlassSpecularPress(activeInt, tint = badgeColor)
                                 .testTag("timetable_existing_alert_badge"),
                             shape = RoundedCornerShape(999.dp),
                             color = badgeColor.copy(alpha = 0.18f),
@@ -1050,10 +1043,10 @@ internal fun StopLineTimetableContent(
                                                 modifier = Modifier
                                                     .heightIn(min = 36.dp)
                                                     .clip(RoundedCornerShape(999.dp))
-                                                    .liquidGlassSpecularPress(tomorrowInt, tint = lineAccent)
                                                     .glassInteractive(tomorrowInt) {
                                                         selectedDay = TimetableDayTab.TOMORROW
                                                     }
+                                                    .liquidGlassSpecularPress(tomorrowInt, tint = lineAccent)
                                                     .testTag("timetable_switch_tomorrow_button"),
                                                 shape = RoundedCornerShape(999.dp),
                                                 color = lineAccent,
@@ -1404,8 +1397,8 @@ private fun TimetableEmptyStateCard(
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .liquidGlassSpecularPress(actionInt, tint = accent)
                         .glassInteractive(actionInt, onClick = onAction)
+                        .liquidGlassSpecularPress(actionInt, tint = accent)
                         .testTag("timetable_empty_action_button"),
                     shape = RoundedCornerShape(999.dp),
                     color = accent.copy(alpha = 0.18f),

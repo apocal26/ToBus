@@ -309,6 +309,53 @@ class GtfsRtProtobufParserTest {
         assertFalse(omitted.isOccupancyCrowded)
     }
 
+    @Test
+    fun parseFeedMessage_setsHasExplicitTimestampFromEntityTimestamp() {
+        val headerTs = 1732180020L
+        val missingTsVehicle = buildVehiclePosition(
+            tripId = "trip_4_no_ts",
+            routeId = "4U",
+            directionId = 0,
+            lat = 45.0703f,
+            lon = 7.6869f,
+            bearing = 180.0f,
+            speedMs = 6.0f,
+            status = 2,
+            timestamp = 0L,
+            vehicleId = "6012",
+            label = "6012",
+        )
+        val explicitTsVehicle = buildVehiclePosition(
+            tripId = "trip_4_with_ts",
+            routeId = "4U",
+            directionId = 0,
+            lat = 45.0710f,
+            lon = 7.6875f,
+            bearing = 180.0f,
+            speedMs = 6.0f,
+            status = 2,
+            timestamp = 1732180015L,
+            vehicleId = "6013",
+            label = "6013",
+        )
+
+        val out = ByteArrayOutputStream()
+        writeLengthDelimited(out, 1, buildFeedHeader(headerTs))
+        writeLengthDelimited(out, 2, buildFeedEntity("e1", 4, missingTsVehicle))
+        writeLengthDelimited(out, 2, buildFeedEntity("e2", 4, explicitTsVehicle))
+
+        val snapshot = GtfsRtProtobufParser.parseFeedMessage(
+            bytes = out.toByteArray(),
+            sourceName = "GTT Ufficiale",
+            fetchedAtMillis = headerTs * 1000L,
+        )
+        val byId = snapshot.allVehicles.associateBy { it.vehicleId }
+        assertFalse(byId.getValue("6012").hasExplicitTimestamp)
+        assertEquals(headerTs, byId.getValue("6012").timestampSeconds)
+        assertTrue(byId.getValue("6013").hasExplicitTimestamp)
+        assertEquals(1732180015L, byId.getValue("6013").timestampSeconds)
+    }
+
     private fun buildServiceAlertPayload(
         startSec: Long,
         endSec: Long,

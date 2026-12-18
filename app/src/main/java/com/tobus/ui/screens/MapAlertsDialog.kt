@@ -2,6 +2,8 @@ package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -326,20 +328,14 @@ internal fun GttAlertsDialog(
     val shouldFillModalHeight = deduplicatedAll.isNotEmpty() || isRefreshing
 
     GlassModalDialog(
-        onDismissRequest = {
-            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-            onDismiss()
-        },
+        onDismissRequest = onDismiss,
         accentTint = headerAccent,
         maxWidth = 540.dp,
         maxHeightFraction = 0.84f,
         fillMaxHeight = shouldFillModalHeight,
         contentPadding = PaddingValues(0.dp),
     ) {
-        val animatedDismiss = LocalGlassModalDismiss.current ?: {
-            performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-            onDismiss()
-        }
+        val animatedDismiss = LocalGlassModalDismiss.current ?: onDismiss
 
         // 1. Cohesive Header matching SelectedBusInspectorCard / SelectedStopArrivalsCard / QuickOneShotAlertDialog
         Row(
@@ -438,10 +434,14 @@ internal fun GttAlertsDialog(
                 .fillMaxWidth()
                 .weight(1f, fill = shouldFillModalHeight),
             transitionSpec = {
-                (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
-                    scaleIn(initialScale = 0.985f, animationSpec = tween(200, easing = FastOutSlowInEasing)))
-                    .togetherWith(fadeOut(tween(120, easing = FastOutSlowInEasing)))
-                    .using(SizeTransform(clip = false))
+                if (isReducedMotion) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.985f, animationSpec = tween(200, easing = FastOutSlowInEasing)))
+                        .togetherWith(fadeOut(tween(120, easing = FastOutSlowInEasing)))
+                        .using(SizeTransform(clip = false))
+                }
             },
             label = "gtt_alerts_root_state",
         ) { state ->
@@ -544,30 +544,38 @@ internal fun GttAlertsDialog(
                             // Spacer lives inside AnimatedVisibility so vertical collapse glides smoothly down to 0px
                             AnimatedVisibility(
                                 visible = categoryCounts.size >= 2,
-                                enter = fadeIn(
-                                    if (!isExpressive && !isReducedMotion) LiquidGlassMotion.silkyEffects(180)
-                                    else tween(170, easing = FastOutSlowInEasing),
-                                ) +
-                                    expandVertically(
-                                        animationSpec = if (!isExpressive && !isReducedMotion) {
-                                            LiquidGlassMotion.silkySpatial()
-                                        } else {
-                                            spring(dampingRatio = 0.88f, stiffness = 460f)
-                                        },
-                                        expandFrom = Alignment.Top,
-                                    ),
-                                exit = fadeOut(
-                                    if (!isExpressive && !isReducedMotion) LiquidGlassMotion.silkyEffects(130)
-                                    else tween(115, easing = FastOutSlowInEasing),
-                                ) +
-                                    shrinkVertically(
-                                        animationSpec = if (!isExpressive && !isReducedMotion) {
-                                            LiquidGlassMotion.silkySpatial()
-                                        } else {
-                                            spring(dampingRatio = 0.90f, stiffness = 480f)
-                                        },
-                                        shrinkTowards = Alignment.Top,
-                                    ),
+                                enter = if (isReducedMotion) {
+                                    EnterTransition.None
+                                } else {
+                                    fadeIn(
+                                        if (!isExpressive) LiquidGlassMotion.silkyEffects(180)
+                                        else tween(170, easing = FastOutSlowInEasing),
+                                    ) +
+                                        expandVertically(
+                                            animationSpec = if (!isExpressive) {
+                                                LiquidGlassMotion.silkySpatial()
+                                            } else {
+                                                spring(dampingRatio = 0.88f, stiffness = 460f)
+                                            },
+                                            expandFrom = Alignment.Top,
+                                        )
+                                },
+                                exit = if (isReducedMotion) {
+                                    ExitTransition.None
+                                } else {
+                                    fadeOut(
+                                        if (!isExpressive) LiquidGlassMotion.silkyEffects(130)
+                                        else tween(115, easing = FastOutSlowInEasing),
+                                    ) +
+                                        shrinkVertically(
+                                            animationSpec = if (!isExpressive) {
+                                                LiquidGlassMotion.silkySpatial()
+                                            } else {
+                                                spring(dampingRatio = 0.90f, stiffness = 480f)
+                                            },
+                                            shrinkTowards = Alignment.Top,
+                                        )
+                                },
                                 label = "alerts_category_strip_visibility",
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -628,25 +636,29 @@ internal fun GttAlertsDialog(
                         AnimatedContent(
                             targetState = viewportKey,
                             transitionSpec = {
-                                (fadeIn(
-                                    if (!isExpressive && !isReducedMotion) LiquidGlassMotion.silkyEffects(185)
-                                    else tween(175, easing = FastOutSlowInEasing),
-                                ) +
-                                    slideInVertically(
-                                        animationSpec = if (!isExpressive && !isReducedMotion) {
-                                            LiquidGlassMotion.silkySpatial()
-                                        } else {
-                                            spring(dampingRatio = 0.86f, stiffness = 460f)
-                                        },
-                                        initialOffsetY = { 16 },
-                                    ))
-                                    .togetherWith(
-                                        fadeOut(
-                                            if (!isExpressive && !isReducedMotion) LiquidGlassMotion.silkyEffects(120)
-                                            else tween(110, easing = FastOutSlowInEasing),
-                                        ),
-                                    )
-                                    .using(SizeTransform(clip = false))
+                                if (isReducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (fadeIn(
+                                        if (!isExpressive) LiquidGlassMotion.silkyEffects(185)
+                                        else tween(175, easing = FastOutSlowInEasing),
+                                    ) +
+                                        slideInVertically(
+                                            animationSpec = if (!isExpressive) {
+                                                LiquidGlassMotion.silkySpatial()
+                                            } else {
+                                                spring(dampingRatio = 0.86f, stiffness = 460f)
+                                            },
+                                            initialOffsetY = { 16 },
+                                        ))
+                                        .togetherWith(
+                                            fadeOut(
+                                                if (!isExpressive) LiquidGlassMotion.silkyEffects(120)
+                                                else tween(110, easing = FastOutSlowInEasing),
+                                            ),
+                                        )
+                                        .using(SizeTransform(clip = false))
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()

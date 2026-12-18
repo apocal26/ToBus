@@ -386,6 +386,13 @@ internal fun ToBusViewModel.setAppVisualStyleImpl(
     requestWidgetUpdatesAsync(includeMap = true, includeStops = true, includeAlerts = true, immediateThemeSync = true)
 }
 
+internal fun ToBusViewModel.markOnboardingCompletedImpl() {
+    val currentSettings = _uiState.value.settings
+    if (currentSettings.hasCompletedOnboarding) return
+    val updated = preferences.updateSettings { it.copy(hasCompletedOnboarding = true) }
+    _uiState.update { it.copy(settings = updated) }
+}
+
 internal fun ToBusViewModel.completeOnboardingImpl(preferredInitialLine: String? = null) {
     val currentSettings = _uiState.value.settings
     val updated = if (!currentSettings.hasCompletedOnboarding) {

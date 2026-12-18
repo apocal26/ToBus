@@ -393,7 +393,7 @@ internal fun AppearanceMapSettingsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = tr("Tema applicazione", "App theme"),
+                    text = tr("Tema e stile mappa", "Theme & map style"),
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                     maxLines = 1,
@@ -428,7 +428,6 @@ internal fun AppearanceMapSettingsSection(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .liquidGlassSpecularPress(autoInteraction, tint = if (autoActive) primaryAccent else Color.White)
                             .background(autoBg, CircleShape)
                             .then(
                                 if (isExpressive) {
@@ -436,6 +435,7 @@ internal fun AppearanceMapSettingsSection(
                                 } else {
                                     Modifier
                                         .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                                        .liquidGlassSpecularPress(autoInteraction, tint = if (autoActive) primaryAccent else Color.White)
                                         .border(
                                             1.dp,
                                             if (autoActive) autoActiveRim else LiquidGlassBrushes.TrackRimBrush,
@@ -488,6 +488,12 @@ internal fun AppearanceMapSettingsSection(
 
             val dir0Short = uiState.terminusForDirection(0)?.let(::shortTurinPlaceName)
             val dir1Short = uiState.terminusForDirection(1)?.let(::shortTurinPlaceName)
+            Text(
+                text = tr("Mappa e percorsi", "Map & routes"),
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSubtitle,
+                modifier = Modifier.padding(start = 4.dp, bottom = if (isExpressive) 6.dp else 4.dp),
+            )
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 0.dp),
@@ -498,7 +504,7 @@ internal fun AppearanceMapSettingsSection(
                     palette = settings.routeColorPalette,
                     checked = settings.colorByDirection,
                     onCheckedChange = onToggleColorByDirection,
-                    restingShape = expressiveGroupedShape(0, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(0, 4, outerRadius = 24.dp, innerRadius = 6.dp),
                 )
                 if (!isExpressive) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -513,7 +519,7 @@ internal fun AppearanceMapSettingsSection(
                     checked = settings.showRouteLine,
                     onCheckedChange = onToggleRouteLine,
                     testTag = "toggle_route_line",
-                    restingShape = expressiveGroupedShape(1, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(1, 4, outerRadius = 24.dp, innerRadius = 6.dp),
                 )
                 if (!isExpressive) SettingsRowDivider()
                 GlassToggleRow(
@@ -524,29 +530,7 @@ internal fun AppearanceMapSettingsSection(
                     checked = settings.showStopsOnMap,
                     onCheckedChange = onToggleStopsOnMap,
                     testTag = "toggle_stops_on_map",
-                    restingShape = expressiveGroupedShape(2, 7, outerRadius = 24.dp, innerRadius = 6.dp),
-                )
-                if (!isExpressive) SettingsRowDivider()
-                GlassToggleRow(
-                    title = tr("Numero vettura sui mezzi", "Fleet numbers on vehicles"),
-                    subtitle = tr("Mostra la matricola GTT sulla mappa", "Show GTT fleet ID on the map"),
-                    icon = ToBusIcons.vehicleForLine(settings.selectedLine),
-                    iconAccent = secondaryAccent,
-                    checked = settings.showVehicleLabels,
-                    onCheckedChange = onToggleVehicleLabels,
-                    testTag = "toggle_vehicle_labels",
-                    restingShape = expressiveGroupedShape(3, 7, outerRadius = 24.dp, innerRadius = 6.dp),
-                )
-                if (!isExpressive) SettingsRowDivider()
-                GlassToggleRow(
-                    title = tr("Nascondi mezzi fermi", "Hide inactive vehicles"),
-                    subtitle = tr("Esclude dalla mappa mezzi fermi o in deposito", "Hide stopped or depot vehicles from the map"),
-                    icon = ToBusIcons.MyLocation,
-                    iconAccent = secondaryAccent,
-                    checked = settings.hideInactiveOnMap,
-                    onCheckedChange = onToggleHideInactiveOnMap,
-                    testTag = "toggle_hide_inactive_map",
-                    restingShape = expressiveGroupedShape(4, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(2, 4, outerRadius = 24.dp, innerRadius = 6.dp),
                 )
                 if (!isExpressive) SettingsRowDivider()
                 GlassToggleRow(
@@ -557,7 +541,44 @@ internal fun AppearanceMapSettingsSection(
                     checked = settings.showDepotsOnMap,
                     onCheckedChange = onToggleDepotsOnMap,
                     testTag = "toggle_depots_on_map",
-                    restingShape = expressiveGroupedShape(5, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(3, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(if (isExpressive) 14.dp else 10.dp))
+            if (!isExpressive) {
+                HorizontalDivider(color = GlassBandBorder)
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+            Text(
+                text = tr("Veicoli e schermo", "Vehicles & display"),
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSubtitle,
+                modifier = Modifier.padding(start = 4.dp, bottom = if (isExpressive) 6.dp else 4.dp),
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (isExpressive) 3.dp else 0.dp),
+            ) {
+                GlassToggleRow(
+                    title = tr("Numero vettura sui mezzi", "Fleet numbers on vehicles"),
+                    subtitle = tr("Mostra la matricola GTT sulla mappa", "Show GTT fleet ID on the map"),
+                    icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+                    iconAccent = secondaryAccent,
+                    checked = settings.showVehicleLabels,
+                    onCheckedChange = onToggleVehicleLabels,
+                    testTag = "toggle_vehicle_labels",
+                    restingShape = expressiveGroupedShape(0, 3, outerRadius = 24.dp, innerRadius = 6.dp),
+                )
+                if (!isExpressive) SettingsRowDivider()
+                GlassToggleRow(
+                    title = tr("Nascondi mezzi fermi", "Hide inactive vehicles"),
+                    subtitle = tr("Esclude dalla mappa mezzi fermi o in deposito", "Hide stopped or depot vehicles from the map"),
+                    icon = ToBusIcons.MyLocation,
+                    iconAccent = secondaryAccent,
+                    checked = settings.hideInactiveOnMap,
+                    onCheckedChange = onToggleHideInactiveOnMap,
+                    testTag = "toggle_hide_inactive_map",
+                    restingShape = expressiveGroupedShape(1, 3, outerRadius = 24.dp, innerRadius = 6.dp),
                 )
                 if (!isExpressive) SettingsRowDivider()
                 GlassToggleRow(
@@ -568,7 +589,7 @@ internal fun AppearanceMapSettingsSection(
                     checked = settings.keepScreenOn,
                     onCheckedChange = onToggleKeepScreenOn,
                     testTag = "toggle_keep_screen_on",
-                    restingShape = expressiveGroupedShape(6, 7, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(2, 3, outerRadius = 24.dp, innerRadius = 6.dp),
                 )
             }
         }
@@ -660,12 +681,12 @@ internal fun NotificationsAlertsSettingsSection(
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
                             .clip(RoundedCornerShape(14.dp))
+                            .glassInteractive(arrivalAlertsInt, onClick = onOpenArrivalAlerts)
                             .liquidGlassSpecularPress(
                                 arrivalAlertsInt,
                                 tint = if (hasLiveTracking) liveEmerald else secondaryAccent,
                                 pressAlpha = 0.14f,
                             )
-                            .glassInteractive(arrivalAlertsInt, onClick = onOpenArrivalAlerts)
                             .padding(vertical = 8.dp)
                             .testTag("settings_open_arrival_alerts_row"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -912,7 +933,6 @@ internal fun LineFavoritesSettingsSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(shape)
-                                .liquidGlassSpecularPress(openInt, tint = primaryAccent, pressAlpha = 0.15f)
                                 .glassInteractive(openInt, enableHoverScale = false) { onOpenFavoriteStop(fav) }
                                 .then(
                                     if (isExpressive) {
@@ -920,6 +940,7 @@ internal fun LineFavoritesSettingsSection(
                                     } else {
                                         Modifier
                                             .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, shape)
+                                            .liquidGlassSpecularPress(openInt, tint = primaryAccent, pressAlpha = 0.15f)
                                             .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, shape)
                                     },
                                 )

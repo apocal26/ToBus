@@ -59,8 +59,12 @@ object FavoriteAlertNotifier {
 
     private val DIACRITICS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
     private val NON_ALNUM_REGEX = Regex("[^a-z0-9]+")
-    private val SINGLE_VEHICLE_NOTICE_REGEX = Regex(
-        pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:mezzo|vettura|bus|autobus|tram|treno)\\s*(?:n\\s*)?\\d{2,5}\\b",
+    private val SINGLE_VEHICLE_FLEET_NOTICE_REGEX = Regex(
+        pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:mezzo|vettura|matricola)\\s*(?:n\\s*)?\\d{3,5}\\b",
+        option = RegexOption.IGNORE_CASE,
+    )
+    private val SINGLE_VEHICLE_TRANSIT_NOTICE_REGEX = Regex(
+        pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:bus|autobus|tram|treno)\\s*(?:n\\s*)?\\d{4,5}\\b",
         option = RegexOption.IGNORE_CASE,
     )
     private val HARD_STRIKE_OR_NETWORK_KEYWORDS = listOf(
@@ -101,10 +105,13 @@ object FavoriteAlertNotifier {
         alert: ServiceAlertInfo,
         category: ServiceAlertCategory = alert.classifyCategory(),
     ): Boolean {
+        if (category == ServiceAlertCategory.CRITICAL) return false
         val normText = normalizeTextForFingerprint("${alert.headerText} ${alert.descriptionText}")
         if (normText.contains("sciopero")) return false
         if (alert.isSingleVehicleCapacityNotice()) return true
-        if (SINGLE_VEHICLE_NOTICE_REGEX.containsMatchIn(normText)) {
+        if (SINGLE_VEHICLE_FLEET_NOTICE_REGEX.containsMatchIn(normText) ||
+            SINGLE_VEHICLE_TRANSIT_NOTICE_REGEX.containsMatchIn(normText)
+        ) {
             return true
         }
         return LOW_VALUE_PUSH_PHRASES.any { normText.contains(it) }

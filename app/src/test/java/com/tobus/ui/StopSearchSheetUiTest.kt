@@ -116,13 +116,13 @@ class StopSearchSheetUiTest {
         assertEquals("317", toggledFavStop?.stopId)
 
         // 3. Expand multi-pole Porta Nuova hub and filter poles by line 55 inside the card
-        val hubTag = "stop_hub_hub_porta nuova_40_0"
+        val hubTag = "stop_hub_hub_porta nuova_40"
         composeRule.onNodeWithTag(hubTag).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("stop_search_item_41").assertIsDisplayed()
 
         // Filter hub by line 55 -> pole 41 (lines 12, 68) disappears, poles 40 and 42 remain
-        composeRule.onNodeWithTag("hub_line_filter_hub_porta nuova_40_0_55").performClick()
+        composeRule.onNodeWithTag("hub_line_filter_hub_porta nuova_40_55").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("stop_search_item_41").assertDoesNotExist()
         composeRule.onNodeWithTag("stop_search_item_42").assertIsDisplayed().performClick()
@@ -167,7 +167,7 @@ class StopSearchSheetUiTest {
         composeRule.onNodeWithTag("stop_search_item_42").assertIsDisplayed()
 
         // Tap line 68 in-inspector filter -> pole 40 (lines 4, 12, 55) is hidden; tap pole 41 opens immediately
-        composeRule.onNodeWithTag("hub_line_filter_hub_porta nuova_40_0_inspector_68").performClick()
+        composeRule.onNodeWithTag("hub_line_filter_hub_porta nuova_40_inspector_68").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("stop_search_item_40").assertDoesNotExist()
         composeRule.onNodeWithTag("stop_search_item_41").assertIsDisplayed().performClick()

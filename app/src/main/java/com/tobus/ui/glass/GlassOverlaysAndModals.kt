@@ -7,6 +7,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -58,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -134,6 +136,7 @@ fun MapOverlayGlassPill(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
@@ -156,17 +159,17 @@ fun MapOverlayGlassPill(
         )
         val cornerDp by animateDpAsState(
             targetValue = if (pressed) 16.dp else 30.dp,
-            animationSpec = expressiveFastSpatial(),
+            animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
             label = "exp_overlay_pill_corner",
         )
         val fill by animateColorAsState(
             targetValue = if (pressed) pressedChrome.containerColor else restingChrome.containerColor,
-            animationSpec = expressiveDefaultEffects(),
+            animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "exp_overlay_pill_fill",
         )
         val borderColor by animateColorAsState(
             targetValue = if (pressed) pressedChrome.borderColor else restingChrome.borderColor,
-            animationSpec = expressiveDefaultEffects(),
+            animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "exp_overlay_pill_border",
         )
         Surface(
@@ -188,7 +191,7 @@ fun MapOverlayGlassPill(
     }
     val fill by animateColorAsState(
         targetValue = targetFill,
-        animationSpec = liquidGlassEffectsSpec(160),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(160),
         label = "glass_overlay_pill_fill",
     )
     val shadowElevation by animateDpAsState(
@@ -197,15 +200,17 @@ fun MapOverlayGlassPill(
             isLightBasemap -> LiquidGlassElevation.MapPillLight
             else -> LiquidGlassElevation.MapPillDark
         },
-        animationSpec = liquidGlassFastSpec(),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassFastSpec(),
         label = "glass_overlay_pill_elevation",
     )
     val borderBrush = remember(pressed, hovered, isLightBasemap) {
-        if (pressed || hovered) {
-            liquidGlassRimBrush(topAlpha = 0.78f, midAlpha = 0.32f, bottomAlpha = 0.48f)
-        } else {
-            liquidGlassRimBrush(
-                topAlpha = if (isLightBasemap) 0.56f else 0.50f,
+        when {
+            isLightBasemap && !(pressed || hovered) -> Brush.verticalGradient(
+                colors = listOf(Color(0x33000000), Color(0x22000000), Color(0x3D000000)),
+            )
+            pressed || hovered -> liquidGlassRimBrush(topAlpha = 0.78f, midAlpha = 0.32f, bottomAlpha = 0.48f)
+            else -> liquidGlassRimBrush(
+                topAlpha = 0.50f,
                 midAlpha = 0.16f,
                 bottomAlpha = 0.28f,
             )
@@ -568,6 +573,7 @@ fun GlassModalDialog(
                                     shape = dialogShape
                                     clip = false
                                 }
+                                .clip(dialogShape)
                                 .background(ModalGlassSurfaceBrush, dialogShape)
                                 .background(LiquidGlassBrushes.BandTopCatchlightBrush, dialogShape)
                                 .then(
@@ -641,17 +647,30 @@ fun LiquidGlassOverlaySurface(
         )
     }
     val borderBrush = remember(accentTint, isLightBasemap) {
-        if (accentTint != null) {
-            Brush.verticalGradient(
+        when {
+            isLightBasemap && accentTint != null -> Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (isLightBasemap) 0.66f else 0.56f),
+                    Color(0x33000000),
+                    accentTint.copy(alpha = 0.44f),
+                    Color(0x3D000000),
+                ),
+            )
+            isLightBasemap -> Brush.verticalGradient(
+                colors = listOf(
+                    Color(0x33000000),
+                    Color(0x20000000),
+                    Color(0x3D000000),
+                ),
+            )
+            accentTint != null -> Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.56f),
                     accentTint.copy(alpha = 0.44f),
                     Color.White.copy(alpha = 0.24f),
                 ),
             )
-        } else {
-            liquidGlassRimBrush(
-                topAlpha = if (isLightBasemap) 0.66f else 0.56f,
+            else -> liquidGlassRimBrush(
+                topAlpha = 0.56f,
                 midAlpha = 0.18f,
                 bottomAlpha = 0.28f,
             )

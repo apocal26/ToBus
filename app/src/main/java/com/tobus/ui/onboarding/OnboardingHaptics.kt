@@ -2,6 +2,7 @@ package com.tobus.ui.onboarding
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
@@ -11,49 +12,116 @@ import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import java.util.IdentityHashMap
 
 /**
  * Expressive tactile haptic synthesizer crafted for the ToBus Turin boarding-pass onboarding.
  * Uses Android 11+/12+ [VibrationEffect.Composition] primitives with [VibrationAttributes.USAGE_TOUCH]
- * (API 33+) to deliver rich, playful, mechanical feedback across every interaction — from
- * ticket dispensing, 3D foil scrubbing, spin-pop flourishes, theme morphing, and thermal-printer
- * line stamping to the multi-stage GTT obliteratrice punch finale.
+ * (API 33+) or [AudioAttributes.USAGE_ASSISTANCE_SONIFICATION] (API 26-32) to deliver rich,
+ * playful, mechanical feedback across every interaction — from ticket dispensing, 3D foil
+ * scrubbing, spin-pop flourishes, theme morphing, and thermal-printer line stamping to the
+ * multi-stage GTT obliteratrice punch finale.
  */
 internal class OnboardingHaptics(
     private val context: Context,
     private val view: View,
 ) {
+    private data class VibratorCapabilities(
+        val hasAmplitudeControl: Boolean,
+        val supportedPrimitives: Set<Int>,
+    )
+
     private val vibrator: Vibrator? by lazy(LazyThreadSafetyMode.NONE) {
+        val appContext = context.applicationContext ?: context
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
                 manager?.defaultVibrator
             } else {
                 @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
         }.getOrNull()?.takeIf { runCatching { it.hasVibrator() }.getOrDefault(false) }
     }
 
-    private fun isSystemHapticsEnabled(): Boolean = runCatching {
-        Settings.System.getInt(
-            context.contentResolver,
-            Settings.System.HAPTIC_FEEDBACK_ENABLED,
-            1,
-        ) != 0
-    }.getOrDefault(true)
+    private fun capabilitiesFor(vib: Vibrator): VibratorCapabilities {
+        synchronized(capabilityCacheLock) {
+            capabilityCache[vib]?.let { return it }
+        }
+        val hasAmplitude = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            runCatching { vib.hasAmplitudeControl() }.getOrDefault(false)
+        val supported = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val ids = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                intArrayOf(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK,
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_FALL,
+                    VibrationEffect.Composition.PRIMITIVE_THUD,
+                )
+            } else {
+                intArrayOf(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK,
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
+                    VibrationEffect.Composition.PRIMITIVE_QUICK_FALL,
+                )
+            }
+            val flags = runCatching { vib.arePrimitivesSupported(*ids) }.getOrNull()
+            buildSet {
+                if (flags != null && flags.size == ids.size) {
+                    ids.forEachIndexed { index, id ->
+                        if (flags[index]) add(id)
+                    }
+                } else {
+                    ids.forEach { id ->
+                        if (runCatching { vib.areAllPrimitivesSupported(id) }.getOrDefault(false)) {
+                            add(id)
+                        }
+                    }
+                }
+            }
+        } else {
+            emptySet()
+        }
+        return VibratorCapabilities(
+            hasAmplitudeControl = hasAmplitude,
+            supportedPrimitives = supported,
+        ).also { caps ->
+            synchronized(capabilityCacheLock) {
+                capabilityCache[vib] = caps
+            }
+        }
+    }
+
+    private fun isSystemHapticsEnabled(): Boolean {
+        if (!view.isHapticFeedbackEnabled) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return true
+        return runCatching {
+            @Suppress("DEPRECATION")
+            Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.HAPTIC_FEEDBACK_ENABLED,
+                1,
+            ) != 0
+        }.getOrDefault(true)
+    }
 
     @SuppressLint("MissingPermission")
     private fun dispatchEffect(vib: Vibrator, effect: VibrationEffect): Boolean = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val attrs = VibrationAttributes.Builder()
-                .setUsage(VibrationAttributes.USAGE_TOUCH)
-                .build()
-            vib.vibrate(effect, attrs)
+            vib.vibrate(effect, touchVibrationAttributes)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            vib.vibrate(effect, legacyHapticAudioAttributes)
         } else {
+            @Suppress("DEPRECATION")
             vib.vibrate(effect)
         }
         true
@@ -72,9 +140,10 @@ internal class OnboardingHaptics(
             val effect = runCatching { buildComposition(vib) }.getOrNull()
             if (effect != null && dispatchEffect(vib, effect)) return
         }
-        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (vib != null && Build.VERSION_CODES.O <= Build.VERSION.SDK_INT) {
+            val hasAmplitude = capabilitiesFor(vib).hasAmplitudeControl
             val effect = runCatching {
-                if (vib.hasAmplitudeControl()) {
+                if (hasAmplitude) {
                     VibrationEffect.createWaveform(fallbackTimings, fallbackAmplitudes, -1)
                 } else {
                     VibrationEffect.createWaveform(fallbackTimings, -1)
@@ -87,7 +156,11 @@ internal class OnboardingHaptics(
 
     private fun hasPrimitive(vib: Vibrator, primitiveId: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        return runCatching { vib.areAllPrimitivesSupported(primitiveId) }.getOrDefault(false)
+        return primitiveId in capabilitiesFor(vib).supportedPrimitives
+    }
+
+    fun cancel() {
+        runCatching { vibrator?.cancel() }
     }
 
     /**
@@ -706,11 +779,34 @@ internal class OnboardingHaptics(
             comp.compose()
         }
     }
+
+    private companion object {
+        private val capabilityCacheLock = Any()
+        private val capabilityCache = IdentityHashMap<Vibrator, VibratorCapabilities>()
+
+        private val touchVibrationAttributes: VibrationAttributes by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_TOUCH)
+                .build()
+        }
+
+        @Suppress("DEPRECATION")
+        private val legacyHapticAudioAttributes: AudioAttributes by lazy(LazyThreadSafetyMode.PUBLICATION) {
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+        }
+    }
 }
 
 @Composable
 internal fun rememberOnboardingHaptics(): OnboardingHaptics {
     val context = LocalContext.current.applicationContext
     val view = LocalView.current
-    return remember(context, view) { OnboardingHaptics(context, view) }
+    val haptics = remember(context, view) { OnboardingHaptics(context, view) }
+    DisposableEffect(haptics) {
+        onDispose { haptics.cancel() }
+    }
+    return haptics
 }

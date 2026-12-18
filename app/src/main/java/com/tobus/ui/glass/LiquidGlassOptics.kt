@@ -210,7 +210,7 @@ fun Modifier.liquidGlassSpecularPress(
         hovered -> hoverAlpha
         else -> 0f
     }
-    val glowAlpha by animateFloatAsState(
+    val glowAlphaState = animateFloatAsState(
         targetValue = targetAlpha,
         animationSpec = when {
             isReducedMotion -> snap()
@@ -219,20 +219,25 @@ fun Modifier.liquidGlassSpecularPress(
         },
         label = "liquid_glass_specular_press",
     )
-    this.drawWithContent {
-        drawContent()
-        if (glowAlpha > 0.005f && size.width > 0f && size.height > 0f) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = (glowAlpha * 1.15f).coerceAtMost(0.36f)),
-                        tint.copy(alpha = glowAlpha * 0.55f),
-                        Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = size.height,
-                ),
-            )
+    this.drawWithCache {
+        val specularBrush = Brush.verticalGradient(
+            colors = listOf(
+                Color.White,
+                tint.copy(alpha = 0.48f),
+                Color.Transparent,
+            ),
+            startY = 0f,
+            endY = size.height.coerceAtLeast(1f),
+        )
+        onDrawWithContent {
+            drawContent()
+            val glowAlpha = glowAlphaState.value
+            if (glowAlpha > 0.005f && size.width > 0f && size.height > 0f) {
+                drawRect(
+                    brush = specularBrush,
+                    alpha = (glowAlpha * 1.15f).coerceAtMost(0.36f),
+                )
+            }
         }
     }
 }

@@ -346,7 +346,13 @@ fun LinePickerSheet(
     val collapseZeroCountLines = hasActiveAny && !isGlobalLineCountsUpstreamEmpty
     val primaryRegularLines = if (collapseZeroCountLines) activeRegularLines else regularLines
     val bottomInactiveLines = if (collapseZeroCountLines) inactiveRegularLines else emptyList()
-    val isInactiveExpanded = showInactiveLines || cleanedLineQuery.isNotEmpty()
+    val isLineQueryActive = cleanedLineQuery.isNotEmpty()
+    LaunchedEffect(isLineQueryActive) {
+        if (isLineQueryActive) {
+            showInactiveLines = true
+        }
+    }
+    val isInactiveExpanded = showInactiveLines
     val exactMatchExists = remember(filteredLines, favoriteSummaries, cleanedLineQuery, normalizedLineQuery) {
         cleanedLineQuery.isNotEmpty() &&
             (filteredLines.any {
@@ -545,26 +551,33 @@ fun LinePickerSheet(
                 ) {
                 if (!isInitialSetup) {
                     val isDraggingHeader by remember { derivedStateOf { headerDragOffsetY.value > 2f } }
-                    val glassHandleWidth by animateDpAsState(
-                        targetValue = if (isDraggingHeader) 52.dp else 40.dp,
-                        animationSpec = liquidGlassFastSpec(),
-                        label = "picker_glass_handle_w",
-                    )
-                    val glassHandleColor by animateColorAsState(
-                        targetValue = if (isDraggingHeader) Color(0xB8FFFFFF) else Color(0x4EFFFFFF),
-                        animationSpec = liquidGlassEffectsSpec(160),
-                        label = "picker_glass_handle_c",
-                    )
+                    val glassHandleWidth = if (isExpressive) {
+                        38.dp
+                    } else {
+                        val animW by animateDpAsState(
+                            targetValue = if (isDraggingHeader) 52.dp else 40.dp,
+                            animationSpec = liquidGlassFastSpec(),
+                            label = "picker_glass_handle_w",
+                        )
+                        animW
+                    }
+                    val glassHandleColor = if (isExpressive) {
+                        colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
+                    } else {
+                        val animC by animateColorAsState(
+                            targetValue = if (isDraggingHeader) Color(0xB8FFFFFF) else Color(0x4EFFFFFF),
+                            animationSpec = liquidGlassEffectsSpec(160),
+                            label = "picker_glass_handle_c",
+                        )
+                        animC
+                    }
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
                             .padding(bottom = if (isCompactStopsHeader) 6.dp else 10.dp)
-                            .width(if (isExpressive) 38.dp else glassHandleWidth)
+                            .width(glassHandleWidth)
                             .height(4.dp)
-                            .background(
-                                if (isExpressive) colorScheme.onSurfaceVariant.copy(alpha = 0.40f) else glassHandleColor,
-                                CircleShape,
-                            ),
+                            .background(glassHandleColor, CircleShape),
                     )
                 } else {
                     Spacer(modifier = Modifier.height(6.dp))
@@ -578,7 +591,11 @@ fun LinePickerSheet(
                         targetState = activeTab,
                         modifier = Modifier.weight(1f),
                         transitionSpec = {
-                            fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(100))
+                            if (isReducedMotion) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(100))
+                            }
                         },
                         label = "picker_header_tab_swap",
                     ) { headerTab ->
@@ -696,6 +713,7 @@ fun LinePickerSheet(
                             icon = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.cd_close),
                             onClick = latestOnDismiss,
+                            hapticKind = null,
                             modifier = Modifier.testTag("close_line_picker_button"),
                         )
                     }
@@ -846,14 +864,22 @@ fun LinePickerSheet(
                         searchFieldContent(Modifier.weight(0.64f))
                         AnimatedVisibility(
                             visible = isCompactTypingMode,
-                            enter = expandHorizontally(
-                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
-                                expandFrom = Alignment.End,
-                            ) + fadeIn(tween(140)),
-                            exit = shrinkHorizontally(
-                                animationSpec = spring(dampingRatio = 0.90f, stiffness = 520f),
-                                shrinkTowards = Alignment.End,
-                            ) + fadeOut(tween(100)),
+                            enter = if (isReducedMotion) {
+                                EnterTransition.None
+                            } else {
+                                expandHorizontally(
+                                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                                    expandFrom = Alignment.End,
+                                ) + fadeIn(tween(140))
+                            },
+                            exit = if (isReducedMotion) {
+                                ExitTransition.None
+                            } else {
+                                shrinkHorizontally(
+                                    animationSpec = spring(dampingRatio = 0.90f, stiffness = 520f),
+                                    shrinkTowards = Alignment.End,
+                                ) + fadeOut(tween(100))
+                            },
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(modifier = Modifier.width(10.dp))
@@ -861,6 +887,7 @@ fun LinePickerSheet(
                                     icon = Icons.Rounded.Close,
                                     contentDescription = stringResource(R.string.cd_close),
                                     onClick = latestOnDismiss,
+                                    hapticKind = null,
                                     modifier = Modifier.testTag("close_line_picker_button"),
                                 )
                             }
@@ -869,8 +896,16 @@ fun LinePickerSheet(
                 } else {
                     AnimatedVisibility(
                         visible = !isCompactTypingMode,
-                        enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
-                        exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
+                        enter = if (isReducedMotion) {
+                            EnterTransition.None
+                        } else {
+                            expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150))
+                        },
+                        exit = if (isReducedMotion) {
+                            ExitTransition.None
+                        } else {
+                            shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100))
+                        },
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             PickerSegmentedToggle(
@@ -891,14 +926,22 @@ fun LinePickerSheet(
                         searchFieldContent(Modifier.weight(1f))
                         AnimatedVisibility(
                             visible = isCompactTypingMode,
-                            enter = expandHorizontally(
-                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
-                                expandFrom = Alignment.End,
-                            ) + fadeIn(tween(140)),
-                            exit = shrinkHorizontally(
-                                animationSpec = spring(dampingRatio = 0.90f, stiffness = 520f),
-                                shrinkTowards = Alignment.End,
-                            ) + fadeOut(tween(100)),
+                            enter = if (isReducedMotion) {
+                                EnterTransition.None
+                            } else {
+                                expandHorizontally(
+                                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                                    expandFrom = Alignment.End,
+                                ) + fadeIn(tween(140))
+                            },
+                            exit = if (isReducedMotion) {
+                                ExitTransition.None
+                            } else {
+                                shrinkHorizontally(
+                                    animationSpec = spring(dampingRatio = 0.90f, stiffness = 520f),
+                                    shrinkTowards = Alignment.End,
+                                ) + fadeOut(tween(100))
+                            },
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(modifier = Modifier.width(10.dp))
@@ -906,6 +949,7 @@ fun LinePickerSheet(
                                     icon = Icons.Rounded.Close,
                                     contentDescription = stringResource(R.string.cd_close),
                                     onClick = latestOnDismiss,
+                                    hapticKind = null,
                                     modifier = Modifier.testTag("close_line_picker_button"),
                                 )
                             }
@@ -915,8 +959,16 @@ fun LinePickerSheet(
 
                 AnimatedVisibility(
                     visible = activeTab == PickerTab.LINES && cleanedLineQuery.isNotEmpty() && !exactMatchExists,
-                    enter = expandVertically(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f)) + fadeIn(tween(140)),
-                    exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 520f)) + fadeOut(tween(100)),
+                    enter = if (isReducedMotion) {
+                        EnterTransition.None
+                    } else {
+                        expandVertically(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f)) + fadeIn(tween(140))
+                    },
+                    exit = if (isReducedMotion) {
+                        ExitTransition.None
+                    } else {
+                        shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 520f)) + fadeOut(tween(100))
+                    },
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -1085,8 +1137,18 @@ fun LinePickerSheet(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         val tileStyleCache = rememberLineTileStyleCache()
-                        val columnCount = remember(maxWidth, isTabletWide) {
-                            ((maxWidth - (horizontalPad * 2) + 10.dp) / 104.dp).toInt().coerceIn(3, if (isTabletWide) 7 else 5)
+                        val fontScale = density.fontScale
+                        val effectiveTileWidth = if (fontScale >= 1.4f) 128.dp else 104.dp
+                        val maxColumns = if (isTabletWide) {
+                            if (fontScale >= 1.4f) 5 else 7
+                        } else {
+                            if (fontScale >= 1.4f) 3 else 5
+                        }
+                        val minColumns = if (fontScale >= 1.4f) 2 else 3
+                        val columnCount = remember(maxWidth, isTabletWide, fontScale) {
+                            ((maxWidth - (horizontalPad * 2) + 10.dp) / effectiveTileWidth)
+                                .toInt()
+                                .coerceIn(minColumns, maxColumns)
                         }
                         val favoriteRows = remember(favoriteSummaries, columnCount, isGlobalLineCountsUpstreamEmpty) {
                             favoriteSummaries.chunked(columnCount).mapIndexed { rowIdx, row ->

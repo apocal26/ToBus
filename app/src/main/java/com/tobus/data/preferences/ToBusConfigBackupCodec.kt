@@ -324,6 +324,7 @@ object ToBusConfigBackupCodec {
             .put("widgetFramingRadius", s.widgetFramingRadius.id)
             .put("widgetDirectionFilter", s.widgetDirectionFilter.id)
             .put("widgetAnchorStopId", s.widgetAnchorStopId.orEmpty())
+            .put("hasCompletedOnboarding", s.hasCompletedOnboarding)
     }
 
     private fun parseSettings(obj: JSONObject?): UserWidgetSettings {
@@ -420,6 +421,7 @@ object ToBusConfigBackupCodec {
                 optStringOrNull(obj, "widgetDirectionFilter") ?: defaults.widgetDirectionFilter.id,
             ),
             widgetAnchorStopId = anchorStopId,
+            hasCompletedOnboarding = obj.optBoolean("hasCompletedOnboarding", true),
         )
     }
 

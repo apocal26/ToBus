@@ -321,93 +321,103 @@ class ToBusPreferences private constructor(context: Context) {
         if (raw.isEmpty()) return _favoriteLines.value to false
         val cleaned = com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
-        val current = _favoriteLines.value.toMutableList()
-        val idx = current.indexOfFirst { it.equals(cleaned, ignoreCase = true) }
-        val added: Boolean
-        if (idx >= 0) {
-            current.removeAt(idx)
-            added = false
-        } else {
-            current.add(0, cleaned)
-            if (current.size > MAX_FAVORITE_LINES) {
-                current.subList(MAX_FAVORITE_LINES, current.size).clear()
+        synchronized(settingsLock) {
+            val current = _favoriteLines.value.toMutableList()
+            val idx = current.indexOfFirst { it.equals(cleaned, ignoreCase = true) }
+            val added: Boolean
+            if (idx >= 0) {
+                current.removeAt(idx)
+                added = false
+            } else {
+                current.add(0, cleaned)
+                if (current.size > MAX_FAVORITE_LINES) {
+                    current.subList(MAX_FAVORITE_LINES, current.size).clear()
+                }
+                added = true
             }
-            added = true
+            saveFavoriteLines(current)
+            _favoriteLines.value = current
+            return current to added
         }
-        saveFavoriteLines(current)
-        _favoriteLines.value = current
-        return current to added
     }
 
     fun reorderFavoriteLines(orderedLines: List<String>): List<String> {
-        val existing = _favoriteLines.value
-        if (existing.size < 2) return existing
-        val normalized = ArrayList<String>(existing.size)
-        for (raw in orderedLines) {
-            val cleaned = raw.trim().uppercase()
-                .takeIf { it.isNotEmpty() }
-                ?.let {
-                    com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(it)
-                        .takeIf { c -> c.isNotBlank() && c != "?" } ?: it
+        synchronized(settingsLock) {
+            val existing = _favoriteLines.value
+            if (existing.size < 2) return existing
+            val normalized = ArrayList<String>(existing.size)
+            for (raw in orderedLines) {
+                val cleaned = raw.trim().uppercase()
+                    .takeIf { it.isNotEmpty() }
+                    ?.let {
+                        com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(it)
+                            .takeIf { c -> c.isNotBlank() && c != "?" } ?: it
+                    }
+                    ?: continue
+                if (existing.any { it.equals(cleaned, ignoreCase = true) } &&
+                    normalized.none { it.equals(cleaned, ignoreCase = true) }
+                ) {
+                    normalized.add(cleaned)
                 }
-                ?: continue
-            if (existing.any { it.equals(cleaned, ignoreCase = true) } &&
-                normalized.none { it.equals(cleaned, ignoreCase = true) }
-            ) {
-                normalized.add(cleaned)
             }
-        }
-        // Append any existing favorites omitted by caller so reordering never loses lines
-        for (item in existing) {
-            if (normalized.none { it.equals(item, ignoreCase = true) }) {
-                normalized.add(item)
+            // Append any existing favorites omitted by caller so reordering never loses lines
+            for (item in existing) {
+                if (normalized.none { it.equals(item, ignoreCase = true) }) {
+                    normalized.add(item)
+                }
             }
+            val capped = if (normalized.size > MAX_FAVORITE_LINES) {
+                normalized.subList(0, MAX_FAVORITE_LINES).toList()
+            } else {
+                normalized
+            }
+            if (capped == existing) return existing
+            saveFavoriteLines(capped)
+            _favoriteLines.value = capped
+            return capped
         }
-        val capped = if (normalized.size > MAX_FAVORITE_LINES) {
-            normalized.subList(0, MAX_FAVORITE_LINES).toList()
-        } else {
-            normalized
-        }
-        if (capped == existing) return existing
-        saveFavoriteLines(capped)
-        _favoriteLines.value = capped
-        return capped
     }
 
     fun updateSettings(transform: (UserWidgetSettings) -> UserWidgetSettings): UserWidgetSettings {
-        val updated = transform(_settings.value)
-        saveSettings(updated)
-        _settings.value = updated
-        return updated
+        synchronized(settingsLock) {
+            val updated = transform(_settings.value)
+            saveSettings(updated)
+            _settings.value = updated
+            return updated
+        }
     }
 
     fun toggleFavoriteStop(stop: FavoriteStop): Pair<List<FavoriteStop>, Boolean> {
-        val current = readFavoriteStops().toMutableList()
-        val existingIdx = current.indexOfFirst {
-            it.stopId.equals(stop.stopId, ignoreCase = true)
-        }
-        val added: Boolean
-        if (existingIdx >= 0) {
-            current.removeAt(existingIdx)
-            added = false
-        } else {
-            // Keep up to 6 favorites, newest first
-            current.add(0, stop)
-            if (current.size > MAX_FAVORITES) {
-                current.subList(MAX_FAVORITES, current.size).clear()
+        synchronized(settingsLock) {
+            val current = readFavoriteStops().toMutableList()
+            val existingIdx = current.indexOfFirst {
+                it.stopId.equals(stop.stopId, ignoreCase = true)
             }
-            added = true
+            val added: Boolean
+            if (existingIdx >= 0) {
+                current.removeAt(existingIdx)
+                added = false
+            } else {
+                // Keep up to 6 favorites, newest first
+                current.add(0, stop)
+                if (current.size > MAX_FAVORITES) {
+                    current.subList(MAX_FAVORITES, current.size).clear()
+                }
+                added = true
+            }
+            saveFavoriteStops(current)
+            _favoriteStops.value = current
+            return current to added
         }
-        saveFavoriteStops(current)
-        _favoriteStops.value = current
-        return current to added
     }
 
     fun removeFavoriteStop(stopId: String): List<FavoriteStop> {
-        val updated = readFavoriteStops().filterNot { it.stopId.equals(stopId, ignoreCase = true) }
-        saveFavoriteStops(updated)
-        _favoriteStops.value = updated
-        return updated
+        synchronized(settingsLock) {
+            val updated = readFavoriteStops().filterNot { it.stopId.equals(stopId, ignoreCase = true) }
+            saveFavoriteStops(updated)
+            _favoriteStops.value = updated
+            return updated
+        }
     }
 
     fun currentRecentSearchedStops(): List<StopSearchEntry> = readRecentSearchedStops()
@@ -992,38 +1002,43 @@ class ToBusPreferences private constructor(context: Context) {
         backup: ToBusConfigBackup,
         nowMillis: Long = System.currentTimeMillis(),
     ): ToBusConfigBackup {
-        val sanitizedSettings = ToBusConfigBackupCodec.sanitizeSettings(backup.settings)
+        val sanitizedBase = ToBusConfigBackupCodec.sanitizeSettings(backup.settings)
         val sanitizedStops = ToBusConfigBackupCodec.sanitizeFavoriteStops(backup.favoriteStops)
         val sanitizedLines = ToBusConfigBackupCodec.sanitizeFavoriteLines(backup.favoriteLines)
         val sanitizedRules = ToBusConfigBackupCodec.sanitizeAlertRules(backup.stopArrivalAlertRules, nowMillis)
 
-        saveSettings(sanitizedSettings)
-        _settings.value = sanitizedSettings
+        synchronized(settingsLock) {
+            val sanitizedSettings = sanitizedBase.copy(
+                hasCompletedOnboarding = currentSettings().hasCompletedOnboarding || sanitizedBase.hasCompletedOnboarding,
+            )
+            saveSettings(sanitizedSettings)
+            _settings.value = sanitizedSettings
 
-        saveFavoriteStops(sanitizedStops)
-        _favoriteStops.value = sanitizedStops
+            saveFavoriteStops(sanitizedStops)
+            _favoriteStops.value = sanitizedStops
 
-        saveFavoriteLines(sanitizedLines)
-        _favoriteLines.value = sanitizedLines
+            saveFavoriteLines(sanitizedLines)
+            _favoriteLines.value = sanitizedLines
 
-        synchronized(arrivalAlertsLock) {
-            saveStopArrivalAlertRules(sanitizedRules)
-            _stopArrivalAlertRules.value = sanitizedRules
-            val validRuleIds = sanitizedRules.mapTo(HashSet(sanitizedRules.size)) { it.id }
-            val currentTracks = readActiveLiveTrackStates()
-            val retainedTracks = currentTracks.filterKeys { it in validRuleIds }
-            if (retainedTracks.size != currentTracks.size) {
-                saveActiveLiveTrackStates(retainedTracks)
-                _activeLiveAlertRuleIds.value = retainedTracks.keys.toSet()
+            synchronized(arrivalAlertsLock) {
+                saveStopArrivalAlertRules(sanitizedRules)
+                _stopArrivalAlertRules.value = sanitizedRules
+                val validRuleIds = sanitizedRules.mapTo(HashSet(sanitizedRules.size)) { it.id }
+                val currentTracks = readActiveLiveTrackStates()
+                val retainedTracks = currentTracks.filterKeys { it in validRuleIds }
+                if (retainedTracks.size != currentTracks.size) {
+                    saveActiveLiveTrackStates(retainedTracks)
+                    _activeLiveAlertRuleIds.value = retainedTracks.keys.toSet()
+                }
             }
-        }
 
-        return backup.copy(
-            settings = sanitizedSettings,
-            favoriteStops = sanitizedStops,
-            favoriteLines = sanitizedLines,
-            stopArrivalAlertRules = sanitizedRules,
-        )
+            return backup.copy(
+                settings = sanitizedSettings,
+                favoriteStops = sanitizedStops,
+                favoriteLines = sanitizedLines,
+                stopArrivalAlertRules = sanitizedRules,
+            )
+        }
     }
 
     companion object {
@@ -1104,6 +1119,7 @@ class ToBusPreferences private constructor(context: Context) {
         private val seenAlertsLock = Any()
         private val pendingPinLock = Any()
         private val arrivalAlertsLock = Any()
+        private val settingsLock = Any()
         private val deviceLocalMigrationLock = Any()
 
         @Volatile

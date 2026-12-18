@@ -350,9 +350,9 @@ object TransitMapBitmapRenderer {
         val bitmap = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        // 1. Real map base background + Turin architectural underlay + real detailed Turin map tiles
-        drawBaseCanvas(canvas, safeW, safeH, mapStyle, drawTurinUnderlay = true)
-        drawCleanMapTiles(
+        // 1. Real map base background + detailed Turin map tiles (fallback vector underlay only if offline / 0 tiles)
+        drawBaseCanvas(canvas, safeW, safeH, mapStyle)
+        val drewTiles = drawCleanMapTiles(
             context = context,
             canvas = canvas,
             widthPx = safeW,
@@ -361,6 +361,9 @@ object TransitMapBitmapRenderer {
             style = mapStyle,
             preferDetailedStreetTiles = true,
         )
+        if (!drewTiles) {
+            drawTurinUnderlayLayers(canvas, safeW, safeH, mapStyle)
+        }
 
         // 2. Real Turin transit polylines in user's selected route palette
         drawRoutePolylines(
@@ -387,6 +390,7 @@ object TransitMapBitmapRenderer {
             lon = 7.6881,
             bearingDeg = 128f,
             accentArgb = routePalette.primaryArgb,
+            onAccentArgb = routePalette.onPrimaryArgb,
             isMapDark = mapStyle.isDark,
             scale = scale,
         )
@@ -399,6 +403,7 @@ object TransitMapBitmapRenderer {
             lon = 7.6791,
             bearingDeg = 32f,
             accentArgb = routePalette.secondaryArgb,
+            onAccentArgb = routePalette.onSecondaryArgb,
             isMapDark = mapStyle.isDark,
             scale = scale,
         )
@@ -415,6 +420,7 @@ object TransitMapBitmapRenderer {
         lon: Double,
         bearingDeg: Float,
         accentArgb: Int,
+        onAccentArgb: Int,
         isMapDark: Boolean,
         scale: Float,
     ) {
@@ -443,7 +449,7 @@ object TransitMapBitmapRenderer {
         }
         val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = COLOR_INK_DARK
+            color = onAccentArgb
         }
 
         canvas.drawCircle(sx, sy, haloRadius, haloPaint)
@@ -457,7 +463,6 @@ object TransitMapBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         style: MapStyle,
-        drawTurinUnderlay: Boolean = false,
     ) {
         val bg = when (style) {
             // Harmonize with Esri Dark Gray Canvas (#2E3033 composited at alpha 215)
@@ -468,7 +473,14 @@ object TransitMapBitmapRenderer {
             MapStyle.SATELLITE -> 0xFF0B1218.toInt()
         }
         canvas.drawColor(bg)
-        if (!drawTurinUnderlay) return
+    }
+
+    private fun drawTurinUnderlayLayers(
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        style: MapStyle,
+    ) {
 
         val isDark = style.isDark
         val gridColor = when (style) {
@@ -632,7 +644,7 @@ object TransitMapBitmapRenderer {
         camera: CameraState,
         style: MapStyle,
         preferDetailedStreetTiles: Boolean = false,
-    ) {
+    ): Boolean {
         val tileManager = MapTileManager.getInstance(context)
         val grid = computeVisibleTileGrid(camera = camera, widthPx = widthPx, heightPx = heightPx)
         val tileZoom = grid.tileZoom
@@ -677,6 +689,7 @@ object TransitMapBitmapRenderer {
             }
         }
 
+        var drewAnyTile = false
         for (t in tiles) {
             val left = (t.tx * drawnTileSize - topLeftWorldX).toFloat()
             val top = (t.ty * drawnTileSize - topLeftWorldY).toFloat()
@@ -689,6 +702,7 @@ object TransitMapBitmapRenderer {
             val bmp = t.bitmap
             if (bmp != null && !bmp.isRecycled) {
                 canvas.drawBitmap(bmp, null, dst, if (t.needsFilter) filteredPaint else nativePaint)
+                drewAnyTile = true
                 continue
             }
 
@@ -719,9 +733,11 @@ object TransitMapBitmapRenderer {
                     dst,
                     if (parentNeedsFilter) filteredPaint else nativePaint,
                 )
+                drewAnyTile = true
                 break
             }
         }
+        return drewAnyTile
     }
 
     private data class QuadTile(

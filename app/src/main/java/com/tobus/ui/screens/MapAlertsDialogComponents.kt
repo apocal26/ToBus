@@ -1,6 +1,8 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -326,7 +328,6 @@ internal fun AlertsSlidingScopeBar(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(pillShape)
-                        .liquidGlassSpecularPress(interaction, tint = option.accent, pressAlpha = 0.14f, hoverAlpha = 0.06f)
                         .testTag(option.testTag)
                         .selectable(
                             selected = isSelected,
@@ -335,6 +336,7 @@ internal fun AlertsSlidingScopeBar(
                             role = Role.Tab,
                             onClick = { onSelect(option.scope) },
                         )
+                        .liquidGlassSpecularPress(interaction, tint = option.accent, pressAlpha = 0.14f, hoverAlpha = 0.06f)
                         .padding(horizontal = if (useCompactLabels) 2.dp else 4.dp)
                         .graphicsLayer {
                             val s = labelScaleState.value
@@ -391,12 +393,20 @@ internal fun AlertCategoryDotFilter(
     val interaction = remember(testTag) { MutableInteractionSource() }
     val bgColor by animateColorAsState(
         targetValue = if (selected) accent.copy(alpha = 0.16f) else Color.Transparent,
-        animationSpec = if (isExpressive) tween(durationMillis = 180) else liquidGlassEffectsSpec(190),
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> tween(durationMillis = 180)
+            else -> liquidGlassEffectsSpec(190)
+        },
         label = "cat_filter_bg",
     )
     val labelColor by animateColorAsState(
         targetValue = if (selected) TextPrimary else TextSubtitle.copy(alpha = 0.85f),
-        animationSpec = if (isExpressive) tween(durationMillis = 180) else liquidGlassEffectsSpec(190),
+        animationSpec = when {
+            isReducedMotion -> snap()
+            isExpressive -> tween(durationMillis = 180)
+            else -> liquidGlassEffectsSpec(190)
+        },
         label = "cat_filter_text",
     )
     val dotScale by animateFloatAsState(
@@ -487,18 +497,19 @@ internal fun AlertsSearchBar(
         }
     }
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
     val cs = MaterialTheme.colorScheme
     val isFocused by focusInteraction.collectIsFocusedAsState()
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val unfocusedBorder = if (isExpressive) cs.outlineVariant.copy(alpha = 0.65f) else Color(0x1EFFFFFF)
     val borderColor by animateColorAsState(
         targetValue = if (isFocused) secondaryAccent.copy(alpha = 0.72f) else unfocusedBorder,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180),
         label = "alerts_search_border",
     )
     val iconTint by animateColorAsState(
         targetValue = if (isFocused) secondaryAccent else TextSubtitle.copy(alpha = 0.75f),
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180),
         label = "alerts_search_icon",
     )
 
@@ -570,8 +581,8 @@ internal fun AlertsSearchBar(
         }
         AnimatedVisibility(
             visible = query.isNotEmpty(),
-            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.78f, animationSpec = glassTactileSpring()),
-            exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.78f, animationSpec = tween(110)),
+            enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(140)) + scaleIn(initialScale = 0.78f, animationSpec = glassTactileSpring()),
+            exit = if (isReducedMotion) ExitTransition.None else fadeOut(tween(110)) + scaleOut(targetScale = 0.78f, animationSpec = tween(110)),
         ) {
             val clearInt = remember { MutableInteractionSource() }
             Box(
@@ -691,6 +702,7 @@ internal fun AlertItemCard(
             .then(
                 if (canExpand) {
                     Modifier
+                        .clip(cardShape)
                         .clickable {
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
                             isExpanded = !isExpanded
@@ -888,7 +900,7 @@ internal fun AlertsHeaderGhostButton(
     val cs = MaterialTheme.colorScheme
     val animatedTint by animateColorAsState(
         targetValue = tint,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "alerts_header_tint",
     )
     val backdropFill = when {

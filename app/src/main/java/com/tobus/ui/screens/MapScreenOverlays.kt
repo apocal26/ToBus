@@ -186,6 +186,7 @@ AnimatedVisibility(
                         icon = Icons.Rounded.Close,
                         contentDescription = tr("Nascondi avviso disservizio GTT", "Dismiss GTT outage alert"),
                         onClick = onDismissGttOutage,
+                        hapticKind = LightHapticKind.SHEET_CLOSE,
                         modifier = Modifier.testTag("dismiss_gtt_outage_button"),
                     )
                 }
@@ -289,6 +290,7 @@ AnimatedVisibility(
                     icon = Icons.Rounded.Close,
                     contentDescription = tr("Nascondi avviso disservizio GTT", "Dismiss GTT outage alert"),
                     onClick = onDismissGttOutage,
+                    hapticKind = LightHapticKind.SHEET_CLOSE,
                     modifier = Modifier.testTag("dismiss_gtt_outage_button"),
                 )
             }
@@ -315,7 +317,10 @@ AnimatedVisibility(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    onClick = onRefresh,
+                    onClick = {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        onRefresh()
+                    },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
@@ -425,7 +430,12 @@ AnimatedVisibility(
                 color = TextBody,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onRefresh) {
+            TextButton(
+                onClick = {
+                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    onRefresh()
+                },
+            ) {
                 Text(tr("Riprova", "Retry"), color = ToBusThemeTokens.secondaryAccent)
             }
         }
@@ -524,6 +534,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
         animateInitialExpand = true,
         dockContent = null,
         expandedContent = {
+            val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
             AnimatedContent(
                 targetState = wideRenderedTarget,
                 contentAlignment = Alignment.TopCenter,
@@ -542,7 +553,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                     val isDrillBack = initialState is MapInspectorTarget.StopTimetable &&
                         targetState is MapInspectorTarget.Stop
                     when {
-                        initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None ->
+                        isReducedMotion || initialState is MapInspectorTarget.None || targetState is MapInspectorTarget.None ->
                             EnterTransition.None togetherWith ExitTransition.None
 
                         isDrillForward -> {
@@ -603,10 +614,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             },
                             isFollowingBus = isFollowingSelectedBus,
                             onRecenterBus = { onSelectVehicle(bus) },
-                            onClose = {
-                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-                                onSelectVehicle(null)
-                            },
+                            onClose = { onSelectVehicle(null) },
                             drawContainerSurface = false,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -651,23 +659,10 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                                     ),
                                 )
                             },
-                            onToggleFavorite = {
-                                val willBeFav = !target.isFavorite
-                                performLightHaptic(
-                                    view,
-                                    if (willBeFav) LightHapticKind.FAVORITE_ADD else LightHapticKind.TOGGLE_OFF,
-                                )
-                                onToggleFavoriteStop(stop)
-                            },
-                            onRefresh = {
-                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                                onRefreshStopArrivals()
-                            },
+                            onToggleFavorite = { onToggleFavoriteStop(stop) },
+                            onRefresh = onRefreshStopArrivals,
                             onArrivalTap = onFocusArrivalBus,
-                            onClose = {
-                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-                                onSelectStop(null)
-                            },
+                            onClose = { onSelectStop(null) },
                             drawContainerSurface = false,
                             animateBodySize = false,
                             modifier = Modifier.fillMaxWidth(),
@@ -713,6 +708,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                                 onDismissTimetable()
                                 onSelectStop(null)
                             },
+                            colorByDirection = colorByDir,
                             isInlineWidePanel = true,
                             modifier = Modifier
                                 .fillMaxWidth()

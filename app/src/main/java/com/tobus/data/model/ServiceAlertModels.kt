@@ -342,11 +342,18 @@ data class ServiceAlertInfo(
             return emptySet()
         }
         val ids = LinkedHashSet<String>(2)
-        for (match in SINGLE_VEHICLE_REF_REGEX.findAll(text)) {
-            val rawId = match.groupValues.getOrNull(1)?.trim().orEmpty()
-            val canonical = com.tobus.data.network.GtfsRtProtobufParser.canonicalFleetId(rawId)
-            if (canonical.isNotEmpty() && canonical != "?" && canonical.any { it.isDigit() }) {
-                ids.add(canonical)
+        for (regex in listOf(SINGLE_VEHICLE_FLEET_NOUN_REGEX, SINGLE_TRANSIT_VEHICLE_REF_REGEX)) {
+            for (match in regex.findAll(text)) {
+                val rawId = match.groupValues.getOrNull(1)?.trim().orEmpty()
+                val canonical = com.tobus.data.network.GtfsRtProtobufParser.canonicalFleetId(rawId)
+                val numericVal = canonical.toIntOrNull()
+                if (canonical.isNotEmpty() &&
+                    canonical != "?" &&
+                    canonical.any { it.isDigit() } &&
+                    (numericVal == null || numericVal !in 2020..2035)
+                ) {
+                    ids.add(canonical)
+                }
             }
         }
         if (ids.isEmpty() && affectedLines.isEmpty() && STRONG_CAPACITY_PHRASES.any { text.contains(it) }) {
@@ -394,8 +401,13 @@ data class ServiceAlertInfo(
         private const val GTFS_EFFECT_STOP_MOVED = 9
         private const val GTFS_EFFECT_ACCESSIBILITY_ISSUE = 11
 
-        private val SINGLE_VEHICLE_REF_REGEX = Regex(
-            pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:mezzo|vettura|bus|autobus|tram|treno|matricola)\\b(?:\\s*(?:n\\.?|nr\\.?|num\\.?|numero|[:#°\\-]))*\\s*#?([a-z]{0,2}\\d{2,5}[a-z]{0,2})\\b",
+        private val SINGLE_VEHICLE_FLEET_NOUN_REGEX = Regex(
+            pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:mezzo|vettura|matricola)\\b(?:\\s*(?:n\\.?|nr\\.?|num\\.?|numero|[:#°\\-]))*\\s*#?([a-z]{0,2}\\d{3,5}[a-z]{0,2})\\b",
+            option = RegexOption.IGNORE_CASE,
+        )
+
+        private val SINGLE_TRANSIT_VEHICLE_REF_REGEX = Regex(
+            pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:bus|autobus|tram|treno)\\b(?:\\s*(?:n\\.?|nr\\.?|num\\.?|numero|[:#°\\-]))*\\s*#?([a-z]{0,2}\\d{4,5}[a-z]{0,2})\\b",
             option = RegexOption.IGNORE_CASE,
         )
 
@@ -430,9 +442,20 @@ data class ServiceAlertInfo(
             "affollament",
         )
 
+        private val ONBOARD_VEHICLE_FAULT_KEYWORDS = listOf(
+            "guast",
+            "avaria",
+            "aria condizionata",
+            "climatizz",
+            "riscaldament",
+            "pedana",
+        )
+
         private fun isSingleVehicleOrCrowdingNotice(lowerText: String): Boolean {
             if (CROWDING_CAPACITY_KEYWORDS.any { lowerText.contains(it) }) return true
-            return SINGLE_VEHICLE_REF_REGEX.containsMatchIn(lowerText)
+            if (SINGLE_VEHICLE_FLEET_NOUN_REGEX.containsMatchIn(lowerText)) return true
+            return SINGLE_TRANSIT_VEHICLE_REF_REGEX.containsMatchIn(lowerText) &&
+                ONBOARD_VEHICLE_FAULT_KEYWORDS.any { lowerText.contains(it) }
         }
 
         private val FACILITY_KEYWORDS = listOf(

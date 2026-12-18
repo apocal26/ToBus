@@ -2,13 +2,16 @@ package com.tobus.ui.glass
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
+import java.util.IdentityHashMap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -262,7 +265,7 @@ private fun MaterialExpressiveSwitch(
             checked -> 24.dp
             else -> 18.dp
         },
-        animationSpec = expressiveFastSpatial(),
+        animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
         label = "expressive_switch_thumb_size",
     )
     // Center of thumb moves from 16dp (start) to 38dp (end) inside 54dp track
@@ -273,22 +276,22 @@ private fun MaterialExpressiveSwitch(
     )
     val trackColor by animateColorAsState(
         targetValue = if (checked) cs.primary else cs.surfaceContainerHighest,
-        animationSpec = expressiveDefaultEffects(),
+        animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
         label = "expressive_switch_track",
     )
     val borderColor by animateColorAsState(
         targetValue = if (checked) cs.primary else cs.outline,
-        animationSpec = expressiveDefaultEffects(),
+        animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
         label = "expressive_switch_border",
     )
     val thumbColor by animateColorAsState(
         targetValue = if (checked) cs.onPrimary else cs.outline,
-        animationSpec = expressiveDefaultEffects(),
+        animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
         label = "expressive_switch_thumb",
     )
     val iconScaleState = animateFloatAsState(
         targetValue = if (checked) 1f else 0.76f,
-        animationSpec = expressiveFastSpatial(),
+        animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
         label = "expressive_switch_icon_scale",
     )
 
@@ -408,29 +411,30 @@ fun LiquidGlassCheckbox(
 
     if (isExpressive) {
         val cs = MaterialTheme.colorScheme
+        val isReducedMotion = LocalToBusReducedMotion.current
         val boxScale by animateFloatAsState(
-            targetValue = if (pressed) 0.86f else 1f,
-            animationSpec = expressiveFastSpatial(),
+            targetValue = if (pressed && !isReducedMotion) 0.86f else 1f,
+            animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
             label = "exp_checkbox_scale",
         )
         val cornerRadius by animateDpAsState(
-            targetValue = if (pressed) 12.dp else if (isActive) 8.dp else 6.dp,
-            animationSpec = expressiveFastSpatial(),
+            targetValue = if (pressed && !isReducedMotion) 12.dp else if (isActive) 8.dp else 6.dp,
+            animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
             label = "exp_checkbox_corner",
         )
         val checkProgress by animateFloatAsState(
             targetValue = if (isActive) 1f else 0f,
-            animationSpec = expressiveFastSpatial(),
+            animationSpec = if (isReducedMotion) snap() else expressiveFastSpatial(),
             label = "exp_checkbox_progress",
         )
         val bgColor by animateColorAsState(
             targetValue = if (isActive) cs.primary else Color.Transparent,
-            animationSpec = expressiveDefaultEffects(),
+            animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "exp_checkbox_bg",
         )
         val borderColor by animateColorAsState(
             targetValue = if (isActive) cs.primary else cs.outline,
-            animationSpec = expressiveDefaultEffects(),
+            animationSpec = if (isReducedMotion) snap() else expressiveDefaultEffects(),
             label = "exp_checkbox_border",
         )
         val shape = RoundedCornerShape(cornerRadius)
@@ -511,6 +515,26 @@ fun LiquidGlassCheckbox(
         label = "liquid_checkbox_rim_bottom",
     )
 
+    val fillBrush = remember(fillTopColor, fillBottomColor) {
+        Brush.verticalGradient(listOf(fillTopColor, fillBottomColor))
+    }
+    val sheenBrush = remember(isActive) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isActive) 0.26f else 0.12f),
+                Color.Transparent,
+            ),
+        )
+    }
+    val rimBrush = remember(isActive, rimBottomColor) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (isActive) 0.78f else 0.40f),
+                rimBottomColor,
+            ),
+        )
+    }
+
     Box(
         modifier = interactiveModifier,
         contentAlignment = Alignment.Center,
@@ -523,19 +547,8 @@ fun LiquidGlassCheckbox(
                     scaleY = boxScale
                 }
                 .clip(GlassCheckboxShape)
-                .background(
-                    Brush.verticalGradient(listOf(fillTopColor, fillBottomColor)),
-                    GlassCheckboxShape,
-                )
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (isActive) 0.26f else 0.12f),
-                            Color.Transparent,
-                        ),
-                    ),
-                    GlassCheckboxShape,
-                )
+                .background(fillBrush, GlassCheckboxShape)
+                .background(sheenBrush, GlassCheckboxShape)
                 .liquidGlassSpecularPress(
                     interactionSource = interactionSource,
                     tint = accentColor,
@@ -544,12 +557,7 @@ fun LiquidGlassCheckbox(
                 )
                 .border(
                     width = if (isActive) 1.25.dp else 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (isActive) 0.78f else 0.40f),
-                            rimBottomColor,
-                        ),
-                    ),
+                    brush = rimBrush,
                     shape = GlassCheckboxShape,
                 ),
             contentAlignment = Alignment.Center,
@@ -670,15 +678,33 @@ enum class LightHapticKind {
 }
 
 private object ToBusHapticSynthesizer {
-    @Volatile
-    private var cachedVibrator: Vibrator? = null
-    @Volatile
-    private var vibratorResolved = false
+    private data class VibratorCapabilities(
+        val hasAmplitudeControl: Boolean,
+        val hasLowTick: Boolean,
+        val hasTick: Boolean,
+        val hasClick: Boolean,
+    )
+
+    private val lock = Any()
+    private val capabilityCache = IdentityHashMap<Vibrator, VibratorCapabilities>()
+
+    private val touchVibrationAttributes: VibrationAttributes by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        VibrationAttributes.Builder()
+            .setUsage(VibrationAttributes.USAGE_TOUCH)
+            .build()
+    }
+
+    @Suppress("DEPRECATION")
+    private val legacyHapticAudioAttributes: AudioAttributes by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+    }
 
     private fun resolveVibrator(context: Context): Vibrator? {
-        if (vibratorResolved) return cachedVibrator
         val appContext = context.applicationContext ?: context
-        val resolved = runCatching {
+        return runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
                 manager?.defaultVibrator
@@ -687,51 +713,97 @@ private object ToBusHapticSynthesizer {
                 appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
             }
         }.getOrNull()?.takeIf { runCatching { it.hasVibrator() }.getOrDefault(false) }
-        cachedVibrator = resolved
-        vibratorResolved = true
-        return resolved
     }
 
-    private fun isSystemHapticsEnabled(context: Context): Boolean = runCatching {
-        Settings.System.getInt(
-            context.contentResolver,
-            Settings.System.HAPTIC_FEEDBACK_ENABLED,
-            1,
-        ) != 0
-    }.getOrDefault(true)
+    private fun capabilitiesFor(vib: Vibrator): VibratorCapabilities {
+        synchronized(lock) {
+            capabilityCache[vib]?.let { return it }
+        }
+        val hasAmplitude = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            runCatching { vib.hasAmplitudeControl() }.getOrDefault(false)
+        val (hasLowTick, hasTick, hasClick) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val flags = runCatching {
+                vib.arePrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK,
+                )
+            }.getOrNull()
+            if (flags != null && flags.size >= 3) {
+                Triple(flags[0], flags[1], flags[2])
+            } else {
+                Triple(
+                    runCatching { vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK) }.getOrDefault(false),
+                    runCatching { vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK) }.getOrDefault(false),
+                    runCatching { vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK) }.getOrDefault(false),
+                )
+            }
+        } else {
+            Triple(false, false, false)
+        }
+        return VibratorCapabilities(
+            hasAmplitudeControl = hasAmplitude,
+            hasLowTick = hasLowTick,
+            hasTick = hasTick,
+            hasClick = hasClick,
+        ).also { caps ->
+            synchronized(lock) {
+                capabilityCache[vib] = caps
+            }
+        }
+    }
+
+    private fun isSystemHapticsEnabled(view: View, context: Context): Boolean {
+        if (!view.isHapticFeedbackEnabled) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return true
+        return runCatching {
+            @Suppress("DEPRECATION")
+            Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.HAPTIC_FEEDBACK_ENABLED,
+                1,
+            ) != 0
+        }.getOrDefault(true)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun dispatchEffect(vib: Vibrator, effect: VibrationEffect): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vib.vibrate(effect, touchVibrationAttributes)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            vib.vibrate(effect, legacyHapticAudioAttributes)
+        } else {
+            @Suppress("DEPRECATION")
+            vib.vibrate(effect)
+        }
+        true
+    }.getOrDefault(false)
 
     @SuppressLint("MissingPermission")
     fun play(view: View, kind: LightHapticKind) {
         val context = view.context ?: return
-        if (!isSystemHapticsEnabled(context)) return
+        if (!isSystemHapticsEnabled(view, context)) return
 
         val vib = resolveVibrator(context)
         if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val composed = runCatching { buildComposition(vib, kind) }.getOrNull()
-            if (composed != null) {
-                val ok = runCatching {
-                    vib.vibrate(composed)
-                    true
-                }.getOrDefault(false)
-                if (ok) return
-            }
+            val caps = capabilitiesFor(vib)
+            val composed = runCatching { buildComposition(caps, kind) }.getOrNull()
+            if (composed != null && dispatchEffect(vib, composed)) return
         }
         if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ok = runCatching {
-                val effect = buildWaveformFallback(vib, kind)
-                vib.vibrate(effect)
-                true
-            }.getOrDefault(false)
-            if (ok) return
+            val caps = capabilitiesFor(vib)
+            val effect = runCatching { buildWaveformFallback(caps, kind) }.getOrNull()
+            if (effect != null && dispatchEffect(vib, effect)) return
         }
         view.performHapticFeedback(fallbackViewConstant(kind))
     }
 
-    private fun buildComposition(vib: Vibrator, kind: LightHapticKind): VibrationEffect? {
+    private fun buildComposition(caps: VibratorCapabilities, kind: LightHapticKind): VibrationEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val hasLowTick = vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
-        val hasTick = vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)
-        val hasClick = vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)
+        val hasLowTick = caps.hasLowTick
+        val hasTick = caps.hasTick
+        val hasClick = caps.hasClick
         if (!hasLowTick && !hasTick && !hasClick) return null
 
         val lowTick = when {
@@ -779,8 +851,8 @@ private object ToBusHapticSynthesizer {
         return comp.compose()
     }
 
-    private fun buildWaveformFallback(vib: Vibrator, kind: LightHapticKind): VibrationEffect {
-        val ampControl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vib.hasAmplitudeControl()
+    private fun buildWaveformFallback(caps: VibratorCapabilities, kind: LightHapticKind): VibrationEffect {
+        val ampControl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && caps.hasAmplitudeControl
         fun oneShot(ms: Long, amp: Int): VibrationEffect =
             VibrationEffect.createOneShot(ms, if (ampControl) amp.coerceIn(1, 255) else VibrationEffect.DEFAULT_AMPLITUDE)
 

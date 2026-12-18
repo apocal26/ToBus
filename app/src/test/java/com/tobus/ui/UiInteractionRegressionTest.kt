@@ -320,4 +320,36 @@ class UiInteractionRegressionTest {
         assertTrue("Dragging ticket up into validator slot must validate and finish onboarding", finished)
         assertTrue("Skip must not be triggered", !skipped)
     }
+
+    @Test
+    fun onboardingStep5_navigatingBackToStep4_doesNotCrashWithNegativePadding() {
+        composeRule.setContent {
+            ToBusTheme {
+                ToBusOnboardingScreen(
+                    uiState = ToBusUiState(),
+                    onSelectAppVisualStyle = {},
+                    onSelectMapStyle = {},
+                    onToggleAutoMapStyle = {},
+                    onSelectRouteColorPalette = {},
+                    onToggleFavoriteLine = {},
+                    onEnsureLineCatalogLoaded = {},
+                    onFinishOnboarding = {},
+                    onSkipOnboarding = {},
+                )
+            }
+        }
+
+        repeat(5) {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("onboarding_next_button", useUnmergedTree = true).performClick()
+        }
+        composeRule.waitForIdle()
+
+        // Navigate back from Step 5 (validator) to Step 4 and let spring settle cleanly
+        composeRule.onNodeWithTag("onboarding_back_button", useUnmergedTree = true).performClick()
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding_draggable_ticket", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("onboarding_next_button", useUnmergedTree = true).assertExists()
+    }
 }

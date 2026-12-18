@@ -75,28 +75,40 @@ object GtfsStaticScheduleAndSearch {
             cal.get(Calendar.DAY_OF_MONTH)
         val todayDayCol = GtfsStaticCsvAndCalendar.gtfsDayColumnName(cal.get(Calendar.DAY_OF_WEEK))
 
-        val midnightMillis = Calendar.getInstance(romeTz).apply {
+        // GTFS spec anchor: local noon minus 12 hours handles DST transitions accurately.
+        val todayBaseSec = Calendar.getInstance(romeTz).apply {
             timeInMillis = nowMillis
-            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.HOUR_OF_DAY, 12)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+        }.timeInMillis / 1000L - 43_200L
 
         // Support post-midnight trips (24:xx:xx..27:59:59) from yesterday's service between 00:00 and 04:00
         val includeYesterdayOvernight = nowSecondsOfDay < 4 * 3600
         val yestCal = Calendar.getInstance(romeTz).apply {
-            timeInMillis = midnightMillis - 12 * 3600 * 1000L
+            timeInMillis = nowMillis
+            add(Calendar.DAY_OF_YEAR, -1)
         }
         val yesterdayYyyymmdd = yestCal.get(Calendar.YEAR) * 10_000 +
             (yestCal.get(Calendar.MONTH) + 1) * 100 +
             yestCal.get(Calendar.DAY_OF_MONTH)
         val yesterdayDayCol = GtfsStaticCsvAndCalendar.gtfsDayColumnName(yestCal.get(Calendar.DAY_OF_WEEK))
+        val yesterdayBaseSec = Calendar.getInstance(romeTz).apply {
+            timeInMillis = yestCal.timeInMillis
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis / 1000L - 43_200L
 
-        val minSec = nowSecondsOfDay - 60
-        val maxSec = nowSecondsOfDay + 50 * 60
-        val yestMinSec = nowSecondsOfDay + 86_400 - 60
-        val yestMaxSec = nowSecondsOfDay + 86_400 + 50 * 60
+        val nowSec = nowMillis / 1000L
+        val todayNowOffsetSec = (nowSec - todayBaseSec).toInt()
+        val yestNowOffsetSec = (nowSec - yesterdayBaseSec).toInt()
+        val minSec = todayNowOffsetSec - 60
+        val maxSec = todayNowOffsetSec + 50 * 60
+        val yestMinSec = yestNowOffsetSec - 60
+        val yestMaxSec = yestNowOffsetSec + 50 * 60
 
         return ZipFile(zipFile).use { zip ->
             val stopTimesEntry = zip.getEntry("stop_times.txt") ?: return emptyList()
@@ -321,16 +333,15 @@ object GtfsStaticScheduleAndSearch {
             }
 
             val normPref = GtfsStaticCsvAndCalendar.normalizeLineKey(preferredLine)
-            val baseMidnightSec = midnightMillis / 1000L
             upcomingByTrip.entries
                 .mapNotNull { (tid, rawTime) ->
                     val meta = tripMeta[tid] ?: return@mapNotNull null
                     val lineCode = routeShortNames[meta.routeId]
                         ?: GtfsRtProtobufParser.normalizeGttLineCode(meta.routeId)
                     val epochSec = if (rawTime.isFromYesterday) {
-                        (baseMidnightSec - 86_400L) + rawTime.secOfDay.toLong()
+                        yesterdayBaseSec + rawTime.secOfDay.toLong()
                     } else {
-                        baseMidnightSec + rawTime.secOfDay.toLong()
+                        todayBaseSec + rawTime.secOfDay.toLong()
                     }
                     StopArrival(
                         lineCode = lineCode,
@@ -485,22 +496,31 @@ object GtfsStaticScheduleAndSearch {
             cal.get(Calendar.DAY_OF_MONTH)
         val todayDayCol = GtfsStaticCsvAndCalendar.gtfsDayColumnName(cal.get(Calendar.DAY_OF_WEEK))
 
-        val midnightMillis = Calendar.getInstance(romeTz).apply {
+        // GTFS spec anchor: local noon minus 12 hours handles DST transitions accurately.
+        val todayBaseSec = Calendar.getInstance(romeTz).apply {
             timeInMillis = nowMillis
-            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.HOUR_OF_DAY, 12)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+        }.timeInMillis / 1000L - 43_200L
 
         val includeYesterdayOvernight = nowSecondsOfDay < 4 * 3600
         val yestCal = Calendar.getInstance(romeTz).apply {
-            timeInMillis = midnightMillis - 12 * 3600 * 1000L
+            timeInMillis = nowMillis
+            add(Calendar.DAY_OF_YEAR, -1)
         }
         val yesterdayYyyymmdd = yestCal.get(Calendar.YEAR) * 10_000 +
             (yestCal.get(Calendar.MONTH) + 1) * 100 +
             yestCal.get(Calendar.DAY_OF_MONTH)
         val yesterdayDayCol = GtfsStaticCsvAndCalendar.gtfsDayColumnName(yestCal.get(Calendar.DAY_OF_WEEK))
+        val yesterdayBaseSec = Calendar.getInstance(romeTz).apply {
+            timeInMillis = yestCal.timeInMillis
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis / 1000L - 43_200L
 
         return ZipFile(zipFile).use { zip ->
             val stopTimesEntry = zip.getEntry("stop_times.txt") ?: return null
@@ -590,7 +610,6 @@ object GtfsStaticScheduleAndSearch {
             if (activeTripsToday.isEmpty() && activeTripsYesterday.isEmpty()) return null
 
             // 3. Stream stop_times.txt once, rejecting >99% of rows on trip_id before any CSV allocation
-            val baseMidnightSec = midnightMillis / 1000L
             val byStop = HashMap<String, ArrayList<ScheduledTerminusDeparture>>(6)
 
             zip.getInputStream(stopTimesEntry).use { stream ->
@@ -636,13 +655,13 @@ object GtfsStaticScheduleAndSearch {
                                         if (sec != null) {
                                             val list = byStop.getOrPut(sid) { ArrayList(64) }
                                             if (inToday) {
-                                                list.add(ScheduledTerminusDeparture(tid, baseMidnightSec + sec.toLong()))
+                                                list.add(ScheduledTerminusDeparture(tid, todayBaseSec + sec.toLong()))
                                             }
                                             if (inYest) {
                                                 list.add(
                                                     ScheduledTerminusDeparture(
                                                         tid,
-                                                        (baseMidnightSec - 86_400L) + sec.toLong(),
+                                                        yesterdayBaseSec + sec.toLong(),
                                                     ),
                                                 )
                                             }

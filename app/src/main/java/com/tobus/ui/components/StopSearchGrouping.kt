@@ -89,6 +89,25 @@ internal object StopSearchGrouping {
         return tokens
     }
 
+    private fun extractQueryLineTokens(query: String): List<String> {
+        val trimmed = query.trim().lowercase(Locale.ITALY)
+        if (trimmed.isEmpty()) return emptyList()
+        val tokens = ArrayList<String>(4)
+        var i = 0
+        while (i < trimmed.length) {
+            while (i < trimmed.length && trimmed[i].isWhitespace()) i++
+            if (i >= trimmed.length) break
+            val isPolePrefixed = trimmed[i] == '#'
+            if (isPolePrefixed) i++
+            val start = i
+            while (i < trimmed.length && !trimmed[i].isWhitespace() && trimmed[i] != '#') i++
+            if (!isPolePrefixed && i > start) {
+                tokens.add(trimmed.substring(start, i))
+            }
+        }
+        return tokens
+    }
+
     fun formatDistanceMeters(meters: Int): String =
         if (meters < 1000) "$meters m" else "${(meters / 100) / 10.0} km".replace('.', ',')
 
@@ -308,15 +327,15 @@ internal object StopSearchGrouping {
         val favLinesUpper = favoriteLines
             .mapNotNull { normUpper(it).takeIf { n -> n.isNotEmpty() } }
             .toHashSet()
-        val queryTokens = extractQueryTokens(query)
-        val queryLineTokensUpper = if (queryTokens.isEmpty()) {
+        val queryLineCandidates = extractQueryLineTokens(query)
+        val queryLineTokensUpper = if (queryLineCandidates.isEmpty()) {
             emptySet()
         } else {
             val allKnownLinesUpper = HashSet<String>(64)
             for (e in entries) {
                 allKnownLinesUpper.addAll(e.searchLinesUpper)
             }
-            queryTokens
+            queryLineCandidates
                 .map { normUpper(it) }
                 .filter { it in allKnownLinesUpper }
                 .toHashSet()
@@ -365,7 +384,7 @@ internal object StopSearchGrouping {
             }
         }
 
-        return hubs.mapIndexed { idx, hub ->
+        return hubs.map { hub ->
             hub.poles.sortWith(
                 compareByDescending<StopPoleUiModel> { it.hasQueryLineMatch }
                     .thenByDescending { it.isFavoriteStop }
@@ -391,10 +410,11 @@ internal object StopSearchGrouping {
                 maxVisible = MAX_HUB_FILTER_CHIPS,
             )
             val minDist = hub.poles.mapNotNull { it.distanceMeters }.minOrNull()
+            val anchorStopId = hub.poles.minOf { it.entry.stopId }
             val stableKey = if (hub.poles.size == 1) {
                 "single_${hub.poles.first().entry.stopId}"
             } else {
-                "hub_${hub.normalizedName}_${hub.poles.first().entry.stopId}_$idx"
+                "hub_${hub.normalizedName}_$anchorStopId"
             }
             StopHubUiModel(
                 groupKey = stableKey,

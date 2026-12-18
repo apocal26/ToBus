@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -85,6 +86,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -124,6 +126,7 @@ internal fun ToBusOnboardingScreen(
     onSelectRouteColorPalette: (RouteColorPalette) -> Unit,
     onToggleFavoriteLine: (String) -> Unit,
     onEnsureLineCatalogLoaded: () -> Unit,
+    onMarkOnboardingCompleted: () -> Unit = {},
     onFinishOnboarding: () -> Unit,
     onSkipOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
@@ -137,7 +140,7 @@ internal fun ToBusOnboardingScreen(
     val haptics = rememberOnboardingHaptics()
     val density = LocalDensity.current
     val context = LocalContext.current
-    val sharedMapPreviewCache = remember { mutableStateMapOf<Pair<MapStyle, RouteColorPalette>, Bitmap>() }
+    val sharedMapPreviewCache = remember { mutableStateMapOf<OnboardingMapPreviewKey, Bitmap>() }
 
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
     var isValidated by rememberSaveable { mutableStateOf(false) }
@@ -156,8 +159,9 @@ internal fun ToBusOnboardingScreen(
         onEnsureLineCatalogLoaded()
     }
 
-    // Pre-warm Step 2 Turin map previews immediately during Steps 0..1 so Step 2 opens instantaneously
-    LaunchedEffect(effectiveMapStyle, uiState.settings.routeColorPalette, density.density) {
+    // Pre-warm Step 2 Turin map previews starting from Step 1 (keeping Step 0 100% idle for cold-start)
+    LaunchedEffect(currentStep >= 1, effectiveMapStyle, uiState.settings.routeColorPalette, density.density) {
+        if (currentStep < 1) return@LaunchedEffect
         val warmWidthPx = with(density) { 360.dp.toPx().toInt() }.coerceIn(360, 960)
         val warmHeightPx = with(density) { 178.dp.toPx().toInt() }.coerceIn(220, 640)
         warmOnboardingMapPreviewCache(
@@ -173,16 +177,20 @@ internal fun ToBusOnboardingScreen(
 
     LaunchedEffect(isValidated, isReducedMotion) {
         if (isValidated) {
+            onMarkOnboardingCompleted()
             delay(if (isReducedMotion) 260L else 1_350L)
             onFinishOnboarding()
         }
     }
 
-    BackHandler(enabled = !isValidated) {
-        if (currentStep > 0) {
-            currentStep -= 1
-        } else {
-            onSkipOnboarding()
+    BackHandler(enabled = true) {
+        if (!isValidated) {
+            if (currentStep > 0) {
+                haptics.playStepTransition(forward = false)
+                currentStep -= 1
+            } else {
+                onSkipOnboarding()
+            }
         }
     }
 
@@ -364,7 +372,7 @@ internal fun ToBusOnboardingScreen(
                             animationSpec = if (isReducedMotion) snap() else tween(220),
                             label = "compact_top_padding",
                         )
-                        val isCompactScrollEnabled = currentStep != 5 || compactScrollState.maxValue > 0 && this@BoxWithConstraints.maxHeight < 580.dp
+                        val isCompactScrollEnabled = currentStep != 5 || compactScrollState.maxValue > 0
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -788,6 +796,12 @@ private fun OnboardingPrimaryCtaBar(
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(110)) },
             label = "onboarding_cta_label",
         ) { (text, done) ->
+            val isDarkSurface = ToBusThemeTokens.isDarkSurface
+            val expressiveTextColor = when {
+                done && isDarkSurface -> Color(0xFF062016)
+                done -> Color.White
+                else -> colorScheme.onPrimary
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -799,22 +813,14 @@ private fun OnboardingPrimaryCtaBar(
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                     ),
-                    color = if (isExpressive) {
-                        if (done) Color.White else colorScheme.onPrimary
-                    } else {
-                        TextHero
-                    },
+                    color = if (isExpressive) expressiveTextColor else TextHero,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Icon(
                     imageVector = if (done) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
-                    tint = if (isExpressive) {
-                        if (done) Color.White else colorScheme.onPrimary
-                    } else {
-                        activeFill
-                    },
+                    tint = if (isExpressive) expressiveTextColor else activeFill,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -832,7 +838,7 @@ private fun OnboardingContinuousHeroStage(
     uiState: ToBusUiState,
     effectiveMapStyle: MapStyle,
     effectiveMapIsDark: Boolean,
-    sharedMapPreviewCache: MutableMap<Pair<MapStyle, RouteColorPalette>, Bitmap>,
+    sharedMapPreviewCache: MutableMap<OnboardingMapPreviewKey, Bitmap>,
     isValidated: Boolean,
     isReducedMotion: Boolean,
     isWidePane: Boolean,
@@ -891,15 +897,22 @@ private fun OnboardingContinuousHeroStage(
             animationSpec = if (isReducedMotion) snap() else tween(220),
             label = "continuous_pass_alpha",
         )
-        // Clip line sits well inside the upper hood behind the glowing scanner lip (43dp),
-        // with the recessed throat below it so the narrower pass (18dp side inset < 12dp jaw cheeks) slides straight inside the mouth.
+
+        val defaultUpperPx = with(density) { 54.dp.roundToPx() }
+        var upperCasingHeightPx by remember { mutableIntStateOf(defaultUpperPx) }
+        val measuredUpperDp = with(density) { upperCasingHeightPx.toDp() }
+        val backplateTopOffsetPx = (upperCasingHeightPx - with(density) { 6.dp.roundToPx() }).coerceAtLeast(0)
+
         val validatorClipTopPad by animateDpAsState(
-            targetValue = if (isValidatorStep) 43.dp else 0.dp,
-            animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.80f, stiffness = 290f),
+            targetValue = if (isValidatorStep) (measuredUpperDp - 4.dp).coerceAtLeast(0.dp) else 0.dp,
+            animationSpec = if (isReducedMotion) snap() else spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = 290f,
+            ),
             label = "validator_clip_top_pad",
         )
         val validatorPassTopGap by animateDpAsState(
-            targetValue = if (isValidatorStep) 29.dp else 0.dp,
+            targetValue = if (isValidatorStep) 28.dp else 0.dp,
             animationSpec = if (isReducedMotion) snap() else tween(220),
             label = "validator_pass_top_gap",
         )
@@ -918,7 +931,7 @@ private fun OnboardingContinuousHeroStage(
                 exit = fadeOut(tween(120)),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 40.dp)
+                    .offset { IntOffset(0, backplateTopOffsetPx) }
                     .zIndex(0f),
             ) {
                 Box(
@@ -962,6 +975,7 @@ private fun OnboardingContinuousHeroStage(
                     OnboardingValidatorHousingBlock(
                         controller = validatorController,
                         isReducedMotion = isReducedMotion,
+                        onUpperCasingHeightChanged = { upperCasingHeightPx = it },
                     )
                 }
             }
@@ -973,16 +987,15 @@ private fun OnboardingContinuousHeroStage(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Single continuous boarding pass container across ALL Steps 0..5.
-                // Top padding smoothly lowers the clip edge to y=46dp (under the front scanner lip) on Step 5.
+                // Top padding smoothly lowers the clip edge to just inside the front scanner lip on Step 5.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = validatorClipTopPad)
+                        .padding(top = validatorClipTopPad.coerceAtLeast(0.dp))
                         .then(if (isValidatorStep) Modifier.clip(ClipAboveTopShape) else Modifier)
-                        .padding(top = validatorPassTopGap),
+                        .padding(top = validatorPassTopGap.coerceAtLeast(0.dp)),
                     contentAlignment = if (isWidePane) Alignment.Center else Alignment.CenterStart,
                 ) {
-                    val tension = if (isValidatorStep) validatorController.resistanceTension else 0f
                     TurinBoardingPassCard(
                         visualStyle = uiState.settings.appVisualStyle,
                         routePalette = uiState.settings.routeColorPalette,
@@ -994,16 +1007,17 @@ private fun OnboardingContinuousHeroStage(
                         isValidated = validatorController.showStamp || isValidated,
                         enableTouchTilt = isPassFocused,
                         isTucked = !isCenteredCard,
-                        insertProgress = if (isValidatorStep) validatorController.progress else 0f,
+                        insertProgressProvider = { if (isValidatorStep) validatorController.progress else 0f },
                         pulseAccent = ticketPulseAccent,
                         pulseSeq = ticketPulseSeq,
                         haptics = haptics,
                         modifier = Modifier
                             .then(if (isWidePane) Modifier.widthIn(max = 420.dp) else Modifier.fillMaxWidth())
-                            .padding(horizontal = validatorPassSideInset)
+                            .padding(horizontal = validatorPassSideInset.coerceAtLeast(0.dp))
                             .zIndex(if (isCenteredCard) 2f else 0f)
                             .then(if (isValidatorStep) validatorController.dragModifier else Modifier)
                             .graphicsLayer {
+                                val tension = if (isValidatorStep) validatorController.resistanceTension else 0f
                                 val stretchScaleX = if (!isReducedMotion && tension > 0.005f) 1f - tension * 0.028f else 1f
                                 val stretchScaleY = if (!isReducedMotion && tension > 0.005f) 1f + tension * 0.032f else 1f
                                 translationX = passTx

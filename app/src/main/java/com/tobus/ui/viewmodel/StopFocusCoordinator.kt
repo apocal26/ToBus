@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Coordinates stop search, stop selection, real-time stop arrivals loading,
@@ -40,9 +41,9 @@ internal class StopFocusCoordinator(
     private var reconcileStopJob: Job? = null
     private var focusArrivalJob: Job? = null
     private var stopSearchJob: Job? = null
-    private var stopSearchSeq: Long = 0L
-    private var stopArrivalsSeq: Long = 0L
-    private var lastLiveReconcileAtMillis: Long = 0L
+    private val stopSearchSeq = AtomicLong(0L)
+    private val stopArrivalsSeq = AtomicLong(0L)
+    private val lastLiveReconcileAtMillis = AtomicLong(0L)
     private var returnStopAfterBus: TransitStop? = null
     private var returnStopArrivalsSnapshot: List<StopArrival> = emptyList()
     private var returnStopZoom: Double = 15.6
@@ -299,7 +300,7 @@ internal class StopFocusCoordinator(
         filterMode: GtfsStaticScheduleAndSearch.StopSearchFilterMode =
             GtfsStaticScheduleAndSearch.StopSearchFilterMode.ALL,
     ) {
-        val seq = ++stopSearchSeq
+        val seq = stopSearchSeq.incrementAndGet()
         stopSearchJob?.cancel()
         stopSearchJob = scope.launch {
             try {
@@ -335,7 +336,7 @@ internal class StopFocusCoordinator(
                 }
                 syncLinePickerState()
             } finally {
-                if (stopSearchSeq == seq && uiState.value.isLoadingStopIndex) {
+                if (stopSearchSeq.get() == seq && uiState.value.isLoadingStopIndex) {
                     uiState.update { it.copy(isLoadingStopIndex = false) }
                     syncLinePickerState()
                 }
@@ -380,7 +381,7 @@ internal class StopFocusCoordinator(
         val line = uiState.value.settings.selectedLine
         val liveVehicles = uiState.value.lineVehicles
         val routePatterns = uiState.value.routePatterns
-        val seq = ++stopArrivalsSeq
+        val seq = stopArrivalsSeq.incrementAndGet()
         stopArrivalsJob?.cancel()
         stopArrivalsJob = scope.launch {
             try {
@@ -419,7 +420,7 @@ internal class StopFocusCoordinator(
                     }
                 }
             } finally {
-                if (stopArrivalsSeq == seq && uiState.value.isLoadingStopArrivals) {
+                if (stopArrivalsSeq.get() == seq && uiState.value.isLoadingStopArrivals) {
                     uiState.update { it.copy(isLoadingStopArrivals = false) }
                 }
             }
@@ -434,13 +435,14 @@ internal class StopFocusCoordinator(
         val state = uiState.value
         val stop = state.selectedStop ?: return
         if (state.isLoadingStopArrivals) return
-        if ((nowMillis - lastLiveReconcileAtMillis) < 2_000L) return
-        lastLiveReconcileAtMillis = nowMillis
+        val prevReconcile = lastLiveReconcileAtMillis.get()
+        if ((nowMillis - prevReconcile) < 2_000L) return
+        if (!lastLiveReconcileAtMillis.compareAndSet(prevReconcile, nowMillis)) return
 
         val line = state.settings.selectedLine
         val liveVehicles = state.lineVehicles
         val routePatterns = state.routePatterns
-        val seqAtStart = stopArrivalsSeq
+        val seqAtStart = stopArrivalsSeq.get()
         reconcileStopJob?.cancel()
         reconcileStopJob = scope.launch {
             val reconciled = withContext(Dispatchers.Default) {
@@ -452,7 +454,7 @@ internal class StopFocusCoordinator(
                     nowMillis = nowMillis,
                 )
             } ?: return@launch
-            if (stopArrivalsSeq == seqAtStart && uiState.value.selectedStop?.stopId == stop.stopId) {
+            if (stopArrivalsSeq.get() == seqAtStart && uiState.value.selectedStop?.stopId == stop.stopId) {
                 uiState.update { current ->
                     if (current.selectedStop?.stopId != stop.stopId || current.stopArrivals == reconciled) {
                         current

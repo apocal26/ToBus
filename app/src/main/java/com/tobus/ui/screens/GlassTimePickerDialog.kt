@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,8 +100,8 @@ internal fun GlassTimePickerDialog(
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
     val clampedInit = initialMinuteOfDay.coerceIn(0, 1439)
-    var selectedHour by remember(clampedInit) { mutableIntStateOf(clampedInit / 60) }
-    var selectedMinute by remember(clampedInit) { mutableIntStateOf(clampedInit % 60) }
+    var selectedHour by rememberSaveable(clampedInit) { mutableIntStateOf(clampedInit / 60) }
+    var selectedMinute by rememberSaveable(clampedInit) { mutableIntStateOf(clampedInit % 60) }
 
     val hourListState = rememberLazyListState(initialFirstVisibleItemIndex = selectedHour)
     val minuteListState = rememberLazyListState(initialFirstVisibleItemIndex = selectedMinute)
@@ -337,9 +338,8 @@ internal fun GlassTimePickerDialog(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(38.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .liquidGlassSpecularPress(chipInt, tint = if (isSelected) secondaryAccent else Color.White),
+                                .heightIn(min = 38.dp)
+                                .clip(RoundedCornerShape(999.dp)),
                             shape = RoundedCornerShape(999.dp),
                             color = chipBg,
                             border = if (isExpressive) {
@@ -352,7 +352,13 @@ internal fun GlassTimePickerDialog(
                             },
                         ) {
                             Box(
-                                modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                                modifier = if (isExpressive) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                        .liquidGlassSpecularPress(chipInt, tint = if (isSelected) secondaryAccent else Color.White)
+                                },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -363,6 +369,8 @@ internal fun GlassTimePickerDialog(
                                     } else {
                                         if (isSelected) TextPrimary else TextSubtitle
                                     },
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -380,9 +388,8 @@ internal fun GlassTimePickerDialog(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .liquidGlassSpecularPress(cancelInt)
                         .glassInteractive(
                             interactionSource = cancelInt,
                             hapticKind = null,
@@ -394,7 +401,13 @@ internal fun GlassTimePickerDialog(
                     border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.TrackRimBrush),
                 ) {
                     Box(
-                        modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                        modifier = if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                .liquidGlassSpecularPress(cancelInt)
+                        },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -409,9 +422,8 @@ internal fun GlassTimePickerDialog(
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .liquidGlassSpecularPress(confirmInt, tint = primaryAccent)
                         .glassInteractive(
                             interactionSource = confirmInt,
                             hapticKind = LightHapticKind.SUCCESS,
@@ -424,7 +436,13 @@ internal fun GlassTimePickerDialog(
                     border = if (isExpressive) null else BorderStroke(0.95.dp, Color.White.copy(alpha = 0.40f)),
                 ) {
                     Box(
-                        modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
+                        modifier = if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                                .liquidGlassSpecularPress(confirmInt, tint = primaryAccent)
+                        },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -484,7 +502,7 @@ private fun WheelNumberColumn(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .glassInteractive(
                         interactionSource = itemInt,
                         hapticKind = LightHapticKind.WHEEL_TICK,

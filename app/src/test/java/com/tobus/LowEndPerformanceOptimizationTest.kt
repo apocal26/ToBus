@@ -143,9 +143,10 @@ class LowEndPerformanceOptimizationTest {
         assertEquals(listOf("4", "10", "15", "55"), withNewLine.map { it.lineCode })
         assertEquals(1, withNewLine.first { it.lineCode == "10" }.activeVehicleCount)
 
-        // Remove focused line when count drops to 0
+        // Keep focused line in catalog with count = 0 when count drops to 0
         val afterDrop = GttRealtimeRepository.updateLineSummariesForFocusLine(base, emptyList(), "15")
-        assertEquals(listOf("4", "55"), afterDrop.map { it.lineCode })
+        assertEquals(listOf("4", "15", "55"), afterDrop.map { it.lineCode })
+        assertEquals(0, afterDrop.first { it.lineCode == "15" }.activeVehicleCount)
     }
 
     @Test

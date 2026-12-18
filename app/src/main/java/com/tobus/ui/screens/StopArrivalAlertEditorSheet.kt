@@ -1,9 +1,15 @@
 package com.tobus.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -443,6 +449,7 @@ internal fun StopArrivalAlertEditorSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(lineRowShape)
+                            .glassInteractive(lineToggleInt) { isLineListExpanded = !isLineListExpanded }
                             .then(
                                 if (isExpressive) {
                                     Modifier.background(cs.surfaceContainerLowest, lineRowShape)
@@ -457,7 +464,6 @@ internal fun StopArrivalAlertEditorSheet(
                                         .liquidGlassSpecularPress(lineToggleInt, tint = primaryAccent)
                                 },
                             )
-                            .glassInteractive(lineToggleInt) { isLineListExpanded = !isLineListExpanded }
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                             .testTag("editor_line_selector"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -508,7 +514,11 @@ internal fun StopArrivalAlertEditorSheet(
                         )
                     }
 
-                    AnimatedVisibility(visible = isLineListExpanded) {
+                    AnimatedVisibility(
+                        visible = isLineListExpanded,
+                        enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                        exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                    ) {
                         AlertLineSearchSection(
                             lineSearchQuery = lineSearchQuery,
                             onLineSearchQueryChange = { lineSearchQuery = it },
@@ -535,7 +545,11 @@ internal fun StopArrivalAlertEditorSheet(
                     }
 
                     // Direction & Stop selector (shown once a line is chosen)
-                    AnimatedVisibility(visible = selectedLine.isNotEmpty()) {
+                    AnimatedVisibility(
+                        visible = selectedLine.isNotEmpty(),
+                        enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                        exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                    ) {
                         Column(modifier = Modifier.padding(top = 14.dp)) {
                             if (isLoadingPatterns && directionOptions.isEmpty()) {
                                 Row(
@@ -774,6 +788,13 @@ internal fun StopArrivalAlertEditorSheet(
                                                     .fillMaxWidth()
                                                     .heightIn(min = if (isExpressive) 48.dp else 40.dp)
                                                     .clip(rowShape)
+                                                    .glassInteractive(stInt, hapticKind = LightHapticKind.SWITCH_STOP) {
+                                                        selectedStop = st
+                                                        selectedTerminus = directionOptions
+                                                            .firstOrNull { it.first == selectedDirectionId }
+                                                            ?.second?.terminusName()
+                                                        validationError = null
+                                                    }
                                                     .then(
                                                         if (isExpressive) {
                                                             Modifier.background(
@@ -799,13 +820,6 @@ internal fun StopArrivalAlertEditorSheet(
                                                                 .liquidGlassSpecularPress(stInt, tint = primaryAccent)
                                                         },
                                                     )
-                                                    .glassInteractive(stInt, hapticKind = LightHapticKind.SWITCH_STOP) {
-                                                        selectedStop = st
-                                                        selectedTerminus = directionOptions
-                                                            .firstOrNull { it.first == selectedDirectionId }
-                                                            ?.second?.terminusName()
-                                                        validationError = null
-                                                    }
                                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                                     .testTag("editor_stop_row_${st.stopCode}"),
                                                 verticalAlignment = Alignment.CenterVertically,

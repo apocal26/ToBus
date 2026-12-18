@@ -472,4 +472,41 @@ class ToBusConfigBackupCodecTest {
         assertNotNull(preservedWidget)
         assertEquals(widgetConfig, preservedWidget)
     }
+
+    @Test
+    fun hasCompletedOnboardingRoundTripsAndDefaultsTrueForLegacyBackups() {
+        val nowMillis = 1_760_000_000_000L
+
+        val jsonFalse = ToBusConfigBackupCodec.encodeToJson(
+            settings = UserWidgetSettings(selectedLine = "4", hasCompletedOnboarding = false),
+            favoriteStops = emptyList(),
+            favoriteLines = emptyList(),
+            stopArrivalAlertRules = emptyList(),
+            nowMillis = nowMillis,
+        )
+        val parsedFalse = ToBusConfigBackupCodec.parseFromJson(jsonFalse, nowMillis = nowMillis).getOrThrow()
+        assertFalse(parsedFalse.settings.hasCompletedOnboarding)
+
+        val jsonTrue = ToBusConfigBackupCodec.encodeToJson(
+            settings = UserWidgetSettings(selectedLine = "4", hasCompletedOnboarding = true),
+            favoriteStops = emptyList(),
+            favoriteLines = emptyList(),
+            stopArrivalAlertRules = emptyList(),
+            nowMillis = nowMillis,
+        )
+        val parsedTrue = ToBusConfigBackupCodec.parseFromJson(jsonTrue, nowMillis = nowMillis).getOrThrow()
+        assertTrue(parsedTrue.settings.hasCompletedOnboarding)
+
+        val legacyJsonWithoutField = """
+            {
+              "schemaVersion": 1,
+              "app": "ToBus",
+              "settings": {
+                "selectedLine": "15"
+              }
+            }
+        """.trimIndent()
+        val parsedLegacy = ToBusConfigBackupCodec.parseFromJson(legacyJsonWithoutField, nowMillis = nowMillis).getOrThrow()
+        assertTrue(parsedLegacy.settings.hasCompletedOnboarding)
+    }
 }

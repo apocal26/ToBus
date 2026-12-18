@@ -171,8 +171,8 @@ fun DynamicIslandMorphContainer(
         val targetSizeFlow = remember { MutableStateFlow<DynamicIslandTargetSize?>(null) }
         var sizeSettledTick by remember { mutableIntStateOf(0) }
 
-        LaunchedEffect(isExpanded, isReducedMotion) {
-            if (!isExpanded && dragOffsetY.value != 0f && !dragOffsetY.isRunning) {
+        LaunchedEffect(isExpanded, isReducedMotion, hideShellWhenCollapsed) {
+            if (!isExpanded && !hideShellWhenCollapsed && dragOffsetY.value != 0f && !dragOffsetY.isRunning) {
                 if (isReducedMotion) {
                     dragOffsetY.snapTo(0f)
                 } else {
@@ -537,16 +537,30 @@ fun DynamicIslandMorphContainer(
                                 performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
                                 latestOnSwipeDismiss?.invoke()
                             }
-                            val settleSpec = if (shouldDismiss) {
-                                spring<Float>(dampingRatio = 0.90f, stiffness = 360f)
+                            if (hideShellWhenCollapsed && shouldDismiss) {
+                                val exitTargetY = maxOf(dragged + 48f, dismissThresholdPx * 1.15f)
+                                scope.launch {
+                                    if (isReducedMotion) {
+                                        dragOffsetY.snapTo(exitTargetY)
+                                    } else {
+                                        dragOffsetY.animateTo(
+                                            targetValue = exitTargetY,
+                                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                                        )
+                                    }
+                                }
                             } else {
-                                spring<Float>(dampingRatio = 0.82f, stiffness = 430f)
-                            }
-                            scope.launch {
-                                if (isReducedMotion) {
-                                    dragOffsetY.snapTo(0f)
+                                val settleSpec = if (shouldDismiss) {
+                                    spring<Float>(dampingRatio = 0.90f, stiffness = 360f)
                                 } else {
-                                    dragOffsetY.animateTo(0f, animationSpec = settleSpec)
+                                    spring<Float>(dampingRatio = 0.82f, stiffness = 430f)
+                                }
+                                scope.launch {
+                                    if (isReducedMotion) {
+                                        dragOffsetY.snapTo(0f)
+                                    } else {
+                                        dragOffsetY.animateTo(0f, animationSpec = settleSpec)
+                                    }
                                 }
                             }
                         },
@@ -673,20 +687,37 @@ fun DynamicIslandMorphContainer(
                         CompositionLocalProvider(LocalDynamicIslandHeaderDragModifier provides swipeDragModifier) {
                             if (onSwipeDismiss != null) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
-                                    val glassHandleWidth by animateDpAsState(
-                                        targetValue = if (isDraggingHandle) 48.dp else 36.dp,
-                                        animationSpec = liquidGlassFastSpec(),
-                                        label = "island_glass_handle_width",
-                                    )
-                                    val glassHandleColor by animateColorAsState(
-                                        targetValue = when {
-                                            isDraggingHandle -> Color.White.copy(alpha = 0.78f)
-                                            isLightBasemap -> Color.White.copy(alpha = 0.46f)
-                                            else -> Color.White.copy(alpha = 0.34f)
-                                        },
-                                        animationSpec = liquidGlassEffectsSpec(160),
-                                        label = "island_glass_handle_color",
-                                    )
+                                    val handleWidth: Dp
+                                    val handleColor: Color
+                                    if (isExpressive) {
+                                        handleWidth = 40.dp
+                                        handleColor = if (accentTint != null) {
+                                            lerp(
+                                                colorScheme.onSurfaceVariant,
+                                                sheenTintColor,
+                                                0.58f,
+                                            ).copy(alpha = 0.72f)
+                                        } else {
+                                            colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                                        }
+                                    } else {
+                                        val glassHandleWidth by animateDpAsState(
+                                            targetValue = if (isDraggingHandle) 48.dp else 36.dp,
+                                            animationSpec = if (isReducedMotion) snap() else liquidGlassFastSpec(),
+                                            label = "island_glass_handle_width",
+                                        )
+                                        val glassHandleColor by animateColorAsState(
+                                            targetValue = when {
+                                                isDraggingHandle -> Color.White.copy(alpha = 0.78f)
+                                                isLightBasemap -> Color.White.copy(alpha = 0.46f)
+                                                else -> Color.White.copy(alpha = 0.34f)
+                                            },
+                                            animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(160),
+                                            label = "island_glass_handle_color",
+                                        )
+                                        handleWidth = glassHandleWidth
+                                        handleColor = glassHandleColor
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -696,22 +727,10 @@ fun DynamicIslandMorphContainer(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .width(if (isExpressive) 40.dp else glassHandleWidth)
+                                                .width(handleWidth)
                                                 .height(4.dp)
                                                 .background(
-                                                    color = if (isExpressive) {
-                                                        if (accentTint != null) {
-                                                            lerp(
-                                                                colorScheme.onSurfaceVariant,
-                                                                sheenTintColor,
-                                                                0.58f,
-                                                            ).copy(alpha = 0.72f)
-                                                        } else {
-                                                            colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
-                                                        }
-                                                    } else {
-                                                        glassHandleColor
-                                                    },
+                                                    color = handleColor,
                                                     shape = CircleShape,
                                                 ),
                                         )

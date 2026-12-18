@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.LiveBusMatchResult
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrival
@@ -14,11 +15,14 @@ import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.ToBusDiagnosticsLog
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -196,10 +200,30 @@ object StopArrivalAlertEngine {
                 lastBaselineAtMillis = System.currentTimeMillis()
             }
 
-            val svcNow = System.currentTimeMillis()
-            val svcMato = extraMatoVehicles.ifEmpty {
-                StopArrivalLiveTrackingService.currentServiceMatoVehicles(svcNow)
+            val extraLineMatoVehicles = if (!reuseFreshBaseline &&
+                targetLines.size > 1 &&
+                (settings.dataSourceMode == DataSourceMode.MATO_LIVE ||
+                    snapResult?.getOrNull()?.healthyOfficialGtfsOnline != true)
+            ) {
+                coroutineScope {
+                    targetLines.drop(1).map { extraLine ->
+                        async {
+                            withTimeoutOrNull(4_500L) {
+                                runSuspendCatching {
+                                    repo.fetchLiveVehiclesForSingleLine(extraLine)
+                                }.getOrDefault(emptyList())
+                            }.orEmpty()
+                        }
+                    }.flatMap { it.await() }
+                }
+            } else {
+                emptyList()
             }
+
+            val svcNow = System.currentTimeMillis()
+            val svcMato = (extraMatoVehicles.ifEmpty {
+                StopArrivalLiveTrackingService.currentServiceMatoVehicles(svcNow)
+            } + extraLineMatoVehicles).distinctBy { "${it.lineCode}:${it.vehicleId}" }
             val svcRetained = extraMatoRetained.ifEmpty {
                 StopArrivalLiveTrackingService.currentServiceMatoRetained(svcNow)
             }

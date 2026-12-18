@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -58,6 +60,7 @@ import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.ui.components.CreditsAndLicensesDialog
 import com.tobus.ui.components.InteractiveTurinMap
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.LightMapScrimBottom
 import com.tobus.ui.theme.LightMapScrimTop
@@ -714,10 +717,11 @@ fun MapScreen(
                 )
             }
 
+            val isReducedMotionWide = LocalToBusReducedMotion.current
             AnimatedVisibility(
                 visible = isForegroundActive && !showStartupOverlay,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(110)),
+                enter = if (isReducedMotionWide) EnterTransition.None else fadeIn(tween(180)),
+                exit = if (isReducedMotionWide) ExitTransition.None else fadeOut(tween(110)),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
@@ -732,12 +736,21 @@ fun MapScreen(
             // Smartphone Compact Layout:
             // - Inspector cards morph directly out of FloatingGlassBottomBar (in MainActivity / CompactDynamicIslandDockAndInspector).
             // - Active bus chips float above the dock bar and tuck cleanly down out of the way as the Dynamic Island expands.
+            val isReducedMotionCompact = LocalToBusReducedMotion.current
             AnimatedVisibility(
                 visible = !isInspectingCard,
-                enter = fadeIn(tween(180, delayMillis = 210)) +
-                    slideInVertically(tween(200, delayMillis = 210, easing = FastOutSlowInEasing)) { it / 3 },
-                exit = fadeOut(tween(100)) +
-                    slideOutVertically(tween(130, easing = FastOutSlowInEasing)) { it / 3 },
+                enter = if (isReducedMotionCompact) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(tween(180, delayMillis = 210)) +
+                        slideInVertically(tween(200, delayMillis = 210, easing = FastOutSlowInEasing)) { it / 3 }
+                },
+                exit = if (isReducedMotionCompact) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(100)) +
+                        slideOutVertically(tween(130, easing = FastOutSlowInEasing)) { it / 3 }
+                },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -776,8 +789,8 @@ fun MapScreen(
                 }
                 AnimatedVisibility(
                     visible = !isInspectingCard,
-                    enter = fadeIn(tween(180, delayMillis = 90)),
-                    exit = fadeOut(tween(110)),
+                    enter = if (isReducedMotionCompact) EnterTransition.None else fadeIn(tween(180, delayMillis = 90)),
+                    exit = if (isReducedMotionCompact) ExitTransition.None else fadeOut(tween(110)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     val compactCardModifier = Modifier
@@ -810,8 +823,8 @@ fun MapScreen(
 
             AnimatedVisibility(
                 visible = !isInspectingCard && isForegroundActive && !showStartupOverlay,
-                enter = fadeIn(tween(180, delayMillis = 105)),
-                exit = fadeOut(tween(100)),
+                enter = if (isReducedMotionCompact) EnterTransition.None else fadeIn(tween(180, delayMillis = 105)),
+                exit = if (isReducedMotionCompact) ExitTransition.None else fadeOut(tween(100)),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
@@ -827,12 +840,21 @@ fun MapScreen(
             }
         }
 
+        val isReducedMotionOverlay = LocalToBusReducedMotion.current
         AnimatedVisibility(
             visible = showStartupOverlay,
-            enter = fadeIn(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
-                scaleIn(initialScale = 0.97f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)) +
-                scaleOut(targetScale = 1.02f, animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)),
+            enter = if (isReducedMotionOverlay) {
+                EnterTransition.None
+            } else {
+                fadeIn(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 0.97f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+            },
+            exit = if (isReducedMotionOverlay) {
+                ExitTransition.None
+            } else {
+                fadeOut(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)) +
+                    scaleOut(targetScale = 1.02f, animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing))
+            },
             modifier = Modifier.fillMaxSize(),
         ) {
             StartupGlassLoadingOverlay(

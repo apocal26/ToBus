@@ -2,9 +2,12 @@ package com.tobus.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -134,7 +137,7 @@ internal fun StopSearchTabletMasterDetailContent(
 
     val bottomInsetPad by animateDpAsState(
         targetValue = if (isImeVisible) 10.dp else 22.dp,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+        animationSpec = if (styleCache.isReducedMotion) snap() else spring(dampingRatio = 0.88f, stiffness = 420f),
         label = "tablet_stops_bottom_pad",
     )
     val showTopDiscovery = showDiscoverySections && !isImeVisible &&
@@ -147,8 +150,8 @@ internal fun StopSearchTabletMasterDetailContent(
         // when the software keyboard opens so landscape tablet typing keeps spacious results.
         AnimatedVisibility(
             visible = showTopDiscovery,
-            enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
-            exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
+            enter = if (styleCache.isReducedMotion) EnterTransition.None else expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
+            exit = if (styleCache.isReducedMotion) ExitTransition.None else shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (recentSearchedStops.isNotEmpty()) {
@@ -206,8 +209,8 @@ internal fun StopSearchTabletMasterDetailContent(
 
             AnimatedVisibility(
                 visible = !isImeVisible,
-                enter = expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
-                exit = shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
+                enter = if (styleCache.isReducedMotion) EnterTransition.None else expandVertically(animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)) + fadeIn(tween(150)),
+                exit = if (styleCache.isReducedMotion) ExitTransition.None else shrinkVertically(animationSpec = spring(dampingRatio = 0.92f, stiffness = 500f)) + fadeOut(tween(100)),
             ) {
                 Row(
                     modifier = Modifier
@@ -307,16 +310,20 @@ internal fun StopSearchTabletMasterDetailContent(
                             targetState = activeHub,
                             modifier = Modifier.fillMaxWidth(),
                             transitionSpec = {
-                                (fadeIn(animationSpec = tween(165)) +
-                                    slideInVertically(
-                                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
-                                    ) { it / 28 })
-                                    .togetherWith(fadeOut(animationSpec = tween(105)))
-                                    .using(
-                                        SizeTransform(clip = false) { _, _ ->
-                                            spring(dampingRatio = 0.86f, stiffness = 420f)
-                                        },
-                                    )
+                                if (styleCache.isReducedMotion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (fadeIn(animationSpec = tween(165)) +
+                                        slideInVertically(
+                                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                                        ) { it / 28 })
+                                        .togetherWith(fadeOut(animationSpec = tween(105)))
+                                        .using(
+                                            SizeTransform(clip = false) { _, _ ->
+                                                spring(dampingRatio = 0.86f, stiffness = 420f)
+                                            },
+                                        )
+                                }
                             },
                             contentKey = { it.groupKey },
                             label = "tablet_hub_inspector_swap",
@@ -372,7 +379,13 @@ private fun StopHubTabletInspectorPanel(
 
     Column(
         modifier = modifier
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f))
+            .then(
+                if (styleCache.isReducedMotion) {
+                    Modifier
+                } else {
+                    Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f))
+                },
+            )
             .clip(InspectorPaneShape)
             .cachedGlassCardSurface(
                 shape = InspectorPaneShape,

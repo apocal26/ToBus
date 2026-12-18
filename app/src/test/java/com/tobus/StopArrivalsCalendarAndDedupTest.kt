@@ -1853,4 +1853,100 @@ class StopArrivalsCalendarAndDedupTest {
         )
         assertEquals("Imminent +3m Palina Live with bus ready at nearby origin capolinea must survive", 1, nearOriginDeparture.size)
     }
+
+    @Test
+    fun dstSpringForwardAndFallBackPreserveExactArrivalEpochsForPalinaAndStaticGtfs() {
+        val rome = TimeZone.getTimeZone("Europe/Rome")
+        fun romeEpochSeconds(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+            Calendar.getInstance(rome).apply {
+                set(year, month, day, hour, minute, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis / 1000L
+
+        // Last Sunday of March 2026 (DST starts 02:00 -> 03:00, 23h day) and
+        // Last Sunday of October 2026 (DST ends 03:00 -> 02:00, 25h day).
+        val dstTestCases = listOf(
+            Triple(Calendar.MARCH, 29, "20260329"),
+            Triple(Calendar.OCTOBER, 25, "20261025"),
+        )
+        val hours = listOf(10, 18)
+
+        for ((month, day, gtfsDate) in dstTestCases) {
+            val zipFile = File.createTempFile("gtt_dst_${gtfsDate}_", ".zip")
+            try {
+                ZipOutputStream(zipFile.outputStream()).use { zos ->
+                    fun putEntry(name: String, content: String) {
+                        zos.putNextEntry(ZipEntry(name))
+                        zos.write(content.toByteArray(Charsets.UTF_8))
+                        zos.closeEntry()
+                    }
+                    putEntry(
+                        "calendar.txt",
+                        """
+                        service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+                        SUN,0,0,0,0,0,0,1,20260101,20261231
+                        """.trimIndent(),
+                    )
+                    putEntry(
+                        "routes.txt",
+                        """
+                        route_id,route_short_name,route_long_name
+                        12U,12,Linea 12
+                        """.trimIndent(),
+                    )
+                    putEntry(
+                        "trips.txt",
+                        """
+                        route_id,service_id,trip_id,trip_headsign,direction_id
+                        12U,SUN,T_MORNING,Porta Nuova,1
+                        12U,SUN,T_EVENING,Porta Nuova,1
+                        """.trimIndent(),
+                    )
+                    putEntry(
+                        "stop_times.txt",
+                        """
+                        trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type
+                        T_MORNING,10:15:00,10:15:00,317,10,0
+                        T_EVENING,18:15:00,18:15:00,317,10,0
+                        """.trimIndent(),
+                    )
+                }
+
+                for (hour in hours) {
+                    val nowMillis = romeEpochSeconds(2026, month, day, hour, 0) * 1000L
+                    val expectedEpoch = romeEpochSeconds(2026, month, day, hour, 15)
+                    val hhStr = "%02d".format(hour)
+
+                    val palinaJson = """
+                        [
+                          {
+                            "Linea": "12",
+                            "Direzione": "Porta Nuova",
+                            "PassaggiRT": ["$hhStr:15"],
+                            "Passaggi": ["$hhStr:30"]
+                          }
+                        ]
+                    """.trimIndent()
+                    val palinaArrivals = com.tobus.data.network.GttStopArrivalsParser.parseGttPalinaJson(
+                        jsonText = palinaJson,
+                        nowMillis = nowMillis,
+                    )
+                    assertEquals("Palina must return 2 arrivals at $gtfsDate $hhStr:00", 2, palinaArrivals.size)
+                    assertEquals(expectedEpoch, palinaArrivals[0].arrivalEpochSeconds)
+                    assertEquals(romeEpochSeconds(2026, month, day, hour, 30), palinaArrivals[1].arrivalEpochSeconds)
+
+                    val staticArrivals = GttStaticRouteStore.extractScheduledArrivalsFromZip(
+                        zipFile = zipFile,
+                        stopId = "317",
+                        preferredLine = "12",
+                        nowMillis = nowMillis,
+                    )
+                    assertEquals("GTFS static must return 1 arrival at $gtfsDate $hhStr:00", 1, staticArrivals.size)
+                    assertEquals(expectedEpoch, staticArrivals.single().arrivalEpochSeconds)
+                }
+            } finally {
+                zipFile.delete()
+            }
+        }
+    }
 }

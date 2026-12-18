@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -120,6 +121,7 @@ internal class AlertNotificationsCoordinator(
                 statusToast = tr("Fermata rimossa dai preferiti", "Stop removed from favorites"),
             )
         }
+        syncLinePickerState()
         widgetCoordinator.regenerateWidgetPreview()
         widgetCoordinator.refreshStopWidgetPreview()
         widgetCoordinator.requestWidgetUpdatesAsync(includeMap = true, includeStops = true)
@@ -133,7 +135,7 @@ internal class AlertNotificationsCoordinator(
         }
     }
 
-    fun toggleFavoriteLine(lineCode: String) {
+    fun toggleFavoriteLine(lineCode: String, showToast: Boolean = true) {
         val raw = lineCode.trim().uppercase().ifBlank { return }
         val cleaned = GtfsRtProtobufParser.normalizeGttLineCode(raw)
             .takeIf { it.isNotBlank() && it != "?" } ?: raw
@@ -142,7 +144,9 @@ internal class AlertNotificationsCoordinator(
         uiState.update {
             it.copy(
                 favoriteLines = updated,
-                statusToast = if (added) {
+                statusToast = if (!showToast) {
+                    it.statusToast
+                } else if (added) {
                     tr("Linea $cleaned aggiunta ai preferiti", "Line $cleaned added to favorites")
                 } else {
                     tr("Linea $cleaned rimossa dai preferiti", "Line $cleaned removed from favorites")
@@ -379,25 +383,25 @@ internal class AlertNotificationsCoordinator(
         }
 
     fun saveStopArrivalAlertRule(rule: StopArrivalAlertRule) {
-        val updated = preferences.upsertStopArrivalAlertRule(rule)
-        uiState.update {
-            it.copy(
-                stopArrivalAlertRules = updated,
-                statusToast = tr(
-                    "Avviso salvato · Linea ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
-                    "Alert saved · Line ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
-                ),
-            )
-        }
         scope.launch(Dispatchers.IO) {
+            val updated = preferences.upsertStopArrivalAlertRule(rule)
+            uiState.update {
+                it.copy(
+                    stopArrivalAlertRules = updated,
+                    statusToast = tr(
+                        "Avviso salvato · Linea ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
+                        "Alert saved · Line ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
+                    ),
+                )
+            }
             StopArrivalAlertScheduler.syncSchedule(appContext)
         }
     }
 
     fun toggleStopArrivalAlertRule(ruleId: String, enabled: Boolean) {
-        val updated = preferences.setStopArrivalAlertRuleEnabled(ruleId, enabled)
-        uiState.update { it.copy(stopArrivalAlertRules = updated) }
         scope.launch(Dispatchers.IO) {
+            val updated = preferences.setStopArrivalAlertRuleEnabled(ruleId, enabled)
+            uiState.update { it.copy(stopArrivalAlertRules = updated) }
             if (!enabled) {
                 StopArrivalAlertEngine.stopRuleTracking(
                     context = appContext,
@@ -493,7 +497,8 @@ internal class AlertNotificationsCoordinator(
             } else if (explicitStartEpochMillis != null && explicitStartEpochMillis > nowMillis + 15_000L) {
                 explicitStartEpochMillis
             } else {
-                val fallbackMinute = Calendar.getInstance().let { cal ->
+                val romeTz = TimeZone.getTimeZone("Europe/Rome")
+                val fallbackMinute = Calendar.getInstance(romeTz).let { cal ->
                     cal.timeInMillis = nowMillis + 15L * 60L * 1000L
                     cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
                 }
@@ -546,8 +551,9 @@ internal class AlertNotificationsCoordinator(
                     "Quick alert active · Line $cleanLine (≤ $clampedLead min)",
                 )
             } else {
-                val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
-                val startCal = Calendar.getInstance().apply { timeInMillis = startEpochMillis }
+                val romeTz = TimeZone.getTimeZone("Europe/Rome")
+                val nowCal = Calendar.getInstance(romeTz).apply { timeInMillis = nowMillis }
+                val startCal = Calendar.getInstance(romeTz).apply { timeInMillis = startEpochMillis }
                 val timeLabel = TimeWindow.formatMinuteOfDay(
                     startCal.get(Calendar.HOUR_OF_DAY) * 60 + startCal.get(Calendar.MINUTE),
                 )

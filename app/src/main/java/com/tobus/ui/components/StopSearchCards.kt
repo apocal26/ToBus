@@ -695,7 +695,13 @@ internal fun StopHubAccordionCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f))
+                    .then(
+                        if (styleCache.isReducedMotion) {
+                            Modifier
+                        } else {
+                            Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f))
+                        },
+                    )
                     .padding(bottom = 8.dp),
             ) {
                 Box(
@@ -809,15 +815,18 @@ internal fun HubInCardLineFilterRow(
                         role = Role.Button,
                         onClick = { onSelectLine(null) },
                     )
-                    .drawBehind {
+                    .drawWithCache {
                         val r = size.height * 0.5f
                         val corner = CornerRadius(r, r)
-                        drawRoundRect(color = allFill, cornerRadius = corner)
-                        drawRoundRect(
-                            color = allBorder,
-                            cornerRadius = corner,
-                            style = Stroke(width = 1.dp.toPx()),
-                        )
+                        val borderStroke = Stroke(width = 1.dp.toPx())
+                        onDrawBehind {
+                            drawRoundRect(color = allFill, cornerRadius = corner)
+                            drawRoundRect(
+                                color = allBorder,
+                                cornerRadius = corner,
+                                style = borderStroke,
+                            )
+                        }
                     }
                     .padding(horizontal = 10.dp, vertical = 5.dp)
                     .testTag("hub_line_filter_${hubGroupKey}_all"),
@@ -862,15 +871,18 @@ internal fun HubInCardLineFilterRow(
                         role = Role.Button,
                         onClick = { onSelectLine(chip.code) },
                     )
-                    .drawBehind {
+                    .drawWithCache {
                         val r = size.height * 0.5f
                         val corner = CornerRadius(r, r)
-                        drawRoundRect(color = pillFill, cornerRadius = corner)
-                        drawRoundRect(
-                            color = pillBorder,
-                            cornerRadius = corner,
-                            style = Stroke(width = 1.dp.toPx()),
-                        )
+                        val borderStroke = Stroke(width = 1.dp.toPx())
+                        onDrawBehind {
+                            drawRoundRect(color = pillFill, cornerRadius = corner)
+                            drawRoundRect(
+                                color = pillBorder,
+                                cornerRadius = corner,
+                                style = borderStroke,
+                            )
+                        }
                     }
                     .padding(horizontal = 10.dp, vertical = 5.dp)
                     .testTag("hub_line_filter_${hubGroupKey}_${chip.code}"),

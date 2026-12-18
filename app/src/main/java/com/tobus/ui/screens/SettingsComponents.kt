@@ -316,12 +316,21 @@ internal fun AppVisualStylePickerSection(
                                     )
                             },
                         )
-                        .liquidGlassSpecularPress(interaction, tint = if (isSelected) ToBusThemeTokens.primaryAccent else Color.White)
                         .glassInteractive(
                             interactionSource = interaction,
                             enableHoverScale = false,
                             hapticKind = LightHapticKind.TOGGLE_ON,
                         ) { onSelect(styleOption) }
+                        .then(
+                            if (isExpressiveActive) {
+                                Modifier
+                            } else {
+                                Modifier.liquidGlassSpecularPress(
+                                    interaction,
+                                    tint = if (isSelected) ToBusThemeTokens.primaryAccent else Color.White,
+                                )
+                            },
+                        )
                         .padding(10.dp)
                         .testTag("app_visual_style_${styleOption.id}"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -607,15 +616,16 @@ internal fun GlassToggleRow(
         return
     }
     val view = LocalView.current
+    val isReducedMotion = LocalToBusReducedMotion.current
     val interaction = remember { MutableInteractionSource() }
     val activeAccent by animateColorAsState(
         targetValue = if (checked) iconAccent else TextSubtitle,
-        animationSpec = liquidGlassEffectsSpec(190),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(190),
         label = "glass_toggle_icon_tint",
     )
     val iconFill by animateColorAsState(
         targetValue = if (checked) iconAccent.copy(alpha = 0.16f) else Color(0x13FFFFFF),
-        animationSpec = liquidGlassEffectsSpec(190),
+        animationSpec = if (isReducedMotion) snap() else liquidGlassEffectsSpec(190),
         label = "glass_toggle_icon_fill",
     )
     val checkedRim = remember(iconAccent) {
@@ -631,7 +641,6 @@ internal fun GlassToggleRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
-            .liquidGlassSpecularPress(interaction, tint = if (checked) iconAccent else Color.White, pressAlpha = 0.14f)
             .semantics(mergeDescendants = true) {}
             .toggleable(
                 value = checked,
@@ -646,6 +655,7 @@ internal fun GlassToggleRow(
                     onCheckedChange(next)
                 },
             )
+            .liquidGlassSpecularPress(interaction, tint = if (checked) iconAccent else Color.White, pressAlpha = 0.14f)
             .padding(vertical = 11.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
@@ -693,6 +703,7 @@ internal fun GlassToggleRow(
         LiquidGlassSwitch(
             checked = checked,
             onCheckedChange = null,
+            interactionSource = interaction,
         )
     }
 }
@@ -703,6 +714,7 @@ internal fun RoutePalettePickerRow(
     onSelect: (RouteColorPalette) -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
     val isDynamicExpressive = isExpressive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -733,7 +745,7 @@ internal fun RoutePalettePickerRow(
                         isSelected -> GlassRowActiveFill
                         else -> GlassRowFill
                     },
-                    animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(190),
+                    animationSpec = if (isExpressive || isReducedMotion) snap() else liquidGlassEffectsSpec(190),
                     label = "route_palette_bg_${palette.id}",
                 )
                 val selectedPaletteRim = remember(primaryColor) {
@@ -749,7 +761,6 @@ internal fun RoutePalettePickerRow(
                         .weight(1f)
                         .heightIn(min = if (isExpressive) 56.dp else 52.dp)
                         .clip(shape)
-                        .liquidGlassSpecularPress(interaction, tint = primaryColor)
                         .glassInteractive(interaction, enableHoverScale = false) { onSelect(palette) }
                         .background(bgColor, shape)
                         .then(
@@ -762,6 +773,7 @@ internal fun RoutePalettePickerRow(
                             } else {
                                 Modifier
                                     .background(LiquidGlassBrushes.PillSpecularSheenBrush, shape)
+                                    .liquidGlassSpecularPress(interaction, tint = primaryColor)
                                     .border(
                                         width = if (isSelected) 1.3.dp else 0.9.dp,
                                         brush = if (isSelected) selectedPaletteRim else LiquidGlassBrushes.SubtleRowRimBrush,
@@ -885,7 +897,7 @@ internal fun DirectionColorsToggleRow(
                 checked -> primaryColor.copy(alpha = 0.16f)
                 else -> Color(0x13FFFFFF)
             },
-            animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(190),
+            animationSpec = if (isExpressive || isReducedMotion) snap() else liquidGlassEffectsSpec(190),
             label = "dir_colors_icon_fill",
         )
         val dirIconTint by animateColorAsState(
@@ -895,7 +907,7 @@ internal fun DirectionColorsToggleRow(
                 checked -> primaryColor
                 else -> TextSubtitle
             },
-            animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(190),
+            animationSpec = if (isExpressive || isReducedMotion) snap() else liquidGlassEffectsSpec(190),
             label = "dir_colors_icon_tint",
         )
         val dirCheckedRim = remember(primaryColor) {
@@ -984,6 +996,7 @@ internal fun NotifyAlertCategoriesChecklist(
     onToggleAll: (Boolean) -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
     val allCategories = ServiceAlertCategory.entries
     val allSelected = selectedCategories.size == allCategories.size
@@ -1023,8 +1036,8 @@ internal fun NotifyAlertCategoriesChecklist(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .liquidGlassSpecularPress(allInt, tint = primaryAccent, pressAlpha = 0.14f)
                 .glassInteractive(allInt, enableHoverScale = false) { onToggleAll(!allSelected) }
+                .liquidGlassSpecularPress(allInt, tint = primaryAccent, pressAlpha = 0.14f)
                 .padding(horizontal = 2.dp)
                 .testTag("notify_cat_all"),
             verticalAlignment = Alignment.CenterVertically,
@@ -1090,12 +1103,12 @@ internal fun NotifyAlertCategoriesChecklist(
             val rowInt = remember(category.id) { MutableInteractionSource() }
             val dotColor by animateColorAsState(
                 targetValue = if (isChecked) style.accent else style.accent.copy(alpha = 0.35f),
-                animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(180),
+                animationSpec = if (isExpressive || isReducedMotion) snap() else liquidGlassEffectsSpec(180),
                 label = "notify_cat_dot_${category.id}",
             )
             val labelColor by animateColorAsState(
                 targetValue = if (isChecked) TextPrimary else TextSubtitle,
-                animationSpec = if (isExpressive) snap() else liquidGlassEffectsSpec(180),
+                animationSpec = if (isExpressive || isReducedMotion) snap() else liquidGlassEffectsSpec(180),
                 label = "notify_cat_label_${category.id}",
             )
             Row(
@@ -1103,8 +1116,8 @@ internal fun NotifyAlertCategoriesChecklist(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .liquidGlassSpecularPress(rowInt, tint = style.accent, pressAlpha = 0.14f)
                     .glassInteractive(rowInt, enableHoverScale = false) { onToggleCategory(category) }
+                    .liquidGlassSpecularPress(rowInt, tint = style.accent, pressAlpha = 0.14f)
                     .padding(horizontal = 2.dp)
                     .testTag("notify_cat_${category.id}"),
                 verticalAlignment = Alignment.CenterVertically,

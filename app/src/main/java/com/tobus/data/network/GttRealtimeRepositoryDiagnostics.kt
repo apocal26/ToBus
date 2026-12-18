@@ -474,7 +474,7 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
             .orEmpty()
         val updatedStatuses = listOf(matoStatus) + existingStatuses
 
-        val matoMaxTs = matoCombined.maxOfOrNull { it.timestampSeconds } ?: 0L
+        val matoMaxTs = matoCombined.filter { it.hasExplicitTimestamp }.maxOfOrNull { it.timestampSeconds } ?: 0L
         val feedTs = maxOf(base?.feedTimestampSeconds ?: 0L, matoMaxTs)
 
         val nextSummaries = if (base != null && base.availableLines.isNotEmpty() && !activeFocus.isNullOrBlank()) {

@@ -10,10 +10,12 @@ import com.tobus.data.preferences.ToBusPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -101,11 +103,12 @@ internal class AppUpdateCoordinator(
         if (update.apkDownloadUrl.isNullOrBlank()) return
         if (uiState.value.updateInstallState is UpdateInstallState.Downloading) return
 
-        updateDownloadJob?.cancel()
+        val previousJob = updateDownloadJob
         uiState.update {
             it.copy(updateInstallState = UpdateInstallState.Downloading(bytesDownloaded = 0L, totalBytes = -1L))
         }
         updateDownloadJob = scope.launch {
+            previousJob?.cancelAndJoin()
             val result = AppUpdateDownloader.downloadApk(
                 context = appContext,
                 update = update,
@@ -166,26 +169,28 @@ internal class AppUpdateCoordinator(
             is UpdateInstallState.ReadyToInstall -> current.apkFilePath
             else -> return
         }
-        val file = File(path)
-        if (!file.exists()) {
-            uiState.update {
-                it.copy(
-                    updateInstallState = UpdateInstallState.Error(
-                        tr("File APK non trovato, riprova il download", "APK file not found, retry download"),
-                    ),
-                )
+        scope.launch(Dispatchers.IO) {
+            val exists = File(path).exists()
+            if (!exists) {
+                uiState.update {
+                    it.copy(
+                        updateInstallState = UpdateInstallState.Error(
+                            tr("File APK non trovato, riprova il download", "APK file not found, retry download"),
+                        ),
+                    )
+                }
+                return@launch
             }
-            return
-        }
-        if (AppUpdateDownloader.canInstallPackages(appContext)) {
-            installLaunchSeq++
-            uiState.update {
-                it.copy(
-                    updateInstallState = UpdateInstallState.ReadyToInstall(
-                        apkFilePath = path,
-                        launchSeq = installLaunchSeq,
-                    ),
-                )
+            if (AppUpdateDownloader.canInstallPackages(appContext)) {
+                installLaunchSeq++
+                uiState.update {
+                    it.copy(
+                        updateInstallState = UpdateInstallState.ReadyToInstall(
+                            apkFilePath = path,
+                            launchSeq = installLaunchSeq,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -197,25 +202,38 @@ internal class AppUpdateCoordinator(
             is UpdateInstallState.NeedsInstallPermission -> current.apkFilePath
             else -> return
         }
-        val file = File(path)
-        if (!file.exists()) {
-            startInAppUpdateDownload()
-            return
+        scope.launch(Dispatchers.IO) {
+            val exists = File(path).exists()
+            if (!exists) {
+                withContext(Dispatchers.Main.immediate) {
+                    startInAppUpdateDownload()
+                }
+                return@launch
+            }
+            if (AppUpdateDownloader.canInstallPackages(appContext)) {
+                installLaunchSeq++
+                uiState.update {
+                    it.copy(
+                        updateInstallState = UpdateInstallState.ReadyToInstall(
+                            apkFilePath = path,
+                            launchSeq = installLaunchSeq,
+                        ),
+                    )
+                }
+            } else {
+                uiState.update {
+                    it.copy(updateInstallState = UpdateInstallState.NeedsInstallPermission(apkFilePath = path))
+                }
+            }
         }
-        if (AppUpdateDownloader.canInstallPackages(appContext)) {
-            installLaunchSeq++
-            uiState.update {
-                it.copy(
-                    updateInstallState = UpdateInstallState.ReadyToInstall(
-                        apkFilePath = path,
-                        launchSeq = installLaunchSeq,
-                    ),
-                )
-            }
-        } else {
-            uiState.update {
-                it.copy(updateInstallState = UpdateInstallState.NeedsInstallPermission(apkFilePath = path))
-            }
+    }
+
+    fun reportInstallLaunchError(message: String) {
+        val clean = message.trim().ifEmpty {
+            tr("Impossibile avviare l'installer APK", "Unable to launch APK installer")
+        }
+        uiState.update {
+            it.copy(updateInstallState = UpdateInstallState.Error(clean))
         }
     }
 

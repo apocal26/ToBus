@@ -372,14 +372,8 @@ fun CompactDynamicIslandDockAndInspector(
                                 null
                             },
                             isFollowingBus = isFollowingSelectedBus,
-                            onRecenterBus = {
-                                performLightHaptic(view, LightHapticKind.SELECT_BUS)
-                                onRecenterBus(bus)
-                            },
-                            onClose = {
-                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-                                onCloseBus()
-                            },
+                            onRecenterBus = { onRecenterBus(bus) },
+                            onClose = onCloseBus,
                             drawContainerSurface = false,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -431,18 +425,8 @@ fun CompactDynamicIslandDockAndInspector(
                                     ),
                                 )
                             },
-                            onToggleFavorite = {
-                                val willBeFav = !stopFav
-                                performLightHaptic(
-                                    view,
-                                    if (willBeFav) LightHapticKind.FAVORITE_ADD else LightHapticKind.TOGGLE_OFF,
-                                )
-                                onToggleFavoriteStop(stop)
-                            },
-                            onRefresh = {
-                                performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                                onRefreshStopArrivals()
-                            },
+                            onToggleFavorite = { onToggleFavoriteStop(stop) },
+                            onRefresh = onRefreshStopArrivals,
                             onArrivalTap = { arrival, indexInLine ->
                                 val hasLiveTarget = arrival.isRealtime &&
                                     (!arrival.vehicleId.isNullOrBlank() || !arrival.tripId.isNullOrBlank())
@@ -451,10 +435,7 @@ fun CompactDynamicIslandDockAndInspector(
                                 }
                                 onFocusArrivalBus(arrival, indexInLine)
                             },
-                            onClose = {
-                                performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
-                                onCloseStop()
-                            },
+                            onClose = onCloseStop,
                             drawContainerSurface = false,
                             animateBodySize = false,
                             modifier = Modifier.fillMaxWidth(),

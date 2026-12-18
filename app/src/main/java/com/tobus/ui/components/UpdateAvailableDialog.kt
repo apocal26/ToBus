@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -67,12 +68,14 @@ import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassModalDialog
+import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassElevation
 import com.tobus.ui.glass.LocalGlassModalDismiss
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
+import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.AccentRed
@@ -81,6 +84,7 @@ import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
+import com.tobus.ui.theme.OverlayPillLightMapFill
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
@@ -99,6 +103,7 @@ fun UpdateAvailableDialog(
     onDismissLater: () -> Unit,
     onIgnoreVersion: () -> Unit,
 ) {
+    val view = LocalView.current
     val isDownloading = installState is UpdateInstallState.Downloading
     val isExpressive = ToBusThemeTokens.isExpressive
     val scrollbarTrackColor = if (isExpressive) {
@@ -178,7 +183,7 @@ fun UpdateAvailableDialog(
                         derivedStateOf { notesScrollState.canScrollForward }
                     }
 
-                    val notesShape = RoundedCornerShape(14.dp)
+                    val notesShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -186,9 +191,7 @@ fun UpdateAvailableDialog(
                             .clip(notesShape)
                             .then(
                                 if (isExpressive) {
-                                    Modifier
-                                        .background(GlassRowFill, notesShape)
-                                        .border(1.dp, GlassRowBorder, notesShape)
+                                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow, notesShape)
                                 } else {
                                     Modifier
                                         .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, notesShape)
@@ -293,6 +296,9 @@ fun UpdateAvailableDialog(
                             ?.let { " (${AppUpdateDownloader.formatByteSize(it)})" }
                             .orEmpty()
                         val downloadInt = remember { MutableInteractionSource() }
+                        val colorScheme = MaterialTheme.colorScheme
+                        val downloadBg = if (isExpressive) colorScheme.primary else secondaryAccent
+                        val downloadInk = if (isExpressive) colorScheme.onPrimary else onSecondaryAccent
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -300,12 +306,14 @@ fun UpdateAvailableDialog(
                                 .clip(RoundedCornerShape(999.dp))
                                 .clickable(
                                     interactionSource = downloadInt,
-                                    indication = null,
-                                    onClick = onDownloadClick,
-                                )
+                                    indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
+                                ) {
+                                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                    onDownloadClick()
+                                }
                                 .testTag("update_download_button"),
                             shape = RoundedCornerShape(999.dp),
-                            color = secondaryAccent,
+                            color = downloadBg,
                             border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                         ) {
                             Box(
@@ -325,7 +333,7 @@ fun UpdateAvailableDialog(
                                         tr("Apri release su GitHub", "Open release on GitHub")
                                     },
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = onSecondaryAccent,
+                                    color = downloadInk,
                                 )
                             }
                         }
@@ -342,10 +350,10 @@ fun UpdateAvailableDialog(
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(pillShape)
-                                    .background(GlassPillFill, pillShape)
+                                    .background(if (isExpressive) colorScheme.secondaryContainer else GlassPillFill, pillShape)
                                     .then(
                                         if (isExpressive) {
-                                            Modifier.border(1.dp, GlassPillBorder, pillShape)
+                                            Modifier
                                         } else {
                                             Modifier
                                                 .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
@@ -364,7 +372,7 @@ fun UpdateAvailableDialog(
                                 Text(
                                     text = tr("Più tardi", "Later"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
+                                    color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                                 )
                             }
                             Box(
@@ -372,10 +380,13 @@ fun UpdateAvailableDialog(
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(pillShape)
-                                    .background(Color.Transparent, pillShape)
+                                    .background(
+                                        if (isExpressive) colorScheme.surfaceContainerHighest else Color.Transparent,
+                                        pillShape,
+                                    )
                                     .then(
                                         if (isExpressive) {
-                                            Modifier.border(1.dp, GlassRowBorder, pillShape)
+                                            Modifier
                                         } else {
                                             Modifier
                                                 .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, pillShape)
@@ -385,15 +396,17 @@ fun UpdateAvailableDialog(
                                     .clickable(
                                         interactionSource = ignoreInt,
                                         indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
-                                        onClick = onIgnoreVersion,
-                                    )
+                                    ) {
+                                        performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
+                                        onIgnoreVersion()
+                                    }
                                     .testTag("update_ignore_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = tr("Ignora versione", "Skip version"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = TextSubtitle,
+                                    color = if (isExpressive) colorScheme.onSurfaceVariant else TextSubtitle,
                                 )
                             }
                         }
@@ -412,15 +425,16 @@ fun UpdateAvailableDialog(
                             tr("Connessione a GitHub…", "Connecting to GitHub…")
                         }
 
-                        val progressBoxShape = RoundedCornerShape(14.dp)
+                        val colorScheme = MaterialTheme.colorScheme
+                        val progressBoxShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
+                        val indicatorColor = if (isExpressive) colorScheme.primary else secondaryAccent
+                        val indicatorTrack = if (isExpressive) colorScheme.surfaceContainerHighest else GlassPillFill
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(
                                     if (isExpressive) {
-                                        Modifier
-                                            .background(GlassRowFill, progressBoxShape)
-                                            .border(1.dp, GlassRowBorder, progressBoxShape)
+                                        Modifier.background(colorScheme.surfaceContainerLow, progressBoxShape)
                                     } else {
                                         Modifier
                                             .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, progressBoxShape)
@@ -437,8 +451,8 @@ fun UpdateAvailableDialog(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(999.dp)),
-                                    color = secondaryAccent,
-                                    trackColor = GlassPillFill,
+                                    color = indicatorColor,
+                                    trackColor = indicatorTrack,
                                     strokeCap = StrokeCap.Round,
                                 )
                             } else {
@@ -447,8 +461,8 @@ fun UpdateAvailableDialog(
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(999.dp)),
-                                    color = secondaryAccent,
-                                    trackColor = GlassPillFill,
+                                    color = indicatorColor,
+                                    trackColor = indicatorTrack,
                                     strokeCap = StrokeCap.Round,
                                 )
                             }
@@ -468,10 +482,10 @@ fun UpdateAvailableDialog(
                                 .fillMaxWidth()
                                 .height(48.dp)
                                 .clip(cancelShape)
-                                .background(GlassPillFill, cancelShape)
+                                .background(if (isExpressive) colorScheme.secondaryContainer else GlassPillFill, cancelShape)
                                 .then(
                                     if (isExpressive) {
-                                        Modifier.border(1.dp, GlassPillBorder, cancelShape)
+                                        Modifier
                                     } else {
                                         Modifier
                                             .background(LiquidGlassBrushes.PillSpecularSheenBrush, cancelShape)
@@ -482,15 +496,17 @@ fun UpdateAvailableDialog(
                                 .clickable(
                                     interactionSource = cancelDlInt,
                                     indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
-                                    onClick = onCancelDownload,
-                                )
+                                ) {
+                                    performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
+                                    onCancelDownload()
+                                }
                                 .testTag("update_cancel_download_button"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = tr("Annulla download", "Cancel download"),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary,
+                                color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                             )
                         }
                     }
@@ -504,6 +520,7 @@ fun UpdateAvailableDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextBody,
                         )
+                        val colorScheme = MaterialTheme.colorScheme
                         val permInt = remember { MutableInteractionSource() }
                         val permCancelInt = remember { MutableInteractionSource() }
                         val pillShape = RoundedCornerShape(999.dp)
@@ -515,11 +532,13 @@ fun UpdateAvailableDialog(
                                 .clickable(
                                     interactionSource = permInt,
                                     indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
-                                    onClick = onOpenInstallPermission,
-                                )
+                                ) {
+                                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                    onOpenInstallPermission()
+                                }
                                 .testTag("update_grant_install_permission_button"),
                             shape = pillShape,
-                            color = AccentGold,
+                            color = if (isExpressive) colorScheme.tertiary else AccentGold,
                             border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                         ) {
                             Box(
@@ -535,7 +554,7 @@ fun UpdateAvailableDialog(
                                 Text(
                                     text = tr("Consenti installazione", "Allow installation"),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkInkOnAccent,
+                                    color = if (isExpressive) colorScheme.onTertiary else DarkInkOnAccent,
                                 )
                             }
                         }
@@ -544,10 +563,10 @@ fun UpdateAvailableDialog(
                                 .fillMaxWidth()
                                 .height(48.dp)
                                 .clip(pillShape)
-                                .background(GlassPillFill, pillShape)
+                                .background(if (isExpressive) colorScheme.secondaryContainer else GlassPillFill, pillShape)
                                 .then(
                                     if (isExpressive) {
-                                        Modifier.border(1.dp, GlassPillBorder, pillShape)
+                                        Modifier
                                     } else {
                                         Modifier
                                             .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
@@ -566,7 +585,7 @@ fun UpdateAvailableDialog(
                             Text(
                                 text = tr("Annulla", "Cancel"),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
+                                color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                             )
                         }
                     }
@@ -580,6 +599,7 @@ fun UpdateAvailableDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextBody,
                         )
+                        val colorScheme = MaterialTheme.colorScheme
                         val installInt = remember { MutableInteractionSource() }
                         val closeReadyInt = remember { MutableInteractionSource() }
                         val pillShape = RoundedCornerShape(999.dp)
@@ -591,11 +611,13 @@ fun UpdateAvailableDialog(
                                 .clickable(
                                     interactionSource = installInt,
                                     indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
-                                    onClick = onInstallNow,
-                                )
+                                ) {
+                                    performLightHaptic(view, LightHapticKind.SUCCESS)
+                                    onInstallNow()
+                                }
                                 .testTag("update_install_now_button"),
                             shape = pillShape,
-                            color = AccentEmerald,
+                            color = if (isExpressive) colorScheme.primary else AccentEmerald,
                             border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                         ) {
                             Box(
@@ -611,7 +633,7 @@ fun UpdateAvailableDialog(
                                 Text(
                                     text = tr("Installa ora", "Install now"),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = DarkInkOnAccent,
+                                    color = if (isExpressive) colorScheme.onPrimary else DarkInkOnAccent,
                                 )
                             }
                         }
@@ -620,10 +642,10 @@ fun UpdateAvailableDialog(
                                 .fillMaxWidth()
                                 .height(48.dp)
                                 .clip(pillShape)
-                                .background(GlassPillFill, pillShape)
+                                .background(if (isExpressive) colorScheme.secondaryContainer else GlassPillFill, pillShape)
                                 .then(
                                     if (isExpressive) {
-                                        Modifier.border(1.dp, GlassPillBorder, pillShape)
+                                        Modifier
                                     } else {
                                         Modifier
                                             .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
@@ -642,13 +664,14 @@ fun UpdateAvailableDialog(
                             Text(
                                 text = tr("Chiudi", "Close"),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary,
+                                color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                             )
                         }
                     }
 
                     is UpdateInstallState.Error -> {
-                        val errBoxShape = RoundedCornerShape(14.dp)
+                        val colorScheme = MaterialTheme.colorScheme
+                        val errBoxShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
                         val redInk = ToBusThemeTokens.redInk
                         val errRim = remember(redInk) { liquidGlassTintedRimBrush(redInk) }
                         Box(
@@ -656,9 +679,7 @@ fun UpdateAvailableDialog(
                                 .fillMaxWidth()
                                 .then(
                                     if (isExpressive) {
-                                        Modifier
-                                            .background(GlassRowFill, errBoxShape)
-                                            .border(1.dp, redInk.copy(alpha = 0.45f), errBoxShape)
+                                        Modifier.background(colorScheme.errorContainer, errBoxShape)
                                     } else {
                                         Modifier
                                             .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, errBoxShape)
@@ -670,7 +691,7 @@ fun UpdateAvailableDialog(
                             Text(
                                 text = installState.message,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextBody,
+                                color = if (isExpressive) colorScheme.onErrorContainer else TextBody,
                             )
                         }
                         val retryDlInt = remember { MutableInteractionSource() }
@@ -683,11 +704,13 @@ fun UpdateAvailableDialog(
                                 .clickable(
                                     interactionSource = retryDlInt,
                                     indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
-                                    onClick = onDownloadClick,
-                                )
+                                ) {
+                                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                    onDownloadClick()
+                                }
                                 .testTag("update_retry_download_button"),
                             shape = pillShape,
-                            color = secondaryAccent,
+                            color = if (isExpressive) colorScheme.primary else secondaryAccent,
                             border = if (isExpressive) null else BorderStroke(1.dp, LiquidGlassBrushes.HighContrastCircleRimBrush),
                         ) {
                             Box(
@@ -703,7 +726,7 @@ fun UpdateAvailableDialog(
                                 Text(
                                     text = tr("Riprova download", "Retry download"),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = onSecondaryAccent,
+                                    color = if (isExpressive) colorScheme.onPrimary else onSecondaryAccent,
                                 )
                             }
                         }
@@ -718,10 +741,10 @@ fun UpdateAvailableDialog(
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(pillShape)
-                                    .background(GlassPillFill, pillShape)
+                                    .background(if (isExpressive) colorScheme.secondaryContainer else GlassPillFill, pillShape)
                                     .then(
                                         if (isExpressive) {
-                                            Modifier.border(1.dp, GlassPillBorder, pillShape)
+                                            Modifier
                                         } else {
                                             Modifier
                                                 .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
@@ -732,15 +755,17 @@ fun UpdateAvailableDialog(
                                     .clickable(
                                         interactionSource = browserInt,
                                         indication = if (isExpressive) androidx.compose.foundation.LocalIndication.current else null,
-                                        onClick = onOpenBrowserFallback,
-                                    )
+                                    ) {
+                                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                        onOpenBrowserFallback()
+                                    }
                                     .testTag("update_browser_fallback_button"),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = tr("Apri su GitHub", "Open on GitHub"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
+                                    color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
                                 )
                             }
                             Box(
@@ -748,10 +773,13 @@ fun UpdateAvailableDialog(
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(pillShape)
-                                    .background(Color.Transparent, pillShape)
+                                    .background(
+                                        if (isExpressive) colorScheme.surfaceContainerHighest else Color.Transparent,
+                                        pillShape,
+                                    )
                                     .then(
                                         if (isExpressive) {
-                                            Modifier.border(1.dp, GlassRowBorder, pillShape)
+                                            Modifier
                                         } else {
                                             Modifier
                                                 .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, pillShape)
@@ -769,7 +797,7 @@ fun UpdateAvailableDialog(
                                 Text(
                                     text = tr("Chiudi", "Close"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = TextSubtitle,
+                                    color = if (isExpressive) colorScheme.onSurfaceVariant else TextSubtitle,
                                 )
                             }
                         }
@@ -785,6 +813,7 @@ fun ConfigureGithubRepoDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val view = LocalView.current
     var repoText by rememberSaveable(initialRepo) { mutableStateOf(initialRepo) }
     val normalized = remember(repoText) { AppUpdateChecker.normalizeRepoSlug(repoText) }
     val hasInvalidInput = repoText.isNotBlank() && normalized == null
@@ -902,6 +931,7 @@ fun ConfigureGithubRepoDialog(
                             interactionSource = repoSaveInt,
                             indication = if (isExpressiveRepo) androidx.compose.foundation.LocalIndication.current else null,
                         ) {
+                            performLightHaptic(view, LightHapticKind.SUCCESS)
                             onSave(normalized.orEmpty())
                         }
                         .padding(horizontal = 18.dp)
@@ -948,31 +978,41 @@ fun UpdateAvailableBanner(
     } else {
         null
     }
-    val glassFill = if (isLightBasemap) Color(0xECFFFFFF) else Color(0xEB111622)
-    val glassRim = remember(accent) {
-        liquidGlassTintedRimBrush(
-            accent = accent,
-            topWhiteAlpha = 0.56f,
-            midAccentAlpha = 0.34f,
-            bottomAccentAlpha = 0.46f,
-        )
+    val glassFill = if (isLightBasemap) OverlayPillLightMapFill else Color(0xEB111622)
+    val glassRim = remember(accent, isLightBasemap) {
+        if (isLightBasemap) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0x36000000),
+                    accent.copy(alpha = 0.34f),
+                    Color(0x42000000),
+                ),
+            )
+        } else {
+            liquidGlassTintedRimBrush(
+                accent = accent,
+                topWhiteAlpha = 0.56f,
+                midAccentAlpha = 0.34f,
+                bottomAccentAlpha = 0.46f,
+            )
+        }
     }
-    val titleColor = when {
-        isExpressive -> colorScheme.onSurface
-        isLightBasemap -> Color(0xFF0F172A)
-        else -> TextHero
-    }
-    val subtitleColor = when {
-        isExpressive -> colorScheme.onSurfaceVariant
-        isLightBasemap -> Color(0xFF334155)
-        else -> TextBody
-    }
+    val titleColor = if (isExpressive) colorScheme.onPrimaryContainer else TextHero
+    val subtitleColor = if (isExpressive) colorScheme.onPrimaryContainer.copy(alpha = 0.85f) else TextBody
+    val badgeBgColor = if (isExpressive) colorScheme.primary else accent.copy(alpha = 0.18f)
+    val badgeIconTint = if (isExpressive) colorScheme.onPrimary else accent
+    val closeIconTint = if (isExpressive) colorScheme.onPrimaryContainer else TextBody
 
     Surface(
         modifier = modifier
             .heightIn(min = 48.dp)
             .semantics { role = Role.Button }
-            .glassInteractive(interactionSource = openInteraction, enableHoverScale = false, onClick = onOpenDialog)
+            .glassInteractive(
+                interactionSource = openInteraction,
+                enableHoverScale = false,
+                hapticKind = LightHapticKind.SHEET_OPEN,
+                onClick = onOpenDialog,
+            )
             .testTag("update_available_banner"),
         shape = bannerShape,
         color = expressiveChrome?.containerColor ?: glassFill,
@@ -1001,13 +1041,13 @@ fun UpdateAvailableBanner(
             Box(
                 modifier = Modifier
                     .size(30.dp)
-                    .background(accent.copy(alpha = 0.18f), CircleShape),
+                    .background(badgeBgColor, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = ToBusIcons.SystemUpdate,
                     contentDescription = null,
-                    tint = if (isExpressive) colorScheme.primary else accent,
+                    tint = badgeIconTint,
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -1036,14 +1076,19 @@ fun UpdateAvailableBanner(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .glassInteractive(interactionSource = dismissInteraction, enableHoverScale = false, onClick = onDismiss)
+                    .glassInteractive(
+                        interactionSource = dismissInteraction,
+                        enableHoverScale = false,
+                        hapticKind = LightHapticKind.SHEET_CLOSE,
+                        onClick = onDismiss,
+                    )
                     .testTag("update_banner_dismiss_button"),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = tr("Chiudi avviso aggiornamento", "Dismiss update notice"),
-                    tint = subtitleColor,
+                    tint = closeIconTint,
                     modifier = Modifier.size(16.dp),
                 )
             }

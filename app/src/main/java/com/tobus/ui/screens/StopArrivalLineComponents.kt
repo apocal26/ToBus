@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -14,6 +16,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -96,6 +99,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 
@@ -315,6 +319,7 @@ internal fun StopArrivalLineCard(
             }
 
             if (supportsLiveQuickAlert) {
+                val isReducedMotion = LocalToBusReducedMotion.current
                 val primaryAccent = ToBusThemeTokens.primaryAccent
                 val bellAccent by animateColorAsState(
                     targetValue = when {
@@ -322,14 +327,14 @@ internal fun StopArrivalLineCard(
                         activeOneShot != null -> primaryAccent
                         else -> TextSubtitle
                     },
-                    animationSpec = tween(durationMillis = 200),
+                    animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
                     label = "quick_bell_accent",
                 )
                 val bellStatusText = when {
                     isOneShotLive -> tr("Attivo", "Active")
                     activeOneShot != null -> {
                         if (nowMillis < activeOneShot.oneShotStartEpochMillis) {
-                            val cal = Calendar.getInstance().apply {
+                            val cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Rome")).apply {
                                 timeInMillis = activeOneShot.oneShotStartEpochMillis
                             }
                             TimeWindow.formatMinuteOfDay(
@@ -355,7 +360,6 @@ internal fun StopArrivalLineCard(
                         "Quick alert for line $lineCode",
                     )
                 }
-                val isReducedMotion = LocalToBusReducedMotion.current
                 val view = LocalView.current
                 val isOneShotActive = activeOneShot != null
                 var wasOneShotActive by remember(stop.stopId, lineCode) { mutableStateOf(isOneShotActive) }
@@ -398,8 +402,12 @@ internal fun StopArrivalLineCard(
                     AnimatedContent(
                         targetState = isOneShotActive,
                         transitionSpec = {
-                            (fadeIn(tween(160)) + scaleIn(initialScale = 0.90f, animationSpec = tween(180)))
-                                .togetherWith(fadeOut(tween(110)))
+                            if (isReducedMotion) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                (fadeIn(tween(160)) + scaleIn(initialScale = 0.90f, animationSpec = tween(180)))
+                                    .togetherWith(fadeOut(tween(110)))
+                            }
                         },
                         label = "quick_bell_state",
                     ) { isBellActive ->
@@ -461,22 +469,22 @@ internal fun StopArrivalLineCard(
                                 }
                             }
                         } else if (highlightQuickAlertBell) {
-                            val infinite = rememberInfiniteTransition(label = "highlight_bell_ring")
-                            val ringProgress by infinite.animateFloat(
-                                initialValue = 0f,
-                                targetValue = 1f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(durationMillis = 1_450, easing = FastOutSlowInEasing),
-                                    repeatMode = RepeatMode.Restart,
-                                ),
-                                label = "highlight_bell_ring_progress",
-                            )
                             val highlightAccent = if (isExpressive) colorScheme.primary else badgeAccent
                             Box(
                                 modifier = Modifier.size(38.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (!isReducedMotion) {
+                                    val infinite = rememberInfiniteTransition(label = "highlight_bell_ring")
+                                    val ringProgress by infinite.animateFloat(
+                                        initialValue = 0f,
+                                        targetValue = 1f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(durationMillis = 1_450, easing = FastOutSlowInEasing),
+                                            repeatMode = RepeatMode.Restart,
+                                        ),
+                                        label = "highlight_bell_ring_progress",
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .size(38.dp)
@@ -690,6 +698,7 @@ private fun StopArrivalChipItem(
         arrival.isRealtime -> AccentEmerald.copy(alpha = 0.54f)
         else -> Color(0x2CFFFFFF)
     }
+    val isReducedMotion = LocalToBusReducedMotion.current
     val countdownColor by animateColorAsState(
         targetValue = when {
             isImminentExpressive -> colorScheme.onPrimary
@@ -698,7 +707,7 @@ private fun StopArrivalChipItem(
             mins <= 2 -> liveEmerald
             else -> TextPrimary
         },
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
         label = "arrival_countdown_color",
     )
     val clockColor = when {
@@ -766,9 +775,13 @@ private fun StopArrivalChipItem(
             AnimatedContent(
                 targetState = countdownText,
                 transitionSpec = {
-                    (fadeIn(tween(160)) + slideInVertically(tween(180)) { -it / 3 })
-                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(140)) { it / 3 })
-                        .using(SizeTransform(clip = false))
+                    if (isReducedMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(160)) + slideInVertically(tween(180)) { -it / 3 })
+                            .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(140)) { it / 3 })
+                            .using(SizeTransform(clip = false))
+                    }
                 },
                 label = "arrival_countdown_tick",
             ) { label ->
