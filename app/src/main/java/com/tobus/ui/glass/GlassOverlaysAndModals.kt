@@ -498,7 +498,7 @@ fun GlassModalDialog(
 
         val expressiveBg = MaterialTheme.colorScheme.surfaceContainerHigh
         val expressiveScrimColor = MaterialTheme.colorScheme.scrim
-        val expressiveScrimMaxAlpha = if (isDarkSurface) 0.62f else 0.36f
+        val expressiveScrimMaxAlpha = if (isDarkSurface) 0.62f else 0.46f
 
         Box(
             modifier = Modifier.fillMaxSize(),

@@ -670,7 +670,7 @@ internal fun NotificationsAlertsSettingsSection(
                     ExpressiveActionCard(
                         title = tr("Avvisi di arrivo alla fermata", "Stop arrival alerts"),
                         subtitle = arrivalAlertsSubtitle,
-                        icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+                        icon = ToBusIcons.NotificationsActive,
                         usePrimaryMedallion = hasLiveTracking,
                         subtitleColor = if (hasLiveTracking) liveEmerald else null,
                         trailingContentDescription = tr("Apri avvisi di arrivo alla fermata", "Open stop arrival alerts"),
@@ -696,7 +696,7 @@ internal fun NotificationsAlertsSettingsSection(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AccentIconBadge(
-                            icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+                            icon = ToBusIcons.NotificationsActive,
                             accent = if (hasLiveTracking) liveEmerald else secondaryAccent,
                             size = 38.dp,
                             iconSize = 19.dp,
@@ -865,6 +865,7 @@ internal fun LineFavoritesSettingsSection(
                             color = TextSubtitle,
                         )
                     }
+                    Spacer(modifier = Modifier.width(12.dp))
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))

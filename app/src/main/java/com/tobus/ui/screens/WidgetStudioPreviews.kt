@@ -261,14 +261,19 @@ internal fun MapLiveWidgetPreviewCard(
                 )
             }
             Spacer(modifier = Modifier.width(if (isSquare) 6.dp else 8.dp))
+            val isPreviewNonLive = GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
+            val isPreviewTram = isTurinTramLine(lineCode)
+            val previewDotColor = if (isPreviewNonLive && displayedCount == 0) {
+                ToBusThemeTokens.secondaryAccent
+            } else {
+                mapLiveDotColor
+            }
             Box(
                 modifier = Modifier
                     .size(if (isSquare) 6.dp else 7.dp)
-                    .background(mapLiveDotColor, CircleShape),
+                    .background(previewDotColor, CircleShape),
             )
             Spacer(modifier = Modifier.width(4.dp))
-            val isPreviewNonLive = GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
-            val isPreviewTram = isTurinTramLine(lineCode)
             val basePreviewStatus = when {
                 isSquare -> if (isPreviewNonLive && displayedCount == 0) "M1" else "$displayedCount"
                 isPreviewNonLive && displayedCount == 0 -> tr("Orari stimati", "Scheduled")
