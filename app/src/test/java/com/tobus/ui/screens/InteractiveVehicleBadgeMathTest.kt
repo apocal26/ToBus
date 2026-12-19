@@ -1,5 +1,10 @@
 package com.tobus.ui.screens
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.tobus.ui.theme.expressiveDirectionColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,8 +23,9 @@ class InteractiveVehicleBadgeMathTest {
             isCrowded = false,
         )
         assertEquals(VehicleBadgeMotionState.MOVING, movingFast.motionState)
-        assertTrue(movingFast.suspensionAmplitudeDp in 0.70f..1.20f)
-        assertTrue(movingFast.rollAmplitudeDeg in 0.45f..0.90f)
+        assertTrue(movingFast.suspensionAmplitudeDp in 0.85f..1.40f)
+        assertTrue(movingFast.rollAmplitudeDeg in 0.55f..1.10f)
+        assertTrue("Moving bursts must include genuine 0-FPS rest pauses", movingFast.burstPauseMs >= 1_750L)
         assertFalse(movingFast.allowPlayfulIdleCue)
         assertFalse(movingFast.showCrowdedAccent)
 
@@ -35,6 +41,7 @@ class InteractiveVehicleBadgeMathTest {
         assertTrue(movingSlow.suspensionAmplitudeDp < movingFast.suspensionAmplitudeDp)
         assertTrue(movingSlow.rollAmplitudeDeg < movingFast.rollAmplitudeDeg)
         assertTrue(movingSlow.suspensionHalfPeriodMs > movingFast.suspensionHalfPeriodMs)
+        assertTrue(movingSlow.burstPauseMs > movingFast.burstPauseMs)
         assertTrue(movingSlow.showCrowdedAccent)
 
         val stationary = resolveVehicleBadgePhysicsSpec(
@@ -48,6 +55,7 @@ class InteractiveVehicleBadgeMathTest {
         assertEquals(VehicleBadgeMotionState.STATIONARY, stationary.motionState)
         assertEquals(0f, stationary.suspensionAmplitudeDp, 0.0001f)
         assertEquals(0f, stationary.rollAmplitudeDeg, 0.0001f)
+        assertEquals(0L, stationary.burstPauseMs)
         assertTrue(stationary.allowPlayfulIdleCue)
 
         val terminus = resolveVehicleBadgePhysicsSpec(
@@ -103,9 +111,10 @@ class InteractiveVehicleBadgeMathTest {
                 isCrowded = false,
             )
             assertTrue("speed=$speed produced non-finite speedFactor", spec.speedFactor.isFinite())
-            assertTrue("speed=$speed out of suspension bounds", spec.suspensionAmplitudeDp in 0.70f..1.20f)
-            assertTrue("speed=$speed out of roll bounds", spec.rollAmplitudeDeg in 0.45f..0.90f)
-            assertTrue("speed=$speed out of halfPeriod bounds", spec.suspensionHalfPeriodMs in 260..440)
+            assertTrue("speed=$speed out of suspension bounds", spec.suspensionAmplitudeDp in 0.85f..1.40f)
+            assertTrue("speed=$speed out of roll bounds", spec.rollAmplitudeDeg in 0.55f..1.10f)
+            assertTrue("speed=$speed out of halfPeriod bounds", spec.suspensionHalfPeriodMs in 210..330)
+            assertTrue("speed=$speed out of burstPause bounds", spec.burstPauseMs in 1_750L..2_500L)
         }
     }
 
@@ -116,16 +125,78 @@ class InteractiveVehicleBadgeMathTest {
         val frontLeft = projectIsoPoint(x = 0f, y = 0.7f, z = 0f, originX = 50f, originY = 80f, scale = 20f)
         val frontRoof = projectIsoPoint(x = 0f, y = 0f, z = 0.8f, originX = 50f, originY = 80f, scale = 20f)
 
-        // +x goes up-right (long flank), +y goes up-left (front nose), +z goes straight up (roof elevation)
         assertTrue("Rear flank corner should be to the right and above front corner", rearRight.x > frontBottom.x && rearRight.y < frontBottom.y)
         assertTrue("Front-left nose corner should be to the left and above front corner", frontLeft.x < frontBottom.x && frontLeft.y < frontBottom.y)
         assertEquals(frontBottom.x, frontRoof.x, 0.001f)
         assertTrue("Roof must project above ground", frontRoof.y < frontBottom.y)
 
-        // NaN safety
         val nanProj = projectIsoPoint(Float.NaN, 0f, Float.POSITIVE_INFINITY, 50f, 80f, 20f)
         assertEquals(50f, nanProj.x, 0.001f)
         assertEquals(80f, nanProj.y, 0.001f)
+    }
+
+    @Test
+    fun paletteResolution_ensuresHighFigureGroundContrastInDarkThemes() {
+        val goldAccent = Color(0xFFFFB703)
+        val darkScheme = darkColorScheme()
+        val darkDir = expressiveDirectionColors(goldAccent, darkScheme.surfaceContainerLow, isDarkSurface = true)
+        val expressiveDark = resolveIsoVehiclePalette(
+            isExpressive = true,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = darkDir,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.MOVING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFFB703),
+            orangeInk = Color(0xFFFF7A00),
+            redInk = Color(0xFFEF4444),
+            isInDepot = false,
+        )
+        // Expressive Dark chassis must pop brightly against the dark tonal cookie (never muddy!)
+        assertTrue(
+            "Expressive Dark roof (${expressiveDark.roofFront.luminance()}) must clearly stand out from pedestal (${expressiveDark.pedestalContainer.luminance()})",
+            expressiveDark.roofFront.luminance() - expressiveDark.pedestalContainer.luminance() >= 0.40f,
+        )
+
+        val liquidGlass = resolveIsoVehiclePalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = Color(0xFF38BDF8),
+            dirColors = null,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.MOVING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFFB703),
+            orangeInk = Color(0xFFFF7A00),
+            redInk = Color(0xFFEF4444),
+            isInDepot = false,
+        )
+        assertTrue(
+            "Liquid Glass roof must clearly separate from dark obsidian pedestal",
+            liquidGlass.roofFront.luminance() - liquidGlass.pedestalContainer.luminance() >= 0.18f,
+        )
+
+        val lightScheme = lightColorScheme()
+        val lightDir = expressiveDirectionColors(goldAccent, lightScheme.surfaceContainerLow, isDarkSurface = false)
+        val expressiveLight = resolveIsoVehiclePalette(
+            isExpressive = true,
+            isDarkSurface = false,
+            badgeAccent = goldAccent,
+            dirColors = lightDir,
+            colorScheme = lightScheme,
+            motionState = VehicleBadgeMotionState.MOVING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFD97706),
+            orangeInk = Color(0xFFEA580C),
+            redInk = Color(0xFFDC2626),
+            isInDepot = false,
+        )
+        // Expressive Light glass must contrast clearly against light roof
+        assertTrue(
+            "Expressive Light mirrored windows must contrast clearly with roof",
+            expressiveLight.roofFront.luminance() - expressiveLight.glassBottom.luminance() >= 0.55f,
+        )
     }
 
     @Test
