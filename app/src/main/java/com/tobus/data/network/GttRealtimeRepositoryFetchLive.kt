@@ -647,12 +647,23 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                     } else {
                         enriched
                     }
+                    val anyOfficialEndpointResponded = gttRes?.status?.isOnline == true ||
+                        busOneRes?.status?.isOnline == true ||
+                        tripRes?.status?.isOnline == true
+                    val officialVehiclesEmpty = effectiveMode == DataSourceMode.AUTO &&
+                        gttVehicles.isEmpty() &&
+                        busOneVehicles.isEmpty() &&
+                        anyOfficialEndpointResponded
+                    val tripUpdatesFreshForOutage = (tripRes?.status?.isOnline == true && tripRes.updates.isNotEmpty()) ||
+                        (lastTripUpdates.isNotEmpty() && (commitNowMillis - lastTripUpdatesFetchMillis) in 0L..90_000L)
                     outageDetector.onLivePollSuccess(
                         vehicles = vehiclesForOutageCheck,
                         feedTimestampSeconds = feedTs,
                         sourceReports = sourceReports,
                         dataSourceMode = effectiveMode,
                         nowMillis = commitNowMillis,
+                        officialVehiclesEmpty = officialVehiclesEmpty,
+                        activeTripUpdateCount = if (tripUpdatesFreshForOutage) activeTripUpdates.size else 0,
                     )
                 } else {
                     outageDetector.currentActiveOutage(commitNowMillis)
@@ -730,10 +741,12 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                     nowMillis = committed.commitNowMillis,
                     healthyOfficialGtfsOnline = healthyOfficialGtfsOnline,
                 )
-                val officialResponded = primarySnap != null || secondarySnap != null
                 if (validatedLineBuses.isNotEmpty()) {
                     saveWidgetLineVehiclesCache(normFocus, committed.commitNowMillis, validatedLineBuses, confirmedEmpty = false)
-                } else if (officialResponded) {
+                } else if (healthyOfficialGtfsOnline) {
+                    // Only mark a line as confirmed-empty when official citywide feeds are actually
+                    // healthy and populated; never overwrite disk cache with 0 buses during an
+                    // official-GPS 0-vehicle blackout.
                     saveWidgetLineVehiclesCache(normFocus, committed.commitNowMillis, emptyList(), confirmedEmpty = true)
                 }
             }

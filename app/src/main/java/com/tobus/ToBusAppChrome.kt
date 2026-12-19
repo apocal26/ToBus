@@ -113,13 +113,17 @@ import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.WidgetStopConfig
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.ui.components.WidgetConfiguratorModalSheet
 import com.tobus.ui.components.WidgetLinePickerSheet
 import com.tobus.ui.components.WidgetStopConfigurator
 import com.tobus.ui.components.sortStopWidgetLineCodes
-import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.screens.QuickOneShotAlertDialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.tobus.ui.screens.QuickOneShotAlertRequest
 import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.screens.StopLineTimetableDialog
@@ -200,13 +204,17 @@ internal fun ToBusAppOverlays(
         )
     }
 
+    var lastPinMapPreviewSize by remember { mutableStateOf<WidgetPreviewSize?>(null) }
+    if (pendingPinMapPreviewSize != null) {
+        lastPinMapPreviewSize = pendingPinMapPreviewSize
+    }
     AnimatedVisibility(
         visible = pendingPinMapPreviewSize != null,
         enter = sheetEnter,
         exit = sheetExit,
         modifier = Modifier.fillMaxSize(),
     ) {
-        val pinSize = pendingPinMapPreviewSize
+        val pinSize = pendingPinMapPreviewSize ?: lastPinMapPreviewSize
         if (pinSize != null) {
             WidgetLinePickerHost(
                 viewModel = viewModel,
@@ -583,25 +591,29 @@ private fun WidgetStopConfiguratorHost(
             val index = runSuspendCatching { repo.getStopSearchIndex() }.getOrDefault(emptyList())
             val indexById = index.associateBy { it.stopId.trim().lowercase() }
             val indexByCode = index.associateBy { it.stopCode.trim().lowercase() }
-            val byId = HashMap<String, List<String>>(favoriteStops.size)
-
-            for (fav in favoriteStops) {
-                val set = LinkedHashSet<String>()
-                val entry = indexById[fav.stopId.trim().lowercase()]
-                    ?: indexByCode[fav.stopCode.trim().lowercase()]
-                entry?.lines?.forEach { set.add(it) }
-                if (fav.lineCode.isNotBlank()) set.add(fav.lineCode)
-                if (set.size <= 1) {
-                    val liveArrivals = runSuspendCatching {
-                        repo.fetchStopArrivals(
-                            stop = fav.toTransitStop(),
-                            preferredLine = fav.lineCode,
-                            liveVehicles = emptyList(),
-                        )
-                    }.getOrDefault(emptyList())
-                    liveArrivals.forEach { set.add(it.lineCode) }
-                }
-                byId[fav.stopId] = sortStopWidgetLineCodes(set)
+            val byId = coroutineScope {
+                favoriteStops.map { fav ->
+                    async {
+                        val set = LinkedHashSet<String>()
+                        val entry = indexById[fav.stopId.trim().lowercase()]
+                            ?: indexByCode[fav.stopCode.trim().lowercase()]
+                        entry?.lines?.forEach { set.add(it) }
+                        if (fav.lineCode.isNotBlank()) set.add(fav.lineCode)
+                        if (set.size <= 1) {
+                            val liveArrivals = withTimeoutOrNull(3_000L) {
+                                runSuspendCatching {
+                                    repo.fetchStopArrivals(
+                                        stop = fav.toTransitStop(),
+                                        preferredLine = fav.lineCode,
+                                        liveVehicles = emptyList(),
+                                    )
+                                }.getOrDefault(emptyList())
+                            }.orEmpty()
+                            liveArrivals.forEach { set.add(it.lineCode) }
+                        }
+                        fav.stopId to sortStopWidgetLineCodes(set)
+                    }
+                }.awaitAll().toMap()
             }
             index to byId
         }
@@ -610,13 +622,11 @@ private fun WidgetStopConfiguratorHost(
         isLoadingStopLines = false
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(if (ToBusThemeTokens.isExpressive) GlassRootBlack else Color(0xF505070B)),
-        contentAlignment = Alignment.TopCenter,
+    WidgetConfiguratorModalSheet(
+        onDismiss = onDismiss,
+        scrimTestTag = "widget_stop_config_scrim",
+        sheetTestTag = "widget_stop_config_sheet",
     ) {
-        AmbientGlowBackground(accentColor = ToBusThemeTokens.secondaryAccent)
         WidgetStopConfigurator(
             favoriteStops = favoriteStops,
             favoriteLines = favoriteLines,
@@ -628,10 +638,8 @@ private fun WidgetStopConfiguratorHost(
             onAddFavoriteStop = onAddFavoriteStop,
             onConfirm = onConfirmConfig,
             onClose = onDismiss,
-            applyStatusBarPadding = true,
-            modifier = Modifier
-                .widthIn(max = 600.dp)
-                .fillMaxSize(),
+            applyStatusBarPadding = false,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }

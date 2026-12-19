@@ -48,7 +48,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +77,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.tobus.R
 import com.tobus.data.model.AppVisualStyle
@@ -97,9 +97,11 @@ import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.map.TransitMapBitmapRenderer
 import com.tobus.map.WidgetMapCameraAndScale
+import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
@@ -386,10 +388,9 @@ fun WidgetDirectionFilterSelector(
                 color = TextPrimary,
             )
             if (isLoadingTermini) {
-                CircularProgressIndicator(
-                    color = ToBusThemeTokens.secondaryAccent,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(14.dp),
+                WidgetConfiguratorLoader(
+                    size = if (ToBusThemeTokens.isExpressive) 18.dp else 14.dp,
+                    inline = true,
                 )
             }
         }
@@ -771,6 +772,7 @@ fun WidgetMapConfigStep(
         }
     }
 
+    val isExpressiveRoot = ToBusThemeTokens.isExpressive
     Column(
         modifier = modifier
             .then(
@@ -778,19 +780,30 @@ fun WidgetMapConfigStep(
                     Modifier
                         .statusBarsPadding()
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
                 } else {
                     Modifier
                 },
             )
-            .navigationBarsPadding()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(secondaryAccent.copy(alpha = 0.08f), Color.Transparent),
-                    startY = 0f,
-                    endY = 260f,
-                ),
+            .then(
+                if (!isExpressiveRoot && applyStatusBarPadding) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(secondaryAccent.copy(alpha = 0.08f), Color.Transparent),
+                            startY = 0f,
+                            endY = 260f,
+                        ),
+                    )
+                } else {
+                    Modifier
+                },
             )
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(
+                start = 18.dp,
+                end = 18.dp,
+                top = if (applyStatusBarPadding) 14.dp else 6.dp,
+                bottom = 14.dp,
+            ),
     ) {
         // Header row: back/badge + close
         Row(
@@ -808,45 +821,20 @@ fun WidgetMapConfigStep(
                         contentDescription = tr("Torna alla scelta linea", "Back to line picker"),
                         tint = TextPrimary,
                         iconSize = 18.dp,
+                        hapticKind = LightHapticKind.TAP_SOFT,
                         onClick = onChangeLine,
                         modifier = Modifier.testTag("widget_config_back_button"),
                     )
                 }
-                val isExpressiveHeader = ToBusThemeTokens.isExpressive
-                val headerScheme = MaterialTheme.colorScheme
-                Row(
-                    modifier = Modifier
-                        .background(
-                            if (isExpressiveHeader) headerScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f),
-                            RoundedCornerShape(999.dp),
-                        )
-                        .then(
-                            if (isExpressiveHeader) {
-                                Modifier
-                            } else {
-                                Modifier.border(1.dp, secondaryAccent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
-                            },
-                        )
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = ToBusIcons.Widgets,
-                        contentDescription = null,
-                        tint = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = widgetSizeBadge,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
-                    )
-                }
+                WidgetConfiguratorBadge(
+                    icon = ToBusIcons.Widgets,
+                    label = widgetSizeBadge,
+                )
             }
             GlassCircleIconButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.cd_close),
+                hapticKind = LightHapticKind.SHEET_CLOSE,
                 onClick = onClose,
                 modifier = Modifier.testTag("widget_config_close_button"),
             )
@@ -1146,10 +1134,15 @@ fun WidgetMapConfigStep(
                 }
 
                 val isConfigReducedMotion = LocalToBusReducedMotion.current
+                val expandSpring = if (isExpressiveRoot) {
+                    ExpressiveMotion.defaultSpatial<IntSize>()
+                } else {
+                    LiquidGlassMotion.silkySpatial()
+                }
                 AnimatedVisibility(
                     visible = cameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP,
-                    enter = if (isConfigReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
-                    exit = if (isConfigReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                    enter = if (isConfigReducedMotion) EnterTransition.None else fadeIn(tween(170)) + expandVertically(animationSpec = expandSpring),
+                    exit = if (isConfigReducedMotion) ExitTransition.None else fadeOut(tween(120)) + shrinkVertically(animationSpec = expandSpring),
                 ) {
                     Column(
                         modifier = Modifier
@@ -1177,8 +1170,8 @@ fun WidgetMapConfigStep(
 
                 AnimatedVisibility(
                     visible = cameraMode == WidgetCameraMode.AROUND_ME,
-                    enter = if (isConfigReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
-                    exit = if (isConfigReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                    enter = if (isConfigReducedMotion) EnterTransition.None else fadeIn(tween(170)) + expandVertically(animationSpec = expandSpring),
+                    exit = if (isConfigReducedMotion) ExitTransition.None else fadeOut(tween(120)) + shrinkVertically(animationSpec = expandSpring),
                 ) {
                     Column(
                         modifier = Modifier
@@ -1374,7 +1367,13 @@ private fun WidgetThemeModeSelector(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(autoBg, CircleShape)
-                        .border(1.dp, autoBorder, CircleShape)
+                        .then(
+                            if (isExpressive && autoActive) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.dp, autoBorder, CircleShape)
+                            },
+                        )
                         .padding(horizontal = 11.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),

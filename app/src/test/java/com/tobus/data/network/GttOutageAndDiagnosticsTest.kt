@@ -285,4 +285,144 @@ class GttOutageAndDiagnosticsTest {
         assertTrue(formatted.contains("App: ToBus Test"))
         assertTrue(formatted.contains("POLL:"))
     }
+
+    @Test
+    fun partialOfficialEmpty_neverFiresAtNightOrInFixedModeOrSingleTransientPoll() {
+        val detector = GttServiceOutageDetector()
+        val t0 = 1_750_000_000_000L
+
+        // Nighttime (only 5 active trips < 20) -> MUST NOT fire
+        assertNull(
+            detector.evaluateSuccess(
+                vehicles = emptyList(),
+                feedTimestampSeconds = 0L,
+                sourceReports = emptyMap(),
+                dataSourceMode = DataSourceMode.AUTO,
+                connectivity = healthyWifi,
+                nowMillis = t0,
+                officialVehiclesEmpty = true,
+                activeTripUpdateCount = 5,
+            ),
+        )
+        assertNull(
+            detector.evaluateSuccess(
+                vehicles = emptyList(),
+                feedTimestampSeconds = 0L,
+                sourceReports = emptyMap(),
+                dataSourceMode = DataSourceMode.AUTO,
+                connectivity = healthyWifi,
+                nowMillis = t0 + 30_000L,
+                officialVehiclesEmpty = true,
+                activeTripUpdateCount = 5,
+            ),
+        )
+
+        // Fixed source mode -> MUST NOT fire even with 295 active trips
+        assertNull(
+            detector.evaluateSuccess(
+                vehicles = emptyList(),
+                feedTimestampSeconds = 0L,
+                sourceReports = emptyMap(),
+                dataSourceMode = DataSourceMode.MATO_LIVE,
+                connectivity = healthyWifi,
+                nowMillis = t0 + 40_000L,
+                officialVehiclesEmpty = true,
+                activeTripUpdateCount = 295,
+            ),
+        )
+        assertNull(
+            detector.evaluateSuccess(
+                vehicles = emptyList(),
+                feedTimestampSeconds = 0L,
+                sourceReports = emptyMap(),
+                dataSourceMode = DataSourceMode.MATO_LIVE,
+                connectivity = healthyWifi,
+                nowMillis = t0 + 70_000L,
+                officialVehiclesEmpty = true,
+                activeTripUpdateCount = 295,
+            ),
+        )
+
+        // Single transient poll in AUTO -> armed only, MUST NOT fire
+        assertNull(
+            detector.evaluateSuccess(
+                vehicles = emptyList(),
+                feedTimestampSeconds = 0L,
+                sourceReports = emptyMap(),
+                dataSourceMode = DataSourceMode.AUTO,
+                connectivity = healthyWifi,
+                nowMillis = t0 + 100_000L,
+                officialVehiclesEmpty = true,
+                activeTripUpdateCount = 295,
+            ),
+        )
+        // Second poll too quickly (< 12s) -> still waiting
+        assertNull(
+            detector.evaluateSuccess(
+                vehicles = emptyList(),
+                feedTimestampSeconds = 0L,
+                sourceReports = emptyMap(),
+                dataSourceMode = DataSourceMode.AUTO,
+                connectivity = healthyWifi,
+                nowMillis = t0 + 105_000L,
+                officialVehiclesEmpty = true,
+                activeTripUpdateCount = 295,
+            ),
+        )
+    }
+
+    @Test
+    fun partialOfficialEmpty_confirmsAfterTwoPollsWithActiveTripUpdates_andClearsImmediatelyOnRecovery() {
+        val detector = GttServiceOutageDetector()
+        val t0 = 1_750_000_000_000L
+        val matoOnlyTwoBuses = makeCityVehicles(2, 1, (t0 / 1000L) - 5L, t0)
+
+        // Poll 1: GTT=0, BusOne=0, MaTO=2, TripUpdates=295 -> arms detector
+        assertNull(
+            detector.evaluateSuccess(
+                vehicles = matoOnlyTwoBuses,
+                feedTimestampSeconds = t0 / 1000L,
+                sourceReports = emptyMap(),
+                dataSourceMode = DataSourceMode.AUTO,
+                connectivity = healthyWifi,
+                nowMillis = t0,
+                officialVehiclesEmpty = true,
+                activeTripUpdateCount = 295,
+            ),
+        )
+
+        // Poll 2 (+25s): still GTT=0, BusOne=0, TripUpdates=294 -> CONFIRMED
+        val t1 = t0 + 25_000L
+        val report = detector.evaluateSuccess(
+            vehicles = matoOnlyTwoBuses,
+            feedTimestampSeconds = t1 / 1000L,
+            sourceReports = emptyMap(),
+            dataSourceMode = DataSourceMode.AUTO,
+            connectivity = healthyWifi,
+            nowMillis = t1,
+            officialVehiclesEmpty = true,
+            activeTripUpdateCount = 294,
+        )
+        assertNotNull(report)
+        assertEquals(GttOutageKind.OFFICIAL_GPS_EMPTY_PARTIAL, report?.kind)
+
+        // Recovery poll: official feeds return vehicles -> clears IMMEDIATELY
+        val t2 = t1 + 25_000L
+        val recoveredVehicles = makeCityVehicles(40, 12, (t2 / 1000L) - 8L, t2)
+        val healthyReports = mapOf(
+            "GTT Ufficiale" to makeSourceReport("GTT Ufficiale", SourceMotionStatus.MOVING, 40, 20, false, 0L),
+        )
+        assertNull(
+            detector.evaluateSuccess(
+                vehicles = recoveredVehicles,
+                feedTimestampSeconds = t2 / 1000L,
+                sourceReports = healthyReports,
+                dataSourceMode = DataSourceMode.AUTO,
+                connectivity = healthyWifi,
+                nowMillis = t2,
+                officialVehiclesEmpty = false,
+                activeTripUpdateCount = 294,
+            ),
+        )
+    }
 }

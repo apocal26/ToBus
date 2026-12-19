@@ -667,16 +667,19 @@ private fun ToBusApp(
         !showStartupGlassOverlay
     val isExpressiveLightUi = uiState.settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE &&
         !effectiveMapStyle.isDark
+    val isDarkScrimSheetOpen = showLinePicker ||
+        pendingPinMapPreviewSize != null ||
+        showPinStopWidgetConfigurator
     val hasLightExpressiveFullOverlay = currentTab != AppDestination.MAP ||
         showOnboarding ||
         showStartupGlassOverlay ||
-        showArrivalAlertsScreen ||
-        pendingPinMapPreviewSize != null ||
-        showPinStopWidgetConfigurator
-    val useLightStatusBars = isLightMapVisible ||
-        (isExpressiveLightUi && hasLightExpressiveFullOverlay)
+        showArrivalAlertsScreen
+    val useLightStatusBars = !isDarkScrimSheetOpen && (
+        isLightMapVisible ||
+            (isExpressiveLightUi && hasLightExpressiveFullOverlay)
+        )
     val useLightNavigationBars = isLightMapVisible ||
-        (isExpressiveLightUi && (hasLightExpressiveFullOverlay || showLinePicker))
+        (isExpressiveLightUi && (hasLightExpressiveFullOverlay || isDarkScrimSheetOpen))
     val activity = LocalActivity.current as? ComponentActivity
     LaunchedEffect(activity, isExpressiveLightUi) {
         activity?.window?.decorView?.setBackgroundColor(
@@ -1011,10 +1014,12 @@ private fun ToBusApp(
                     onApplyConfigBackup = viewModel::applyImportedConfigurationBackup,
                     onDebugStateChanged = viewModel::syncOutageStateFromRepository,
                     onRequestPinMapWidget = { previewSize ->
+                        performLightHaptic(rootView, LightHapticKind.SHEET_OPEN)
                         viewModel.ensureLineCatalogLoaded(force = false)
                         pendingPinMapPreviewSize = previewSize
                     },
                     onRequestPinStopWidget = {
+                        performLightHaptic(rootView, LightHapticKind.SHEET_OPEN)
                         showPinStopWidgetConfigurator = true
                     },
                     onOpenArrivalAlerts = {

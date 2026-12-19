@@ -434,4 +434,194 @@ class MatoOnlyFallbackSafetyTest {
         assertEquals(1, client.snapshotFreshVehicles(baseNowMillis + 115_000L).size)
         assertTrue(client.snapshotFreshVehicles(baseNowMillis + 125_000L).isEmpty())
     }
+
+    // -------------------------------------------------------------------------
+    // 5. TripUpdates FeedHeader.timestamp protobuf fallback
+    // -------------------------------------------------------------------------
+
+    private fun encodeVarint(out: java.io.ByteArrayOutputStream, value: Long) {
+        var v = value
+        while ((v and -128L) != 0L) {
+            out.write(((v.toInt() and 0x7F) or 0x80))
+            v = v ushr 7
+        }
+        out.write(v.toInt() and 0x7F)
+    }
+
+    private fun encodeTag(out: java.io.ByteArrayOutputStream, fieldNumber: Int, wireType: Int) {
+        encodeVarint(out, ((fieldNumber shl 3) or wireType).toLong())
+    }
+
+    private fun encodeLengthDelimited(out: java.io.ByteArrayOutputStream, fieldNumber: Int, payload: ByteArray) {
+        encodeTag(out, fieldNumber, 2)
+        encodeVarint(out, payload.size.toLong())
+        out.write(payload)
+    }
+
+    private fun encodeString(out: java.io.ByteArrayOutputStream, fieldNumber: Int, value: String) {
+        encodeLengthDelimited(out, fieldNumber, value.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun buildTripUpdateFeedBytes(
+        headerTimestampSec: Long?,
+        entityTimestampSec: Long?,
+        tripId: String,
+        routeId: String,
+        vehicleId: String,
+        upcomingArrivalSec: Long,
+        headerAfterEntity: Boolean = false,
+    ): ByteArray {
+        val headerBytes = headerTimestampSec?.let { ts ->
+            java.io.ByteArrayOutputStream().apply {
+                encodeString(this, 1, "2.0")
+                encodeTag(this, 3, 0)
+                encodeVarint(this, ts)
+            }.toByteArray()
+        }
+
+        val tripDescriptor = java.io.ByteArrayOutputStream().apply {
+            encodeString(this, 1, tripId)
+            encodeString(this, 5, routeId)
+        }.toByteArray()
+
+        val vehicleDescriptor = java.io.ByteArrayOutputStream().apply {
+            encodeString(this, 1, vehicleId)
+        }.toByteArray()
+
+        val arrivalEvent = java.io.ByteArrayOutputStream().apply {
+            encodeTag(this, 2, 0)
+            encodeVarint(this, upcomingArrivalSec)
+        }.toByteArray()
+
+        val stopTimeUpdate = java.io.ByteArrayOutputStream().apply {
+            encodeLengthDelimited(this, 2, arrivalEvent)
+            encodeString(this, 4, "3366")
+        }.toByteArray()
+
+        val tripUpdateMsg = java.io.ByteArrayOutputStream().apply {
+            encodeLengthDelimited(this, 1, tripDescriptor)
+            encodeLengthDelimited(this, 2, stopTimeUpdate)
+            encodeLengthDelimited(this, 3, vehicleDescriptor)
+            if (entityTimestampSec != null) {
+                encodeTag(this, 4, 0)
+                encodeVarint(this, entityTimestampSec)
+            }
+        }.toByteArray()
+
+        val feedEntity = java.io.ByteArrayOutputStream().apply {
+            encodeString(this, 1, "entity_1")
+            encodeLengthDelimited(this, 3, tripUpdateMsg)
+        }.toByteArray()
+
+        return java.io.ByteArrayOutputStream().apply {
+            if (!headerAfterEntity && headerBytes != null) {
+                encodeLengthDelimited(this, 1, headerBytes)
+            }
+            encodeLengthDelimited(this, 2, feedEntity)
+            if (headerAfterEntity && headerBytes != null) {
+                encodeLengthDelimited(this, 1, headerBytes)
+            }
+        }.toByteArray()
+    }
+
+    @Test
+    fun parseTripUpdates_fallsBackToFeedHeaderTimestamp_andPreservesExplicitEntityTimestamp() {
+        val headerTs = baseNowSec - 15L
+        val explicitEntityTs = baseNowSec - 42L
+
+        // Header-first, missing per-entity timestamp -> inherits FeedHeader.timestamp
+        val bytesHeaderFirst = buildTripUpdateFeedBytes(
+            headerTimestampSec = headerTs,
+            entityTimestampSec = null,
+            tripId = "trip_12_a",
+            routeId = "12U",
+            vehicleId = "8050",
+            upcomingArrivalSec = baseNowSec + 180L,
+            headerAfterEntity = false,
+        )
+        val parsedFirst = GtfsRtProtobufParser.parseTripUpdates(bytesHeaderFirst)
+        assertEquals(1, parsedFirst.size)
+        assertEquals(headerTs, parsedFirst.first().timestampSeconds)
+
+        // Header-after-entity -> still inherits FeedHeader.timestamp
+        val bytesHeaderLast = buildTripUpdateFeedBytes(
+            headerTimestampSec = headerTs,
+            entityTimestampSec = null,
+            tripId = "trip_12_b",
+            routeId = "12U",
+            vehicleId = "8051",
+            upcomingArrivalSec = baseNowSec + 180L,
+            headerAfterEntity = true,
+        )
+        val parsedLast = GtfsRtProtobufParser.parseTripUpdates(bytesHeaderLast)
+        assertEquals(1, parsedLast.size)
+        assertEquals(headerTs, parsedLast.first().timestampSeconds)
+
+        // Explicit entity timestamp present -> must NOT be overwritten by header timestamp
+        val bytesExplicit = buildTripUpdateFeedBytes(
+            headerTimestampSec = headerTs,
+            entityTimestampSec = explicitEntityTs,
+            tripId = "trip_12_c",
+            routeId = "12U",
+            vehicleId = "8052",
+            upcomingArrivalSec = baseNowSec + 180L,
+        )
+        val parsedExplicit = GtfsRtProtobufParser.parseTripUpdates(bytesExplicit)
+        assertEquals(1, parsedExplicit.size)
+        assertEquals(explicitEntityTs, parsedExplicit.first().timestampSeconds)
+    }
+
+    @Test
+    fun eveningFallback_parsedTripUpdatesWithHeaderTimestamp_promotesRealBus_andRejectsStaleHeader() {
+        val retained8050 = makeBus(
+            id = "8050",
+            line = "12",
+            tripId = "trip_12_real",
+            isRetained = true,
+            hasExplicitTimestamp = false,
+            fetchedAtMillis = baseNowMillis - 5_000L,
+        )
+
+        // Fresh FeedHeader.timestamp (20s ago), no entity timestamp -> corroborates cleanly
+        val freshBytes = buildTripUpdateFeedBytes(
+            headerTimestampSec = baseNowSec - 20L,
+            entityTimestampSec = null,
+            tripId = "trip_12_real",
+            routeId = "12U",
+            vehicleId = "8050",
+            upcomingArrivalSec = baseNowSec + 240L,
+        )
+        val freshTus = GtfsRtProtobufParser.parseTripUpdates(freshBytes)
+        val mergedFresh = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = emptyList(),
+            busOneVehicles = emptyList(),
+            nowMillis = baseNowMillis,
+            focusLine = "12",
+            matoRetainedCandidates = listOf(retained8050),
+            activeTripUpdates = freshTus,
+        )
+        assertEquals(listOf("8050"), mergedFresh.map { it.vehicleId })
+
+        // Stale FeedHeader.timestamp (5 minutes ago) -> MUST remain blocked!
+        val staleBytes = buildTripUpdateFeedBytes(
+            headerTimestampSec = baseNowSec - 300L,
+            entityTimestampSec = null,
+            tripId = "trip_12_real",
+            routeId = "12U",
+            vehicleId = "8050",
+            upcomingArrivalSec = baseNowSec + 240L,
+        )
+        val staleTus = GtfsRtProtobufParser.parseTripUpdates(staleBytes)
+        val mergedStale = GttVehicleMergeEngine.mergeMultiSourceVehicles(
+            matoVehicles = emptyList(),
+            gttVehicles = emptyList(),
+            busOneVehicles = emptyList(),
+            nowMillis = baseNowMillis,
+            focusLine = "12",
+            matoRetainedCandidates = listOf(retained8050),
+            activeTripUpdates = staleTus,
+        )
+        assertTrue("Stale FeedHeader timestamp must never promote retained buses", mergedStale.isEmpty())
+    }
 }

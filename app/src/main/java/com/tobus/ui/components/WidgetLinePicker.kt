@@ -2,19 +2,19 @@ package com.tobus.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,8 +35,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,7 +48,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -59,6 +55,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,13 +67,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.tobus.R
 import com.tobus.data.model.FavoriteStop
@@ -87,15 +84,14 @@ import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.tr
+import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.GlassCircleIconButton
-import com.tobus.ui.glass.LiquidGlassBrushes
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
-import androidx.compose.runtime.ReadOnlyComposable
-import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.GlassPillBorder
-import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextBody
@@ -105,11 +101,7 @@ import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 
-private val WidgetPickerSurfaceColor: Color
-    @Composable @ReadOnlyComposable get() =
-        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFF0E111A)
 private val WidgetPickerTileShape = RoundedCornerShape(16.dp)
-private val WidgetPickerSheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 private val RegularFill: Color
     @Composable @ReadOnlyComposable get() =
         if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFF171C28)
@@ -118,7 +110,7 @@ private val RegularSelectedFill: Color
         if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.secondaryContainer else Color(0xFF1A2938)
 private val InactiveFill: Color
     @Composable @ReadOnlyComposable get() =
-        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else Color(0xFF121620)
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainer else Color(0xFF121620)
 private val RegularBorder: Color
     @Composable @ReadOnlyComposable get() =
         if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f) else Color(0x24FFFFFF)
@@ -157,92 +149,68 @@ fun WidgetLinePickerSheet(
         }
     }
 
-    val scrimInteraction = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.BottomCenter,
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isReducedMotion = LocalToBusReducedMotion.current
+
+    WidgetConfiguratorModalSheet(
+        onDismiss = onDismiss,
+        scrimTestTag = "widget_line_picker_scrim",
+        sheetTestTag = "widget_line_picker_sheet",
+        modifier = modifier,
     ) {
-        val isExpressive = ToBusThemeTokens.isExpressive
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(if (isExpressive) MaterialTheme.colorScheme.scrim.copy(alpha = 0.48f) else Color(0xB805070C))
-                .clickable(
-                    interactionSource = scrimInteraction,
-                    indication = null,
-                    onClick = onDismiss,
+        AnimatedContent(
+            targetState = chosenLine,
+            transitionSpec = {
+                widgetConfiguratorStepTransition(
+                    isExpressive = isExpressive,
+                    isReducedMotion = isReducedMotion,
+                    forward = targetState != null,
                 )
-                .testTag("widget_line_picker_scrim"),
-        )
-        Surface(
-            modifier = Modifier
-                .widthIn(max = 600.dp)
-                .fillMaxWidth()
-                .fillMaxHeight(0.88f)
-                .pointerInput(Unit) { detectTapGestures {} }
-                .testTag("widget_line_picker_sheet"),
-            shape = WidgetPickerSheetShape,
-            color = WidgetPickerSurfaceColor,
-            border = if (isExpressive) {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            } else {
-                BorderStroke(1.dp, LiquidGlassBrushes.SubtleRowRimBrush)
             },
-        ) {
-            val isReducedMotion = LocalToBusReducedMotion.current
-            AnimatedContent(
-                targetState = chosenLine,
-                transitionSpec = {
-                    if (isReducedMotion) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        fadeIn(tween(170)) togetherWith fadeOut(tween(120))
-                    }
-                },
-                label = "widget_pin_config_step",
-            ) { selectedLineCode ->
-                if (selectedLineCode == null) {
-                    WidgetLinePickerContent(
-                        widgetSizeBadge = widgetSizeBadge,
-                        currentWidgetLine = null,
-                        appSelectedLine = appSelectedLine,
-                        activeLines = activeLines,
-                        favoriteLines = favoriteLines,
-                        isLoadingLines = isLoadingLines,
-                        lineCatalogError = lineCatalogError,
-                        onSelectLine = { chosenLine = it },
-                        onRetryLoadLines = onRetryLoadLines,
-                        onClose = onDismiss,
-                        applyStatusBarPadding = false,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    val initialConfig = remember(selectedLineCode) {
-                        WidgetMapConfig(
-                            lineCode = selectedLineCode,
-                            directionFilter = WidgetDirectionFilter.BOTH,
-                            cameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
-                            framingRadius = WidgetFramingRadius.BALANCED,
-                            anchorStopId = null,
-                        )
-                    }
-                    WidgetMapConfigStep(
-                        widgetSizeBadge = widgetSizeBadge,
-                        initialConfig = initialConfig,
-                        favoriteStops = favoriteStops,
-                        colorByDirection = defaultSettings.colorByDirection,
-                        palette = defaultSettings.routeColorPalette,
-                        isReconfiguring = false,
-                        canGoBackToLinePicker = true,
-                        onChangeLine = { chosenLine = null },
-                        onConfirm = onConfirmConfig,
-                        onClose = onDismiss,
-                        settings = defaultSettings,
-                        isSquareWidget = isSquareWidget,
-                        applyStatusBarPadding = false,
-                        modifier = Modifier.fillMaxSize(),
+            label = "widget_pin_config_step",
+            modifier = Modifier.fillMaxSize(),
+        ) { selectedLineCode ->
+            if (selectedLineCode == null) {
+                WidgetLinePickerContent(
+                    widgetSizeBadge = widgetSizeBadge,
+                    currentWidgetLine = null,
+                    appSelectedLine = appSelectedLine,
+                    activeLines = activeLines,
+                    favoriteLines = favoriteLines,
+                    isLoadingLines = isLoadingLines,
+                    lineCatalogError = lineCatalogError,
+                    onSelectLine = { chosenLine = it },
+                    onRetryLoadLines = onRetryLoadLines,
+                    onClose = onDismiss,
+                    applyStatusBarPadding = false,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                val initialConfig = remember(selectedLineCode) {
+                    WidgetMapConfig(
+                        lineCode = selectedLineCode,
+                        directionFilter = WidgetDirectionFilter.BOTH,
+                        cameraMode = WidgetCameraMode.AUTO_FIT_BUSES,
+                        framingRadius = WidgetFramingRadius.BALANCED,
+                        anchorStopId = null,
                     )
                 }
+                WidgetMapConfigStep(
+                    widgetSizeBadge = widgetSizeBadge,
+                    initialConfig = initialConfig,
+                    favoriteStops = favoriteStops,
+                    colorByDirection = defaultSettings.colorByDirection,
+                    palette = defaultSettings.routeColorPalette,
+                    isReconfiguring = false,
+                    canGoBackToLinePicker = true,
+                    onChangeLine = { chosenLine = null },
+                    onConfirm = onConfirmConfig,
+                    onClose = onDismiss,
+                    settings = defaultSettings,
+                    isSquareWidget = isSquareWidget,
+                    applyStatusBarPadding = false,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
@@ -309,9 +277,10 @@ fun WidgetLinePickerContent(
     }
     val isReconfiguring = cleanCurrentWidget.isNotEmpty()
 
+    val isExpressive = ToBusThemeTokens.isExpressive
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
-    val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
+    val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
     Column(
         modifier = modifier
@@ -320,20 +289,31 @@ fun WidgetLinePickerContent(
                     Modifier
                         .statusBarsPadding()
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
+                        .imePadding()
                 } else {
                     Modifier
                 },
             )
-            .navigationBarsPadding()
-            .imePadding()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(secondaryAccent.copy(alpha = 0.08f), Color.Transparent),
-                    startY = 0f,
-                    endY = 260f,
-                ),
+            .then(
+                if (!isExpressive && applyStatusBarPadding) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(secondaryAccent.copy(alpha = 0.08f), Color.Transparent),
+                            startY = 0f,
+                            endY = 260f,
+                        ),
+                    )
+                } else {
+                    Modifier
+                },
             )
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(
+                start = 18.dp,
+                end = 18.dp,
+                top = if (applyStatusBarPadding) 14.dp else 6.dp,
+                bottom = 14.dp,
+            ),
     ) {
         // Header row: widget size pill + close button
         Row(
@@ -341,40 +321,14 @@ fun WidgetLinePickerContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            val isExpressiveHeader = ToBusThemeTokens.isExpressive
-            val headerScheme = MaterialTheme.colorScheme
-            Row(
-                modifier = Modifier
-                    .background(
-                        if (isExpressiveHeader) headerScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f),
-                        RoundedCornerShape(999.dp),
-                    )
-                    .then(
-                        if (isExpressiveHeader) {
-                            Modifier
-                        } else {
-                            Modifier.border(1.dp, secondaryAccent.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
-                        },
-                    )
-                    .padding(horizontal = 11.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = ToBusIcons.Widgets,
-                    contentDescription = null,
-                    tint = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = widgetSizeBadge,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
-                )
-            }
+            WidgetConfiguratorBadge(
+                icon = ToBusIcons.Widgets,
+                label = widgetSizeBadge,
+            )
             GlassCircleIconButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.cd_close),
+                hapticKind = LightHapticKind.SHEET_CLOSE,
                 onClick = onClose,
                 modifier = Modifier.testTag("widget_picker_close_button"),
             )
@@ -410,9 +364,8 @@ fun WidgetLinePickerContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Search input
+        // Search input (pill shape aligned with LinePickerSheet in both themes)
         val focusManager = LocalFocusManager.current
-        val isExpressiveSearch = ToBusThemeTokens.isExpressive
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -424,6 +377,8 @@ fun WidgetLinePickerContent(
                     text = tr("Cerca linea (es. 4, 5, 12, 55)…", "Search line (e.g. 4, 5, 12, 55)…"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             },
             leadingIcon = {
@@ -433,36 +388,43 @@ fun WidgetLinePickerContent(
                     tint = TextSubtitle,
                 )
             },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    val clearInt = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = { query = "" }),
+                            .glassInteractive(
+                                interactionSource = clearInt,
+                                hapticKind = LightHapticKind.TAP_SOFT,
+                                onClick = { query = "" },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.cd_close),
+                            contentDescription = tr("Cancella ricerca", "Clear search"),
                             tint = TextSubtitle,
                             modifier = Modifier.size(18.dp),
                         )
                     }
                 }
+            } else {
+                null
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-            shape = RoundedCornerShape(if (isExpressiveSearch) 22.dp else 16.dp),
+            shape = CircleShape,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = RegularFill,
+                focusedContainerColor = if (isExpressive) RegularFill else Color(0xFF1D2434),
                 unfocusedContainerColor = RegularFill,
-                focusedBorderColor = if (isExpressiveSearch) MaterialTheme.colorScheme.primary else secondaryAccent.copy(alpha = 0.65f),
-                unfocusedBorderColor = if (isExpressiveSearch) Color.Transparent else RegularBorder,
+                focusedBorderColor = primaryAccent.copy(alpha = if (isExpressive) 0.72f else 0.86f),
+                unfocusedBorderColor = if (isExpressive) GlassPillBorder else Color(0x2EFFFFFF),
                 focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary,
-                cursorColor = if (isExpressiveSearch) MaterialTheme.colorScheme.primary else secondaryAccent,
+                unfocusedTextColor = TextBody,
+                cursorColor = primaryAccent,
             ),
         )
 
@@ -480,11 +442,7 @@ fun WidgetLinePickerContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator(
-                            color = secondaryAccent,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(30.dp),
-                        )
+                        WidgetConfiguratorLoader(size = if (isExpressive) 44.dp else 30.dp)
                         Text(
                             text = tr("Caricamento linee Torino…", "Loading Turin lines…"),
                             style = MaterialTheme.typography.bodyMedium,
@@ -530,29 +488,37 @@ fun WidgetLinePickerContent(
                             color = TextSubtitle,
                             textAlign = TextAlign.Center,
                         )
+                        val retryInt = remember { MutableInteractionSource() }
+                        val retryBg = if (isExpressive) MaterialTheme.colorScheme.primary else primaryAccent
+                        val retryFg = if (isExpressive) MaterialTheme.colorScheme.onPrimary else onPrimaryAccent
                         Surface(
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
-                                .clickable(onClick = onRetryLoadLines)
+                                .glassInteractive(
+                                    interactionSource = retryInt,
+                                    hapticKind = LightHapticKind.TAP_SOFT,
+                                    onClick = onRetryLoadLines,
+                                )
                                 .testTag("widget_picker_retry_button"),
-                            shape = RoundedCornerShape(999.dp),
-                            color = secondaryAccent,
+                            shape = CircleShape,
+                            color = retryBg,
+                            border = if (isExpressive) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.27f)),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = null,
-                                    tint = onSecondaryAccent,
+                                    tint = retryFg,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
                                     text = tr("Riprova", "Retry"),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = onSecondaryAccent,
+                                    color = retryFg,
                                 )
                             }
                         }
@@ -616,14 +582,17 @@ fun WidgetLinePickerContent(
                         item(key = "hdr_inactive") {
                             Spacer(modifier = Modifier.height(6.dp))
                             val toggleInt = remember { MutableInteractionSource() }
-                            val isExpressiveToggle = ToBusThemeTokens.isExpressive
                             val isReducedMotion = LocalToBusReducedMotion.current
                             val chevronRotation by animateFloatAsState(
                                 targetValue = if (expandInactive) 180f else 0f,
-                                animationSpec = if (isReducedMotion) snap() else tween(200),
+                                animationSpec = when {
+                                    isReducedMotion -> snap()
+                                    isExpressive -> ExpressiveMotion.fastSpatial()
+                                    else -> LiquidGlassMotion.silkyFast()
+                                },
                                 label = "widget_picker_inactive_chevron",
                             )
-                            val toggleShape = RoundedCornerShape(if (isExpressiveToggle) 16.dp else 12.dp)
+                            val toggleShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -631,13 +600,17 @@ fun WidgetLinePickerContent(
                                     .clip(toggleShape)
                                     .background(GlassRowFill)
                                     .then(
-                                        if (isExpressiveToggle) {
+                                        if (isExpressive) {
                                             Modifier
                                         } else {
                                             Modifier.border(1.dp, GlassRowBorder, toggleShape)
                                         },
                                     )
-                                    .glassInteractive(toggleInt, onClick = { showInactive = !showInactive })
+                                    .glassInteractive(
+                                        interactionSource = toggleInt,
+                                        hapticKind = if (!expandInactive) LightHapticKind.TOGGLE_ON else LightHapticKind.TOGGLE_OFF,
+                                        onClick = { showInactive = !showInactive },
+                                    )
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .testTag("widget_picker_toggle_inactive"),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -663,15 +636,40 @@ fun WidgetLinePickerContent(
                                 )
                             }
                         }
-                        if (expandInactive) {
-                            items(inactiveRows, key = { row -> "inact_${row.first().lineCode}" }) { row ->
-                                WidgetLineTileRow(
-                                    row = row,
-                                    favSet = favSet,
-                                    currentWidgetLine = cleanCurrentWidget,
-                                    appSelectedLine = cleanAppLine,
-                                    onSelectLine = onSelectLine,
-                                )
+                        item(key = "inactive_rows_animated") {
+                            val isReducedMotion = LocalToBusReducedMotion.current
+                            val expandSpring = if (isExpressive) {
+                                ExpressiveMotion.defaultSpatial<IntSize>()
+                            } else {
+                                LiquidGlassMotion.silkySpatial()
+                            }
+                            AnimatedVisibility(
+                                visible = expandInactive,
+                                enter = if (isReducedMotion) {
+                                    EnterTransition.None
+                                } else {
+                                    expandVertically(animationSpec = expandSpring) + fadeIn(tween(180))
+                                },
+                                exit = if (isReducedMotion) {
+                                    ExitTransition.None
+                                } else {
+                                    shrinkVertically(animationSpec = expandSpring) + fadeOut(tween(130))
+                                },
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    inactiveRows.forEach { row ->
+                                        WidgetLineTileRow(
+                                            row = row,
+                                            favSet = favSet,
+                                            currentWidgetLine = cleanCurrentWidget,
+                                            appSelectedLine = cleanAppLine,
+                                            onSelectLine = onSelectLine,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -737,8 +735,12 @@ private fun WidgetLineTileRow(
             val isAppLine = appSelectedLine.isNotEmpty() && codeUpper == appSelectedLine
             val isActive = item.activeVehicleCount > 0
 
+            val isExpressiveTile = ToBusThemeTokens.isExpressive
+            val cs = MaterialTheme.colorScheme
             val fill = when {
-                isCurrentWidget -> if (isFav) primaryAccent.copy(alpha = 0.22f) else RegularSelectedFill
+                isExpressiveTile && isCurrentWidget -> cs.secondaryContainer
+                isExpressiveTile && isFav -> cs.primaryContainer
+                isCurrentWidget -> RegularSelectedFill
                 isFav -> primaryAccent.copy(alpha = 0.12f)
                 isActive -> RegularFill
                 else -> InactiveFill
@@ -749,10 +751,9 @@ private fun WidgetLineTileRow(
                 isActive -> RegularBorder
                 else -> InactiveBorder
             }
-            val isExpressiveTile = ToBusThemeTokens.isExpressive
-            val cs = MaterialTheme.colorScheme
             val tileInt = remember(codeUpper) { MutableInteractionSource() }
             val currentFg = if (isExpressiveTile) cs.onSecondaryContainer else secondaryAccent
+            val favFg = if (isExpressiveTile) cs.onPrimaryContainer else primaryAccent
 
             Box(
                 modifier = Modifier
@@ -761,7 +762,7 @@ private fun WidgetLineTileRow(
                     .clip(WidgetPickerTileShape)
                     .background(fill, WidgetPickerTileShape)
                     .then(
-                        if (isExpressiveTile && !isCurrentWidget && !isFav) {
+                        if (isExpressiveTile) {
                             Modifier
                         } else {
                             Modifier.border(
@@ -771,7 +772,11 @@ private fun WidgetLineTileRow(
                             )
                         },
                     )
-                    .glassInteractive(tileInt, onClick = { onSelectLine(codeUpper) })
+                    .glassInteractive(
+                        interactionSource = tileInt,
+                        hapticKind = LightHapticKind.SELECT_BUS,
+                        onClick = { onSelectLine(codeUpper) },
+                    )
                     .padding(horizontal = 6.dp, vertical = 8.dp)
                     .testTag("widget_picker_line_$codeUpper"),
                 contentAlignment = Alignment.Center,
@@ -785,7 +790,7 @@ private fun WidgetLineTileRow(
                         style = MaterialTheme.typography.titleMedium,
                         color = when {
                             isCurrentWidget -> currentFg
-                            isFav -> primaryAccent
+                            isFav -> favFg
                             isActive -> TextPrimary
                             else -> TextSubtitle
                         },
@@ -805,7 +810,11 @@ private fun WidgetLineTileRow(
                             Text(
                                 text = tr("In app", "In app"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isExpressiveTile) cs.primary else secondaryAccent.copy(alpha = 0.85f),
+                                color = when {
+                                    isExpressiveTile && isFav -> cs.onPrimaryContainer.copy(alpha = 0.85f)
+                                    isExpressiveTile -> cs.primary
+                                    else -> secondaryAccent.copy(alpha = 0.85f)
+                                },
                                 maxLines = 1,
                             )
                         }

@@ -141,6 +141,18 @@ AnimatedVisibility(
         GttOutageKind.SERVERS_UNREACHABLE -> redInk
         GttOutageKind.CITYWIDE_FROZEN_FLEET -> orangeInk
         GttOutageKind.CITYWIDE_STALE_FEED -> amberInk
+        GttOutageKind.OFFICIAL_GPS_EMPTY_PARTIAL -> amberInk
+    }
+    val footerCaption = if (report.kind == GttOutageKind.OFFICIAL_GPS_EMPTY_PARTIAL) {
+        tr(
+            "Problema dei dati GTT · di solito rientra in pochi minuti",
+            "GTT data issue · usually recovers in a few minutes",
+        )
+    } else {
+        tr(
+            "Rete dispositivo verificata · problema lato server GTT",
+            "Device network verified · GTT server-side issue",
+        )
     }
 
     if (isExpressive) {
@@ -177,7 +189,7 @@ AnimatedVisibility(
                         style = MaterialTheme.typography.titleSmall,
                         color = onContainerColor,
                         modifier = Modifier.weight(1f),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (report.isSimulated) {
@@ -216,13 +228,10 @@ AnimatedVisibility(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = tr(
-                            "Rete dispositivo verificata · problema lato server GTT",
-                            "Device network verified · GTT server-side issue",
-                        ),
+                        text = footerCaption,
                         style = MaterialTheme.typography.labelSmall,
                         color = onContainerColor.copy(alpha = 0.74f),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
@@ -281,7 +290,7 @@ AnimatedVisibility(
                     style = MaterialTheme.typography.titleSmall,
                     color = TextHero,
                     modifier = Modifier.weight(1f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (report.isSimulated) {
@@ -318,13 +327,10 @@ AnimatedVisibility(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = tr(
-                        "Rete dispositivo verificata · problema lato server GTT",
-                        "Device network verified · GTT server-side issue",
-                    ),
+                    text = footerCaption,
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSubtitle,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )

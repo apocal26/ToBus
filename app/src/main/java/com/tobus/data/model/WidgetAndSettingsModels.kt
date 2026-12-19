@@ -9,7 +9,8 @@ enum class GttOutageKind(
 ) {
     SERVERS_UNREACHABLE("servers_unreachable", "Server GTT irraggiungibili", "GTT servers unreachable"),
     CITYWIDE_STALE_FEED("citywide_stale_feed", "Dati GTT non aggiornati", "Outdated GTT feed"),
-    CITYWIDE_FROZEN_FLEET("citywide_frozen_fleet", "GPS fermi su tutta la rete", "Network-wide frozen GPS");
+    CITYWIDE_FROZEN_FLEET("citywide_frozen_fleet", "GPS fermi su tutta la rete", "Network-wide frozen GPS"),
+    OFFICIAL_GPS_EMPTY_PARTIAL("official_gps_empty_partial", "Posizioni bus parziali", "Partial bus positions");
 
     val labelIt: String
         get() = tr(itLabel, enLabel)

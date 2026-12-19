@@ -546,7 +546,11 @@ internal object BusMapWidgetUpdater {
         val diskMaxAgeMillis = if (forceThemeSync || useCachedOnly) 2L * 60L * 60_000L else 5L * 60_000L
         if (vehicles.isEmpty() && (failed || snapshot == null || onlineSourceCount == 0 || partialOfficialTimeoutPre)) {
             val diskCached = repo.loadFreshWidgetLineVehicles(lineCode, maxAgeMillis = diskMaxAgeMillis)
-            if (diskCached != null) {
+            // During a citywide official-GPS 0-vehicle outage (partialOfficialTimeoutPre), never accept
+            // an empty disk cache entry as a valid fallback — let standby protection preserve the last
+            // rendered widget UI rather than clobbering it with "0 mezzi".
+            val acceptDiskCache = diskCached != null && (!partialOfficialTimeoutPre || diskCached.second.isNotEmpty())
+            if (acceptDiskCache && diskCached != null) {
                 effectiveTimestampMillis = diskCached.first
                 vehicles = diskCached.second
                 usedDiskCacheFallback = true

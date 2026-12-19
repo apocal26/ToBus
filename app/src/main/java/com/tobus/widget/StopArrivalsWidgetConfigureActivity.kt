@@ -219,7 +219,7 @@ class StopArrivalsWidgetConfigureActivity : ComponentActivity() {
                             },
                             applyStatusBarPadding = true,
                             modifier = Modifier
-                                .widthIn(max = 600.dp)
+                                .widthIn(max = 720.dp)
                                 .fillMaxSize(),
                         )
                     }

@@ -13,10 +13,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
@@ -43,6 +39,7 @@ import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.components.WidgetLinePickerContent
 import com.tobus.ui.components.WidgetMapConfigStep
+import com.tobus.ui.components.widgetConfiguratorStepTransition
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.theme.ToBusTheme
@@ -266,19 +263,19 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     AmbientGlowBackground(accentColor = ToBusThemeTokens.secondaryAccent)
+                    val isExpressiveActivity = ToBusThemeTokens.isExpressive
                     AnimatedContent(
                         targetState = showingLinePicker,
                         transitionSpec = {
-                            if (isReducedMotion) {
-                                androidx.compose.animation.EnterTransition.None togetherWith
-                                    androidx.compose.animation.ExitTransition.None
-                            } else {
-                                fadeIn(tween(170)) togetherWith fadeOut(tween(120))
-                            }
+                            widgetConfiguratorStepTransition(
+                                isExpressive = isExpressiveActivity,
+                                isReducedMotion = isReducedMotion,
+                                forward = !targetState,
+                            )
                         },
                         label = "widget_configure_activity_step",
                         modifier = Modifier
-                            .widthIn(max = 600.dp)
+                            .widthIn(max = 720.dp)
                             .fillMaxSize(),
                     ) { isLineStep ->
                         val currentConfig = draftConfig

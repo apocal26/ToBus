@@ -59,15 +59,27 @@ object GtfsRtProtobufParser {
 
     fun parseTripUpdates(bytes: ByteArray): List<TripDelayInfo> {
         val reader = ProtoReader(bytes, 0, bytes.size)
+        var feedTimestamp = 0L
         val out = mutableListOf<TripDelayInfo>()
         while (reader.hasRemaining()) {
             val tag = reader.readVarint32()
             val fieldNumber = tag ushr 3
             val wireType = tag and 0x07
-            if (fieldNumber == 2 && wireType == WIRE_LENGTH_DELIMITED) {
-                parseFeedEntityTripUpdate(reader.readSubReader())?.let { out.add(it) }
-            } else {
-                reader.skipField(wireType)
+            when {
+                fieldNumber == 1 && wireType == WIRE_LENGTH_DELIMITED -> {
+                    feedTimestamp = parseFeedHeaderTimestamp(reader.readSubReader())
+                }
+                fieldNumber == 2 && wireType == WIRE_LENGTH_DELIMITED -> {
+                    parseFeedEntityTripUpdate(reader.readSubReader())?.let { out.add(it) }
+                }
+                else -> reader.skipField(wireType)
+            }
+        }
+        if (feedTimestamp > 0L) {
+            for (i in out.indices) {
+                if (out[i].timestampSeconds <= 0L) {
+                    out[i] = out[i].copy(timestampSeconds = feedTimestamp)
+                }
             }
         }
         return out

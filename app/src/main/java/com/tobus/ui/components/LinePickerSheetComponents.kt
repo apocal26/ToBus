@@ -912,8 +912,8 @@ internal fun UpstreamGlobalCountsNoticeBanner(
         )
         Text(
             text = tr(
-                "Conteggi linee non disponibili dai server GTT in questo momento. Tocca una linea per vedere i mezzi live su mappa.",
-                "Line vehicle counts are temporarily unavailable from GTT servers. Tap any line to view live vehicles on the map.",
+                "Non dipende dall'app: i dati GTT con il numero di bus per linea non sono disponibili al momento (di solito si risolve in pochi minuti). Puoi comunque aprire una linea per controllare eventuali bus visibili e gli orari alle fermate.",
+                "Not an app issue: GTT line vehicle counts are temporarily unavailable (usually recovers within a few minutes). You can still open any line to check visible buses and stop arrival times.",
             ),
             style = MaterialTheme.typography.bodySmall,
             color = if (isExpressive) colorScheme.onSecondaryContainer else TextSubtitle,

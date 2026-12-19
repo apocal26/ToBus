@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -37,7 +38,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -46,10 +48,11 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,12 +67,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.tobus.R
 import com.tobus.data.model.FavoriteStop
@@ -77,21 +83,25 @@ import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.WidgetStopConfig
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.theme.AccentGold
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassRowActiveFill
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
+import com.tobus.ui.theme.TextBody
+import com.tobus.ui.theme.TextHero
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
+import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 
 private enum class StopWidgetLineFilterMode {
@@ -281,6 +291,7 @@ fun WidgetStopConfigurator(
         }
     }
 
+    val isExpressiveRoot = ToBusThemeTokens.isExpressive
     Column(
         modifier = modifier
             .then(
@@ -288,19 +299,31 @@ fun WidgetStopConfigurator(
                     Modifier
                         .statusBarsPadding()
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
+                        .imePadding()
                 } else {
                     Modifier
                 },
             )
-            .navigationBarsPadding()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(secondaryAccent.copy(alpha = 0.08f), Color.Transparent),
-                    startY = 0f,
-                    endY = 260f,
-                ),
+            .then(
+                if (!isExpressiveRoot && applyStatusBarPadding) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(secondaryAccent.copy(alpha = 0.08f), Color.Transparent),
+                            startY = 0f,
+                            endY = 260f,
+                        ),
+                    )
+                } else {
+                    Modifier
+                },
             )
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(
+                start = 18.dp,
+                end = 18.dp,
+                top = if (applyStatusBarPadding) 14.dp else 6.dp,
+                bottom = 14.dp,
+            ),
     ) {
         // Header row: widget badge + close button
         Row(
@@ -308,46 +331,21 @@ fun WidgetStopConfigurator(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val isExpressiveHeader = ToBusThemeTokens.isExpressive
-                val headerScheme = MaterialTheme.colorScheme
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (isExpressiveHeader) headerScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f),
-                    border = if (isExpressiveHeader) null else BorderStroke(0.75.dp, secondaryAccent.copy(alpha = 0.42f)),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Place,
-                            contentDescription = null,
-                            tint = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = tr("Widget Fermate", "Stops Widget"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
-                        )
-                    }
-                }
-            }
+            WidgetConfiguratorBadge(
+                icon = Icons.Rounded.Place,
+                label = tr("Widget Fermate", "Stops Widget"),
+            )
 
             GlassCircleIconButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.cd_close),
+                hapticKind = LightHapticKind.SHEET_CLOSE,
                 onClick = onClose,
                 modifier = Modifier.testTag("widget_stop_config_close_button"),
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
             text = if (isReconfiguring) {
@@ -356,7 +354,7 @@ fun WidgetStopConfigurator(
                 tr("Configura widget fermata", "Configure stop widget")
             },
             style = MaterialTheme.typography.headlineSmall,
-            color = TextPrimary,
+            color = TextHero,
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
@@ -495,10 +493,15 @@ fun WidgetStopConfigurator(
                     val isReducedMotion = LocalToBusReducedMotion.current
                     val isExpressiveLines = ToBusThemeTokens.isExpressive
                     val linesScheme = MaterialTheme.colorScheme
+                    val lineSectionSpring = if (isExpressiveLines) {
+                        ExpressiveMotion.defaultSpatial<IntSize>()
+                    } else {
+                        LiquidGlassMotion.silkySpatial()
+                    }
                     AnimatedVisibility(
                         visible = filterMode == StopWidgetLineFilterMode.ALL_LINES,
-                        enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
-                        exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                        enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(170)) + expandVertically(animationSpec = lineSectionSpring),
+                        exit = if (isReducedMotion) ExitTransition.None else fadeOut(tween(120)) + shrinkVertically(animationSpec = lineSectionSpring),
                     ) {
                         Text(
                             text = tr(
@@ -512,8 +515,8 @@ fun WidgetStopConfigurator(
 
                     AnimatedVisibility(
                         visible = filterMode == StopWidgetLineFilterMode.SELECTED_LINES,
-                        enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
-                        exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                        enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(170)) + expandVertically(animationSpec = lineSectionSpring),
+                        exit = if (isReducedMotion) ExitTransition.None else fadeOut(tween(120)) + shrinkVertically(animationSpec = lineSectionSpring),
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -525,10 +528,9 @@ fun WidgetStopConfigurator(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.padding(vertical = 8.dp),
                                 ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = secondaryAccent,
+                                    WidgetConfiguratorLoader(
+                                        size = if (isExpressiveLines) 18.dp else 16.dp,
+                                        inline = true,
                                     )
                                     Text(
                                         text = tr("Carico le linee della fermata…", "Loading stop lines…"),
@@ -1012,47 +1014,82 @@ private fun EmptyFavoritesStopPickerCard(
             )
 
             if (canQuickAdd && candidates.isNotEmpty()) {
-                val inputShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
-                Row(
+                val focusManager = LocalFocusManager.current
+                val isReducedMotion = LocalToBusReducedMotion.current
+                val primaryAccent = ToBusThemeTokens.primaryAccent
+                val resultsSpring = if (isExpressive) {
+                    ExpressiveMotion.defaultSpatial<IntSize>()
+                } else {
+                    LiquidGlassMotion.silkySpatial()
+                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .background(if (isExpressive) cs.surfaceContainerLowest else GlassPillFill, inputShape)
-                        .then(
-                            if (isExpressive) Modifier else Modifier.border(0.75.dp, GlassPillBorder, inputShape),
+                        .testTag("widget_stop_quick_search_input"),
+                    placeholder = {
+                        Text(
+                            text = tr("Cerca fermata o codice palina…", "Search stop name or code…"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = TextSubtitle,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = tr("Cerca fermata o codice palina…", "Search stop name or code…"),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSubtitle,
-                            )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = TextSubtitle,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            val clearInt = remember { MutableInteractionSource() }
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .glassInteractive(
+                                        interactionSource = clearInt,
+                                        hapticKind = LightHapticKind.TAP_SOFT,
+                                        onClick = { onQueryChange("") },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = tr("Cancella ricerca", "Clear search"),
+                                    tint = TextSubtitle,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
                         }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                            cursorBrush = SolidColor(accent),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("widget_stop_quick_search_input"),
-                        )
-                    }
-                }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = if (isExpressive) cs.surfaceContainerLowest else Color(0xFF1D2434),
+                        unfocusedContainerColor = if (isExpressive) cs.surfaceContainerLowest else GlassPillFill,
+                        focusedBorderColor = primaryAccent.copy(alpha = if (isExpressive) 0.72f else 0.86f),
+                        unfocusedBorderColor = if (isExpressive) GlassPillBorder else Color(0x2EFFFFFF),
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextBody,
+                        cursorColor = primaryAccent,
+                    ),
+                )
 
-                if (filtered.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = filtered.isNotEmpty(),
+                    enter = if (isReducedMotion) EnterTransition.None else fadeIn(tween(160)) + expandVertically(animationSpec = resultsSpring),
+                    exit = if (isReducedMotion) ExitTransition.None else fadeOut(tween(110)) + shrinkVertically(animationSpec = resultsSpring),
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         filtered.forEach { entry ->
                             val addInt = remember(entry.stopId) { MutableInteractionSource() }

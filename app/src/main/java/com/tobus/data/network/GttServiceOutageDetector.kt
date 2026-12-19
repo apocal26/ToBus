@@ -43,6 +43,7 @@ data class OutageDetectorSnapshot(
     val consecutiveStalePolls: Int,
     val consecutiveFrozenPolls: Int,
     val lastEvaluationNote: String,
+    val consecutiveOfficialEmptyPolls: Int = 0,
 )
 
 /**
@@ -87,6 +88,9 @@ internal class GttServiceOutageDetector(
     private var consecutiveFrozenPolls: Int = 0
     private var firstFrozenPollMillis: Long = 0L
 
+    private var consecutiveOfficialEmptyPolls: Int = 0
+    private var firstOfficialEmptyPollMillis: Long = 0L
+
     private var lastNeutralProbe: NeutralInternetProbeResult? = null
     private var lastConnectivity: DeviceConnectivityInfo = DeviceConnectivityInfo(
         isConnected = true,
@@ -124,6 +128,8 @@ internal class GttServiceOutageDetector(
             firstStalePollMillis = 0L
             consecutiveFrozenPolls = 0
             firstFrozenPollMillis = 0L
+            consecutiveOfficialEmptyPolls = 0
+            firstOfficialEmptyPollMillis = 0L
             activeOutage = null
             lastEvaluationNote = "Stato azzerato"
         }
@@ -147,6 +153,7 @@ internal class GttServiceOutageDetector(
                 consecutiveStalePolls = consecutiveStalePolls,
                 consecutiveFrozenPolls = consecutiveFrozenPolls,
                 lastEvaluationNote = lastEvaluationNote,
+                consecutiveOfficialEmptyPolls = consecutiveOfficialEmptyPolls,
             )
         }
     }
@@ -387,6 +394,8 @@ internal class GttServiceOutageDetector(
         sourceReports: Map<String, SourceHealthReport>,
         dataSourceMode: DataSourceMode,
         nowMillis: Long = System.currentTimeMillis(),
+        officialVehiclesEmpty: Boolean = false,
+        activeTripUpdateCount: Int = 0,
     ): GttDataOutageReport? {
         val connectivity = checkCurrentConnectivity()
         return evaluateSuccess(
@@ -396,6 +405,8 @@ internal class GttServiceOutageDetector(
             dataSourceMode = dataSourceMode,
             connectivity = connectivity,
             nowMillis = nowMillis,
+            officialVehiclesEmpty = officialVehiclesEmpty,
+            activeTripUpdateCount = activeTripUpdateCount,
         )
     }
 
@@ -409,6 +420,8 @@ internal class GttServiceOutageDetector(
         dataSourceMode: DataSourceMode,
         connectivity: DeviceConnectivityInfo,
         nowMillis: Long,
+        officialVehiclesEmpty: Boolean = false,
+        activeTripUpdateCount: Int = 0,
     ): GttDataOutageReport? {
         synchronized(lock) {
             lastConnectivity = connectivity
@@ -422,6 +435,66 @@ internal class GttServiceOutageDetector(
             if (!connectivity.isHealthyForOutageCheck) {
                 lastEvaluationNote = "Rete locale non validata (${connectivity.transportLabel}): valutazione sospesa"
                 return null
+            }
+
+            // 0. Check partial official GPS blackout: both official vehicle feeds returned 0 buses
+            // while fresh TripUpdates prove citywide Turin transit is actively running.
+            val isOfficialGpsEmptyPartialNow = dataSourceMode == DataSourceMode.AUTO &&
+                officialVehiclesEmpty &&
+                activeTripUpdateCount >= MIN_PARTIAL_EMPTY_TRIP_UPDATES
+            if (isOfficialGpsEmptyPartialNow) {
+                consecutiveStalePolls = 0
+                firstStalePollMillis = 0L
+                consecutiveFrozenPolls = 0
+                firstFrozenPollMillis = 0L
+                if (consecutiveOfficialEmptyPolls == 0 || firstOfficialEmptyPollMillis <= 0L) {
+                    consecutiveOfficialEmptyPolls = 1
+                    firstOfficialEmptyPollMillis = nowMillis
+                } else {
+                    consecutiveOfficialEmptyPolls++
+                }
+                val emptySpanSec = ((nowMillis - firstOfficialEmptyPollMillis) / 1000L).coerceAtLeast(0L)
+                if (consecutiveOfficialEmptyPolls >= MIN_PARTIAL_EMPTY_CONSECUTIVE_POLLS &&
+                    emptySpanSec >= MIN_PARTIAL_EMPTY_CONFIRM_SPAN_SEC
+                ) {
+                    val report = GttDataOutageReport(
+                        kind = GttOutageKind.OFFICIAL_GPS_EMPTY_PARTIAL,
+                        title = tr(
+                            "Posizioni bus parziali",
+                            "Partial bus positions",
+                        ),
+                        detail = tr(
+                            "Non è un problema dell'app: i dati GTT delle posizioni sono momentaneamente incompleti e di solito tornano normali in pochi minuti. Gli orari alle fermate funzionano regolarmente e alcuni bus restano visibili tramite MaTO, ma non tutti — qualche mezzo potrebbe mancare dalla mappa.",
+                            "This isn't an app issue: GTT live position data is temporarily incomplete and usually recovers within a few minutes. Stop arrival times still work normally and some buses remain visible via MaTO, but not all — some vehicles may be missing from the map.",
+                        ),
+                        detectedAtMillis = firstOfficialEmptyPollMillis,
+                        isSimulated = false,
+                    )
+                    activeOutage = report
+                    lastEvaluationNote = "CONFERMATO (official_gps_empty_partial): GTT/BusOne=0 con $activeTripUpdateCount corse attive ($consecutiveOfficialEmptyPolls poll, ${emptySpanSec}s)"
+                    if (previousOutage?.kind != GttOutageKind.OFFICIAL_GPS_EMPTY_PARTIAL) {
+                        ToBusDiagnosticsLog.record(
+                            category = DiagCategory.OUTAGE,
+                            message = "Disservizio parziale confermato: posizioni GPS ufficiali vuote",
+                            detail = "tu=$activeTripUpdateCount polls=$consecutiveOfficialEmptyPolls span=${emptySpanSec}s",
+                            severity = DiagSeverity.WARN,
+                        )
+                    }
+                    return report
+                }
+                if (previousOutage != null && previousOutage.kind == GttOutageKind.SERVERS_UNREACHABLE) {
+                    activeOutage = null
+                    logRecovery(previousOutage, "risposta feed ripristinata (posizioni ufficiali vuote, TU=$activeTripUpdateCount)")
+                }
+                lastEvaluationNote = "Posizioni ufficiali vuote con $activeTripUpdateCount corse attive (poll #$consecutiveOfficialEmptyPolls, ${emptySpanSec}s/${MIN_PARTIAL_EMPTY_CONFIRM_SPAN_SEC}s): attendo conferma"
+                return activeOutage?.takeIf { it.kind == GttOutageKind.OFFICIAL_GPS_EMPTY_PARTIAL }
+            } else {
+                consecutiveOfficialEmptyPolls = 0
+                firstOfficialEmptyPollMillis = 0L
+                if (previousOutage != null && previousOutage.kind == GttOutageKind.OFFICIAL_GPS_EMPTY_PARTIAL) {
+                    activeOutage = null
+                    logRecovery(previousOutage, "posizioni GPS ufficiali ripristinate (vehicles=${vehicles.size}, tu=$activeTripUpdateCount)")
+                }
             }
 
             // Filter out parked depot vehicles so nighttime/depot buses never skew citywide ratios
@@ -624,6 +697,10 @@ internal class GttServiceOutageDetector(
         private const val MAX_FROZEN_MOVING_RATIO = 0.03
         private const val MIN_FROZEN_CONSECUTIVE_POLLS = 2
         private const val MIN_HEALTHY_MOVING_BUSES = 3
+
+        private const val MIN_PARTIAL_EMPTY_TRIP_UPDATES = 20
+        private const val MIN_PARTIAL_EMPTY_CONSECUTIVE_POLLS = 2
+        private const val MIN_PARTIAL_EMPTY_CONFIRM_SPAN_SEC = 12L
 
         private val NEUTRAL_PROBE_URLS = listOf(
             "https://connectivitycheck.gstatic.com/generate_204",

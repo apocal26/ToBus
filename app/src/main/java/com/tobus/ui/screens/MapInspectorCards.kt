@@ -157,40 +157,35 @@ internal fun SelectedBusInspectorCard(
         ) {
             // 1. Clean Header: Fleet # + Line + Direction subtitle + Ghost Actions (symmetric visual margin)
             val isTramVehicle = bus.isTram()
+            val isVehicleMoving = !isActuallyStationary &&
+                !health.isAtTerminus &&
+                !health.isInDepot &&
+                !health.isOffRoute &&
+                !health.showBlockedWarningOnMap
             val vehicleTitleText = if (isTramVehicle) {
                 tr("Tram #${bus.label}", "Tram #${bus.label}")
             } else {
                 tr("Vettura #${bus.label}", "Bus #${bus.label}")
             }
             if (isExpressive) {
-                val isDarkSurface = ToBusThemeTokens.isDarkSurface
-                val dirColors = remember(badgeAccent, colorScheme.surfaceContainerLow, isDarkSurface) {
-                    expressiveDirectionColors(
-                        accent = badgeAccent,
-                        surfaceBase = colorScheme.surfaceContainerLow,
-                        isDarkSurface = isDarkSurface,
-                    )
-                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 15.dp, top = 10.dp, end = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ExpressiveOrganicBadge(
-                        shape = ExpressiveCookie7Shape,
-                        containerColor = dirColors.container,
-                        size = 42.dp,
-                        animateKey = bus.vehicleId,
+                    InteractiveVehicleBadge(
+                        isTram = isTramVehicle,
+                        badgeAccent = badgeAccent,
+                        isMoving = isVehicleMoving,
+                        speedKmh = bus.speedKmh,
+                        isAtTerminus = health.isAtTerminus,
+                        isInDepot = health.isInDepot,
+                        hasWarning = warningText != null,
+                        isCrowded = isCrowded,
+                        vehicleKey = bus.vehicleId,
                         modifier = Modifier.testTag("selected_bus_icon_badge"),
-                    ) {
-                        Icon(
-                            imageVector = ToBusIcons.forVehicle(bus),
-                            contentDescription = null,
-                            tint = dirColors.onContainer,
-                            modifier = Modifier.size(21.dp),
-                        )
-                    }
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(
                         modifier = Modifier.weight(1f),
@@ -307,14 +302,18 @@ internal fun SelectedBusInspectorCard(
                         .padding(start = 15.dp, top = 10.dp, end = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(modifier = Modifier.testTag("selected_bus_icon_badge")) {
-                        AccentIconBadge(
-                            icon = ToBusIcons.forVehicle(bus),
-                            accent = badgeAccent,
-                            size = 40.dp,
-                            iconSize = 20.dp,
-                        )
-                    }
+                    InteractiveVehicleBadge(
+                        isTram = isTramVehicle,
+                        badgeAccent = badgeAccent,
+                        isMoving = isVehicleMoving,
+                        speedKmh = bus.speedKmh,
+                        isAtTerminus = health.isAtTerminus,
+                        isInDepot = health.isInDepot,
+                        hasWarning = warningText != null,
+                        isCrowded = isCrowded,
+                        vehicleKey = bus.vehicleId,
+                        modifier = Modifier.testTag("selected_bus_icon_badge"),
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(
                         modifier = Modifier.weight(1f),
