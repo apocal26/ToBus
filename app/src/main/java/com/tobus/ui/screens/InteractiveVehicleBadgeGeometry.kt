@@ -29,11 +29,85 @@ internal data class VehicleBadgePhysicsSpec(
     val showCrowdedAccent: Boolean,
 )
 
-internal const val VEHICLE_BADGE_MAX_TILT_DEG = 16f
+internal const val VEHICLE_BADGE_MAX_TILT_DEG = 18f
 
 // 29-degree top-down 3/4 isometric projection basis (cos 29° ≈ 0.8746, sin 29° ≈ 0.4848)
 internal const val ISO_COS = 0.8746197f
 internal const val ISO_SIN = 0.4848096f
+
+internal data class VehiclePortalFraming(
+    val isoScale: Float,
+    val originX: Float,
+    val originY: Float,
+)
+
+/**
+ * Pure Option-A "portal" framing solver for [InteractiveVehicleBadge].
+ *
+ * Positions the isometric vehicle inside the `48.dp` touch slot so its rear/top-right body
+ * stays cleanly INSIDE both the Liquid Glass squircle (`42.dp`) and the Material Expressive
+ * Cookie7 (`45.dp`) pedestal, while ONLY the front nose, bumper, headlights, and fading
+ * light cones intentionally emerge forward past the bottom-left pedestal rim.
+ */
+internal fun computeVehiclePortalFraming(
+    canvasWidthPx: Float,
+    canvasHeightPx: Float,
+    isTram: Boolean,
+    len: Float,
+    wid: Float,
+    maxVisualZ: Float,
+): VehiclePortalFraming {
+    if (!canvasWidthPx.isFinite() || !canvasHeightPx.isFinite() || canvasWidthPx <= 0f || canvasHeightPx <= 0f ||
+        !len.isFinite() || !wid.isFinite() || !maxVisualZ.isFinite() || len <= 0f || wid <= 0f
+    ) {
+        return VehiclePortalFraming(isoScale = 0f, originX = 0f, originY = 0f)
+    }
+
+    val minIsoX = -wid * ISO_COS
+    val maxIsoX = len * ISO_COS
+    val minIsoY = -(len + wid) * ISO_SIN - maxVisualZ
+    val maxIsoY = 0.06f
+    val spanX = (maxIsoX - minIsoX).coerceAtLeast(0.01f)
+    val spanY = (maxIsoY - minIsoY).coerceAtLeast(0.01f)
+
+    val spanRatio = if (isTram) 0.94f else 0.875f
+    val isoScale = minOf((canvasWidthPx * spanRatio) / spanX, (canvasHeightPx * spanRatio) / spanY)
+
+    // Shift down-left toward the viewer so rear sits snugly inside the upper-right portal
+    // and only the front nose emerges cleanly past the bottom-left lip.
+    val biasLeft = canvasWidthPx * if (isTram) 0.115f else 0.112f
+    val biasDown = canvasHeightPx * if (isTram) 0.065f else 0.088f
+    val originX = canvasWidthPx * 0.5f - biasLeft - ((minIsoX + maxIsoX) * 0.5f) * isoScale
+    val originY = canvasHeightPx * 0.5f + biasDown - ((minIsoY + maxIsoY) * 0.5f) * isoScale
+    return VehiclePortalFraming(
+        isoScale = isoScale,
+        originX = originX,
+        originY = originY,
+    )
+}
+
+/**
+ * Insets both endpoints of the segment `[start, end]` inward by `min(insetPx, 0.35 * length)`
+ * so specular catchlight ridges never poke outside Bézier-rounded corners.
+ */
+internal fun insetSegment(
+    start: Offset,
+    end: Offset,
+    insetPx: Float,
+): Pair<Offset, Offset> {
+    if (!start.x.isFinite() || !start.y.isFinite() || !end.x.isFinite() || !end.y.isFinite() || !insetPx.isFinite()) {
+        return start to end
+    }
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val len = hypot(dx, dy)
+    if (len <= 0.001f || insetPx <= 0f) return start to end
+    val safeInset = minOf(insetPx, len * 0.35f)
+    val ux = dx / len
+    val uy = dy / len
+    return Offset(start.x + ux * safeInset, start.y + uy * safeInset) to
+        Offset(end.x - ux * safeInset, end.y - uy * safeInset)
+}
 
 /**
  * Pure 3/4 top-down isometric projection helper:
@@ -152,26 +226,26 @@ internal fun resolveVehicleBadgePhysicsSpec(
     }
 
     val suspensionAmplitudeDp = if (motionState == VehicleBadgeMotionState.MOVING) {
-        (0.85f + 0.55f * speedFactor).coerceIn(0.85f, 1.40f)
+        (1.45f + 0.80f * speedFactor).coerceIn(1.45f, 2.25f)
     } else {
         0f
     }
 
     val rollAmplitudeDeg = if (motionState == VehicleBadgeMotionState.MOVING) {
-        (0.55f + 0.55f * speedFactor).coerceIn(0.55f, 1.10f)
+        (1.20f + 0.95f * speedFactor).coerceIn(1.20f, 2.15f)
     } else {
         0f
     }
 
     val suspensionHalfPeriodMs = if (motionState == VehicleBadgeMotionState.MOVING) {
-        (320f - 95f * speedFactor).roundToInt().coerceIn(210, 330)
+        (295f - 85f * speedFactor).roundToInt().coerceIn(205, 300)
     } else {
         0
     }
 
-    // Genuine 0-FPS calm pause between expressive moving bursts so we never burn 90-120 Hz continuously
+    // Genuine 0-FPS calm pause between livelier moving bursts so we never burn 90-120 Hz continuously
     val burstPauseMs = if (motionState == VehicleBadgeMotionState.MOVING) {
-        (2_500L - (700f * speedFactor).roundToInt()).coerceIn(1_750L, 2_500L)
+        (3_500L - (900f * speedFactor).roundToInt()).coerceIn(2_550L, 3_500L)
     } else {
         0L
     }
@@ -242,6 +316,7 @@ internal data class IsoVehiclePalette(
     val bellowsDark: Color,
     val bellowsRib: Color,
     val bumperColor: Color,
+    val mirrorStemColor: Color,
     val accentStripe: Color,
     val ledDisplay: Color,
     val glassTop: Color,
@@ -260,6 +335,9 @@ internal data class IsoVehiclePalette(
     val headlightCore: Color,
     val headlightBeam: Color,
     val headlightBaseAlpha: Float,
+    val hazardAmber: Color,
+    val airPuffColor: Color,
+    val bellWaveColor: Color,
     val ambientGlowColor: Color,
 )
 
@@ -344,6 +422,7 @@ internal fun resolveIsoVehiclePalette(
                 bellowsDark = Color(0xFF1F2736),
                 bellowsRib = Color(0xFF47556D),
                 bumperColor = Color(0xFF313B4D),
+                mirrorStemColor = lerp(flankTop, Color.White, 0.22f),
                 accentStripe = expressiveAccent,
                 ledDisplay = expressiveAccent,
                 glassTop = Color(0xFF233A59),
@@ -362,6 +441,9 @@ internal fun resolveIsoVehiclePalette(
                 headlightCore = lampCore,
                 headlightBeam = lampBeam,
                 headlightBaseAlpha = lampAlpha,
+                hazardAmber = Color(0xFFFFB703),
+                airPuffColor = Color(0xFFD8E6F8).copy(alpha = 0.58f),
+                bellWaveColor = lerp(Color(0xFFE0F2FE), badgeAccent, 0.36f),
                 ambientGlowColor = badgeAccent.copy(alpha = 0.14f),
             )
         } else {
@@ -390,6 +472,7 @@ internal fun resolveIsoVehiclePalette(
                 bellowsDark = lerp(dirColors.onContainer, Color(0xFF242E3F), 0.35f),
                 bellowsRib = lerp(flankBottom, Color.White, 0.28f),
                 bumperColor = lerp(dirColors.onContainer, colorScheme.surfaceContainerHigh, 0.42f),
+                mirrorStemColor = lerp(dirColors.onContainer, flankBottom, 0.40f),
                 accentStripe = expressiveAccent,
                 ledDisplay = expressiveAccent,
                 glassTop = Color(0xFF3A587A),
@@ -408,6 +491,9 @@ internal fun resolveIsoVehiclePalette(
                 headlightCore = if (isWarningState) warningLampColor else Color(0xFFFFDE7A),
                 headlightBeam = if (isWarningState) warningLampColor else Color(0xFFFFBC38),
                 headlightBaseAlpha = lampAlpha,
+                hazardAmber = Color(0xFFF59E0B),
+                airPuffColor = dirColors.onContainer.copy(alpha = 0.28f),
+                bellWaveColor = lerp(dirColors.onContainer, badgeAccent, 0.45f),
                 ambientGlowColor = Color.Transparent,
             )
         }
@@ -433,6 +519,7 @@ internal fun resolveIsoVehiclePalette(
         bellowsDark = Color(0xFF121826),
         bellowsRib = Color(0xFF36435B),
         bumperColor = Color(0xFF1A2233),
+        mirrorStemColor = lerp(Color(0xFF5C6D8A), badgeAccent, 0.16f),
         accentStripe = badgeAccent,
         ledDisplay = displayAccent,
         glassTop = Color(0xFF1E3756),
@@ -451,6 +538,9 @@ internal fun resolveIsoVehiclePalette(
         headlightCore = lampCore,
         headlightBeam = lampBeam,
         headlightBaseAlpha = lampAlpha,
+        hazardAmber = Color(0xFFFFB703),
+        airPuffColor = Color(0xFFD6E8FF).copy(alpha = 0.56f),
+        bellWaveColor = lerp(Color(0xFFBFE9FF), badgeAccent, 0.42f),
         ambientGlowColor = effectiveRimAccent.copy(alpha = 0.24f),
     )
 }

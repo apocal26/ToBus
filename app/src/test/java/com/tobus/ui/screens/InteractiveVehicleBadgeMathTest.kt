@@ -2,9 +2,13 @@ package com.tobus.ui.screens
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.tobus.ui.expressive.ExpressiveOrganicShapeKind
 import com.tobus.ui.theme.expressiveDirectionColors
+import kotlin.math.atan2
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,9 +27,9 @@ class InteractiveVehicleBadgeMathTest {
             isCrowded = false,
         )
         assertEquals(VehicleBadgeMotionState.MOVING, movingFast.motionState)
-        assertTrue(movingFast.suspensionAmplitudeDp in 0.85f..1.40f)
-        assertTrue(movingFast.rollAmplitudeDeg in 0.55f..1.10f)
-        assertTrue("Moving bursts must include genuine 0-FPS rest pauses", movingFast.burstPauseMs >= 1_750L)
+        assertTrue(movingFast.suspensionAmplitudeDp in 1.45f..2.25f)
+        assertTrue(movingFast.rollAmplitudeDeg in 1.20f..2.15f)
+        assertTrue("Moving bursts must include genuine 0-FPS rest pauses", movingFast.burstPauseMs >= 2_550L)
         assertFalse(movingFast.allowPlayfulIdleCue)
         assertFalse(movingFast.showCrowdedAccent)
 
@@ -111,10 +115,10 @@ class InteractiveVehicleBadgeMathTest {
                 isCrowded = false,
             )
             assertTrue("speed=$speed produced non-finite speedFactor", spec.speedFactor.isFinite())
-            assertTrue("speed=$speed out of suspension bounds", spec.suspensionAmplitudeDp in 0.85f..1.40f)
-            assertTrue("speed=$speed out of roll bounds", spec.rollAmplitudeDeg in 0.55f..1.10f)
-            assertTrue("speed=$speed out of halfPeriod bounds", spec.suspensionHalfPeriodMs in 210..330)
-            assertTrue("speed=$speed out of burstPause bounds", spec.burstPauseMs in 1_750L..2_500L)
+            assertTrue("speed=$speed out of suspension bounds", spec.suspensionAmplitudeDp in 1.45f..2.25f)
+            assertTrue("speed=$speed out of roll bounds", spec.rollAmplitudeDeg in 1.20f..2.15f)
+            assertTrue("speed=$speed out of halfPeriod bounds", spec.suspensionHalfPeriodMs in 205..300)
+            assertTrue("speed=$speed out of burstPause bounds", spec.burstPauseMs in 2_550L..3_500L)
         }
     }
 
@@ -232,5 +236,82 @@ class InteractiveVehicleBadgeMathTest {
         val safeNanGlint = computeWindshieldGlintShift(Float.NaN, Float.POSITIVE_INFINITY, Float.NaN)
         assertTrue(safeNanGlint.isFinite())
         assertEquals(0f, safeNanGlint, 0.0001f)
+    }
+
+    @Test
+    fun optionAPortalFraming_keepsRearInsideBothPedestalsWhileFrontNoseEmerges() {
+        val w = 48f
+        val h = 48f
+        val glassInnerMin = 4.2f
+        val glassInnerMax = 43.8f
+        val cookieHalf = 22.5f
+
+        for (isTram in listOf(true, false)) {
+            val len = if (isTram) 1.82f else 1.54f
+            val wid = if (isTram) 0.62f else 0.72f
+            val zBase = if (isTram) 0.14f else 0.16f
+            val bodyH = if (isTram) 0.68f else 0.74f
+            val zTop = zBase + bodyH
+            val maxVisualZ = if (isTram) zTop + 0.38f else zTop + 0.11f
+
+            val framing = computeVehiclePortalFraming(w, h, isTram, len, wid, maxVisualZ)
+            assertTrue(framing.isoScale > 0f && framing.isoScale.isFinite())
+
+            fun iso(x: Float, y: Float, z: Float): Offset =
+                projectIsoPoint(x, y, z, framing.originX, framing.originY, framing.isoScale)
+
+            // Rear and top features must stay cleanly INSIDE both Glass squircle and Expressive Cookie7
+            val rearPoints = listOf(
+                iso(len, 0f, zBase),
+                iso(len, 0f, zTop),
+                iso(len, wid, zTop),
+                if (isTram) iso(0.48f, wid * 0.5f, zTop + 0.38f) else iso(0.92f, wid * 0.5f, zTop + 0.09f),
+            )
+            for (pt in rearPoints) {
+                assertTrue(
+                    "isTram=$isTram rear point $pt must stay inside Glass pedestal [$glassInnerMin..$glassInnerMax]",
+                    pt.x in glassInnerMin..glassInnerMax && pt.y in glassInnerMin..glassInnerMax,
+                )
+                val dx = pt.x - w * 0.5f
+                val dy = pt.y - h * 0.5f
+                val r = hypot(dx, dy)
+                val cookieR = cookieHalf * ExpressiveOrganicShapeKind.COOKIE_7.radiusAt(atan2(dy.toDouble(), dx.toDouble()))
+                assertTrue(
+                    "isTram=$isTram rear point $pt (r=$r) must stay inside Cookie7 (r=$cookieR)",
+                    r < cookieR - 0.5f,
+                )
+            }
+
+            // Front nose corners must emerge past the bottom-left pedestal lip (Option-A 3D pop-out)
+            val frontBotLeft = iso(0f, wid, zBase)
+            val frontBotRight = iso(0f, 0f, zBase)
+            assertTrue("isTram=$isTram front-left must emerge past left Glass border", frontBotLeft.x < 3f)
+            assertTrue("isTram=$isTram front-right must emerge past bottom Glass border", frontBotRight.y > 44.5f)
+        }
+
+        val invalid = computeVehiclePortalFraming(0f, Float.NaN, isTram = true, len = 1.8f, wid = 0.6f, maxVisualZ = 1.2f)
+        assertEquals(0f, invalid.isoScale, 0.0001f)
+    }
+
+    @Test
+    fun insetSegment_shortensEndpointsSafelyWithoutInvertingOrProducingNaNs() {
+        val (s, e) = insetSegment(Offset(0f, 0f), Offset(10f, 0f), insetPx = 2f)
+        assertEquals(2f, s.x, 0.001f)
+        assertEquals(8f, e.x, 0.001f)
+        assertEquals(0f, s.y, 0.001f)
+
+        // Short segment caps inset at 35% of length so endpoints never invert
+        val (sShort, eShort) = insetSegment(Offset(0f, 0f), Offset(4f, 0f), insetPx = 10f)
+        assertTrue(sShort.x < eShort.x)
+        assertEquals(1.4f, sShort.x, 0.001f)
+        assertEquals(2.6f, eShort.x, 0.001f)
+
+        // Degenerate / NaN inputs return cleanly without NaN propagation
+        val (sZero, eZero) = insetSegment(Offset(5f, 5f), Offset(5f, 5f), insetPx = 2f)
+        assertEquals(5f, sZero.x, 0.001f)
+        assertEquals(5f, eZero.x, 0.001f)
+
+        val (sNan, _) = insetSegment(Offset(0f, 0f), Offset(10f, 0f), insetPx = Float.NaN)
+        assertEquals(0f, sNan.x, 0.001f)
     }
 }

@@ -27,11 +27,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -62,15 +67,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Tactile 3D pop-out isometric miniature of a Turin bus or articulated 2-module tram
- * for [SelectedBusInspectorCard].
+ * Tactile 3D "portal" front-only pop-out isometric miniature of a Turin bus or articulated
+ * 2-module tram for [SelectedBusInspectorCard].
  *
- * - Pedestal stays compact (`42–44.dp` centered inside a `48.dp` touch slot) with ZERO clip on
- *   the outer container so the sculpted vehicle, pantograph, and fading headlight cones intentionally
- *   pop out beyond the frame without ever overlapping the adjacent title.
- * - Pure hardware industrial craft: rounded Bézier silhouettes, mirrored steel-blue glass,
- *   articulated Turin tram bellows + clean half-diamond pantograph with micro-spark, sculpted bus
- *   roof climate pods + side mirrors, and true 0-FPS rest discipline.
+ * - **Option-A Portal Illusion:** The rear and top-right of the vehicle sit cleanly INSIDE the
+ *   pedestal frame (`42.dp` Liquid Glass squircle or `45.dp` Material Expressive Cookie7) and are
+ *   masked by the upper-right rim, while ONLY the front nose, bumper, headlights, and fading
+ *   light cones intentionally emerge forward past the lower-left edge.
+ * - Pure non-anthropomorphic industrial craft: rounded Bézier silhouettes, mirrored steel-blue
+ *   glass, articulated Turin tram bellows + pantograph 3-ray micro-spark + subtle bell ripple arc,
+ *   sculpted bus roof pods + anchored wing mirrors + discrete amber terminus hazard blink +
+ *   pneumatic brake-air puff, and true 0-FPS rest discipline.
  */
 @Composable
 internal fun InteractiveVehicleBadge(
@@ -96,10 +103,11 @@ internal fun InteractiveVehicleBadge(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    // Outer touch & layout slot stays 48.dp (cleanly aligned with header & 6..11dp title gap);
-    // visual pedestal is inset at 42–44.dp so the unclipped 3D miniature truly pops out!
+    // Outer touch & layout slot stays 48.dp (cleanly aligned with header & title gap);
+    // visual pedestal is 42.dp Glass squircle / 45.dp Expressive Cookie7 so all 7 lobes shine
+    // behind the rear while the front nose emerges cleanly past the bottom-left lip.
     val outerSlotSize = 48.dp
-    val pedestalSize = if (isExpressive) 44.dp else 42.dp
+    val pedestalSize = if (isExpressive) 45.dp else 42.dp
 
     val physics = remember(isMoving, speedKmh, isAtTerminus, isInDepot, hasWarning, isCrowded) {
         resolveVehicleBadgePhysicsSpec(
@@ -131,7 +139,7 @@ internal fun InteractiveVehicleBadge(
     val tapRotX = remember { Animatable(0f) }
     val tapRotY = remember { Animatable(0f) }
     val popScale = remember { Animatable(1f) }
-    val arrivalSlide = remember { Animatable(0f) } // +1 = approaching from up-right along track, 0 = centered
+    val arrivalSlide = remember { Animatable(0f) } // +1 = emerging from inside upper-right portal, 0 = docked
     val brakePitchDeg = remember { Animatable(0f) }
     val suspensionYDp = remember { Animatable(0f) }
     val rollDeg = remember { Animatable(0f) }
@@ -139,53 +147,78 @@ internal fun InteractiveVehicleBadge(
     val headlightFlash = remember { Animatable(0f) }
     val pantographLift = remember { Animatable(0f) }
     val pantographSpark = remember { Animatable(0f) }
+    val bellWave = remember { Animatable(0f) }
+    val hazardBlink = remember { Animatable(0f) }
+    val airPuff = remember { Animatable(0f) }
     val glintSweep = remember { Animatable(0f) }
 
-    // Vehicle-switch arrival: quick isometric slide along track + gentle nose-dive braking settle
+    // Vehicle-switch arrival: emerges smoothly out of the upper-right portal + lively braking nose-dive
     var lastVehicleKey by remember { mutableStateOf(vehicleKey) }
-    LaunchedEffect(vehicleKey, isReducedMotion) {
+    LaunchedEffect(vehicleKey, isReducedMotion, isTram) {
         if (isReducedMotion) {
             lastVehicleKey = vehicleKey
             arrivalSlide.snapTo(0f)
             brakePitchDeg.snapTo(0f)
             popScale.snapTo(1f)
+            airPuff.snapTo(0f)
+            bellWave.snapTo(0f)
             return@LaunchedEffect
         }
         if (vehicleKey != lastVehicleKey) {
             lastVehicleKey = vehicleKey
             arrivalSlide.snapTo(1f)
-            popScale.snapTo(0.92f)
+            popScale.snapTo(0.94f)
             launch {
                 arrivalSlide.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(250, easing = FastOutSlowInEasing),
+                    animationSpec = tween(270, easing = FastOutSlowInEasing),
                 )
-                // Tactile nose-dive braking settle once centered on pedestal
+                // Tactile nose-dive braking settle once front nose clears the portal lip
                 launch {
-                    brakePitchDeg.animateTo(-2.6f, tween(95, easing = FastOutSlowInEasing))
+                    brakePitchDeg.animateTo(-4.8f, tween(95, easing = FastOutSlowInEasing))
                     brakePitchDeg.animateTo(
                         0f,
-                        spring(dampingRatio = 0.50f, stiffness = Spring.StiffnessMedium),
+                        spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium),
                     )
                 }
                 launch {
-                    suspensionYDp.animateTo(1.5f, tween(95, easing = FastOutSlowInEasing))
+                    suspensionYDp.animateTo(2.3f, tween(95, easing = FastOutSlowInEasing))
                     suspensionYDp.animateTo(
                         0f,
-                        spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium),
+                        spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
                     )
+                }
+                if (isTram) {
+                    launch {
+                        pantographLift.animateTo(0.75f, tween(90, easing = FastOutSlowInEasing))
+                        pantographLift.animateTo(
+                            0f,
+                            spring(dampingRatio = 0.44f, stiffness = Spring.StiffnessMedium),
+                        )
+                    }
+                    launch {
+                        pantographSpark.snapTo(0f)
+                        pantographSpark.animateTo(0.9f, tween(65, easing = FastOutSlowInEasing))
+                        pantographSpark.animateTo(0f, tween(180, easing = FastOutSlowInEasing))
+                    }
+                } else {
+                    launch {
+                        airPuff.snapTo(0f)
+                        airPuff.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                        airPuff.snapTo(0f)
+                    }
                 }
             }
             launch {
                 popScale.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMedium),
+                    animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMedium),
                 )
             }
         }
     }
 
-    // Moving choreography: expressive short rolling bursts followed by true 0-FPS calm rests
+    // Moving choreography: lively, clearly legible rolling bursts followed by true 0-FPS calm rests
     LaunchedEffect(
         physics.motionState,
         physics.suspensionAmplitudeDp,
@@ -211,37 +244,37 @@ internal fun InteractiveVehicleBadge(
         val restMs = physics.burstPauseMs
         var burstIdx = 0
         while (true) {
-            // 1. Short, clearly legible rolling burst (~850ms): 2 suspension beats + crisp track glide
-            val glideMs = (halfMs * 3.2f).roundToInt()
+            // 1. Short, clearly readable rolling burst (~800ms): 2 springy suspension beats + crisp track glide
+            val glideMs = (halfMs * 3.1f).roundToInt()
             launch {
                 trackScroll.snapTo(0f)
                 trackScroll.animateTo(1f, tween(glideMs, easing = LinearEasing))
             }
-            // Beat 1: forward lean + elastic bounce
+            // Beat 1: forward lean + springy suspension rise/rebound
             launch {
                 rollDeg.animateTo(-pitchAmp, tween(halfMs, easing = FastOutSlowInEasing))
             }
             suspensionYDp.animateTo(-amp, tween(halfMs, easing = FastOutSlowInEasing))
             launch {
-                rollDeg.animateTo(pitchAmp * 0.55f, tween((halfMs * 0.85f).roundToInt(), easing = FastOutSlowInEasing))
+                rollDeg.animateTo(pitchAmp * 0.62f, tween((halfMs * 0.84f).roundToInt(), easing = FastOutSlowInEasing))
             }
-            suspensionYDp.animateTo(amp * 0.36f, tween((halfMs * 0.85f).roundToInt(), easing = FastOutSlowInEasing))
-            // Beat 2: lighter follow-up cadence then crisp level settle
-            suspensionYDp.animateTo(-amp * 0.52f, tween((halfMs * 0.72f).roundToInt(), easing = FastOutSlowInEasing))
+            suspensionYDp.animateTo(amp * 0.44f, tween((halfMs * 0.84f).roundToInt(), easing = FastOutSlowInEasing))
+            // Beat 2: crisp follow-up beat then clean level settle
+            suspensionYDp.animateTo(-amp * 0.58f, tween((halfMs * 0.72f).roundToInt(), easing = FastOutSlowInEasing))
             launch {
-                rollDeg.animateTo(0f, tween((halfMs * 0.80f).roundToInt(), easing = FastOutSlowInEasing))
+                rollDeg.animateTo(0f, tween((halfMs * 0.78f).roundToInt(), easing = FastOutSlowInEasing))
             }
-            suspensionYDp.animateTo(0f, tween((halfMs * 0.80f).roundToInt(), easing = FastOutSlowInEasing))
+            suspensionYDp.animateTo(0f, tween((halfMs * 0.78f).roundToInt(), easing = FastOutSlowInEasing))
 
             // 2. True 0-FPS rest pause between rolling bursts (prevents continuous 90-120Hz GPU burn)
-            delay(restMs + if (burstIdx % 2 == 0) 0L else 420L)
+            delay(restMs + if (burstIdx % 2 == 0) 0L else 480L)
             burstIdx++
         }
     }
 
     // Rare mechanical "charm moments" (0 FPS between events):
-    // - Moving (every 4.5-6.8s): tram electric pantograph micro-spark OR bus pneumatic settle / glint+headlights
-    // - Stationary/Terminus/Depot (every 7.2-9.6s): rare soft double headlight flash or suspension sigh
+    // - Tram: 3-ray electric pantograph spark + collector bounce, or subtle concentric front bell wave
+    // - Bus: pneumatic kneeling sigh + brake-air puff, or discrete amber terminus hazard blinks / glint+headlights
     LaunchedEffect(
         physics.motionState,
         physics.allowPlayfulIdleCue,
@@ -254,70 +287,105 @@ internal fun InteractiveVehicleBadge(
             if (headlightFlash.value != 0f) headlightFlash.snapTo(0f)
             if (pantographLift.value != 0f) pantographLift.snapTo(0f)
             if (pantographSpark.value != 0f) pantographSpark.snapTo(0f)
+            if (bellWave.value != 0f) bellWave.snapTo(0f)
+            if (hazardBlink.value != 0f) hazardBlink.snapTo(0f)
+            if (airPuff.value != 0f) airPuff.snapTo(0f)
             return@LaunchedEffect
         }
         val isMovingLoop = physics.motionState == VehicleBadgeMotionState.MOVING
+        val isParkedOrTerminus = physics.motionState == VehicleBadgeMotionState.AT_TERMINUS ||
+            physics.motionState == VehicleBadgeMotionState.STATIONARY
         if (!isMovingLoop && !physics.allowPlayfulIdleCue) return@LaunchedEffect
 
         var cueIndex = abs(vehicleKey.hashCode()) % 3
         while (true) {
             val waitMs = if (isMovingLoop) {
                 when (cueIndex % 3) {
-                    0 -> 4_600L
-                    1 -> 5_800L
-                    else -> 6_700L
+                    0 -> 4_400L
+                    1 -> 5_600L
+                    else -> 6_500L
                 }
             } else {
                 when (cueIndex % 3) {
-                    0 -> 7_400L
-                    1 -> 8_600L
-                    else -> 9_800L
+                    0 -> 6_200L
+                    1 -> 7_600L
+                    else -> 8_800L
                 }
             }
             delay(waitMs)
 
             if (isTram) {
-                if (isMovingLoop || cueIndex % 2 == 0) {
-                    // Electric micro-spark at pantograph collector shoe + subtle elastic recoil
-                    launch {
-                        pantographSpark.snapTo(0f)
-                        pantographSpark.animateTo(1f, tween(70, easing = FastOutSlowInEasing))
-                        pantographSpark.animateTo(0.18f, tween(65, easing = FastOutSlowInEasing))
-                        pantographSpark.animateTo(0.85f, tween(60, easing = FastOutSlowInEasing))
-                        pantographSpark.animateTo(0f, tween(170, easing = FastOutSlowInEasing))
+                when {
+                    isMovingLoop && cueIndex % 3 == 1 -> {
+                        // Subtle concentric Torino tram bell acoustic wave + bright headlight blink
+                        launch {
+                            bellWave.snapTo(0f)
+                            bellWave.animateTo(1f, tween(540, easing = FastOutSlowInEasing))
+                            bellWave.snapTo(0f)
+                        }
+                        headlightFlash.animateTo(0.95f, tween(90, easing = FastOutSlowInEasing))
+                        headlightFlash.animateTo(0f, tween(210, easing = FastOutSlowInEasing))
                     }
-                    pantographLift.animateTo(0.9f, tween(95, easing = FastOutSlowInEasing))
-                    pantographLift.animateTo(
-                        0f,
-                        spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
-                    )
-                } else {
-                    // Discreet double headlight flash when parked
-                    headlightFlash.animateTo(0.92f, tween(100, easing = FastOutSlowInEasing))
-                    headlightFlash.animateTo(0.12f, tween(90, easing = FastOutSlowInEasing))
-                    headlightFlash.animateTo(0.86f, tween(105, easing = FastOutSlowInEasing))
-                    headlightFlash.animateTo(0f, tween(190, easing = FastOutSlowInEasing))
+                    isMovingLoop || cueIndex % 2 == 0 -> {
+                        // 3-ray electric micro-spark at pantograph collector shoe + springy collector recoil
+                        launch {
+                            pantographSpark.snapTo(0f)
+                            pantographSpark.animateTo(1f, tween(65, easing = FastOutSlowInEasing))
+                            pantographSpark.animateTo(0.20f, tween(60, easing = FastOutSlowInEasing))
+                            pantographSpark.animateTo(0.92f, tween(60, easing = FastOutSlowInEasing))
+                            pantographSpark.animateTo(0f, tween(180, easing = FastOutSlowInEasing))
+                        }
+                        pantographLift.animateTo(1f, tween(95, easing = FastOutSlowInEasing))
+                        pantographLift.animateTo(
+                            0f,
+                            spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium),
+                        )
+                    }
+                    else -> {
+                        // Discreet double headlight flash when parked
+                        headlightFlash.animateTo(0.94f, tween(95, easing = FastOutSlowInEasing))
+                        headlightFlash.animateTo(0.12f, tween(85, easing = FastOutSlowInEasing))
+                        headlightFlash.animateTo(0.88f, tween(100, easing = FastOutSlowInEasing))
+                        headlightFlash.animateTo(0f, tween(190, easing = FastOutSlowInEasing))
+                    }
                 }
             } else {
-                if (cueIndex % 2 == 0) {
-                    // Pneumatic suspension kneeling / sigh (~1.5dp dip then soft rise)
-                    val dipDp = if (isMovingLoop) 1.55f else 1.15f
-                    suspensionYDp.animateTo(dipDp, tween(210, easing = FastOutSlowInEasing))
-                    suspensionYDp.animateTo(
-                        0f,
-                        spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessLow),
-                    )
-                } else {
-                    // Playful quick double headlight blink + specular glint sweep across windows
-                    launch {
-                        glintSweep.snapTo(-1.1f)
-                        glintSweep.animateTo(1.1f, tween(380, easing = FastOutSlowInEasing))
-                        glintSweep.snapTo(0f)
+                when {
+                    isParkedOrTerminus && cueIndex % 3 == 0 -> {
+                        // Calm rhythmic amber hazard / turn-signal double blink at terminus or stop
+                        repeat(2) {
+                            hazardBlink.animateTo(1f, tween(140, easing = FastOutSlowInEasing))
+                            delay(130L)
+                            hazardBlink.animateTo(0f, tween(150, easing = FastOutSlowInEasing))
+                            delay(160L)
+                        }
                     }
-                    headlightFlash.animateTo(0.96f, tween(90, easing = FastOutSlowInEasing))
-                    headlightFlash.animateTo(0.10f, tween(80, easing = FastOutSlowInEasing))
-                    headlightFlash.animateTo(0.90f, tween(95, easing = FastOutSlowInEasing))
-                    headlightFlash.animateTo(0f, tween(180, easing = FastOutSlowInEasing))
+                    cueIndex % 2 == 0 -> {
+                        // Clearly legible pneumatic suspension kneeling sigh (~2.2dp dip + brake-air puff)
+                        val dipDp = if (isMovingLoop) 2.15f else 2.25f
+                        launch {
+                            airPuff.snapTo(0f)
+                            airPuff.animateTo(1f, tween(460, easing = FastOutSlowInEasing))
+                            airPuff.snapTo(0f)
+                        }
+                        suspensionYDp.animateTo(dipDp, tween(220, easing = FastOutSlowInEasing))
+                        suspensionYDp.animateTo(
+                            0f,
+                            spring(dampingRatio = 0.50f, stiffness = Spring.StiffnessLow),
+                        )
+                    }
+                    else -> {
+                        // Quick double headlight blink + diagonal specular glint sweep across windows
+                        launch {
+                            glintSweep.snapTo(-1.15f)
+                            glintSweep.animateTo(1.15f, tween(360, easing = FastOutSlowInEasing))
+                            glintSweep.snapTo(0f)
+                        }
+                        headlightFlash.animateTo(0.96f, tween(85, easing = FastOutSlowInEasing))
+                        headlightFlash.animateTo(0.10f, tween(75, easing = FastOutSlowInEasing))
+                        headlightFlash.animateTo(0.92f, tween(90, easing = FastOutSlowInEasing))
+                        headlightFlash.animateTo(0f, tween(180, easing = FastOutSlowInEasing))
+                    }
                 }
             }
             cueIndex++
@@ -433,51 +501,66 @@ internal fun InteractiveVehicleBadge(
             } else {
                 performLightHaptic(view, LightHapticKind.SELECT_BUS)
                 if (!isReducedMotion) {
-                    val sideKick = if (startPos.x >= badgeSizePx * 0.5f) 15f else -15f
+                    val sideKick = if (startPos.x >= badgeSizePx * 0.5f) 20f else -20f
                     scope.launch {
-                        popScale.animateTo(1.12f, tween(85, easing = FastOutSlowInEasing))
-                        popScale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMedium))
+                        popScale.animateTo(1.16f, tween(85, easing = FastOutSlowInEasing))
+                        popScale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium))
                     }
                     scope.launch {
                         tapRotY.animateTo(sideKick, tween(85, easing = FastOutSlowInEasing))
-                        tapRotY.animateTo(0f, spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow))
+                        tapRotY.animateTo(0f, spring(dampingRatio = 0.44f, stiffness = Spring.StiffnessMediumLow))
                     }
                     scope.launch {
-                        tapRotX.animateTo(-10f, tween(85, easing = FastOutSlowInEasing))
-                        tapRotX.animateTo(0f, spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow))
+                        tapRotX.animateTo(-14f, tween(85, easing = FastOutSlowInEasing))
+                        tapRotX.animateTo(0f, spring(dampingRatio = 0.46f, stiffness = Spring.StiffnessMediumLow))
                     }
                     scope.launch {
-                        glintSweep.snapTo(-1.1f)
-                        glintSweep.animateTo(1.1f, tween(340, easing = FastOutSlowInEasing))
+                        glintSweep.snapTo(-1.15f)
+                        glintSweep.animateTo(1.15f, tween(340, easing = FastOutSlowInEasing))
                         glintSweep.snapTo(0f)
                     }
                     if (!hasWarning) {
                         scope.launch {
-                            headlightFlash.animateTo(1f, tween(85, easing = FastOutSlowInEasing))
-                            headlightFlash.animateTo(0.12f, tween(75, easing = FastOutSlowInEasing))
-                            headlightFlash.animateTo(0.96f, tween(90, easing = FastOutSlowInEasing))
+                            headlightFlash.animateTo(1f, tween(80, easing = FastOutSlowInEasing))
+                            headlightFlash.animateTo(0.12f, tween(70, easing = FastOutSlowInEasing))
+                            headlightFlash.animateTo(0.96f, tween(85, easing = FastOutSlowInEasing))
                             headlightFlash.animateTo(0f, tween(175, easing = FastOutSlowInEasing))
                         }
                         if (isTram) {
                             scope.launch {
                                 pantographSpark.snapTo(0f)
-                                pantographSpark.animateTo(1f, tween(70, easing = FastOutSlowInEasing))
+                                pantographSpark.animateTo(1f, tween(65, easing = FastOutSlowInEasing))
                                 pantographSpark.animateTo(0f, tween(210, easing = FastOutSlowInEasing))
                             }
                             scope.launch {
-                                pantographLift.animateTo(1f, tween(100, easing = FastOutSlowInEasing))
+                                pantographLift.animateTo(1f, tween(95, easing = FastOutSlowInEasing))
                                 pantographLift.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium),
+                                )
+                            }
+                            scope.launch {
+                                bellWave.snapTo(0f)
+                                bellWave.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+                                bellWave.snapTo(0f)
+                            }
+                        } else {
+                            scope.launch {
+                                suspensionYDp.animateTo(2.15f, tween(90, easing = FastOutSlowInEasing))
+                                suspensionYDp.animateTo(
                                     0f,
                                     spring(dampingRatio = 0.44f, stiffness = Spring.StiffnessMedium),
                                 )
                             }
-                        } else {
                             scope.launch {
-                                suspensionYDp.animateTo(1.35f, tween(90, easing = FastOutSlowInEasing))
-                                suspensionYDp.animateTo(
-                                    0f,
-                                    spring(dampingRatio = 0.50f, stiffness = Spring.StiffnessMedium),
-                                )
+                                airPuff.snapTo(0f)
+                                airPuff.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+                                airPuff.snapTo(0f)
+                            }
+                            scope.launch {
+                                hazardBlink.animateTo(1f, tween(110, easing = FastOutSlowInEasing))
+                                delay(95L)
+                                hazardBlink.animateTo(0f, tween(160, easing = FastOutSlowInEasing))
                             }
                         }
                     }
@@ -488,14 +571,14 @@ internal fun InteractiveVehicleBadge(
 
     val cameraDist = 11f * density.density
 
-    // Outer container: ZERO .clip(...) so the sculpted miniature & light cones truly pop out!
+    // Outer container: ZERO .clip(...) so the emerging front nose, headlights & bell wave pop out!
     Box(
         modifier = modifier
             .size(outerSlotSize)
             .then(touchModifier),
         contentAlignment = Alignment.Center,
     ) {
-        // Layer 1: Compact clipped pedestal base (42dp Glass squircle / 44dp Expressive Cookie7)
+        // Layer 1: Compact clipped portal pedestal (42dp Glass squircle / 45dp Expressive Cookie7)
         Box(
             modifier = Modifier
                 .size(pedestalSize)
@@ -520,16 +603,17 @@ internal fun InteractiveVehicleBadge(
                 ),
         )
 
-        // Layer 2: Unclipped 3D pop-out miniature extending ~54-56dp diagonally over the pedestal
+        // Layer 2: Option-A Portal Miniature — rear/top-right cleanly nested & masked inside pedestal,
+        // ONLY front nose, bumper, headlights & light cones emerge boldly past the bottom-left edge!
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     clip = false
                     val totalRotX = normalizeBadgeSignedAngle180(dragRotX.value + tapRotX.value)
-                        .coerceIn(-22f, 22f)
-                    val totalRotY = normalizeBadgeSignedAngle180(dragRotY.value + tapRotY.value)
                         .coerceIn(-24f, 24f)
+                    val totalRotY = normalizeBadgeSignedAngle180(dragRotY.value + tapRotY.value)
+                        .coerceIn(-26f, 26f)
                     rotationX = totalRotX
                     rotationY = totalRotY
                     rotationZ = rollDeg.value + brakePitchDeg.value
@@ -541,32 +625,102 @@ internal fun InteractiveVehicleBadge(
                     val w = size.width
                     val h = size.height
 
-                    // Pop-out visual footprint (~112% of 48dp slot = ~54dp diagonal presence),
-                    // intentionally biased slightly left/up so the pantograph & nose pop cleanly
-                    // without ever colliding with the adjacent title on the right!
+                    // Build Option-A portal clip paths (cached once per size/theme — zero per-frame allocs):
+                    // 1) innerPedestalPath: exact interior of Glass squircle or Expressive Cookie7
+                    // 2) portalClipPath: Union(innerPedestalPath, frontExitOpening) so top/right/rear
+                    //    stay strictly behind the pedestal rim while the front-left emerges unclipped!
+                    val pedestalPx = pedestalSize.toPx()
+                    val pedestalInsetPx = (w - pedestalPx) * 0.5f
+                    val rimInsetPx = if (isExpressive) 0.65.dp.toPx() else 1.25.dp.toPx()
+                    val innerSizePx = (pedestalPx - rimInsetPx * 2f).coerceAtLeast(1f)
+                    val innerLeft = pedestalInsetPx + rimInsetPx
+                    val innerTop = pedestalInsetPx + rimInsetPx
+                    val innerPedestalPath = if (isExpressive) {
+                        val outline = ExpressiveCookie7Shape.createOutline(
+                            size = Size(innerSizePx, innerSizePx),
+                            layoutDirection = layoutDirection,
+                            density = this,
+                        )
+                        Path().apply {
+                            when (outline) {
+                                is Outline.Generic -> addPath(outline.path, Offset(innerLeft, innerTop))
+                                is Outline.Rounded -> addRoundRect(
+                                    RoundRect(
+                                        left = innerLeft,
+                                        top = innerTop,
+                                        right = innerLeft + innerSizePx,
+                                        bottom = innerTop + innerSizePx,
+                                        cornerRadius = outline.roundRect.topLeftCornerRadius,
+                                    ),
+                                )
+                                is Outline.Rectangle -> addRect(
+                                    Rect(
+                                        left = innerLeft,
+                                        top = innerTop,
+                                        right = innerLeft + innerSizePx,
+                                        bottom = innerTop + innerSizePx,
+                                    ),
+                                )
+                            }
+                        }
+                    } else {
+                        val cornerPx = (13.dp.toPx() - rimInsetPx).coerceAtLeast(1f)
+                        Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    left = innerLeft,
+                                    top = innerTop,
+                                    right = innerLeft + innerSizePx,
+                                    bottom = innerTop + innerSizePx,
+                                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                                ),
+                            )
+                        }
+                    }
+                    val frontExitOpening = Path().apply {
+                        moveTo(-w * 0.68f, h * 0.28f)
+                        lineTo(w * 0.08f, h * 0.28f)
+                        lineTo(w * 0.58f, h * 0.90f)
+                        lineTo(w * 0.58f, h * 1.68f)
+                        lineTo(-w * 0.68f, h * 1.68f)
+                        close()
+                    }
+                    val portalClipPath = Path.combine(
+                        operation = PathOperation.Union,
+                        path1 = innerPedestalPath,
+                        path2 = frontExitOpening,
+                    )
+
+                    // Subtle recessed alcove vignette inside pedestal (top-right dark depth -> bottom-left floor)
+                    val portalDepthBrush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = if (isDarkSurface) 0.26f else 0.10f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(innerLeft + innerSizePx, innerTop),
+                        end = Offset(innerLeft + innerSizePx * 0.25f, innerTop + innerSizePx * 0.85f),
+                    )
+
+                    // Option-A isometric framing: rear stays 100% nested inside both Glass & Cookie7,
+                    // while front nose + bumper + headlights emerge 4-5dp out the bottom-left portal!
                     val len = if (isTram) 1.82f else 1.54f
                     val wid = if (isTram) 0.62f else 0.72f
                     val zBase = if (isTram) 0.14f else 0.16f
                     val bodyH = if (isTram) 0.68f else 0.74f
                     val zTop = zBase + bodyH
-                    val maxVisualZ = if (isTram) zTop + 0.36f else zTop + 0.13f
+                    val maxVisualZ = if (isTram) zTop + 0.38f else zTop + 0.11f
 
-                    val minIsoX = -wid * ISO_COS
-                    val maxIsoX = len * ISO_COS
-                    val minIsoY = -(len + wid) * ISO_SIN - maxVisualZ
-                    val maxIsoY = 0.08f
-                    val spanX = maxIsoX - minIsoX
-                    val spanY = maxIsoY - minIsoY
-
-                    // Generous pop-out scale: ~4-6dp intentionally extends past the 42-44dp pedestal!
-                    val targetSpanW = w * if (isTram) 1.12f else 1.07f
-                    val targetSpanH = h * if (isTram) 1.14f else 1.08f
-                    val isoScale = minOf(targetSpanW / spanX, targetSpanH / spanY)
-
-                    // Subtle -1.8dp left bias protects right-side title clearance while letting nose+headlights shine
-                    val leftBiasPx = w * 0.035f
-                    val originX = w * 0.5f - leftBiasPx - ((minIsoX + maxIsoX) * 0.5f) * isoScale
-                    val originY = h * 0.5f + h * 0.015f - ((minIsoY + maxIsoY) * 0.5f) * isoScale
+                    val framing = computeVehiclePortalFraming(
+                        canvasWidthPx = w,
+                        canvasHeightPx = h,
+                        isTram = isTram,
+                        len = len,
+                        wid = wid,
+                        maxVisualZ = maxVisualZ,
+                    )
+                    val isoScale = framing.isoScale
+                    val originX = framing.originX
+                    val originY = framing.originY
 
                     fun iso(x: Float, y: Float, z: Float): Offset =
                         projectIsoPoint(x, y, z, originX, originY, isoScale)
@@ -627,8 +781,10 @@ internal fun InteractiveVehicleBadge(
                         val sideWindows: List<Path>,
                         val pRoofFL: Offset,
                         val pRoofFR: Offset,
-                        val pRoofRR: Offset,
                         val pBotFR: Offset,
+                        val ridgeFront: Pair<Offset, Offset>,
+                        val ridgeFlank: Pair<Offset, Offset>,
+                        val ridgeVertical: Pair<Offset, Offset>,
                     )
 
                     fun buildModule(
@@ -697,6 +853,7 @@ internal fun InteractiveVehicleBadge(
                             null
                         }
 
+                        val ridgeInset = bodyCornerR * 1.18f
                         return SculptedModuleGeometry(
                             flankPath = flank,
                             nosePath = nose,
@@ -707,8 +864,10 @@ internal fun InteractiveVehicleBadge(
                             sideWindows = wins,
                             pRoofFL = pRoofFL,
                             pRoofFR = pRoofFR,
-                            pRoofRR = pRoofRR,
                             pBotFR = pBotFR,
+                            ridgeFront = insetSegment(pRoofFL, pRoofFR, ridgeInset),
+                            ridgeFlank = insetSegment(pRoofFR, pRoofRR, ridgeInset),
+                            ridgeVertical = insetSegment(pRoofFR, pBotFR, ridgeInset),
                         )
                     }
 
@@ -813,11 +972,15 @@ internal fun InteractiveVehicleBadge(
                         cornerRadiusPx = windowCornerR * 0.75f,
                     )
 
-                    // Mini wing mirrors for Bus (far-left protruding mirror + near A-pillar mirror)
-                    val mirrorFarStem = iso(0.06f, wid, zBase + bodyH * 0.62f) to iso(0.02f, wid + 0.12f, zBase + bodyH * 0.66f)
-                    val mirrorFarHead = iso(0.02f, wid + 0.12f, zBase + bodyH * 0.69f) to iso(0.02f, wid + 0.12f, zBase + bodyH * 0.54f)
-                    val mirrorNearStem = iso(0.06f, 0f, zBase + bodyH * 0.62f) to iso(0.02f, -0.10f, zBase + bodyH * 0.66f)
-                    val mirrorNearHead = iso(0.02f, -0.10f, zBase + bodyH * 0.69f) to iso(0.02f, -0.10f, zBase + bodyH * 0.54f)
+                    // Anchored bus wing mirrors: stem starts solidly inside A-pillar so mirror never floats
+                    val mirrorFarStem = iso(0.11f, wid - 0.04f, zBase + bodyH * 0.64f) to
+                        iso(0.04f, wid + 0.08f, zBase + bodyH * 0.65f)
+                    val mirrorFarHead = iso(0.04f, wid + 0.08f, zBase + bodyH * 0.68f) to
+                        iso(0.04f, wid + 0.08f, zBase + bodyH * 0.56f)
+                    val mirrorNearStem = iso(0.11f, 0.03f, zBase + bodyH * 0.64f) to
+                        iso(0.04f, -0.075f, zBase + bodyH * 0.65f)
+                    val mirrorNearHead = iso(0.04f, -0.075f, zBase + bodyH * 0.68f) to
+                        iso(0.04f, -0.075f, zBase + bodyH * 0.56f)
 
                     // --- Front Nose: Bright LED line display + Rounded Panoramic Windshield ---
                     val frontRake = if (isTram) 0.11f else 0.09f
@@ -947,22 +1110,36 @@ internal fun InteractiveVehicleBadge(
                     val mirrorStrokeWidth = (w * 0.018f).coerceIn(1.0f, 2.0f)
                     val trackStrokeWidth = (w * 0.015f).coerceIn(0.85f, 1.5f)
                     val ribStrokeWidth = (w * 0.011f).coerceIn(0.7f, 1.2f)
+                    val bellOuterStroke = Stroke(width = (w * 0.016f).coerceIn(0.9f, 1.8f), cap = StrokeCap.Round)
+                    val bellInnerStroke = Stroke(width = (w * 0.012f).coerceIn(0.7f, 1.4f), cap = StrokeCap.Round)
 
-                    // Subtle steel rails beneath tram
+                    // Bus discrete amber turn-signal / hazard corners + rear brake-air puff anchor
+                    val hazardLeftPos = iso(0.005f, wid * 0.90f, lampZ + 0.015f)
+                    val hazardRightPos = iso(0.005f, wid * 0.10f, lampZ + 0.015f)
+                    val hazardR = (isoScale * 0.044f).coerceIn(1.0f, 2.2f)
+                    val puffOrigin = iso(1.06f, -0.02f, zBase * 0.65f)
+
+                    // Tram concentric acoustic bell ripple anchor just ahead of front nose
+                    val bellOrigin = iso(-0.07f, wid * 0.50f, zBase + bodyH * 0.34f)
+
+                    // Subtle steel rails beneath tram (clipped strictly inside pedestal bay)
                     val rail1Start = iso(-0.24f, wid * 0.22f, 0f)
-                    val rail1End = iso(len + 0.18f, wid * 0.22f, 0f)
+                    val rail1End = iso(len + 0.32f, wid * 0.22f, 0f)
                     val rail2Start = iso(-0.24f, wid * 0.78f, 0f)
-                    val rail2End = iso(len + 0.18f, wid * 0.78f, 0f)
+                    val rail2End = iso(len + 0.32f, wid * 0.78f, 0f)
 
-                    // Arrival slide vector along isometric track (+x direction = up-right)
-                    val arrivalVecX = ISO_COS * isoScale * 0.55f
-                    val arrivalVecY = -ISO_SIN * isoScale * 0.55f
+                    // Arrival slide vector along isometric track (+x direction = emerging out of upper-right portal)
+                    val arrivalVecX = ISO_COS * isoScale * 0.68f
+                    val arrivalVecY = -ISO_SIN * isoScale * 0.68f
 
                     onDrawBehind {
                         val bouncePx = suspensionYDp.value * this.density
                         val flash = headlightFlash.value.coerceIn(0f, 1f)
-                        val pantoExtraZ = pantographLift.value.coerceIn(0f, 1f) * 0.095f
+                        val pantoExtraZ = pantographLift.value.coerceIn(0f, 1f) * 0.105f
                         val spark = pantographSpark.value.coerceIn(0f, 1f)
+                        val bellT = bellWave.value.coerceIn(0f, 1f)
+                        val hazard = hazardBlink.value.coerceIn(0f, 1f)
+                        val puffT = airPuff.value.coerceIn(0f, 1f)
                         val slide = arrivalSlide.value.coerceIn(0f, 1.2f)
                         val slideDx = arrivalVecX * slide
                         val slideDy = arrivalVecY * slide
@@ -974,305 +1151,422 @@ internal fun InteractiveVehicleBadge(
                         val glintShiftPx = glintNorm * (wid * 0.42f * isoScale)
                         val scrollFrac = trackScroll.value.coerceIn(0f, 1f)
 
-                        // 1. Soft radial backlight glow behind miniature in dark themes
-                        if (ambientGlowBrush != null) {
-                            drawRect(brush = ambientGlowBrush)
-                        }
-
-                        // 2. Ground plane: minimal tram rails + subtle moving dashes
-                        if (isTram) {
-                            drawLine(
-                                color = palette.trackLineColor,
-                                start = rail1Start,
-                                end = rail1End,
-                                strokeWidth = trackStrokeWidth,
-                                cap = StrokeCap.Round,
-                            )
-                            drawLine(
-                                color = palette.trackLineColor.copy(alpha = palette.trackLineColor.alpha * 0.72f),
-                                start = rail2Start,
-                                end = rail2End,
-                                strokeWidth = trackStrokeWidth,
-                                cap = StrokeCap.Round,
-                            )
-                        }
-                        if (physics.motionState == VehicleBadgeMotionState.MOVING && scrollFrac > 0.001f && scrollFrac < 0.999f) {
-                            val dashCount = 3
-                            for (i in 0 until dashCount) {
-                                val t = (i.toFloat() / dashCount + scrollFrac) % 1f
-                                val x0 = -0.14f + t * (len + 0.24f)
-                                val x1 = x0 + 0.17f
-                                val edgeFade = (1f - abs(t - 0.5f) * 2f).coerceIn(0f, 1f)
+                        // 1. Interior pedestal bay: recessed depth shading + backlight glow + rails/dashes
+                        //    Strictly clipped to innerPedestalPath so tracks & glow never spill outside!
+                        clipPath(innerPedestalPath) {
+                            drawRect(brush = portalDepthBrush)
+                            if (ambientGlowBrush != null) {
+                                drawRect(brush = ambientGlowBrush)
+                            }
+                            if (isTram) {
                                 drawLine(
-                                    color = palette.trackLineColor.copy(alpha = palette.trackLineColor.alpha * edgeFade),
-                                    start = iso(x0, -0.14f, 0f),
-                                    end = iso(x1, -0.14f, 0f),
+                                    color = palette.trackLineColor,
+                                    start = rail1Start,
+                                    end = rail1End,
+                                    strokeWidth = trackStrokeWidth,
+                                    cap = StrokeCap.Round,
+                                )
+                                drawLine(
+                                    color = palette.trackLineColor.copy(alpha = palette.trackLineColor.alpha * 0.72f),
+                                    start = rail2Start,
+                                    end = rail2End,
                                     strokeWidth = trackStrokeWidth,
                                     cap = StrokeCap.Round,
                                 )
                             }
-                        }
-
-                        // 3. Vehicle + shadows (translated together during arrival slide)
-                        translate(left = slideDx, top = slideDy) {
-                            // Double pop-out shadow: elevated pedestal drop shadow + dark contact shadow
-                            drawPath(path = dropShadowPath, brush = dropShadowBrush)
-                            drawPath(path = contactShadowPath, brush = contactShadowBrush)
-
-                            // Soft unclipped headlight cones smoothly fading to 0 alpha
-                            val beamAlpha = (palette.headlightBaseAlpha * 0.80f + flash * 0.45f).coerceIn(0f, 1f)
-                            drawPath(path = leftBeamPath, brush = beamBrush, alpha = beamAlpha)
-                            drawPath(path = rightBeamPath, brush = beamBrush, alpha = beamAlpha)
-
-                            // Wheels / rail bogies (subtle 28% suspension travel)
-                            translate(top = bouncePx * 0.28f) {
-                                for (center in wheelCenters) {
-                                    drawIsoWheel(
-                                        center = center,
-                                        rx = wheelRx,
-                                        ry = wheelRy,
-                                        tireColor = palette.wheelDark,
-                                        hubColor = palette.wheelHub,
+                            if (physics.motionState == VehicleBadgeMotionState.MOVING && scrollFrac > 0.001f && scrollFrac < 0.999f) {
+                                val dashCount = 3
+                                for (i in 0 until dashCount) {
+                                    val t = (i.toFloat() / dashCount + scrollFrac) % 1f
+                                    val x0 = -0.10f + t * (len + 0.24f)
+                                    val x1 = x0 + 0.17f
+                                    val edgeFade = (1f - abs(t - 0.5f) * 2f).coerceIn(0f, 1f)
+                                    drawLine(
+                                        color = palette.trackLineColor.copy(alpha = palette.trackLineColor.alpha * edgeFade),
+                                        start = iso(x0, -0.14f, 0f),
+                                        end = iso(x1, -0.14f, 0f),
+                                        strokeWidth = trackStrokeWidth,
+                                        cap = StrokeCap.Round,
                                     )
                                 }
                             }
+                        }
 
-                            // Main sculpted 3D pop-out chassis riding on mechanical suspension
-                            translate(top = bouncePx) {
-                                // Far-side bus mirror drawn behind nose so it protrudes cleanly to the left
-                                if (!isTram) {
-                                    drawLine(
-                                        color = palette.bumperColor,
-                                        start = mirrorFarStem.first,
-                                        end = mirrorFarStem.second,
-                                        strokeWidth = mirrorStrokeWidth * 0.8f,
-                                        cap = StrokeCap.Round,
-                                    )
-                                    drawLine(
-                                        color = palette.roofFront,
-                                        start = mirrorFarHead.first,
-                                        end = mirrorFarHead.second,
-                                        strokeWidth = mirrorStrokeWidth * 1.35f,
-                                        cap = StrokeCap.Round,
-                                    )
+                        // 2. Option-A Portal Vehicle Layer: rear/top-right masked cleanly inside pedestal rim,
+                        //    front nose + headlights + bell wave emerge freely past the bottom-left lip!
+                        clipPath(portalClipPath) {
+                            translate(left = slideDx, top = slideDy) {
+                                // Double pop-out shadow: elevated drop shadow across lower-left lip + contact shadow
+                                drawPath(path = dropShadowPath, brush = dropShadowBrush)
+                                drawPath(path = contactShadowPath, brush = contactShadowBrush)
+
+                                // Soft unclipped headlight cones smoothly fading to 0 alpha
+                                val beamAlpha = (palette.headlightBaseAlpha * 0.80f + flash * 0.45f).coerceIn(0f, 1f)
+                                drawPath(path = leftBeamPath, brush = beamBrush, alpha = beamAlpha)
+                                drawPath(path = rightBeamPath, brush = beamBrush, alpha = beamAlpha)
+
+                                // Bus pneumatic brake-air condensation puff near rear axle
+                                if (!isTram && puffT > 0.01f && puffT < 0.99f) {
+                                    val puffAlpha = ((1f - puffT) * (1f - puffT)).coerceIn(0f, 1f)
+                                    val baseR = isoScale * 0.065f
+                                    for (idx in 0..2) {
+                                        val stagger = (puffT * 1.25f - idx * 0.14f).coerceIn(0f, 1f)
+                                        if (stagger > 0.01f) {
+                                            val driftX = puffOrigin.x + (0.08f + idx * 0.07f + stagger * 0.24f) * isoScale
+                                            val driftY = puffOrigin.y - (0.02f + idx * 0.05f + stagger * 0.16f) * isoScale
+                                            val r = baseR * (0.72f + stagger * 0.85f + idx * 0.15f)
+                                            drawCircle(
+                                                color = palette.airPuffColor,
+                                                radius = r,
+                                                center = Offset(driftX, driftY),
+                                                alpha = (puffAlpha * (1f - idx * 0.20f)).coerceIn(0f, 1f),
+                                            )
+                                        }
+                                    }
                                 }
 
-                                // A. Rear tram module + dark central articulated accordion bellows (back-to-front painter's order!)
-                                if (rearTramModule != null && bellowsSidePath != null && bellowsRoofPath != null) {
-                                    drawPath(path = rearTramModule.flankPath, brush = flankBrush)
-                                    drawPath(path = rearTramModule.roofPath, brush = roofBrush)
-                                    drawPath(path = rearTramModule.flankStripe, color = palette.accentStripe)
-                                    for (win in rearTramModule.sideWindows) {
+                                // Wheels / rail bogies (subtle 28% suspension travel)
+                                translate(top = bouncePx * 0.28f) {
+                                    for (center in wheelCenters) {
+                                        drawIsoWheel(
+                                            center = center,
+                                            rx = wheelRx,
+                                            ry = wheelRy,
+                                            tireColor = palette.wheelDark,
+                                            hubColor = palette.wheelHub,
+                                        )
+                                    }
+                                }
+
+                                // Main sculpted 3D chassis riding on mechanical suspension
+                                translate(top = bouncePx) {
+                                    // Far-side anchored bus mirror drawn behind nose (visible metallic stem, never floats!)
+                                    if (!isTram) {
+                                        drawLine(
+                                            color = palette.mirrorStemColor,
+                                            start = mirrorFarStem.first,
+                                            end = mirrorFarStem.second,
+                                            strokeWidth = mirrorStrokeWidth * 0.92f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        drawLine(
+                                            color = palette.silhouetteOutline,
+                                            start = mirrorFarHead.first,
+                                            end = mirrorFarHead.second,
+                                            strokeWidth = mirrorStrokeWidth * 1.50f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        drawLine(
+                                            color = palette.roofFront,
+                                            start = mirrorFarHead.first,
+                                            end = mirrorFarHead.second,
+                                            strokeWidth = mirrorStrokeWidth * 1.05f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                    }
+
+                                    // A. Rear tram module + dark central articulated accordion bellows (back-to-front painter's order!)
+                                    if (rearTramModule != null && bellowsSidePath != null && bellowsRoofPath != null) {
+                                        drawPath(path = rearTramModule.flankPath, brush = flankBrush)
+                                        drawPath(path = rearTramModule.roofPath, brush = roofBrush)
+                                        drawPath(path = rearTramModule.flankStripe, color = palette.accentStripe)
+                                        for (win in rearTramModule.sideWindows) {
+                                            drawPath(path = win, brush = glassBrush)
+                                        }
+                                        clipPath(rearTramModule.outerOutline) {
+                                            drawLine(
+                                                color = palette.ridgeCatchlight,
+                                                start = rearTramModule.ridgeFlank.first,
+                                                end = rearTramModule.ridgeFlank.second,
+                                                strokeWidth = ridgeStrokeWidth,
+                                                cap = StrokeCap.Round,
+                                            )
+                                        }
+                                        drawPath(path = rearTramModule.outerOutline, color = palette.silhouetteOutline, style = outlineStroke)
+
+                                        // Articulated central bellows joint with subtle accordion pleats
+                                        drawPath(path = bellowsSidePath, color = palette.bellowsDark)
+                                        drawPath(path = bellowsRoofPath, color = palette.bellowsDark)
+                                        for ((rStart, rEnd) in bellowsRibLines) {
+                                            drawLine(
+                                                color = palette.bellowsRib,
+                                                start = rStart,
+                                                end = rEnd,
+                                                strokeWidth = ribStrokeWidth,
+                                                cap = StrokeCap.Round,
+                                            )
+                                        }
+                                    }
+
+                                    // B. Front module (or full sculpted bus body)
+                                    drawPath(path = frontModule.flankPath, brush = flankBrush)
+                                    frontModule.nosePath?.let { drawPath(path = it, brush = noseBrush) }
+                                    drawPath(path = frontModule.roofPath, brush = roofBrush)
+
+                                    // Torino livery accent stripe wrapping cleanly around front nose & flank
+                                    drawPath(path = frontModule.flankStripe, color = palette.accentStripe)
+                                    frontModule.noseStripe?.let {
+                                        drawPath(path = it, color = palette.accentStripe.copy(alpha = 0.94f))
+                                    }
+
+                                    // Sculpted front bumper accent
+                                    drawPath(path = frontBumperPath, color = palette.bumperColor)
+
+                                    // Rounded panoramic side windows + moving diagonal sky reflection
+                                    for (win in frontModule.sideWindows) {
                                         drawPath(path = win, brush = glassBrush)
                                     }
-                                    drawPath(path = rearTramModule.outerOutline, color = palette.silhouetteOutline, style = outlineStroke)
-                                    drawLine(
-                                        color = palette.ridgeCatchlight,
-                                        start = rearTramModule.pRoofFR,
-                                        end = rearTramModule.pRoofRR,
-                                        strokeWidth = ridgeStrokeWidth,
-                                        cap = StrokeCap.Round,
-                                    )
+                                    clipPath(allSideWindowsClip) {
+                                        translate(left = glintShiftPx * 1.15f) {
+                                            drawPath(path = sideGlintPath, color = palette.glintColor.copy(alpha = palette.glintColor.alpha * 0.72f))
+                                        }
+                                    }
 
-                                    // Articulated central bellows joint with subtle accordion pleats
-                                    drawPath(path = bellowsSidePath, color = palette.bellowsDark)
-                                    drawPath(path = bellowsRoofPath, color = palette.bellowsDark)
-                                    for ((rStart, rEnd) in bellowsRibLines) {
+                                    // Bright LED line display + rounded panoramic windshield with reactive reflection
+                                    drawPath(path = ledPath, color = palette.ledDisplay)
+                                    drawPath(path = windshieldPath, brush = glassBrush)
+                                    clipPath(windshieldPath) {
+                                        translate(left = glintShiftPx) {
+                                            drawPath(path = windshieldGlintPath, color = palette.glintColor)
+                                        }
+                                    }
+
+                                    // Bus rounded dual climate pods on roof
+                                    for (pod in busRoofPods) {
+                                        drawPath(path = pod.side, color = palette.roofUnitSide)
+                                        drawPath(path = pod.front, color = palette.noseTop)
+                                        drawPath(path = pod.top, color = palette.roofUnitTop)
+                                    }
+
+                                    // Clipped & inset specular catchlight ridges (zero protruding corner whiskers!) + silhouette outline
+                                    clipPath(frontModule.outerOutline) {
                                         drawLine(
-                                            color = palette.bellowsRib,
-                                            start = rStart,
-                                            end = rEnd,
-                                            strokeWidth = ribStrokeWidth,
+                                            color = palette.ridgeCatchlight,
+                                            start = frontModule.ridgeFront.first,
+                                            end = frontModule.ridgeFront.second,
+                                            strokeWidth = ridgeStrokeWidth,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        drawLine(
+                                            color = palette.ridgeCatchlight,
+                                            start = frontModule.ridgeFlank.first,
+                                            end = frontModule.ridgeFlank.second,
+                                            strokeWidth = ridgeStrokeWidth,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        drawLine(
+                                            color = palette.ridgeCatchlight.copy(alpha = palette.ridgeCatchlight.alpha * 0.78f),
+                                            start = frontModule.ridgeVertical.first,
+                                            end = frontModule.ridgeVertical.second,
+                                            strokeWidth = ridgeStrokeWidth * 0.88f,
                                             cap = StrokeCap.Round,
                                         )
                                     }
-                                }
+                                    drawPath(path = frontModule.outerOutline, color = palette.silhouetteOutline, style = outlineStroke)
 
-                                // B. Front module (or full sculpted bus body)
-                                drawPath(path = frontModule.flankPath, brush = flankBrush)
-                                frontModule.nosePath?.let { drawPath(path = it, brush = noseBrush) }
-                                drawPath(path = frontModule.roofPath, brush = roofBrush)
-
-                                // Torino livery accent stripe wrapping cleanly around front nose & flank
-                                drawPath(path = frontModule.flankStripe, color = palette.accentStripe)
-                                frontModule.noseStripe?.let {
-                                    drawPath(path = it, color = palette.accentStripe.copy(alpha = 0.94f))
-                                }
-
-                                // Sculpted front bumper accent
-                                drawPath(path = frontBumperPath, color = palette.bumperColor)
-
-                                // Rounded panoramic side windows + moving diagonal sky reflection
-                                for (win in frontModule.sideWindows) {
-                                    drawPath(path = win, brush = glassBrush)
-                                }
-                                clipPath(allSideWindowsClip) {
-                                    translate(left = glintShiftPx * 1.15f) {
-                                        drawPath(path = sideGlintPath, color = palette.glintColor.copy(alpha = palette.glintColor.alpha * 0.72f))
+                                    // Near-side anchored bus mirror drawn cleanly in front of A-pillar
+                                    if (!isTram) {
+                                        drawLine(
+                                            color = palette.mirrorStemColor,
+                                            start = mirrorNearStem.first,
+                                            end = mirrorNearStem.second,
+                                            strokeWidth = mirrorStrokeWidth * 0.92f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        drawLine(
+                                            color = palette.silhouetteOutline,
+                                            start = mirrorNearHead.first,
+                                            end = mirrorNearHead.second,
+                                            strokeWidth = mirrorStrokeWidth * 1.50f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        drawLine(
+                                            color = palette.roofFront,
+                                            start = mirrorNearHead.first,
+                                            end = mirrorNearHead.second,
+                                            strokeWidth = mirrorStrokeWidth * 1.05f,
+                                            cap = StrokeCap.Round,
+                                        )
                                     }
-                                }
 
-                                // Bright LED line display + rounded panoramic windshield with reactive reflection
-                                drawPath(path = ledPath, color = palette.ledDisplay)
-                                drawPath(path = windshieldPath, brush = glassBrush)
-                                clipPath(windshieldPath) {
-                                    translate(left = glintShiftPx) {
-                                        drawPath(path = windshieldGlintPath, color = palette.glintColor)
-                                    }
-                                }
-
-                                // Bus rounded dual climate pods on roof
-                                for (pod in busRoofPods) {
-                                    drawPath(path = pod.side, color = palette.roofUnitSide)
-                                    drawPath(path = pod.front, color = palette.noseTop)
-                                    drawPath(path = pod.top, color = palette.roofUnitTop)
-                                }
-
-                                // Clean silhouette outline + continuous specular catchlight ridges
-                                drawPath(path = frontModule.outerOutline, color = palette.silhouetteOutline, style = outlineStroke)
-                                drawLine(
-                                    color = palette.ridgeCatchlight,
-                                    start = frontModule.pRoofFL,
-                                    end = frontModule.pRoofFR,
-                                    strokeWidth = ridgeStrokeWidth,
-                                    cap = StrokeCap.Round,
-                                )
-                                drawLine(
-                                    color = palette.ridgeCatchlight,
-                                    start = frontModule.pRoofFR,
-                                    end = frontModule.pRoofRR,
-                                    strokeWidth = ridgeStrokeWidth,
-                                    cap = StrokeCap.Round,
-                                )
-                                drawLine(
-                                    color = palette.ridgeCatchlight.copy(alpha = palette.ridgeCatchlight.alpha * 0.78f),
-                                    start = frontModule.pRoofFR,
-                                    end = frontModule.pBotFR,
-                                    strokeWidth = ridgeStrokeWidth * 0.88f,
-                                    cap = StrokeCap.Round,
-                                )
-
-                                // Near-side bus mirror drawn cleanly in front of A-pillar
-                                if (!isTram) {
-                                    drawLine(
-                                        color = palette.bumperColor,
-                                        start = mirrorNearStem.first,
-                                        end = mirrorNearStem.second,
-                                        strokeWidth = mirrorStrokeWidth * 0.8f,
-                                        cap = StrokeCap.Round,
+                                    // Soft warm oval LED headlights
+                                    val coreColor = lerp(palette.headlightCore, Color.White, (flash * 0.65f).coerceIn(0f, 0.65f))
+                                    val coreAlpha = (palette.headlightBaseAlpha + flash * 0.30f).coerceIn(0f, 1f)
+                                    val haloAlpha = (0.34f * palette.headlightBaseAlpha + flash * 0.38f).coerceIn(0f, 0.88f)
+                                    drawOval(
+                                        color = palette.headlightBeam,
+                                        topLeft = Offset(leftLampPos.x - lampRx * 1.75f, leftLampPos.y - lampRy * 1.75f),
+                                        size = Size(lampRx * 3.5f, lampRy * 3.5f),
+                                        alpha = haloAlpha,
                                     )
-                                    drawLine(
-                                        color = palette.roofFront,
-                                        start = mirrorNearHead.first,
-                                        end = mirrorNearHead.second,
-                                        strokeWidth = mirrorStrokeWidth * 1.35f,
-                                        cap = StrokeCap.Round,
+                                    drawOval(
+                                        color = palette.headlightBeam,
+                                        topLeft = Offset(rightLampPos.x - lampRx * 1.75f, rightLampPos.y - lampRy * 1.75f),
+                                        size = Size(lampRx * 3.5f, lampRy * 3.5f),
+                                        alpha = haloAlpha,
                                     )
-                                }
-
-                                // Soft warm oval LED headlights
-                                val coreColor = lerp(palette.headlightCore, Color.White, (flash * 0.65f).coerceIn(0f, 0.65f))
-                                val coreAlpha = (palette.headlightBaseAlpha + flash * 0.30f).coerceIn(0f, 1f)
-                                val haloAlpha = (0.34f * palette.headlightBaseAlpha + flash * 0.38f).coerceIn(0f, 0.88f)
-                                drawOval(
-                                    color = palette.headlightBeam,
-                                    topLeft = Offset(leftLampPos.x - lampRx * 1.75f, leftLampPos.y - lampRy * 1.75f),
-                                    size = Size(lampRx * 3.5f, lampRy * 3.5f),
-                                    alpha = haloAlpha,
-                                )
-                                drawOval(
-                                    color = palette.headlightBeam,
-                                    topLeft = Offset(rightLampPos.x - lampRx * 1.75f, rightLampPos.y - lampRy * 1.75f),
-                                    size = Size(lampRx * 3.5f, lampRy * 3.5f),
-                                    alpha = haloAlpha,
-                                )
-                                drawOval(
-                                    color = coreColor,
-                                    topLeft = Offset(leftLampPos.x - lampRx, leftLampPos.y - lampRy),
-                                    size = Size(lampRx * 2f, lampRy * 2f),
-                                    alpha = coreAlpha,
-                                )
-                                drawOval(
-                                    color = coreColor,
-                                    topLeft = Offset(rightLampPos.x - lampRx, rightLampPos.y - lampRy),
-                                    size = Size(lampRx * 2f, lampRy * 2f),
-                                    alpha = coreAlpha,
-                                )
-
-                                // Clean geometric Turin single-arm pantograph (< knee opening left,
-                                // collector shoe perched cleanly on top with ZERO crossing!)
-                                // + electric blue-gold micro-spark at contact shoe!
-                                if (isTram) {
-                                    val pMidY = wid * 0.5f
-                                    val pTopZ = zTop + 0.38f + pantoExtraZ
-                                    val pMidZ = zTop + 0.16f + pantoExtraZ * 0.45f
-                                    val baseAnchor = iso(0.56f, pMidY, zTop)
-                                    val elbow = iso(0.24f, pMidY, pMidZ)
-                                    val apex = iso(0.48f, pMidY, pTopZ)
-                                    val shoeLeft = iso(0.48f, pMidY + 0.24f, pTopZ)
-                                    val shoeRight = iso(0.48f, pMidY - 0.24f, pTopZ)
-
-                                    // Compact roof insulator base
-                                    drawCircle(
-                                        color = palette.bellowsDark,
-                                        radius = pantoStrokeWidth * 1.15f,
-                                        center = baseAnchor,
+                                    drawOval(
+                                        color = coreColor,
+                                        topLeft = Offset(leftLampPos.x - lampRx, leftLampPos.y - lampRy),
+                                        size = Size(lampRx * 2f, lampRy * 2f),
+                                        alpha = coreAlpha,
                                     )
-                                    // Crisp open V-arm (base -> forward knee -> apex): zero line crossing!
-                                    drawLine(
-                                        color = palette.pantographColor,
-                                        start = baseAnchor,
-                                        end = elbow,
-                                        strokeWidth = pantoStrokeWidth * 0.90f,
-                                        cap = StrokeCap.Round,
-                                    )
-                                    drawLine(
-                                        color = palette.pantographColor,
-                                        start = elbow,
-                                        end = apex,
-                                        strokeWidth = pantoStrokeWidth * 0.88f,
-                                        cap = StrokeCap.Round,
-                                    )
-                                    // Clean collector contact bar perched cleanly on the apex
-                                    drawLine(
-                                        color = palette.pantographColor,
-                                        start = shoeLeft,
-                                        end = shoeRight,
-                                        strokeWidth = pantoStrokeWidth * 1.10f,
-                                        cap = StrokeCap.Round,
+                                    drawOval(
+                                        color = coreColor,
+                                        topLeft = Offset(rightLampPos.x - lampRx, rightLampPos.y - lampRy),
+                                        size = Size(lampRx * 2f, lampRy * 2f),
+                                        alpha = coreAlpha,
                                     )
 
-                                    // Electric blue-gold micro-spark star at collector contact point
-                                    if (spark > 0.02f) {
-                                        val sparkR = (isoScale * 0.16f) * (0.65f + spark * 0.55f)
+                                    // Bus discrete amber turn-signal / hazard micro-blinks at outer front corners
+                                    if (!isTram && hazard > 0.02f) {
                                         drawCircle(
-                                            color = palette.sparkHaloColor,
-                                            radius = sparkR * 1.45f,
-                                            center = apex,
-                                            alpha = (spark * 0.62f).coerceIn(0f, 0.7f),
-                                        )
-                                        drawLine(
-                                            color = palette.sparkCoreColor,
-                                            start = Offset(apex.x - sparkR, apex.y),
-                                            end = Offset(apex.x + sparkR, apex.y),
-                                            strokeWidth = pantoStrokeWidth * 0.75f,
-                                            cap = StrokeCap.Round,
-                                            alpha = spark,
-                                        )
-                                        drawLine(
-                                            color = palette.sparkCoreColor,
-                                            start = Offset(apex.x, apex.y - sparkR),
-                                            end = Offset(apex.x, apex.y + sparkR),
-                                            strokeWidth = pantoStrokeWidth * 0.75f,
-                                            cap = StrokeCap.Round,
-                                            alpha = spark,
+                                            color = palette.hazardAmber,
+                                            radius = hazardR * 2.15f,
+                                            center = hazardLeftPos,
+                                            alpha = (hazard * 0.42f).coerceIn(0f, 0.50f),
                                         )
                                         drawCircle(
-                                            color = palette.sparkCoreColor,
-                                            radius = sparkR * 0.34f,
-                                            center = apex,
-                                            alpha = spark,
+                                            color = palette.hazardAmber,
+                                            radius = hazardR * 2.15f,
+                                            center = hazardRightPos,
+                                            alpha = (hazard * 0.42f).coerceIn(0f, 0.50f),
                                         )
+                                        drawCircle(
+                                            color = palette.hazardAmber,
+                                            radius = hazardR,
+                                            center = hazardLeftPos,
+                                            alpha = hazard,
+                                        )
+                                        drawCircle(
+                                            color = palette.hazardAmber,
+                                            radius = hazardR,
+                                            center = hazardRightPos,
+                                            alpha = hazard,
+                                        )
+                                    }
+
+                                    // Tram single-arm pantograph + crisp 3-ray electric spark + subtle front bell ripple wave
+                                    if (isTram) {
+                                        val pMidY = wid * 0.5f
+                                        val pTopZ = zTop + 0.38f + pantoExtraZ
+                                        val pMidZ = zTop + 0.16f + pantoExtraZ * 0.45f
+                                        val baseAnchor = iso(0.56f, pMidY, zTop)
+                                        val elbow = iso(0.24f, pMidY, pMidZ)
+                                        val apex = iso(0.48f, pMidY, pTopZ)
+                                        val shoeLeft = iso(0.48f, pMidY + 0.24f, pTopZ)
+                                        val shoeRight = iso(0.48f, pMidY - 0.24f, pTopZ)
+
+                                        // Compact roof insulator base
+                                        drawCircle(
+                                            color = palette.bellowsDark,
+                                            radius = pantoStrokeWidth * 1.15f,
+                                            center = baseAnchor,
+                                        )
+                                        // Crisp open V-arm (base -> forward knee -> apex): zero line crossing!
+                                        drawLine(
+                                            color = palette.pantographColor,
+                                            start = baseAnchor,
+                                            end = elbow,
+                                            strokeWidth = pantoStrokeWidth * 0.90f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        drawLine(
+                                            color = palette.pantographColor,
+                                            start = elbow,
+                                            end = apex,
+                                            strokeWidth = pantoStrokeWidth * 0.88f,
+                                            cap = StrokeCap.Round,
+                                        )
+                                        // Clean collector contact bar perched cleanly on the apex
+                                        drawLine(
+                                            color = palette.pantographColor,
+                                            start = shoeLeft,
+                                            end = shoeRight,
+                                            strokeWidth = pantoStrokeWidth * 1.10f,
+                                            cap = StrokeCap.Round,
+                                        )
+
+                                        // Crisp 3-ray electric blue-gold micro-spark star at collector contact point
+                                        if (spark > 0.02f) {
+                                            val sparkR = (isoScale * 0.19f) * (0.65f + spark * 0.58f)
+                                            val diagR = sparkR * 0.68f
+                                            drawCircle(
+                                                color = palette.sparkHaloColor,
+                                                radius = sparkR * 1.55f,
+                                                center = apex,
+                                                alpha = (spark * 0.65f).coerceIn(0f, 0.72f),
+                                            )
+                                            drawLine(
+                                                color = palette.sparkCoreColor,
+                                                start = Offset(apex.x - sparkR, apex.y),
+                                                end = Offset(apex.x + sparkR, apex.y),
+                                                strokeWidth = pantoStrokeWidth * 0.78f,
+                                                cap = StrokeCap.Round,
+                                                alpha = spark,
+                                            )
+                                            drawLine(
+                                                color = palette.sparkCoreColor,
+                                                start = Offset(apex.x, apex.y - sparkR),
+                                                end = Offset(apex.x, apex.y + sparkR),
+                                                strokeWidth = pantoStrokeWidth * 0.78f,
+                                                cap = StrokeCap.Round,
+                                                alpha = spark,
+                                            )
+                                            drawLine(
+                                                color = palette.sparkHaloColor,
+                                                start = Offset(apex.x - diagR, apex.y - diagR),
+                                                end = Offset(apex.x + diagR, apex.y + diagR),
+                                                strokeWidth = pantoStrokeWidth * 0.62f,
+                                                cap = StrokeCap.Round,
+                                                alpha = (spark * 0.90f).coerceIn(0f, 1f),
+                                            )
+                                            drawLine(
+                                                color = palette.sparkHaloColor,
+                                                start = Offset(apex.x - diagR, apex.y + diagR),
+                                                end = Offset(apex.x + diagR, apex.y - diagR),
+                                                strokeWidth = pantoStrokeWidth * 0.62f,
+                                                cap = StrokeCap.Round,
+                                                alpha = (spark * 0.90f).coerceIn(0f, 1f),
+                                            )
+                                            drawCircle(
+                                                color = palette.sparkCoreColor,
+                                                radius = sparkR * 0.36f,
+                                                center = apex,
+                                                alpha = spark,
+                                            )
+                                        }
+
+                                        // Subtle concentric Torino "tram bell" ripple arcs expanding forward-left from nose
+                                        if (bellT > 0.01f && bellT < 0.99f) {
+                                            val r1 = isoScale * (0.14f + bellT * 0.46f)
+                                            val a1 = ((1f - bellT) * 0.80f).coerceIn(0f, 0.80f)
+                                            drawArc(
+                                                color = palette.bellWaveColor,
+                                                startAngle = 114f,
+                                                sweepAngle = 74f,
+                                                useCenter = false,
+                                                topLeft = Offset(bellOrigin.x - r1, bellOrigin.y - r1),
+                                                size = Size(r1 * 2f, r1 * 2f),
+                                                alpha = a1,
+                                                style = bellOuterStroke,
+                                            )
+                                            val t2 = ((bellT - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                                            if (t2 > 0.01f) {
+                                                val r2 = isoScale * (0.10f + t2 * 0.38f)
+                                                val a2 = ((1f - t2) * 0.60f).coerceIn(0f, 0.60f)
+                                                drawArc(
+                                                    color = palette.bellWaveColor,
+                                                    startAngle = 118f,
+                                                    sweepAngle = 66f,
+                                                    useCenter = false,
+                                                    topLeft = Offset(bellOrigin.x - r2, bellOrigin.y - r2),
+                                                    size = Size(r2 * 2f, r2 * 2f),
+                                                    alpha = a2,
+                                                    style = bellInnerStroke,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
