@@ -22,10 +22,11 @@ internal object GttDepotOsmParsers {
     internal const val MIN_LON = 7.560
     internal const val MAX_LON = 7.765
 
-    private const val MIN_DEPOT_AREA_SQM = 1_500.0
+    private const val MIN_DEPOT_AREA_SQM = 900.0
     private const val MAX_DEPOT_AREA_SQM = 250_000.0
     private const val CANONICAL_NAME_MAX_DIST_METERS = 2_500.0
     private const val UNNAMED_DEPOT_MAX_DIST_METERS = 1_200.0
+    private const val POI_NODE_POLYGON_MARGIN_METERS = 20.0
 
     internal data class CanonicalDepotSeed(
         val displayName: String,
@@ -33,6 +34,9 @@ internal object GttDepotOsmParsers {
         val lat: Double,
         val lon: Double,
         val nominatimQueries: List<String> = listOf(displayName),
+        val bboxLatHalfSpan: Double = 0.0075,
+        val bboxLonHalfSpan: Double = 0.0095,
+        val customBbox: String? = null,
     )
 
     internal val CANONICAL_SEEDS = listOf(
@@ -41,47 +45,109 @@ internal object GttDepotOsmParsers {
             keywords = listOf("gerbido", "gorini"),
             lat = 45.0393,
             lon = 7.5882,
-            nominatimQueries = listOf("Deposito Gerbido", "GTT Gerbido"),
+            nominatimQueries = listOf("Deposito Gerbido", "GTT Gerbido", "Via Paolo Gorini 26 Torino"),
+            bboxLatHalfSpan = 0.0045,
+            bboxLonHalfSpan = 0.0065,
         ),
-        CanonicalDepotSeed("Deposito San Paolo", listOf("san paolo", "s. paolo", "trapani", "monginevro"), 45.0642, 7.6328),
-        CanonicalDepotSeed("Deposito Venaria", listOf("venaria", "amati"), 45.1321, 7.6254),
+        CanonicalDepotSeed(
+            displayName = "Deposito San Paolo",
+            keywords = listOf("san paolo", "s. paolo", "trapani", "monginevro"),
+            lat = 45.0642,
+            lon = 7.6328,
+            nominatimQueries = listOf("Deposito San Paolo Torino", "GTT San Paolo Torino", "Corso Trapani 154 Torino"),
+        ),
+        CanonicalDepotSeed(
+            displayName = "Deposito Venaria",
+            keywords = listOf("venaria", "amati", "altessano"),
+            lat = 45.1218,
+            lon = 7.6440,
+            nominatimQueries = listOf("Deposito Venaria", "Stabilimento GTT Venaria", "Via Gaetano Amati Venaria Reale"),
+            // Covers full Via Gaetano Amati / Rigola-Stadio / Strada Venaria depot corridor
+            customBbox = "45.1130,7.6190,45.1370,7.6540",
+        ),
         CanonicalDepotSeed(
             displayName = "Deposito Tortona",
-            keywords = listOf("tortona", "officina centrale", "officine centrali", "manin"),
+            keywords = listOf("tortona", "officina centrale", "officine centrali", "manin", "belgio"),
             lat = 45.0746,
             lon = 7.7047,
-            nominatimQueries = listOf("Deposito Tortona", "GTT Officine Centrali"),
+            nominatimQueries = listOf("Deposito Tortona", "GTT Officine Centrali", "Corso Tortona 55 Torino"),
         ),
-        CanonicalDepotSeed("Deposito Nizza", listOf("nizza", "bramante", "genova"), 45.0445, 7.6651),
-        CanonicalDepotSeed("Deposito Novara", listOf("novara", "regio parco"), 45.0807, 7.6990),
-        CanonicalDepotSeed("Deposito Fiochetto", listOf("fiochetto"), 45.0761, 7.6891),
-        CanonicalDepotSeed("Deposito Sassi", listOf("sassi", "modena"), 45.0789, 7.7347),
+        CanonicalDepotSeed(
+            displayName = "Deposito Nizza",
+            keywords = listOf("nizza", "bramante", "genova", "biglieri"),
+            lat = 45.0445,
+            lon = 7.6651,
+            nominatimQueries = listOf("Deposito Nizza Torino", "GTT Nizza Torino", "Corso Bramante 68 Torino"),
+        ),
+        CanonicalDepotSeed(
+            displayName = "Deposito Novara",
+            keywords = listOf("novara", "regio parco"),
+            lat = 45.0807,
+            lon = 7.6990,
+            nominatimQueries = listOf("Deposito Novara Torino", "GTT Novara Torino", "Corso Novara 122 Torino"),
+        ),
+        CanonicalDepotSeed(
+            displayName = "Deposito Fiochetto",
+            keywords = listOf("fiochetto", "autostazione dora"),
+            lat = 45.0761,
+            lon = 7.6891,
+            nominatimQueries = listOf("Deposito Fiochetto Torino", "Autostazione Fiochetto Torino", "Via Fiochetto 23 Torino"),
+            bboxLatHalfSpan = 0.0065,
+            bboxLonHalfSpan = 0.0085,
+        ),
+        CanonicalDepotSeed(
+            displayName = "Deposito Sassi",
+            keywords = listOf("sassi", "modena"),
+            lat = 45.0789,
+            lon = 7.7347,
+            nominatimQueries = listOf("Deposito Sassi Torino", "Stazione Sassi Torino"),
+            bboxLatHalfSpan = 0.0065,
+            bboxLonHalfSpan = 0.0085,
+        ),
     )
 
-    // Standard explicit way/relation Overpass query (universally compatible across Overpass versions;
-    // uses exact city-wide depot tags + tiny ~1km² per-depot bounding boxes with zero slow `around:` scans).
+    // Standard explicit node/way/relation Overpass query (universally compatible across Overpass versions;
+    // uses exact city-wide depot tags + compact per-depot bounding boxes with zero slow `around:` scans).
     internal val OVERPASS_DEPOTS_QL: String = buildString {
-        append("[out:json][timeout:14];\n(\n")
+        append("[out:json][timeout:18];\n(\n")
         append("  way[\"landuse\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  relation[\"landuse\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  way[\"building\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  relation[\"building\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  way[\"public_transport\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  relation[\"public_transport\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+        append("  way[\"industrial\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+        append("  relation[\"industrial\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+        append("  way[\"railway\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+        append("  relation[\"railway\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+        append("  way[\"depot\"~\"^(bus|tram|bus;tram|tram;bus|public_transport|trolleybus|yes)$\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+        append("  relation[\"depot\"~\"^(bus|tram|bus;tram|tram;bus|public_transport|trolleybus|yes)$\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  way[\"operator\"=\"GTT\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  relation[\"operator\"=\"GTT\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+        append("  way[\"operator\"~\"^(G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti|GTT S\\\\.?p\\\\.?A\\\\.?)$\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
+        append("  relation[\"operator\"~\"^(G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti|GTT S\\\\.?p\\\\.?A\\\\.?)$\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         for (seed in CANONICAL_SEEDS) {
-            val s = String.format(Locale.US, "%.4f", seed.lat - 0.0045)
-            val w = String.format(Locale.US, "%.4f", seed.lon - 0.0065)
-            val n = String.format(Locale.US, "%.4f", seed.lat + 0.0045)
-            val e = String.format(Locale.US, "%.4f", seed.lon + 0.0065)
-            val bb = "$s,$w,$n,$e"
-            append("  way[\"landuse\"~\"^(depot|industrial)$\"]($bb);\n")
-            append("  relation[\"landuse\"~\"^(depot|industrial)$\"]($bb);\n")
-            append("  way[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|GTT\",i]($bb);\n")
-            append("  relation[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|GTT\",i]($bb);\n")
-            append("  way[\"operator\"~\"GTT|Gruppo Torinese Trasporti\",i]($bb);\n")
-            append("  relation[\"operator\"~\"GTT|Gruppo Torinese Trasporti\",i]($bb);\n")
+            val bb = seed.customBbox ?: run {
+                val s = String.format(Locale.US, "%.4f", seed.lat - seed.bboxLatHalfSpan)
+                val w = String.format(Locale.US, "%.4f", seed.lon - seed.bboxLonHalfSpan)
+                val n = String.format(Locale.US, "%.4f", seed.lat + seed.bboxLatHalfSpan)
+                val e = String.format(Locale.US, "%.4f", seed.lon + seed.bboxLonHalfSpan)
+                "$s,$w,$n,$e"
+            }
+            append("  way[\"landuse\"~\"^(depot|industrial|railway|commercial)$\"]($bb);\n")
+            append("  relation[\"landuse\"~\"^(depot|industrial|railway|commercial)$\"]($bb);\n")
+            append("  way[\"building\"~\"^(depot|industrial|warehouse|transportation|service|roof|garage|garages)$\"]($bb);\n")
+            append("  relation[\"building\"~\"^(depot|industrial|warehouse|transportation|service|roof|garage|garages)$\"]($bb);\n")
+            append("  way[\"amenity\"~\"^(bus_station|parking)$\"]($bb);\n")
+            append("  relation[\"amenity\"~\"^(bus_station|parking)$\"]($bb);\n")
+            append("  way[\"railway\"~\"^(depot|yard)$\"]($bb);\n")
+            append("  relation[\"railway\"~\"^(depot|yard)$\"]($bb);\n")
+            append("  way[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|Autostazione|Autoparco|GTT|G\\\\.T\\\\.T\\\\.\",i]($bb);\n")
+            append("  relation[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|Autostazione|Autoparco|GTT|G\\\\.T\\\\.T\\\\.\",i]($bb);\n")
+            append("  way[\"operator\"~\"GTT|G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti\",i]($bb);\n")
+            append("  relation[\"operator\"~\"GTT|G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti\",i]($bb);\n")
+            append("  node[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|Autostazione|Autoparco|GTT|G\\\\.T\\\\.T\\\\.\",i]($bb);\n")
+            append("  node[\"operator\"~\"GTT|G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti\",i]($bb);\n")
         }
         append(");\nout tags geom;")
     }
@@ -94,7 +160,16 @@ internal object GttDepotOsmParsers {
     )
 
     private val SOFT_GARAGE_OR_COMMERCIAL_BUILDINGS = setOf(
-        "commercial", "parking", "garage", "garages",
+        "commercial", "parking", "garage", "garages", "roof",
+    )
+
+    private val PLAUSIBLE_POI_CONTAINER_BUILDINGS = setOf(
+        "depot", "industrial", "warehouse", "transportation", "service",
+        "roof", "garage", "garages", "yes",
+    )
+
+    private val PLAUSIBLE_POI_CONTAINER_LANDUSE = setOf(
+        "depot", "industrial", "railway", "commercial",
     )
 
     private val FORBIDDEN_LANDUSE = setOf(
@@ -113,12 +188,23 @@ internal object GttDepotOsmParsers {
         "smistamento", "scalo merci",
     )
 
+    private val FORBIDDEN_POI_NODE_WORDS = listOf(
+        "biglietteria", "rivendita", "edicola", "sportello", "tabacchi",
+        "parcometro", "colonnina", "infopoint", "centro servizi clienti",
+    )
+
     internal data class ParsedDepotCandidate(
         val canonicalName: String,
         val isOuterLanduse: Boolean,
         val hasExplicitGtt: Boolean,
         val areaSqm: Double,
         val depot: GttDepot,
+    )
+
+    private data class DepotPoiNode(
+        val lat: Double,
+        val lon: Double,
+        val tags: Map<*, *>,
     )
 
     private data class PolygonMetrics(
@@ -134,8 +220,13 @@ internal object GttDepotOsmParsers {
 
     fun parseOverpassDepotsRoot(root: Map<String, Any?>): List<GttDepot> {
         val elements = root.optArray("elements") ?: return emptyList()
+
+        // Pass 1: Collect verified GTT/Depot POI nodes so unnamed industrial/building polygons
+        // enclosing a mapped GTT depot node inherit its depot identity cleanly.
+        val depotPoiNodes = extractDepotPoiNodes(elements)
         val candidates = mutableListOf<ParsedDepotCandidate>()
 
+        // Pass 2: Extract, validate, and classify closed way/relation depot polygons.
         for (item in elements) {
             val el = item as? Map<*, *> ?: continue
             val type = el.optString("type", "")
@@ -152,11 +243,114 @@ internal object GttDepotOsmParsers {
             if (geom.areaSqm < MIN_DEPOT_AREA_SQM || geom.areaSqm > MAX_DEPOT_AREA_SQM) continue
             if (geom.centroidLat !in MIN_LAT..MAX_LAT || geom.centroidLon !in MIN_LON..MAX_LON) continue
 
-            val candidate = classifyAndValidateCandidate(tags, ring, geom) ?: continue
-            candidates.add(candidate)
+            val directCandidate = classifyAndValidateCandidate(tags, ring, geom)
+            if (directCandidate != null) {
+                candidates.add(directCandidate)
+                continue
+            }
+
+            if (depotPoiNodes.isNotEmpty() && isPlausiblePoiContainerPolygon(tags)) {
+                val matchingNode = depotPoiNodes.firstOrNull { node ->
+                    GttFleetAnalyzer.isPointInOrNearPolygon(
+                        lat = node.lat,
+                        lon = node.lon,
+                        polygon = ring,
+                        marginMeters = POI_NODE_POLYGON_MARGIN_METERS,
+                    )
+                }
+                if (matchingNode != null) {
+                    val enrichedTags = mergePolygonAndPoiNodeTags(tags, matchingNode.tags)
+                    classifyAndValidateCandidate(enrichedTags, ring, geom)?.let { candidates.add(it) }
+                }
+            }
         }
 
         return deduplicateCandidates(candidates)
+    }
+
+    private fun extractDepotPoiNodes(elements: List<Any?>): List<DepotPoiNode> {
+        val out = mutableListOf<DepotPoiNode>()
+        for (item in elements) {
+            val el = item as? Map<*, *> ?: continue
+            if (el.optString("type", "") != "node") continue
+            val tags = el["tags"] as? Map<*, *> ?: continue
+            val lat = el.optDouble("lat")
+            val lon = el.optDouble("lon")
+            if (!lat.isFinite() || !lon.isFinite()) continue
+            if (lat !in MIN_LAT..MAX_LAT || lon !in MIN_LON..MAX_LON) continue
+
+            val highway = tags.optString("highway", "").trim().lowercase(Locale.ROOT)
+            val publicTransport = tags.optString("public_transport", "").trim().lowercase(Locale.ROOT)
+            val railway = tags.optString("railway", "").trim().lowercase(Locale.ROOT)
+            val shop = tags.optString("shop", "").trim().lowercase(Locale.ROOT)
+            val amenity = tags.optString("amenity", "").trim().lowercase(Locale.ROOT)
+            if (highway == "bus_stop" || publicTransport == "platform" || publicTransport == "stop_position") continue
+            if (railway == "station" || railway == "halt" || railway == "tram_stop" || railway == "subway_entrance") continue
+            if (shop.isNotEmpty() || amenity == "vending_machine" || amenity == "ticket_validator") continue
+
+            val rawName = tags.optString("name", "").trim()
+            val nameLower = rawName.lowercase(Locale.ROOT)
+            val operatorBlob = listOf(
+                tags.optString("operator", ""),
+                tags.optString("brand", ""),
+                tags.optString("network", ""),
+            ).joinToString(" ").lowercase(Locale.ROOT)
+            val fullTextBlob = "$nameLower $operatorBlob"
+
+            if (FORBIDDEN_OPERATORS_OR_NAMES.any { fullTextBlob.contains(it) }) continue
+            if (FORBIDDEN_POI_NODE_WORDS.any { fullTextBlob.contains(it) }) continue
+
+            val hasGtt = isExplicitGttText(fullTextBlob)
+            val hasDepotWord = hasDepotKeywordInName(nameLower)
+            if (!hasGtt && !hasDepotWord) continue
+            if ((nameLower.contains("stazione") || nameLower.contains("fermata")) && !hasDepotWord) continue
+            if (nameLower.contains("stabilimento") && !hasGtt && !nameLower.contains("deposito")) continue
+
+            out.add(DepotPoiNode(lat = lat, lon = lon, tags = tags))
+        }
+        return out
+    }
+
+    private fun isPlausiblePoiContainerPolygon(tags: Map<*, *>): Boolean {
+        val building = tags.optString("building", "").trim().lowercase(Locale.ROOT)
+        val landuse = tags.optString("landuse", "").trim().lowercase(Locale.ROOT)
+        val amenity = tags.optString("amenity", "").trim().lowercase(Locale.ROOT)
+        val railway = tags.optString("railway", "").trim().lowercase(Locale.ROOT)
+        val industrial = tags.optString("industrial", "").trim().lowercase(Locale.ROOT)
+        if (building in FORBIDDEN_BUILDINGS || landuse in FORBIDDEN_LANDUSE) return false
+        return landuse in PLAUSIBLE_POI_CONTAINER_LANDUSE ||
+            building in PLAUSIBLE_POI_CONTAINER_BUILDINGS ||
+            amenity == "bus_station" ||
+            amenity == "parking" ||
+            railway == "depot" ||
+            railway == "yard" ||
+            industrial == "depot"
+    }
+
+    private fun mergePolygonAndPoiNodeTags(
+        polygonTags: Map<*, *>,
+        nodeTags: Map<*, *>,
+    ): Map<String, Any?> {
+        val merged = LinkedHashMap<String, Any?>()
+        for ((k, v) in polygonTags) {
+            val key = (k as? String)?.trim() ?: continue
+            if (key.isNotEmpty() && v != null) merged[key] = v
+        }
+        val inheritableKeys = listOf("name", "operator", "brand", "network", "depot", "industrial", "public_transport")
+        for (key in inheritableKeys) {
+            val existing = (merged[key] as? String)?.trim().orEmpty()
+            val fromNode = (nodeTags[key] as? String)?.trim().orEmpty()
+            if (fromNode.isNotEmpty()) {
+                merged[key] = if (existing.isEmpty()) {
+                    fromNode
+                } else if (!existing.contains(fromNode, ignoreCase = true)) {
+                    "$existing $fromNode"
+                } else {
+                    existing
+                }
+            }
+        }
+        return merged
     }
 
     fun parseNominatimDepotsJson(
@@ -254,6 +448,22 @@ internal object GttDepotOsmParsers {
         return selectedByCanonical.values.map { it.depot }
     }
 
+    private fun isExplicitGttText(textLower: String): Boolean =
+        textLower.contains("gtt") ||
+            textLower.contains("g.t.t.") ||
+            textLower.contains("gruppo torinese trasporti") ||
+            textLower.contains("atm torino")
+
+    private fun hasDepotKeywordInName(nameLower: String): Boolean =
+        nameLower.contains("deposito") ||
+            nameLower.contains("stabilimento") ||
+            nameLower.contains("rimessa") ||
+            nameLower.contains("comprensorio") ||
+            nameLower.contains("officina centrale") ||
+            nameLower.contains("officine centrali") ||
+            nameLower.contains("autoparco") ||
+            nameLower.contains("autostazione")
+
     private fun classifyAndValidateCandidate(
         tags: Map<*, *>,
         ring: List<GeoPoint>,
@@ -261,6 +471,7 @@ internal object GttDepotOsmParsers {
     ): ParsedDepotCandidate? {
         val building = tags.optString("building", "").trim().lowercase(Locale.ROOT)
         val landuse = tags.optString("landuse", "").trim().lowercase(Locale.ROOT)
+        val industrial = tags.optString("industrial", "").trim().lowercase(Locale.ROOT)
         val depotTag = tags.optString("depot", "").trim().lowercase(Locale.ROOT)
         val railway = tags.optString("railway", "").trim().lowercase(Locale.ROOT)
         val station = tags.optString("station", "").trim().lowercase(Locale.ROOT)
@@ -288,7 +499,8 @@ internal object GttDepotOsmParsers {
             depotTag.contains("tram") ||
             depotTag.contains("public_transport") ||
             depotTag.contains("trolleybus")
-        val isForbiddenDepotType = depotTag.isNotEmpty() && !isBusOrTramDepotTag && (
+        val isGenericDepotYes = depotTag == "yes"
+        val isForbiddenDepotType = depotTag.isNotEmpty() && !isBusOrTramDepotTag && !isGenericDepotYes && (
             depotTag.contains("train") ||
                 depotTag.contains("rail") ||
                 depotTag.contains("subway") ||
@@ -301,34 +513,28 @@ internal object GttDepotOsmParsers {
             )
         if (isForbiddenDepotType) return null
 
-        val hasDepotWordInName = nameLower.contains("deposito") ||
-            nameLower.contains("stabilimento") ||
-            nameLower.contains("rimessa") ||
-            nameLower.contains("comprensorio") ||
-            nameLower.contains("officina centrale") ||
-            nameLower.contains("officine centrali") ||
-            nameLower.contains("autoparco") ||
-            nameLower.contains("autostazione")
+        val hasDepotWordInName = hasDepotKeywordInName(nameLower)
 
         if ((nameLower.contains("stazione") || nameLower.contains("fermata") || nameLower.contains("parcheggio")) &&
-            !hasDepotWordInName
+            !hasDepotWordInName &&
+            !(isExplicitGttText(fullTextBlob) && (nameLower.contains("autobus") || nameLower.contains("bus") || nameLower.contains("tram")))
         ) {
             return null
         }
 
         // 2. Positive transit/depot verification
-        val hasExplicitGtt = fullTextBlob.contains("gtt") ||
-            fullTextBlob.contains("g.t.t.") ||
-            fullTextBlob.contains("gruppo torinese trasporti") ||
-            fullTextBlob.contains("atm torino")
+        val hasExplicitGtt = isExplicitGttText(fullTextBlob)
         val isExplicitDepotTag = landuse == "depot" ||
             building == "depot" ||
             publicTransport == "depot" ||
-            isBusOrTramDepotTag
-        if (building in SOFT_GARAGE_OR_COMMERCIAL_BUILDINGS && !(isExplicitDepotTag || (hasExplicitGtt && hasDepotWordInName))) {
+            industrial == "depot" ||
+            railway == "depot" ||
+            isBusOrTramDepotTag ||
+            isGenericDepotYes
+        if (building in SOFT_GARAGE_OR_COMMERCIAL_BUILDINGS && !(isExplicitDepotTag || hasExplicitGtt || hasDepotWordInName)) {
             return null
         }
-        if (landuse == "commercial" && !(isExplicitDepotTag || (hasExplicitGtt && hasDepotWordInName))) {
+        if (landuse == "commercial" && !(isExplicitDepotTag || hasExplicitGtt || hasDepotWordInName)) {
             return null
         }
 
@@ -339,10 +545,17 @@ internal object GttDepotOsmParsers {
             (
                 hasExplicitGtt && (
                     landuse == "industrial" ||
+                        landuse == "railway" ||
+                        landuse == "commercial" ||
+                        railway == "yard" ||
+                        amenity == "parking" ||
                         building == "industrial" ||
                         building == "warehouse" ||
                         building == "transportation" ||
                         building == "service" ||
+                        building == "roof" ||
+                        building == "garage" ||
+                        building == "garages" ||
                         building == "yes" ||
                         barrier.isNotEmpty() ||
                         nameLower.contains("officin")
@@ -357,8 +570,8 @@ internal object GttDepotOsmParsers {
                 CANONICAL_NAME_MAX_DIST_METERS
         }
 
-        val matchedByProximity = if (matchedByName == null && (hasExplicitGtt || isExplicitDepotTag)) {
-            val maxDist = if (isExplicitDepotTag && !hasExplicitGtt) 600.0 else UNNAMED_DEPOT_MAX_DIST_METERS
+        val matchedByProximity = if (matchedByName == null && (hasExplicitGtt || isExplicitDepotTag || amenity == "bus_station")) {
+            val maxDist = if (!hasExplicitGtt) 600.0 else UNNAMED_DEPOT_MAX_DIST_METERS
             CANONICAL_SEEDS
                 .map { seed ->
                     seed to GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, seed.lat, seed.lon)
@@ -377,7 +590,7 @@ internal object GttDepotOsmParsers {
         val resolvedName = when {
             matchedByName != null -> matchedByName.displayName
             matchedByProximity != null -> matchedByProximity.displayName
-            hasExplicitGtt && (isExplicitDepotTag || hasDepotWordInName || landuse == "industrial") -> {
+            hasExplicitGtt && (isExplicitDepotTag || hasDepotWordInName || landuse == "industrial" || landuse == "railway") -> {
                 normalizeCustomDepotName(rawName) ?: return null
             }
             else -> return null
@@ -390,7 +603,8 @@ internal object GttDepotOsmParsers {
         return ParsedDepotCandidate(
             canonicalName = resolvedName,
             isOuterLanduse = landuse == "depot" ||
-                (building.isEmpty() && (isBusOrTramDepotTag || landuse == "industrial" || barrier.isNotEmpty())),
+                industrial == "depot" ||
+                (building.isEmpty() && (isBusOrTramDepotTag || isGenericDepotYes || landuse == "industrial" || landuse == "railway" || amenity == "bus_station" || barrier.isNotEmpty())),
             hasExplicitGtt = hasExplicitGtt,
             areaSqm = geom.areaSqm,
             depot = GttDepot(
@@ -467,7 +681,7 @@ internal object GttDepotOsmParsers {
             val m = item as? Map<*, *> ?: continue
             if (m.optString("type", "") != "way") continue
             val role = m.optString("role", "")
-            if (role.isNotEmpty() && role != "outer") continue
+            if (role.isNotEmpty() && role != "outer" && role != "perimeter") continue
             val geom = m.optArray("geometry") ?: continue
             if (geom.size < 2) continue
             val seg = ArrayList<GeoPoint>(geom.size)

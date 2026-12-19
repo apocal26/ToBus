@@ -84,6 +84,7 @@ internal fun InteractiveStopSignBadge(
     isLoading: Boolean,
     hasImminentArrival: Boolean,
     stopKey: String,
+    isMetro: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -129,6 +130,7 @@ internal fun InteractiveStopSignBadge(
     val ledWavePos = remember { Animatable(-1f) } // -1 = inactive; 0..3 = active sweep position
     val ledPulse = remember { Animatable(0f) } // 0..1 micro-pulse for imminent arrivals
     val favoriteCrownGlow = remember { Animatable(0f) }
+    val metroTapBoost = remember { Animatable(0f) }
 
     // Stop-switch arrival: rises elastically out of the pedestal floor
     var lastStopKey by remember { mutableStateOf(stopKey) }
@@ -248,6 +250,7 @@ internal fun InteractiveStopSignBadge(
         hasImminentArrival,
         liveEmerald,
         amberInk,
+        isMetro,
     ) {
         resolveStopSignPalette(
             isExpressive = isExpressive,
@@ -259,6 +262,7 @@ internal fun InteractiveStopSignBadge(
             hasImminentArrival = hasImminentArrival,
             liveEmerald = liveEmerald,
             amberInk = amberInk,
+            isMetro = isMetro,
         )
     }
 
@@ -286,7 +290,7 @@ internal fun InteractiveStopSignBadge(
     }
 
     // 2.5D drag & tap interaction: consumes pointer events cleanly without triggering sheet drag
-    val touchModifier = Modifier.pointerInput(isReducedMotion, mode) {
+    val touchModifier = Modifier.pointerInput(isReducedMotion, mode, isMetro) {
         val touchSlopPx = viewConfiguration.touchSlop.coerceAtMost(14f)
         val badgeSizePx = size.width.coerceAtLeast(1).toFloat()
         awaitEachGesture {
@@ -365,6 +369,13 @@ internal fun InteractiveStopSignBadge(
                             ledWavePos.snapTo(-0.55f)
                             ledWavePos.animateTo(3.65f, tween(360, easing = FastOutSlowInEasing))
                             ledWavePos.snapTo(-1f)
+                        }
+                    }
+                    if (isMetro) {
+                        scope.launch {
+                            metroTapBoost.snapTo(0f)
+                            metroTapBoost.animateTo(1f, tween(90, easing = FastOutSlowInEasing))
+                            metroTapBoost.animateTo(0f, tween(250, easing = FastOutSlowInEasing))
                         }
                     }
                 }
@@ -666,9 +677,10 @@ internal fun InteractiveStopSignBadge(
                     val yInnerL = halfW - faceInsetY
                     val yInnerR = -halfW + faceInsetY
 
-                    // Band 1 (~30% height): Recessed obsidian electronic LED visor + 4 micro-LEDs
-                    val ledPanelZTop = zTop - boardH * 0.07f
-                    val ledPanelZBot = zTop - boardH * 0.37f
+                    // Band 1: Recessed obsidian electronic LED visor + 4 micro-LEDs
+                    // (compact ~19% on Metro totem so the iconic red square + white "M" gets generous square proportions)
+                    val ledPanelZTop = zTop - boardH * (if (isMetro) 0.060f else 0.07f)
+                    val ledPanelZBot = zTop - boardH * (if (isMetro) 0.250f else 0.37f)
                     val ledPanelPath = frontQuad(yInnerL, yInnerR, ledPanelZBot, ledPanelZTop, panelCornerR)
 
                     val ledCount = 4
@@ -677,7 +689,7 @@ internal fun InteractiveStopSignBadge(
                     val ledSlotY = ledSpanY / ledCount
                     val ledHalfSlotY = ledSlotY * 0.33f
                     val ledZMid = (ledPanelZTop + ledPanelZBot) * 0.5f
-                    val ledHalfZ = (ledPanelZTop - ledPanelZBot) * 0.24f
+                    val ledHalfZ = (ledPanelZTop - ledPanelZBot) * (if (isMetro) 0.28f else 0.24f)
                     val ledPaths = List(ledCount) { idx ->
                         val cy = yInnerL - ledMarginY - ledSlotY * (idx + 0.5f)
                         frontQuad(
@@ -694,6 +706,9 @@ internal fun InteractiveStopSignBadge(
                     }
                     val ledGlowR = (isoScale * 0.068f).coerceIn(1.3f, 3.0f)
 
+                    val metroPlateZTop = ledPanelZBot - boardH * 0.040f
+                    val metroPlateZBot = zBot + boardH * 0.052f
+
                     // Band 2 (~18% height): Direction / line accent band wrapping around to the 3D flank
                     val bandZTop = ledPanelZBot - boardH * 0.055f
                     val bandZBot = bandZTop - boardH * 0.175f
@@ -706,15 +721,15 @@ internal fun InteractiveStopSignBadge(
                     )
                     val flankAccentBandPath = buildRoundedIsoPolyPath(
                         listOf(
-                            iso(0.015f, -halfW, bandZBot),
-                            iso(depth - 0.02f, -halfW, bandZBot),
-                            iso(depth - 0.02f, -halfW, bandZTop),
-                            iso(0.015f, -halfW, bandZTop),
+                            iso(0.015f, -halfW, if (isMetro) metroPlateZBot else bandZBot),
+                            iso(depth - 0.02f, -halfW, if (isMetro) metroPlateZBot else bandZBot),
+                            iso(depth - 0.02f, -halfW, if (isMetro) metroPlateZTop else bandZTop),
+                            iso(0.015f, -halfW, if (isMetro) metroPlateZTop else bandZTop),
                         ),
                         cornerRadiusPx = pillCornerR * 0.5f,
                     )
 
-                    // Band 3 (~38% height): Satin lower route-lines card with 3 crisp geometric pills
+                    // Band 3 (Standard ~38% height): Satin lower route-lines card with 3 crisp geometric pills
                     val lowerZTop = bandZBot - boardH * 0.05f
                     val lowerZBot = zBot + boardH * 0.075f
                     val lowerPanelPath = frontQuad(yInnerL, yInnerR, lowerZBot, lowerZTop, panelCornerR)
@@ -751,6 +766,55 @@ internal fun InteractiveStopSignBadge(
                         zLow = row2ZBot,
                         zHigh = row2ZTop,
                         cornerR = pillCornerR,
+                    )
+
+                    // Official Italian / Turin Metro main emblem (~66% height):
+                    // vivid red enameled square plate + bold flared white geometric "M" filled polygon
+                    // projected in true 3/4 isometric perspective (zero system font scaling artifacts!)
+                    val metroPlatePath = if (isMetro) {
+                        frontQuad(yInnerL, yInnerR, metroPlateZBot, metroPlateZTop, panelCornerR * 0.85f)
+                    } else {
+                        null
+                    }
+                    val metroPlateHighlightOverlayColor = palette.metroRedHighlight
+                    val metroMPath = if (isMetro) {
+                        // Helper mapping normalized emblem coordinates u (0=left..1=right),
+                        // v (0=bottom..1=top) directly onto the front isometric face
+                        fun emblemPt(u: Float, v: Float): Offset = iso(
+                            x = 0f,
+                            y = yInnerL + (yInnerR - yInnerL) * u,
+                            z = metroPlateZBot + (metroPlateZTop - metroPlateZBot) * v,
+                        )
+                        // Authentic Italian Metro "M" silhouette: outward-flared outer legs,
+                        // crisp flat crowns, deep central V, bold flat bottom apex
+                        val pts = listOf(
+                            emblemPt(0.070f, 0.155f), // bottom-left outer foot
+                            emblemPt(0.198f, 0.845f), // top-left outer shoulder
+                            emblemPt(0.388f, 0.845f), // top-left inner crown
+                            emblemPt(0.500f, 0.400f), // center upper V notch
+                            emblemPt(0.612f, 0.845f), // top-right inner crown
+                            emblemPt(0.802f, 0.845f), // top-right outer shoulder
+                            emblemPt(0.930f, 0.155f), // bottom-right outer foot
+                            emblemPt(0.792f, 0.155f), // bottom-right inner foot
+                            emblemPt(0.700f, 0.655f), // right inner underside peak
+                            emblemPt(0.568f, 0.155f), // center bottom right
+                            emblemPt(0.432f, 0.155f), // center bottom left
+                            emblemPt(0.300f, 0.655f), // left inner underside peak
+                            emblemPt(0.208f, 0.155f), // bottom-left inner foot
+                        )
+                        Path().apply {
+                            moveTo(pts[0].x, pts[0].y)
+                            for (idx in 1 until pts.size) {
+                                lineTo(pts[idx].x, pts[idx].y)
+                            }
+                            close()
+                        }
+                    } else {
+                        null
+                    }
+                    val metroPlateBorderStroke = Stroke(
+                        width = (w * 0.011f).coerceIn(0.65f, 1.2f),
+                        join = StrokeJoin.Round,
                     )
 
                     // Favorite warm-gold crown bezel trim (discreet inlaid strip on top crown)
@@ -895,19 +959,48 @@ internal fun InteractiveStopSignBadge(
                                     drawPath(path = ledPaths[i], color = ledColor)
                                 }
 
-                                // Band 2: Direction / line color accent stripe
-                                drawPath(path = frontAccentBandPath, color = palette.accentBand)
+                                if (isMetro && metroPlatePath != null && metroMPath != null) {
+                                    // Official Turin Metro emblem: vivid red background + crisp bold white flared "M"
+                                    val mBoost = metroTapBoost.value.coerceIn(0f, 1f)
+                                    val plateColor = lerp(
+                                        palette.metroRed,
+                                        metroPlateHighlightOverlayColor,
+                                        mBoost * 0.48f,
+                                    )
+                                    drawPath(path = metroPlatePath, color = plateColor)
+                                    drawPath(
+                                        path = metroPlatePath,
+                                        color = palette.silhouetteOutline.copy(alpha = 0.36f),
+                                        style = metroPlateBorderStroke,
+                                    )
+                                    drawPath(
+                                        path = metroMPath,
+                                        color = palette.metroLetterColor,
+                                    )
+                                } else {
+                                    // Band 2: Direction / line color accent stripe
+                                    drawPath(path = frontAccentBandPath, color = palette.accentBand)
 
-                                // Band 3: Satin lower route-lines card with 3 crisp geometric pills
-                                drawPath(path = lowerPanelPath, color = palette.lowerPanelFill)
-                                drawPath(path = routePillAccentPath, color = palette.routePillAccent)
-                                drawPath(path = routePillNeutral1Path, color = palette.routePillNeutral)
-                                drawPath(path = routePillNeutral2Path, color = palette.routePillNeutral)
+                                    // Band 3: Satin lower route-lines card with 3 crisp geometric pills
+                                    drawPath(path = lowerPanelPath, color = palette.lowerPanelFill)
+                                    drawPath(path = routePillAccentPath, color = palette.routePillAccent)
+                                    drawPath(path = routePillNeutral1Path, color = palette.routePillNeutral)
+                                    drawPath(path = routePillNeutral2Path, color = palette.routePillNeutral)
+                                }
 
                                 // 4. Reactive protective glass reflection clipped to front face
+                                val glintAlphaBoost = if (isMetro) {
+                                    (palette.glintColor.alpha + metroTapBoost.value.coerceIn(0f, 1f) * 0.22f)
+                                        .coerceIn(0f, 0.72f)
+                                } else {
+                                    palette.glintColor.alpha
+                                }
                                 clipPath(frontFacePath) {
                                     translate(left = glintShiftPx) {
-                                        drawPath(path = frontGlintPath, color = palette.glintColor)
+                                        drawPath(
+                                            path = frontGlintPath,
+                                            color = palette.glintColor.copy(alpha = glintAlphaBoost),
+                                        )
                                     }
                                 }
 

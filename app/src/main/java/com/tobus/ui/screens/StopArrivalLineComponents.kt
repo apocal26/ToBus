@@ -272,9 +272,12 @@ internal fun StopArrivalLineCard(
         }
         val isOneShotLive = activeOneShot != null && activeOneShot.id in activeLiveRuleIds
 
-        // Line header row + quick one-shot alert bell
+        // Line header row + quick one-shot alert bell (keep 48dp min height even when bell is hidden
+        // on Metro/non-live lines so vertical rhythm and padding match bus/tram cards identically)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -335,7 +338,9 @@ internal fun StopArrivalLineCard(
                     color = TextBody,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = if (supportsLiveQuickAlert) 0.dp else 6.dp),
                 )
             } else {
                 Spacer(modifier = Modifier.weight(1f))

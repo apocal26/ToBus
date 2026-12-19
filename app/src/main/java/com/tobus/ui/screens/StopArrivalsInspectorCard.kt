@@ -96,6 +96,7 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.isTurinMetroLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import androidx.compose.ui.draw.clip
@@ -178,6 +179,9 @@ internal fun SelectedStopArrivalsCard(
     val canOpenInMaps = remember(stop.lat, stop.lon) { hasValidStopCoordinates(stop.lat, stop.lon) }
     val hasImminentArrival = remember(arrivals, nowMillis) {
         arrivals.any { it.isRealtime && it.minutesUntil(nowMillis) <= 2 }
+    }
+    val isMetroStop = remember(selectedLine, arrivals) {
+        isTurinMetroLine(selectedLine) || arrivals.any { isTurinMetroLine(it.lineCode) }
     }
 
     // Group arrivals cleanly by line (tracked line first, then by earliest arrival)
@@ -302,6 +306,7 @@ internal fun SelectedStopArrivalsCard(
                     isFavorite = isFavorite,
                     isLoading = isLoading,
                     hasImminentArrival = hasImminentArrival,
+                    isMetro = isMetroStop,
                     canOpenInMaps = canOpenInMaps,
                     onOpenInMaps = {
                         if (playHeaderButtonHaptics) {
@@ -788,6 +793,7 @@ private fun StopArrivalsCardHeader(
     isFavorite: Boolean,
     isLoading: Boolean,
     hasImminentArrival: Boolean,
+    isMetro: Boolean,
     canOpenInMaps: Boolean,
     onOpenInMaps: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -841,6 +847,7 @@ private fun StopArrivalsCardHeader(
             isLoading = isLoading,
             hasImminentArrival = hasImminentArrival,
             stopKey = stopKey,
+            isMetro = isMetro,
             modifier = Modifier.testTag("selected_stop_icon_badge"),
         )
         Spacer(modifier = Modifier.width(8.dp))

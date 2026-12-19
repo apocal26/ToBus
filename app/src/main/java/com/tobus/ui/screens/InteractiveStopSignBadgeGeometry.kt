@@ -118,11 +118,15 @@ internal data class StopSignPalette(
     val contactShadowColor: Color,
     val ambientGlowColor: Color,
     val favoriteCrownColor: Color,
+    val metroRed: Color,
+    val metroRedHighlight: Color,
+    val metroLetterColor: Color,
 )
 
 /**
  * Resolves high-contrast, industrial satin-metallic palettes for [InteractiveStopSignBadge]
- * across Liquid Glass, Material Expressive Dark, and Material Expressive Light.
+ * across Liquid Glass, Material Expressive Dark, and Material Expressive Light, including the
+ * dedicated Turin Metro red emblem + bold white "M" totem variant when [isMetro] is true.
  */
 internal fun resolveStopSignPalette(
     isExpressive: Boolean,
@@ -134,9 +138,16 @@ internal fun resolveStopSignPalette(
     hasImminentArrival: Boolean,
     liveEmerald: Color,
     amberInk: Color,
+    isMetro: Boolean = false,
 ): StopSignPalette {
     val favoriteGold = lerp(Color(0xFFFFD166), amberInk, 0.35f)
     val activeLed = if (hasImminentArrival) liveEmerald else Color(0xFFFFC145)
+    // Official Italian / Turin Metro sign: vivid red square emblem with pure crisp white "M"
+    val metroRedDark = Color(0xFFE3261E)
+    val metroRedHighlightDark = Color(0xFFFF4D45)
+    val metroRedLight = Color(0xFFD61F18)
+    val metroRedHighlightLight = Color(0xFFF03C34)
+    val metroLetterWhite = Color.White
 
     if (isExpressive && dirColors != null) {
         val expressiveAccent = if (!isDarkSurface && badgeAccent.luminance() > 0.36f) {
@@ -147,19 +158,24 @@ internal fun resolveStopSignPalette(
         return if (isDarkSurface) {
             // Expressive Dark: bright satin-titanium totem over clean tonal dark squircle
             // (high figure-ground separation >= 0.40 luminance, zero muddy tones)
-            val pedestal = lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.16f)
-            val crownFront = lerp(Color(0xFFE6ECF6), badgeAccent, 0.14f)
-            val crownRear = lerp(Color(0xFFC2CDE0), badgeAccent, 0.12f)
-            val faceTop = lerp(Color(0xFFD2DCEB), badgeAccent, 0.12f)
-            val faceBottom = lerp(Color(0xFFAAB8CE), badgeAccent, 0.10f)
-            val flankTop = lerp(Color(0xFF7E8DA6), badgeAccent, 0.10f)
-            val flankBottom = lerp(Color(0xFF5A6882), badgeAccent, 0.08f)
+            val pedestal = if (isMetro) {
+                lerp(colorScheme.surfaceContainerLow, metroRedDark, 0.14f)
+            } else {
+                lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.16f)
+            }
+            val crownFront = if (isMetro) Color(0xFFEFF3F9) else lerp(Color(0xFFE6ECF6), badgeAccent, 0.14f)
+            val crownRear = if (isMetro) Color(0xFFCED7E6) else lerp(Color(0xFFC2CDE0), badgeAccent, 0.12f)
+            val faceTop = if (isMetro) Color(0xFFE5ECF6) else lerp(Color(0xFFD2DCEB), badgeAccent, 0.12f)
+            val faceBottom = if (isMetro) Color(0xFFC0CCE0) else lerp(Color(0xFFAAB8CE), badgeAccent, 0.10f)
+            val flankTop = if (isMetro) Color(0xFF8392AA) else lerp(Color(0xFF7E8DA6), badgeAccent, 0.10f)
+            val flankBottom = if (isMetro) Color(0xFF5C6B84) else lerp(Color(0xFF5A6882), badgeAccent, 0.08f)
             StopSignPalette(
                 pedestalContainer = pedestal,
-                pedestalBorder = if (isFavorite) {
-                    favoriteGold.copy(alpha = 0.56f)
-                } else {
-                    dirColors.onContainer.copy(alpha = 0.18f)
+                pedestalBorder = when {
+                    isMetro && isFavorite -> lerp(metroRedDark, favoriteGold, 0.35f).copy(alpha = 0.62f)
+                    isMetro -> metroRedDark.copy(alpha = 0.55f)
+                    isFavorite -> favoriteGold.copy(alpha = 0.56f)
+                    else -> dirColors.onContainer.copy(alpha = 0.18f)
                 },
                 crownFront = crownFront,
                 crownRear = crownRear,
@@ -181,31 +197,35 @@ internal fun resolveStopSignPalette(
                     Color(0xFFFFC145).copy(alpha = 0.36f)
                 },
                 ledActiveColor = activeLed,
-                accentBand = expressiveAccent,
-                lowerPanelFill = lerp(faceTop, Color.White, 0.24f),
-                routePillAccent = expressiveAccent,
+                accentBand = if (isMetro) metroRedDark else expressiveAccent,
+                lowerPanelFill = if (isMetro) metroRedDark else lerp(faceTop, Color.White, 0.24f),
+                routePillAccent = if (isMetro) metroRedDark else expressiveAccent,
                 routePillNeutral = Color(0xFF5A6B84).copy(alpha = 0.55f),
                 glintColor = Color(0xFFE4F2FF).copy(alpha = 0.36f),
                 ridgeCatchlight = Color.White.copy(alpha = 0.56f),
                 silhouetteOutline = Color(0xFF0A0E17).copy(alpha = 0.52f),
                 contactShadowColor = Color.Black.copy(alpha = 0.52f),
-                ambientGlowColor = badgeAccent.copy(alpha = 0.15f),
+                ambientGlowColor = if (isMetro) metroRedDark.copy(alpha = 0.18f) else badgeAccent.copy(alpha = 0.15f),
                 favoriteCrownColor = favoriteGold,
+                metroRed = metroRedDark,
+                metroRedHighlight = metroRedHighlightDark,
+                metroLetterColor = metroLetterWhite,
             )
         } else {
             // Expressive Light: crisp pearl-white totem over soft tonal squircle with deep slate LED visor
             val crownFront = lerp(colorScheme.surfaceContainerLowest, Color.White, 0.48f)
-            val crownRear = lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.10f)
+            val crownRear = if (isMetro) Color(0xFFECEFF4) else lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.10f)
             val faceTop = lerp(colorScheme.surfaceContainerLowest, Color.White, 0.32f)
-            val faceBottom = lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.10f)
+            val faceBottom = if (isMetro) Color(0xFFE9EEF5) else lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.10f)
             val flankTop = lerp(colorScheme.surfaceContainerHighest, dirColors.onContainer, 0.14f)
             val flankBottom = lerp(colorScheme.surfaceContainerHighest, dirColors.onContainer, 0.26f)
             StopSignPalette(
-                pedestalContainer = dirColors.container,
-                pedestalBorder = if (isFavorite) {
-                    lerp(amberInk, dirColors.onContainer, 0.18f).copy(alpha = 0.52f)
-                } else {
-                    Color.Transparent
+                pedestalContainer = if (isMetro) lerp(dirColors.container, Color(0xFFFCE8E9), 0.45f) else dirColors.container,
+                pedestalBorder = when {
+                    isMetro && isFavorite -> lerp(metroRedLight, amberInk, 0.35f).copy(alpha = 0.56f)
+                    isMetro -> metroRedLight.copy(alpha = 0.48f)
+                    isFavorite -> lerp(amberInk, dirColors.onContainer, 0.18f).copy(alpha = 0.52f)
+                    else -> Color.Transparent
                 },
                 crownFront = crownFront,
                 crownRear = crownRear,
@@ -227,9 +247,9 @@ internal fun resolveStopSignPalette(
                     Color(0xFFFFB703).copy(alpha = 0.38f)
                 },
                 ledActiveColor = if (hasImminentArrival) liveEmerald else Color(0xFFFFB703),
-                accentBand = expressiveAccent,
-                lowerPanelFill = lerp(faceTop, colorScheme.surfaceContainerLow, 0.35f),
-                routePillAccent = expressiveAccent,
+                accentBand = if (isMetro) metroRedLight else expressiveAccent,
+                lowerPanelFill = if (isMetro) metroRedLight else lerp(faceTop, colorScheme.surfaceContainerLow, 0.35f),
+                routePillAccent = if (isMetro) metroRedLight else expressiveAccent,
                 routePillNeutral = dirColors.onContainer.copy(alpha = 0.30f),
                 glintColor = Color.White.copy(alpha = 0.52f),
                 ridgeCatchlight = Color.White.copy(alpha = 0.78f),
@@ -237,25 +257,29 @@ internal fun resolveStopSignPalette(
                 contactShadowColor = dirColors.onContainer.copy(alpha = 0.26f),
                 ambientGlowColor = Color.Transparent,
                 favoriteCrownColor = lerp(Color(0xFFF59E0B), amberInk, 0.40f),
+                metroRed = metroRedLight,
+                metroRedHighlight = metroRedHighlightLight,
+                metroLetterColor = metroLetterWhite,
             )
         }
     }
 
     // Liquid Glass (Dark): bright anodized satin-titanium totem popping cleanly off obsidian glass
-    val effectiveRimAccent = if (isFavorite) {
-        lerp(badgeAccent, favoriteGold, 0.45f)
-    } else {
-        badgeAccent
+    val effectiveRimAccent = when {
+        isMetro && isFavorite -> lerp(metroRedDark, favoriteGold, 0.32f).copy(alpha = 0.78f)
+        isMetro -> metroRedDark.copy(alpha = 0.70f)
+        isFavorite -> lerp(badgeAccent, favoriteGold, 0.45f)
+        else -> badgeAccent
     }
     return StopSignPalette(
         pedestalContainer = Color(0xFF0E1523),
         pedestalBorder = effectiveRimAccent,
-        crownFront = lerp(Color(0xFFB4C4DC), badgeAccent, 0.15f),
-        crownRear = lerp(Color(0xFF8C9EB9), badgeAccent, 0.14f),
-        faceTop = lerp(Color(0xFF9EB0CA), badgeAccent, 0.14f),
-        faceBottom = lerp(Color(0xFF6F829E), badgeAccent, 0.12f),
-        flankTop = lerp(Color(0xFF5D6F8A), badgeAccent, 0.10f),
-        flankBottom = lerp(Color(0xFF3A4962), badgeAccent, 0.08f),
+        crownFront = if (isMetro) Color(0xFFD6E1F0) else lerp(Color(0xFFB4C4DC), badgeAccent, 0.15f),
+        crownRear = if (isMetro) Color(0xFFAABBD2) else lerp(Color(0xFF8C9EB9), badgeAccent, 0.14f),
+        faceTop = if (isMetro) Color(0xFFDCE6F4) else lerp(Color(0xFF9EB0CA), badgeAccent, 0.14f),
+        faceBottom = if (isMetro) Color(0xFFAFBFD6) else lerp(Color(0xFF6F829E), badgeAccent, 0.12f),
+        flankTop = if (isMetro) Color(0xFF687A96) else lerp(Color(0xFF5D6F8A), badgeAccent, 0.10f),
+        flankBottom = if (isMetro) Color(0xFF41506A) else lerp(Color(0xFF3A4962), badgeAccent, 0.08f),
         poleLight = Color(0xFFC8D5E8),
         poleMid = Color(0xFF7D8FA9),
         poleShadow = Color(0xFF3B4860),
@@ -270,15 +294,18 @@ internal fun resolveStopSignPalette(
             Color(0xFFFFC145).copy(alpha = 0.38f)
         },
         ledActiveColor = activeLed,
-        accentBand = badgeAccent,
-        lowerPanelFill = lerp(Color(0xFFB2C1D8), badgeAccent, 0.10f),
-        routePillAccent = badgeAccent,
+        accentBand = if (isMetro) metroRedDark else badgeAccent,
+        lowerPanelFill = if (isMetro) metroRedDark else lerp(Color(0xFFB2C1D8), badgeAccent, 0.10f),
+        routePillAccent = if (isMetro) metroRedDark else badgeAccent,
         routePillNeutral = Color(0xFF34435C).copy(alpha = 0.65f),
         glintColor = Color(0xFFE4F2FF).copy(alpha = 0.42f),
         ridgeCatchlight = Color.White.copy(alpha = 0.48f),
         silhouetteOutline = Color(0xFF060910).copy(alpha = 0.56f),
         contactShadowColor = Color.Black.copy(alpha = 0.58f),
-        ambientGlowColor = effectiveRimAccent.copy(alpha = 0.24f),
+        ambientGlowColor = if (isMetro) metroRedDark.copy(alpha = 0.24f) else effectiveRimAccent.copy(alpha = 0.24f),
         favoriteCrownColor = favoriteGold,
+        metroRed = metroRedDark,
+        metroRedHighlight = metroRedHighlightDark,
+        metroLetterColor = metroLetterWhite,
     )
 }

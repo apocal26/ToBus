@@ -48,8 +48,8 @@ internal class GttDepotGeometryService(
     private val fastOsmHttpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         httpClientProvider().newBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(18, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
             .build()
     }
 
@@ -84,7 +84,7 @@ internal class GttDepotGeometryService(
             memoryFetchedAtMillis = parsed.fetchedAtMillis
             memoryCacheSchemaVersion = parsed.schemaVersion
             GttFleetAnalyzer.updateResolvedDepots(parsed.depots)
-            lastDepotLoadSummary = "Cache locale (${parsed.depots.size} poligoni)"
+            lastDepotLoadSummary = formatDepotLoadSummary("Cache locale", parsed.depots)
             return parsed.depots
         }
         return emptyList()
@@ -92,7 +92,8 @@ internal class GttDepotGeometryService(
 
     /**
      * Ensures real OSM depot polygons are loaded from fresh disk cache, Overpass mirrors,
-     * or OSM Nominatim GeoJSON fallback. Thread-safe with mutex deduplication and backoff.
+     * and targeted OSM Nominatim GeoJSON gap-fill for any missing canonical Turin depots.
+     * Thread-safe with mutex deduplication and backoff.
      */
     suspend fun fetchOrLoadDepots(
         forceRefresh: Boolean = false,
@@ -101,7 +102,7 @@ internal class GttDepotGeometryService(
         if (!forceRefresh &&
             memoryCache.isNotEmpty() &&
             memoryCacheSchemaVersion == CACHE_SCHEMA_VERSION &&
-            (nowMillis - memoryFetchedAtMillis) < CACHE_TTL_MS
+            isCacheFresh(memoryCache, memoryFetchedAtMillis, nowMillis)
         ) {
             return@withContext memoryCache
         }
@@ -111,7 +112,7 @@ internal class GttDepotGeometryService(
             if (!forceRefresh &&
                 memoryCache.isNotEmpty() &&
                 memoryCacheSchemaVersion == CACHE_SCHEMA_VERSION &&
-                (now - memoryFetchedAtMillis) < CACHE_TTL_MS
+                isCacheFresh(memoryCache, memoryFetchedAtMillis, now)
             ) {
                 return@withLock memoryCache
             }
@@ -123,7 +124,7 @@ internal class GttDepotGeometryService(
                     memoryFetchedAtMillis = disk.fetchedAtMillis
                     memoryCacheSchemaVersion = disk.schemaVersion
                     GttFleetAnalyzer.updateResolvedDepots(disk.depots)
-                    lastDepotLoadSummary = "Cache locale (${disk.depots.size} poligoni)"
+                    lastDepotLoadSummary = formatDepotLoadSummary("Cache locale", disk.depots)
                     return@withLock disk.depots
                 }
             }
@@ -141,8 +142,20 @@ internal class GttDepotGeometryService(
                 onRateLimited = { hitRateLimitOrBlock = true },
             )
             if (overpassResult != null && overpassResult.depots.isNotEmpty()) {
-                val fetched = overpassResult.depots
+                val overpassDepots = overpassResult.depots
                 val host = extractHost(overpassResult.sourceUrl)
+                val missingCoreSeeds = findMissingCoreDepotSeeds(overpassDepots)
+                val gapFillDepots = if (missingCoreSeeds.isNotEmpty()) {
+                    queryNominatimTurinDepots(
+                        seeds = missingCoreSeeds,
+                        endpointErrors = endpointErrors,
+                        onRateLimited = { hitRateLimitOrBlock = true },
+                    )
+                } else {
+                    emptyList()
+                }
+                val fetched = mergeDepotsByCanonicalName(overpassDepots, gapFillDepots)
+                val sourceLabel = if (gapFillDepots.isNotEmpty()) "OK via $host+Nominatim" else "OK via $host"
                 consecutiveFailures = 0
                 backoffUntilMillis = 0L
                 memoryCache = fetched
@@ -150,12 +163,12 @@ internal class GttDepotGeometryService(
                 memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
                 GttFleetAnalyzer.updateResolvedDepots(fetched)
                 writeCacheToDisk(fetched, now)
-                lastDepotLoadSummary = "OK via $host (${fetched.size} poligoni)"
-                val msg = "Loaded ${fetched.size} verified OSM GTT depot polygons via $host: ${fetched.joinToString(", ") { it.name }}"
+                lastDepotLoadSummary = formatDepotLoadSummary(sourceLabel, fetched)
+                val msg = "Loaded ${fetched.size} verified OSM GTT depot polygons ($sourceLabel): ${fetched.joinToString(", ") { it.name }}"
                 Log.i(TAG, msg)
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.CACHE,
-                    message = "Depots OSM OK via $host (${fetched.size})",
+                    message = "Depots OSM $sourceLabel (${fetched.size})",
                     detail = msg,
                     severity = DiagSeverity.OK,
                 )
@@ -163,6 +176,7 @@ internal class GttDepotGeometryService(
             }
 
             val nominatimDepots = queryNominatimTurinDepots(
+                seeds = GttDepotOsmParsers.CANONICAL_SEEDS,
                 endpointErrors = endpointErrors,
                 onRateLimited = { hitRateLimitOrBlock = true },
             )
@@ -174,7 +188,7 @@ internal class GttDepotGeometryService(
                 memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
                 GttFleetAnalyzer.updateResolvedDepots(nominatimDepots)
                 writeCacheToDisk(nominatimDepots, now)
-                lastDepotLoadSummary = "OK via Nominatim OSM (${nominatimDepots.size} poligoni)"
+                lastDepotLoadSummary = formatDepotLoadSummary("OK via Nominatim OSM", nominatimDepots)
                 val msg = "Loaded ${nominatimDepots.size} verified OSM GTT depot polygons via Nominatim fallback: ${nominatimDepots.joinToString(", ") { it.name }}"
                 Log.i(TAG, msg)
                 ToBusDiagnosticsLog.record(
@@ -329,6 +343,7 @@ internal class GttDepotGeometryService(
     }
 
     private suspend fun queryNominatimTurinDepots(
+        seeds: List<GttDepotOsmParsers.CanonicalDepotSeed>,
         endpointErrors: MutableList<String>,
         onRateLimited: () -> Unit,
     ): List<GttDepot> {
@@ -337,7 +352,7 @@ internal class GttDepotGeometryService(
         var requestCount = 0
         var rateLimitedOrBlocked = false
 
-        for (seed in GttDepotOsmParsers.CANONICAL_SEEDS) {
+        for (seed in seeds) {
             if (rateLimitedOrBlocked) break
             val seedKey = seed.displayName.lowercase()
             for (query in seed.nominatimQueries) {
@@ -415,7 +430,6 @@ internal class GttDepotGeometryService(
             val fetchedAt = root.optLong("fetchedAtMillis", 0L)
             if (fetchedAt <= 0L) return null
             val isSchemaOutdated = schemaVersion < CACHE_SCHEMA_VERSION
-            if (!allowExpired && (isSchemaOutdated || (nowMillis - fetchedAt) > CACHE_TTL_MS)) return null
             val arr = root.optArray("depots") ?: return null
             val depots = ArrayList<GttDepot>(arr.size)
             for (item in arr) {
@@ -448,7 +462,9 @@ internal class GttDepotGeometryService(
                     )
                 }
             }
-            if (depots.isEmpty()) null else DiskDepotCache(schemaVersion, fetchedAt, depots)
+            if (depots.isEmpty()) return null
+            if (!allowExpired && (isSchemaOutdated || !isCacheFresh(depots, fetchedAt, nowMillis))) return null
+            DiskDepotCache(schemaVersion, fetchedAt, depots)
         }.getOrNull()
     }
 
@@ -493,12 +509,69 @@ internal class GttDepotGeometryService(
         internal const val CACHE_FILE_NAME = "gtt_depots_osm_v1.json"
         internal const val DEFAULT_NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
         private const val MIN_COMPATIBLE_CACHE_VERSION = 2
-        private const val CACHE_SCHEMA_VERSION = 3
+        private const val CACHE_SCHEMA_VERSION = 4
         private const val CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1000L
+        private const val PARTIAL_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
         private const val BACKOFF_STEP_1_MS = 2L * 60L * 1000L
         private const val BACKOFF_STEP_2_MS = 10L * 60L * 1000L
         private const val BACKOFF_MAX_MS = 30L * 60L * 1000L
         private const val NOMINATIM_REQUEST_INTERVAL_MS = 1_050L
+
+        internal fun findMissingCoreDepotSeeds(
+            loadedDepots: List<GttDepot>,
+        ): List<GttDepotOsmParsers.CanonicalDepotSeed> {
+            val loadedKeys = loadedDepots.map { it.name.trim().lowercase() }.toSet()
+            val coreNames = GttFleetAnalyzer.DEFAULT_TURIN_DEPOTS.map { it.name.trim().lowercase() }.toSet()
+            return GttDepotOsmParsers.CANONICAL_SEEDS.filter { seed ->
+                val key = seed.displayName.trim().lowercase()
+                key in coreNames && key !in loadedKeys
+            }
+        }
+
+        internal fun mergeDepotsByCanonicalName(
+            primary: List<GttDepot>,
+            supplemental: List<GttDepot>,
+        ): List<GttDepot> {
+            if (supplemental.isEmpty()) return primary
+            val merged = LinkedHashMap<String, GttDepot>(primary.size + supplemental.size)
+            for (depot in primary) {
+                merged[depot.name.trim().lowercase()] = depot
+            }
+            for (depot in supplemental) {
+                val key = depot.name.trim().lowercase()
+                if (!merged.containsKey(key)) {
+                    merged[key] = depot
+                }
+            }
+            return merged.values.toList()
+        }
+
+        private fun isCacheFresh(
+            depots: List<GttDepot>,
+            fetchedAtMillis: Long,
+            nowMillis: Long,
+        ): Boolean {
+            val ageMs = nowMillis - fetchedAtMillis
+            if (ageMs < 0L) return false
+            val ttl = if (findMissingCoreDepotSeeds(depots).isEmpty()) {
+                CACHE_TTL_MS
+            } else {
+                PARTIAL_CACHE_TTL_MS
+            }
+            return ageMs < ttl
+        }
+
+        internal fun formatDepotLoadSummary(prefix: String, depots: List<GttDepot>): String {
+            val missing = findMissingCoreDepotSeeds(depots)
+            return if (missing.isEmpty()) {
+                "$prefix (${depots.size} poligoni)"
+            } else {
+                val missingShort = missing.joinToString(", ") {
+                    it.displayName.removePrefix("Deposito ").trim()
+                }
+                "$prefix (${depots.size} poligoni · mancanti: $missingShort)"
+            }
+        }
 
         internal fun computeFailureBackoffMs(consecutiveFailures: Int, rateLimitedOrBlocked: Boolean): Long {
             if (rateLimitedOrBlocked) return BACKOFF_MAX_MS

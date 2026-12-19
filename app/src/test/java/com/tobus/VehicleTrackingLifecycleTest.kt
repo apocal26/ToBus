@@ -1194,5 +1194,266 @@ class VehicleTrackingLifecycleTest {
             tmpDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun scenario20_overpassDepotParserInheritsPoiNodesAndExpandedOsmTags() {
+        val sampleOverpassJson = """
+            {
+              "elements": [
+                {
+                  "type": "node",
+                  "id": 9001,
+                  "lat": 45.0807,
+                  "lon": 7.6990,
+                  "tags": {
+                    "name": "Deposito GTT Novara",
+                    "operator": "GTT"
+                  }
+                },
+                {
+                  "type": "way",
+                  "id": 9002,
+                  "tags": {
+                    "landuse": "industrial"
+                  },
+                  "geometry": [
+                    {"lat": 45.0802, "lon": 7.6984},
+                    {"lat": 45.0802, "lon": 7.6996},
+                    {"lat": 45.0812, "lon": 7.6996},
+                    {"lat": 45.0812, "lon": 7.6984},
+                    {"lat": 45.0802, "lon": 7.6984}
+                  ]
+                },
+                {
+                  "type": "way",
+                  "id": 9003,
+                  "tags": {
+                    "building": "apartments"
+                  },
+                  "geometry": [
+                    {"lat": 45.0804, "lon": 7.6986},
+                    {"lat": 45.0804, "lon": 7.6994},
+                    {"lat": 45.0810, "lon": 7.6994},
+                    {"lat": 45.0810, "lon": 7.6986},
+                    {"lat": 45.0804, "lon": 7.6986}
+                  ]
+                },
+                {
+                  "type": "node",
+                  "id": 9004,
+                  "lat": 45.0746,
+                  "lon": 7.7047,
+                  "tags": {
+                    "highway": "bus_stop",
+                    "name": "Deposito Tortona",
+                    "operator": "GTT"
+                  }
+                },
+                {
+                  "type": "way",
+                  "id": 9005,
+                  "tags": {
+                    "landuse": "industrial"
+                  },
+                  "geometry": [
+                    {"lat": 45.0741, "lon": 7.7041},
+                    {"lat": 45.0741, "lon": 7.7053},
+                    {"lat": 45.0751, "lon": 7.7053},
+                    {"lat": 45.0751, "lon": 7.7041},
+                    {"lat": 45.0741, "lon": 7.7041}
+                  ]
+                },
+                {
+                  "type": "way",
+                  "id": 9006,
+                  "tags": {
+                    "industrial": "depot",
+                    "operator": "G.T.T."
+                  },
+                  "geometry": [
+                    {"lat": 45.1210, "lon": 7.6460},
+                    {"lat": 45.1210, "lon": 7.6476},
+                    {"lat": 45.1220, "lon": 7.6476},
+                    {"lat": 45.1220, "lon": 7.6460},
+                    {"lat": 45.1210, "lon": 7.6460}
+                  ]
+                },
+                {
+                  "type": "way",
+                  "id": 9007,
+                  "tags": {
+                    "amenity": "bus_station",
+                    "name": "Autostazione Fiochetto"
+                  },
+                  "geometry": [
+                    {"lat": 45.0769, "lon": 7.6881},
+                    {"lat": 45.0769, "lon": 7.6886},
+                    {"lat": 45.0773, "lon": 7.6886},
+                    {"lat": 45.0773, "lon": 7.6881},
+                    {"lat": 45.0769, "lon": 7.6881}
+                  ]
+                },
+                {
+                  "type": "relation",
+                  "id": 9008,
+                  "tags": {
+                    "type": "site",
+                    "railway": "depot",
+                    "operator": "GTT",
+                    "name": "Deposito Nizza"
+                  },
+                  "members": [
+                    {
+                      "type": "way",
+                      "role": "perimeter",
+                      "geometry": [
+                        {"lat": 45.0440, "lon": 7.6645},
+                        {"lat": 45.0440, "lon": 7.6657},
+                        {"lat": 45.0450, "lon": 7.6657},
+                        {"lat": 45.0450, "lon": 7.6645},
+                        {"lat": 45.0440, "lon": 7.6645}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = GttDepotGeometryService.parseOverpassDepotsJson(sampleOverpassJson)
+        assertEquals(
+            "Should recover POI-inherited Novara, industrial=depot Venaria, compact bus_station Fiochetto, and perimeter site relation Nizza while rejecting apartments and bus_stop-tagged industrial way",
+            setOf("Deposito Novara", "Deposito Venaria", "Deposito Fiochetto", "Deposito Nizza"),
+            parsed.map { it.name }.toSet(),
+        )
+    }
+
+    @Test
+    fun scenario21_depotServiceGapFillsMissingCoreDepotsViaNominatimAndInvalidatesOldSchema() {
+        val tmpDir = java.nio.file.Files.createTempDirectory("tobus_depot_gapfill").toFile()
+        try {
+            GttFleetAnalyzer.resetDepotsToDefault()
+            val cacheFile = java.io.File(tmpDir, "depots.json")
+            // Pre-seed a fresh legacy schema v3 partial cache that must be automatically refreshed
+            val recentMs = System.currentTimeMillis() - 60_000L
+            cacheFile.writeText(
+                """{"version":3,"fetchedAtMillis":$recentMs,"depots":[{"name":"Deposito Gerbido","lat":45.0393,"lon":7.5882,"radiusMeters":120.0,"polygon":[[45.0387,7.5872],[45.0387,7.5892],[45.0399,7.5892],[45.0399,7.5872],[45.0387,7.5872]]}]}""",
+            )
+
+            val requestedNominatimUrls = mutableListOf<String>()
+            val mockClient = okhttp3.OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val req = chain.request()
+                    val url = req.url.toString()
+                    val (code, contentType, body) = when {
+                        url.contains("overpass-api.de") -> Triple(
+                            200,
+                            "application/json",
+                            """
+                            {
+                              "elements": [
+                                {
+                                  "type": "way",
+                                  "id": 101,
+                                  "tags": {"landuse": "depot", "operator": "GTT", "name": "Deposito Gerbido"},
+                                  "geometry": [
+                                    {"lat": 45.0387, "lon": 7.5872},
+                                    {"lat": 45.0387, "lon": 7.5892},
+                                    {"lat": 45.0399, "lon": 7.5892},
+                                    {"lat": 45.0399, "lon": 7.5872},
+                                    {"lat": 45.0387, "lon": 7.5872}
+                                  ]
+                                },
+                                {
+                                  "type": "way",
+                                  "id": 102,
+                                  "tags": {"landuse": "depot", "operator": "GTT", "name": "Deposito San Paolo"},
+                                  "geometry": [
+                                    {"lat": 45.0636, "lon": 7.6319},
+                                    {"lat": 45.0636, "lon": 7.6337},
+                                    {"lat": 45.0648, "lon": 7.6337},
+                                    {"lat": 45.0648, "lon": 7.6319},
+                                    {"lat": 45.0636, "lon": 7.6319}
+                                  ]
+                                }
+                              ]
+                            }
+                            """.trimIndent(),
+                        )
+                        url.contains("nominatim.example") -> {
+                            requestedNominatimUrls.add(url)
+                            if (url.contains("Venaria")) {
+                                Triple(
+                                    200,
+                                    "application/json",
+                                    """
+                                    [
+                                      {
+                                        "osm_type": "way",
+                                        "category": "landuse",
+                                        "type": "depot",
+                                        "name": "Deposito Venaria",
+                                        "display_name": "Deposito Venaria, Via Gaetano Amati 178, Venaria Reale, Torino",
+                                        "extratags": {"operator": "GTT"},
+                                        "geojson": {
+                                          "type": "Polygon",
+                                          "coordinates": [[[7.6458, 45.1209],[7.6478, 45.1209],[7.6478, 45.1221],[7.6458, 45.1221],[7.6458, 45.1209]]]
+                                        }
+                                      }
+                                    ]
+                                    """.trimIndent(),
+                                )
+                            } else {
+                                Triple(200, "application/json", "[]")
+                            }
+                        }
+                        else -> Triple(404, "text/plain", "not found")
+                    }
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("Mock")
+                        .header("Content-Type", contentType)
+                        .body(with(okhttp3.ResponseBody.Companion) { body.toResponseBody(null) })
+                        .build()
+                }
+                .build()
+
+            val service = GttDepotGeometryService(
+                cacheFileProvider = { cacheFile },
+                httpClientProvider = { mockClient },
+                userAgent = "ToBusTest/1.0",
+                overpassEndpoints = listOf("https://overpass-api.de/api/interpreter"),
+                nominatimSearchUrl = "https://nominatim.example/search",
+                nominatimDelayMillis = 0L,
+            )
+
+            val loaded = kotlinx.coroutines.runBlocking { service.fetchOrLoadDepots() }
+            assertEquals(
+                "Overpass results must be merged with Nominatim gap-fill results",
+                setOf("Deposito Gerbido", "Deposito San Paolo", "Deposito Venaria"),
+                loaded.map { it.name }.toSet(),
+            )
+            assertFalse(
+                "Nominatim gap-fill must NOT re-query depots already loaded from Overpass",
+                requestedNominatimUrls.any { it.contains("Gerbido") || it.contains("San+Paolo") || it.contains("Trapani") },
+            )
+            assertTrue(
+                "Nominatim gap-fill must query missing core depots",
+                requestedNominatimUrls.any { it.contains("Venaria") && it.contains("nominatim.example") },
+            )
+            assertTrue(
+                "Summary must indicate Overpass+Nominatim merge and list remaining missing core depots",
+                service.lastDepotLoadSummary.contains("overpass-api.de+Nominatim") &&
+                    service.lastDepotLoadSummary.contains("mancanti: Tortona, Nizza, Novara, Fiochetto"),
+            )
+            assertTrue("Persisted cache must be upgraded to schema v4", cacheFile.readText().contains("\"version\":4"))
+        } finally {
+            GttFleetAnalyzer.resetDepotsForTest()
+            tmpDir.deleteRecursively()
+        }
+    }
 }
+
 

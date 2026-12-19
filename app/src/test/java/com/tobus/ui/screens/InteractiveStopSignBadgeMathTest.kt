@@ -222,4 +222,106 @@ class InteractiveStopSignBadgeMathTest {
         val nanGlint = computeWindshieldGlintShift(Float.NaN, Float.NEGATIVE_INFINITY, Float.NaN)
         assertEquals(0f, nanGlint, 0.0001f)
     }
+
+    @Test
+    fun metroStopPalette_exposesHighContrastMetroRedAndCoherentRimAcrossAllThemes() {
+        val goldAccent = Color(0xFFF5C542)
+        val liveEmerald = Color(0xFF22C55E)
+        val amberInk = Color(0xFFFFB703)
+        val darkScheme = darkColorScheme()
+        val lightScheme = lightColorScheme()
+
+        val glassMetro = resolveStopSignPalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = null,
+            colorScheme = darkScheme,
+            isFavorite = false,
+            hasImminentArrival = false,
+            liveEmerald = liveEmerald,
+            amberInk = amberInk,
+            isMetro = true,
+        )
+        assertEquals(
+            "Liquid Glass Metro emblem plate must use official Metro red background",
+            glassMetro.metroRed,
+            glassMetro.lowerPanelFill,
+        )
+        assertEquals(
+            "Liquid Glass Metro M glyph must be pure white",
+            Color.White,
+            glassMetro.metroLetterColor,
+        )
+        assertTrue(
+            "Liquid Glass white M (${glassMetro.metroLetterColor.luminance()}) must strongly contrast with Metro red (${glassMetro.metroRed.luminance()})",
+            glassMetro.metroLetterColor.luminance() - glassMetro.metroRed.luminance() >= 0.70f,
+        )
+        assertEquals(
+            "Liquid Glass Metro pedestal rim should use Metro red at 70% alpha",
+            glassMetro.metroRed.copy(alpha = 0.70f),
+            glassMetro.pedestalBorder,
+        )
+        assertEquals(glassMetro.metroRed, glassMetro.accentBand)
+        assertTrue(
+            "Metro highlight red must be brighter than base Metro red",
+            glassMetro.metroRedHighlight.luminance() > glassMetro.metroRed.luminance(),
+        )
+
+        val darkDir = expressiveDirectionColors(goldAccent, darkScheme.surfaceContainerLow, isDarkSurface = true)
+        val expressiveDarkMetro = resolveStopSignPalette(
+            isExpressive = true,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = darkDir,
+            colorScheme = darkScheme,
+            isFavorite = false,
+            hasImminentArrival = false,
+            liveEmerald = liveEmerald,
+            amberInk = amberInk,
+            isMetro = true,
+        )
+        assertEquals(expressiveDarkMetro.metroRed, expressiveDarkMetro.lowerPanelFill)
+        assertEquals(Color.White, expressiveDarkMetro.metroLetterColor)
+        assertTrue(
+            "Expressive Dark white M (${expressiveDarkMetro.metroLetterColor.luminance()}) must strongly contrast with Metro red (${expressiveDarkMetro.metroRed.luminance()})",
+            expressiveDarkMetro.metroLetterColor.luminance() - expressiveDarkMetro.metroRed.luminance() >= 0.70f,
+        )
+        assertEquals(
+            "Expressive Dark Metro pedestal rim should use Metro red at 55% alpha",
+            expressiveDarkMetro.metroRed.copy(alpha = 0.55f),
+            expressiveDarkMetro.pedestalBorder,
+        )
+        assertEquals(expressiveDarkMetro.metroRed, expressiveDarkMetro.accentBand)
+
+        val lightDir = expressiveDirectionColors(goldAccent, lightScheme.surfaceContainerLow, isDarkSurface = false)
+        val expressiveLightMetro = resolveStopSignPalette(
+            isExpressive = true,
+            isDarkSurface = false,
+            badgeAccent = goldAccent,
+            dirColors = lightDir,
+            colorScheme = lightScheme,
+            isFavorite = false,
+            hasImminentArrival = false,
+            liveEmerald = Color(0xFF15803D),
+            amberInk = Color(0xFFD97706),
+            isMetro = true,
+        )
+        assertEquals(expressiveLightMetro.metroRed, expressiveLightMetro.lowerPanelFill)
+        assertEquals(Color.White, expressiveLightMetro.metroLetterColor)
+        assertTrue(
+            "Expressive Light white M (${expressiveLightMetro.metroLetterColor.luminance()}) must strongly contrast with Metro red (${expressiveLightMetro.metroRed.luminance()})",
+            expressiveLightMetro.metroLetterColor.luminance() - expressiveLightMetro.metroRed.luminance() >= 0.75f,
+        )
+        assertEquals(
+            "Expressive Light Metro pedestal rim should use Metro red at 48% alpha",
+            expressiveLightMetro.metroRed.copy(alpha = 0.48f),
+            expressiveLightMetro.pedestalBorder,
+        )
+        assertEquals(expressiveLightMetro.metroRed, expressiveLightMetro.accentBand)
+        assertTrue(
+            "Expressive Light Metro highlight red must be brighter than base Metro red",
+            expressiveLightMetro.metroRedHighlight.luminance() > expressiveLightMetro.metroRed.luminance(),
+        )
+    }
 }
