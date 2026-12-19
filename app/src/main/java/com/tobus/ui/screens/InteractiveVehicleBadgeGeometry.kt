@@ -321,9 +321,10 @@ internal fun resolveDepotShutterDropFraction(
 }
 
 /**
- * Pure 3/4 isometric dimensions for the sheltered GTT depot bay surrounding a parked vehicle.
- * Coordinates live in the vehicle's own local frame shifted along `+x` by [parkShiftX], so
- * jambs, fascia, roof, and corrugated roll-up shutter share the exact 30° isometric projection.
+ * Pure 3/4 isometric dimensions for the open cantilevered GTT depot canopy sheltering the rear
+ * half of a parked vehicle. Coordinates live in the vehicle's own local frame shifted along `+x`
+ * by [parkShiftX], so slender steel pillars, fascia eave, skylight roof, and apron markings share
+ * the exact 29° isometric projection while keeping the front nose completely unobstructed.
  */
 internal data class DepotPortalMetrics(
     val parkShiftX: Float,
@@ -342,13 +343,13 @@ internal fun computeDepotPortalMetrics(
     wid: Float,
     zTop: Float,
 ): DepotPortalMetrics = DepotPortalMetrics(
-    parkShiftX = 0.16f,
-    portalX = if (isTram) 0.88f else 0.72f,
-    rearX = len + 0.70f,
-    rightY = -0.18f,
-    leftY = wid + 0.18f,
-    roofZ = zTop + (if (isTram) 0.34f else 0.28f),
-    lintelZ = zTop + (if (isTram) 0.21f else 0.17f),
+    parkShiftX = 0.08f,
+    portalX = if (isTram) 0.88f else 0.64f,
+    rearX = len + 0.18f,
+    rightY = -0.28f,
+    leftY = wid + 0.22f,
+    roofZ = zTop + (if (isTram) 0.30f else 0.26f),
+    lintelZ = zTop + (if (isTram) 0.20f else 0.16f),
     shutterRestBotZ = zTop - 0.03f,
 )
 

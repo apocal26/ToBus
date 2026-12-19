@@ -467,6 +467,7 @@ class InteractiveVehicleBadgeMathTest {
             assertTrue("isTram=$isTram rightY must clear vehicle right flank", metrics.rightY < 0f)
             assertTrue("isTram=$isTram leftY must clear vehicle left flank", metrics.leftY > wid)
             assertTrue("isTram=$isTram roofZ must exceed lintelZ", metrics.roofZ > metrics.lintelZ)
+            assertTrue("isTram=$isTram canopy overhang must clear vehicle roof", metrics.lintelZ - zTop >= 0.14f)
             assertTrue("isTram=$isTram lintelZ must exceed shutterRestBotZ", metrics.lintelZ > metrics.shutterRestBotZ)
             assertTrue("isTram=$isTram shutter must frame doorway upper opening", metrics.shutterRestBotZ > zBase)
         }
