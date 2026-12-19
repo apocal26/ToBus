@@ -1292,71 +1292,71 @@ internal fun InteractiveVehicleBadge(
                     val dZTop = depotMetrics.roofZ
                     val dPillarW = 0.078f
 
-                    // Distinct warm brushed Torino bronze-amber canopy palette (high separation from cool titanium bus/tram)
+                    // Architectural brushed steel-graphite GTT depot canopy with warm amber eave stripe & bay glow
                     val canopyTopA = when {
-                        isExpressive && !isDarkSurface -> Color(0xFFCFA56D)
-                        isExpressive -> Color(0xFFC7954B)
-                        else -> Color(0xFFB88846)
+                        isExpressive && !isDarkSurface -> Color(0xFF8B9BB2)
+                        isExpressive -> Color(0xFF5E6F88)
+                        else -> Color(0xFF51627C)
                     }
                     val canopyTopB = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF9A7145)
-                        isExpressive -> Color(0xFF835B2B)
-                        else -> Color(0xFF765226)
+                        isExpressive && !isDarkSurface -> Color(0xFF66768E)
+                        isExpressive -> Color(0xFF3E4C63)
+                        else -> Color(0xFF344259)
                     }
                     val canopyFasciaA = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF7E5A36)
-                        isExpressive -> Color(0xFF6B4822)
-                        else -> Color(0xFF5E401F)
+                        isExpressive && !isDarkSurface -> Color(0xFF4F5E74)
+                        isExpressive -> Color(0xFF354257)
+                        else -> Color(0xFF2D394D)
                     }
                     val canopyFasciaB = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF5A3F25)
-                        isExpressive -> Color(0xFF472F15)
-                        else -> Color(0xFF3E2912)
+                        isExpressive && !isDarkSurface -> Color(0xFF39465A)
+                        isExpressive -> Color(0xFF242E3F)
+                        else -> Color(0xFF1E2738)
                     }
                     val canopySideA = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF543C24)
-                        isExpressive -> Color(0xFF442E16)
-                        else -> Color(0xFF392713)
+                        isExpressive && !isDarkSurface -> Color(0xFF3D4A5E)
+                        isExpressive -> Color(0xFF283244)
+                        else -> Color(0xFF212B3B)
                     }
                     val canopySideB = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF3B2A19)
-                        isExpressive -> Color(0xFF2B1C0D)
-                        else -> Color(0xFF22160B)
+                        isExpressive && !isDarkSurface -> Color(0xFF293344)
+                        isExpressive -> Color(0xFF19212E)
+                        else -> Color(0xFF151C28)
                     }
                     val canopySoffitColor = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF2B1E12)
-                        isExpressive -> Color(0xFF1F140A)
-                        else -> Color(0xFF180F07)
+                        isExpressive && !isDarkSurface -> Color(0xFF1D2533)
+                        isExpressive -> Color(0xFF121822)
+                        else -> Color(0xFF0E131D)
                     }
                     val canopyPillarFrontColor = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF5E534A)
-                        isExpressive -> Color(0xFF5E564F)
-                        else -> Color(0xFF56504B)
+                        isExpressive && !isDarkSurface -> Color(0xFF58677C)
+                        isExpressive -> Color(0xFF526176)
+                        else -> Color(0xFF49576C)
                     }
                     val canopyPillarSideColor = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF3D352E)
-                        isExpressive -> Color(0xFF39332E)
-                        else -> Color(0xFF332F2B)
+                        isExpressive && !isDarkSurface -> Color(0xFF364152)
+                        isExpressive -> Color(0xFF313C4E)
+                        else -> Color(0xFF2A3445)
                     }
                     val canopyApronColor = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF5A4B38).copy(alpha = 0.16f)
-                        isExpressive -> Color(0xFF15120D).copy(alpha = 0.56f)
+                        isExpressive && !isDarkSurface -> Color(0xFF3A4659).copy(alpha = 0.16f)
+                        isExpressive -> Color(0xFF0E131D).copy(alpha = 0.56f)
                         else -> Color(0xFF0A0D14).copy(alpha = 0.58f)
                     }
-                    val canopyEaveStripeColor = if (isExpressive && !isDarkSurface) Color(0xFFFFD86B) else amberInk
+                    val canopyEaveStripeColor = if (isExpressive && !isDarkSurface) Color(0xFFF5B72E) else amberInk
                     val canopyRidgeColor = when {
-                        isExpressive && !isDarkSurface -> Color(0xFFFFF4DC).copy(alpha = 0.80f)
-                        isExpressive -> Color(0xFFFFEAC0).copy(alpha = 0.70f)
-                        else -> Color(0xFFFFE6B5).copy(alpha = 0.64f)
+                        isExpressive && !isDarkSurface -> Color(0xFFF2F7FF).copy(alpha = 0.76f)
+                        isExpressive -> Color(0xFFE2ECFA).copy(alpha = 0.64f)
+                        else -> Color(0xFFDCE8F8).copy(alpha = 0.58f)
                     }
                     val canopyOutlineColor = when {
-                        isExpressive && !isDarkSurface -> Color(0xFF2C1E12).copy(alpha = 0.46f)
-                        isExpressive -> Color(0xFF0E0A06).copy(alpha = 0.68f)
-                        else -> Color(0xFF080604).copy(alpha = 0.70f)
+                        isExpressive && !isDarkSurface -> Color(0xFF1B2433).copy(alpha = 0.46f)
+                        isExpressive -> Color(0xFF0A0E16).copy(alpha = 0.68f)
+                        else -> Color(0xFF070A10).copy(alpha = 0.70f)
                     }
                     val canopyBayLightColor = if (isExpressive && !isDarkSurface) Color(0xFFFFCF6E) else palette.depotBayLight
-                    val canopySkylightColor = (if (isExpressive && !isDarkSurface) Color.White else Color(0xFFFFEBC2))
-                        .copy(alpha = if (isDarkSurface) 0.22f else 0.34f)
+                    val canopySkylightColor = (if (isExpressive && !isDarkSurface) Color.White else Color(0xFFFFE5B0))
+                        .copy(alpha = if (isDarkSurface) 0.22f else 0.40f)
                     val canopySafetySideColor = lerp(amberInk, Color.Black, 0.18f).copy(alpha = 0.94f)
                     val canopySafetyFrontColor = amberInk.copy(alpha = 0.98f)
                     val canopyFloorStripeColor = if (isExpressive && !isDarkSurface) canopyEaveStripeColor else palette.depotFloorStripe

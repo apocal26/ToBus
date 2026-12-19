@@ -517,21 +517,22 @@ internal fun resolveIsoVehiclePalette(
                 depotFloorStripe = amberInk,
             )
         } else {
-            // Expressive Light: crisp luminous body with mirrored steel-blue windows & clean pop-out shadow
-            val baseRoofFront = lerp(colorScheme.surfaceContainerLowest, Color.White, 0.32f)
-            val baseRoofRear = lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.12f)
-            val baseNoseTop = lerp(colorScheme.surfaceContainerHigh, badgeAccent, 0.12f)
-            val baseNoseBottom = lerp(colorScheme.surfaceContainerHighest, dirColors.onContainer, 0.10f)
-            val baseFlankTop = lerp(colorScheme.surfaceContainerHighest, dirColors.onContainer, 0.12f)
-            val baseFlankBottom = lerp(colorScheme.surfaceContainerHighest, dirColors.onContainer, 0.22f)
-            val lightRestTint = Color(0xFFD5DCE6)
+            // Expressive Light: crisp anodized satin-silver chassis with cool slate 3-face shading
+            // so the vehicle carves cleanly out of warm or cool tonal cookies without washing out
+            val baseRoofFront = lerp(Color(0xFFE7EEF7), badgeAccent, 0.08f)
+            val baseRoofRear = lerp(Color(0xFFC7D3E4), badgeAccent, 0.10f)
+            val baseNoseTop = lerp(Color(0xFFB0C1D8), badgeAccent, 0.10f)
+            val baseNoseBottom = lerp(Color(0xFF8C9EB8), dirColors.onContainer, 0.12f)
+            val baseFlankTop = lerp(Color(0xFF8496B1), dirColors.onContainer, 0.12f)
+            val baseFlankBottom = lerp(Color(0xFF61738F), dirColors.onContainer, 0.18f)
+            val lightRestTint = Color(0xFFC9D3E2)
             val roofFront = if (isDepotState) lerp(baseRoofFront, lightRestTint, 0.14f) else baseRoofFront
             val roofRear = if (isDepotState) lerp(baseRoofRear, lightRestTint, 0.14f) else baseRoofRear
             val noseTop = if (isDepotState) lerp(baseNoseTop, lightRestTint, 0.14f) else baseNoseTop
             val noseBottom = if (isDepotState) lerp(baseNoseBottom, lightRestTint, 0.12f) else baseNoseBottom
             val flankTop = if (isDepotState) lerp(baseFlankTop, lightRestTint, 0.12f) else baseFlankTop
             val flankBottom = if (isDepotState) lerp(baseFlankBottom, lightRestTint, 0.10f) else baseFlankBottom
-            val glassTop = Color(0xFF3A587A)
+            val glassTop = Color(0xFF2E4B6E)
             IsoVehiclePalette(
                 pedestalContainer = dirColors.container,
                 pedestalBorder = when {
@@ -546,35 +547,35 @@ internal fun resolveIsoVehiclePalette(
                 noseBottom = noseBottom,
                 flankTop = flankTop,
                 flankBottom = flankBottom,
-                roofUnitTop = if (isDepotState) lerp(Color.White, lightRestTint, 0.16f) else Color.White,
+                roofUnitTop = if (isDepotState) lerp(Color(0xFFF3F7FC), lightRestTint, 0.16f) else Color(0xFFF4F8FD),
                 roofUnitSide = flankBottom,
-                bellowsDark = lerp(dirColors.onContainer, Color(0xFF242E3F), 0.35f),
-                bellowsRib = lerp(flankBottom, Color.White, 0.28f),
-                bumperColor = lerp(dirColors.onContainer, colorScheme.surfaceContainerHigh, 0.42f),
+                bellowsDark = Color(0xFF253042),
+                bellowsRib = Color(0xFF566680),
+                bumperColor = Color(0xFF39465B),
                 accentStripe = expressiveAccent,
                 ledDisplay = if (isDepotState) lerp(glassTop, amberInk, 0.25f) else expressiveAccent,
                 glassTop = glassTop,
-                glassBottom = Color(0xFF21344D),
-                glintColor = Color.White.copy(alpha = 0.50f),
-                ridgeCatchlight = Color.White.copy(alpha = 0.74f),
-                silhouetteOutline = dirColors.onContainer.copy(alpha = 0.34f),
-                wheelDark = Color(0xFF1D2636),
-                wheelHub = Color(0xFFC8D2E2),
-                contactShadowColor = dirColors.onContainer.copy(alpha = 0.28f),
-                dropShadowColor = dirColors.onContainer.copy(alpha = 0.14f),
-                trackLineColor = dirColors.onContainer.copy(alpha = 0.28f),
-                pantographColor = lerp(dirColors.onContainer, Color(0xFF232C3D), 0.25f),
+                glassBottom = Color(0xFF192B42),
+                glintColor = Color.White.copy(alpha = 0.52f),
+                ridgeCatchlight = Color.White.copy(alpha = 0.78f),
+                silhouetteOutline = Color(0xFF1A2434).copy(alpha = 0.44f),
+                wheelDark = Color(0xFF18202E),
+                wheelHub = Color(0xFFB8C5DA),
+                contactShadowColor = Color(0xFF182232).copy(alpha = 0.34f),
+                dropShadowColor = Color(0xFF182232).copy(alpha = 0.16f),
+                trackLineColor = dirColors.onContainer.copy(alpha = 0.30f),
+                pantographColor = Color(0xFF263245),
                 sparkCoreColor = Color(0xFFFFFDF4),
                 sparkHaloColor = lerp(Color(0xFF38BDF8), badgeAccent, 0.40f),
                 headlightCore = if (isWarningState) warningLampColor else Color(0xFFFFDE7A),
                 headlightBeam = if (isWarningState) warningLampColor else Color(0xFFF59E0B),
                 headlightBaseAlpha = lampAlpha,
                 hazardAmber = Color(0xFFF59E0B),
-                airPuffColor = dirColors.onContainer.copy(alpha = 0.28f),
+                airPuffColor = dirColors.onContainer.copy(alpha = 0.30f),
                 bellWaveColor = lerp(dirColors.onContainer, badgeAccent, 0.45f),
                 ambientGlowColor = Color.Transparent,
-                depotShutterFill = Color(0xFF3A465A),
-                depotShutterRib = Color(0xFF5D6D85),
+                depotShutterFill = Color(0xFF323E52),
+                depotShutterRib = Color(0xFF566680),
                 depotShutterLip = lerp(Color(0xFF47556D), amberInk, 0.48f),
                 depotBayLight = lerp(Color(0xFFFFD478), amberInk, 0.35f),
                 depotFloorStripe = amberInk,
@@ -612,7 +613,7 @@ internal fun resolveIsoVehiclePalette(
         bellowsDark = Color(0xFF121826),
         bellowsRib = Color(0xFF36435B),
         bumperColor = Color(0xFF1A2233),
-        accentStripe = badgeAccent,
+        accentStripe = if (showCrowdedAccent) lerp(badgeAccent, orangeInk, 0.74f) else badgeAccent,
         ledDisplay = displayAccent,
         glassTop = glassTop,
         glassBottom = Color(0xFF0D1B2E),

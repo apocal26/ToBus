@@ -678,10 +678,10 @@ internal fun InteractiveStopSignBadge(
                     val yInnerR = -halfW + faceInsetY
 
                     // Band 1: Recessed obsidian electronic LED visor + 4 micro-LEDs
-                    // (compact ~19% on Metro totem so the iconic red square + white "M" gets generous square proportions)
-                    val ledPanelZTop = zTop - boardH * (if (isMetro) 0.060f else 0.07f)
-                    val ledPanelZBot = zTop - boardH * (if (isMetro) 0.250f else 0.37f)
-                    val ledPanelPath = frontQuad(yInnerL, yInnerR, ledPanelZBot, ledPanelZTop, panelCornerR)
+                    // (sleek ultra-slim ~11% indicator slit on Metro totem so the red square + white "M" stays iconic & spacious)
+                    val ledPanelZTop = zTop - boardH * (if (isMetro) 0.055f else 0.07f)
+                    val ledPanelZBot = zTop - boardH * (if (isMetro) 0.165f else 0.37f)
+                    val ledPanelPath = frontQuad(yInnerL, yInnerR, ledPanelZBot, ledPanelZTop, panelCornerR * (if (isMetro) 0.65f else 1f))
 
                     val ledCount = 4
                     val ledMarginY = (yInnerL - yInnerR) * 0.08f
@@ -689,7 +689,7 @@ internal fun InteractiveStopSignBadge(
                     val ledSlotY = ledSpanY / ledCount
                     val ledHalfSlotY = ledSlotY * 0.33f
                     val ledZMid = (ledPanelZTop + ledPanelZBot) * 0.5f
-                    val ledHalfZ = (ledPanelZTop - ledPanelZBot) * (if (isMetro) 0.28f else 0.24f)
+                    val ledHalfZ = (ledPanelZTop - ledPanelZBot) * (if (isMetro) 0.26f else 0.24f)
                     val ledPaths = List(ledCount) { idx ->
                         val cy = yInnerL - ledMarginY - ledSlotY * (idx + 0.5f)
                         frontQuad(
@@ -706,8 +706,8 @@ internal fun InteractiveStopSignBadge(
                     }
                     val ledGlowR = (isoScale * 0.068f).coerceIn(1.3f, 3.0f)
 
-                    val metroPlateZTop = ledPanelZBot - boardH * 0.040f
-                    val metroPlateZBot = zBot + boardH * 0.052f
+                    val metroPlateZTop = ledPanelZBot - boardH * 0.038f
+                    val metroPlateZBot = zBot + boardH * 0.055f
 
                     // Band 2 (~18% height): Direction / line accent band wrapping around to the 3D flank
                     val bandZTop = ledPanelZBot - boardH * 0.055f
@@ -919,15 +919,17 @@ internal fun InteractiveStopSignBadge(
                                 }
 
                                 // Band 1: Recessed electronic GTT LED visor + 4 micro-LEDs
+                                // On Metro totem, keep the slim visor calm & understated at rest so the red M dominates cleanly
                                 drawPath(path = ledPanelPath, color = palette.ledPanelFill)
                                 drawPath(path = ledPanelPath, color = palette.ledPanelBorder, style = visorBorderStroke)
 
+                                val metroLedRestScale = if (isMetro && !hasImminentArrival && wave < -0.5f) 0.42f else 1f
                                 for (i in 0 until ledCount) {
                                     val intensity = if (wave >= -0.5f) {
                                         val dist = abs(i.toFloat() - wave)
                                         (1f - dist * 0.72f).coerceIn(0.18f, 1f)
                                     } else {
-                                        (0.76f + pulse * 0.24f).coerceIn(0f, 1f)
+                                        ((0.76f + pulse * 0.24f) * metroLedRestScale).coerceIn(0f, 1f)
                                     }
                                     val glowBoost = if (wave >= -0.5f) {
                                         (1f - abs(i.toFloat() - wave) * 0.85f).coerceIn(0f, 1f)
@@ -937,15 +939,16 @@ internal fun InteractiveStopSignBadge(
                                     // Crisp double soft halo at low opacity (zero milky blobs, zero allocations)
                                     if (glowBoost > 0.04f) {
                                         val c = ledCenters[i]
+                                        val haloScale = if (isMetro) 0.75f else 1f
                                         drawCircle(
                                             color = palette.ledActiveColor,
-                                            radius = ledGlowR * 1.42f,
+                                            radius = ledGlowR * 1.42f * haloScale,
                                             center = c,
                                             alpha = (glowBoost * 0.14f).coerceIn(0f, 0.16f),
                                         )
                                         drawCircle(
                                             color = palette.ledActiveColor,
-                                            radius = ledGlowR * 0.90f,
+                                            radius = ledGlowR * 0.90f * haloScale,
                                             center = c,
                                             alpha = (glowBoost * 0.26f).coerceIn(0f, 0.28f),
                                         )

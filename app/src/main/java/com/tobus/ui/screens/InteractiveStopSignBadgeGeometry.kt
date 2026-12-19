@@ -212,13 +212,13 @@ internal fun resolveStopSignPalette(
                 metroLetterColor = metroLetterWhite,
             )
         } else {
-            // Expressive Light: crisp pearl-white totem over soft tonal squircle with deep slate LED visor
-            val crownFront = lerp(colorScheme.surfaceContainerLowest, Color.White, 0.48f)
-            val crownRear = if (isMetro) Color(0xFFECEFF4) else lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.10f)
-            val faceTop = lerp(colorScheme.surfaceContainerLowest, Color.White, 0.32f)
-            val faceBottom = if (isMetro) Color(0xFFE9EEF5) else lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.10f)
-            val flankTop = lerp(colorScheme.surfaceContainerHighest, dirColors.onContainer, 0.14f)
-            val flankBottom = lerp(colorScheme.surfaceContainerHighest, dirColors.onContainer, 0.26f)
+            // Expressive Light: crisp anodized satin-silver totem with brushed steel post & deep slate visor
+            val crownFront = Color(0xFFEDF2F8)
+            val crownRear = if (isMetro) Color(0xFFCFD9E8) else lerp(Color(0xFFCFD9E8), badgeAccent, 0.08f)
+            val faceTop = Color(0xFFE6EEF7)
+            val faceBottom = if (isMetro) Color(0xFFC5D2E3) else lerp(Color(0xFFC6D2E3), badgeAccent, 0.08f)
+            val flankTop = Color(0xFF8C9DB6)
+            val flankBottom = Color(0xFF677994)
             StopSignPalette(
                 pedestalContainer = if (isMetro) lerp(dirColors.container, Color(0xFFFCE8E9), 0.45f) else dirColors.container,
                 pedestalBorder = when {
@@ -233,14 +233,14 @@ internal fun resolveStopSignPalette(
                 faceBottom = faceBottom,
                 flankTop = flankTop,
                 flankBottom = flankBottom,
-                poleLight = Color(0xFFE4E9F2),
-                poleMid = lerp(colorScheme.surfaceContainerHighest, dirColors.onContainer, 0.22f),
-                poleShadow = lerp(dirColors.onContainer, Color(0xFF3A4659), 0.35f),
+                poleLight = Color(0xFFDCE4F0),
+                poleMid = Color(0xFF8D9DB5),
+                poleShadow = Color(0xFF4C5B73),
                 poleHighlight = Color.White.copy(alpha = 0.85f),
-                plinthTop = lerp(colorScheme.surfaceContainerHighest, dirColors.onContainer, 0.18f),
-                plinthSide = lerp(dirColors.onContainer, colorScheme.surfaceContainerHigh, 0.42f),
+                plinthTop = Color(0xFF93A3BA),
+                plinthSide = Color(0xFF56667E),
                 ledPanelFill = Color(0xFF162436),
-                ledPanelBorder = dirColors.onContainer.copy(alpha = 0.22f),
+                ledPanelBorder = Color(0xFF1E2B3D).copy(alpha = 0.28f),
                 ledIdleColor = if (hasImminentArrival) {
                     liveEmerald.copy(alpha = 0.42f)
                 } else {
@@ -248,13 +248,13 @@ internal fun resolveStopSignPalette(
                 },
                 ledActiveColor = if (hasImminentArrival) liveEmerald else Color(0xFFFFB703),
                 accentBand = if (isMetro) metroRedLight else expressiveAccent,
-                lowerPanelFill = if (isMetro) metroRedLight else lerp(faceTop, colorScheme.surfaceContainerLow, 0.35f),
+                lowerPanelFill = if (isMetro) metroRedLight else Color(0xFFF3F6FA),
                 routePillAccent = if (isMetro) metroRedLight else expressiveAccent,
-                routePillNeutral = dirColors.onContainer.copy(alpha = 0.30f),
+                routePillNeutral = Color(0xFF5D6F88).copy(alpha = 0.45f),
                 glintColor = Color.White.copy(alpha = 0.52f),
-                ridgeCatchlight = Color.White.copy(alpha = 0.78f),
-                silhouetteOutline = dirColors.onContainer.copy(alpha = 0.34f),
-                contactShadowColor = dirColors.onContainer.copy(alpha = 0.26f),
+                ridgeCatchlight = Color.White.copy(alpha = 0.80f),
+                silhouetteOutline = Color(0xFF1A2434).copy(alpha = 0.42f),
+                contactShadowColor = Color(0xFF182232).copy(alpha = 0.32f),
                 ambientGlowColor = Color.Transparent,
                 favoriteCrownColor = lerp(Color(0xFFF59E0B), amberInk, 0.40f),
                 metroRed = metroRedLight,
