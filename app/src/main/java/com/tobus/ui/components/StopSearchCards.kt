@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +44,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,8 +57,10 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -68,6 +72,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -80,6 +85,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
@@ -910,9 +916,65 @@ internal fun HubInCardLineFilterRow(
     val idleChipFill = if (isExpressive) MaterialTheme.colorScheme.surfaceContainer else Color(0x14FFFFFF)
     val idleChipBorder = if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f) else Color(0x1EFFFFFF)
 
+    val filterListState = rememberLazyListState()
+    val isFilterRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val canScrollBackState = remember(filterListState) {
+        derivedStateOf { filterListState.canScrollBackward }
+    }
+    val canScrollFwdState = remember(filterListState) {
+        derivedStateOf { filterListState.canScrollForward }
+    }
+    val hasFilterEdgeFade by remember(canScrollBackState, canScrollFwdState) {
+        derivedStateOf { canScrollBackState.value || canScrollFwdState.value }
+    }
+
     LazyRow(
+        state = filterListState,
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (hasFilterEdgeFade) {
+                    Modifier
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithCache {
+                            val leftFadePx = 16.dp.toPx()
+                            val rightFadePx = 22.dp.toPx()
+                            val leftBrush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Color.Black),
+                                startX = 0f,
+                                endX = leftFadePx,
+                            )
+                            val rightBrush = Brush.horizontalGradient(
+                                colors = listOf(Color.Black, Color.Transparent),
+                                startX = (size.width - rightFadePx).coerceAtLeast(0f),
+                                endX = size.width,
+                            )
+                            onDrawWithContent {
+                                drawContent()
+                                val fadeLeft = if (isFilterRtl) canScrollFwdState.value else canScrollBackState.value
+                                val fadeRight = if (isFilterRtl) canScrollBackState.value else canScrollFwdState.value
+                                if (fadeLeft && size.width > leftFadePx) {
+                                    drawRect(
+                                        brush = leftBrush,
+                                        topLeft = Offset.Zero,
+                                        size = Size(leftFadePx, size.height),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                                if (fadeRight && size.width > rightFadePx) {
+                                    drawRect(
+                                        brush = rightBrush,
+                                        topLeft = Offset(size.width - rightFadePx, 0f),
+                                        size = Size(rightFadePx, size.height),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                            }
+                        }
+                } else {
+                    Modifier
+                },
+            )
             .testTag("hub_line_filter_row_$hubGroupKey"),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1330,11 +1392,18 @@ internal fun HubPoleSubRow(
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
-                for (chip in remainingLines) {
+                val maxInlineChips = if (pole.isCapolinea) 4 else 5
+                val shownChips = if (remainingLines.size > maxInlineChips) {
+                    remainingLines.subList(0, maxInlineChips)
+                } else {
+                    remainingLines
+                }
+                val totalOverflow = pole.overflowLineCount + (remainingLines.size - shownChips.size).coerceAtLeast(0)
+                for (chip in shownChips) {
                     StopLineChipBadge(chip = chip, styleCache = styleCache)
                 }
-                if (pole.overflowLineCount > 0) {
-                    StopLineOverflowPill(count = pole.overflowLineCount, styleCache = styleCache)
+                if (totalOverflow > 0) {
+                    StopLineOverflowPill(count = totalOverflow, styleCache = styleCache)
                 }
             }
         }

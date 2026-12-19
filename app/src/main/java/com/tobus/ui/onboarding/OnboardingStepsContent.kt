@@ -141,9 +141,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val CURATED_POPULAR_TURIN_LINES = listOf(
-    "4", "10", "13", "15", "16", "18",
-    "3", "9", "11", "12", "33", "42",
-    "55", "56", "68", "METRO",
+    "4", "METRO", "10", "13", "15", "16",
+    "18", "3", "9", "11", "12", "33",
+    "42", "55", "56", "68",
 )
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -849,7 +849,7 @@ internal fun OnboardingLinesStepContent(
         catalogCodes.forEach { pool.add(it) }
 
         val list = if (canonicalQuery.isEmpty()) {
-            pool.take(16)
+            pool.take(15)
         } else {
             val matches = pool.filter { code ->
                 code.contains(canonicalQuery, ignoreCase = true)
@@ -1743,41 +1743,40 @@ internal fun OnboardingValidatorHousingBlock(
             }
         }
 
-        // Recessed architectural slot lips (clean flush bevel guides, no stark white U-staples)
-        val slotLipFill = if (isExpressive) colorScheme.surfaceContainerHighest else Color(0xFF0A0F1A)
-        val slotLipBorder = discreteBorderColor.copy(alpha = 0.32f)
+        // Sleek chamfered slot lips (subtle architectural recess, zero hanging U-tabs)
+        val slotLipFill = if (isExpressive) {
+            colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
+        } else {
+            Color(0xCC0D1320)
+        }
+        val slotLipBrush = Brush.verticalGradient(
+            colors = listOf(
+                slotLipFill,
+                slotLipFill.copy(alpha = 0f),
+            ),
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(12.dp),
+                .height(5.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .width(8.dp)
+                    .width(14.dp)
                     .fillMaxHeight()
                     .background(
-                        color = slotLipFill,
-                        shape = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 2.dp),
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = slotLipBorder,
-                        shape = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 2.dp),
+                        brush = slotLipBrush,
+                        shape = RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 3.dp),
                     ),
             )
             Spacer(modifier = Modifier.weight(1f))
             Box(
                 modifier = Modifier
-                    .width(8.dp)
+                    .width(14.dp)
                     .fillMaxHeight()
                     .background(
-                        color = slotLipFill,
-                        shape = RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 10.dp),
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = slotLipBorder,
-                        shape = RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 10.dp),
+                        brush = slotLipBrush,
+                        shape = RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 6.dp),
                     ),
             )
         }

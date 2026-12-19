@@ -179,6 +179,9 @@ internal fun getOrCreateTransitSprites(
     out[MapLibreTransitIds.ICON_DEPOT] = createDepotMarkerBitmap(selected = false, density = density)
     out[MapLibreTransitIds.ICON_DEPOT_SEL] = createDepotMarkerBitmap(selected = true, density = density)
 
+    out[MapLibreTransitIds.ICON_OFF_ROUTE] = createOffRouteMarkerBitmap(selected = false, density = density)
+    out[MapLibreTransitIds.ICON_OFF_ROUTE_SEL] = createOffRouteMarkerBitmap(selected = true, density = density)
+
     out[MapLibreTransitIds.ICON_STALE] = createStaleAlertMarkerBitmap(selected = false, density = density)
     out[MapLibreTransitIds.ICON_STALE_SEL] = createStaleAlertMarkerBitmap(selected = true, density = density)
     out[MapLibreTransitIds.ICON_CROWDED_BADGE] = createCrowdedBadgeBitmap(density = density)
@@ -501,6 +504,91 @@ private fun createDepotMarkerBitmap(
     paint.strokeWidth = 1.95f * density
     paint.color = glyphColor
     canvas.drawPath(dPath, paint)
+
+    return bitmap
+}
+
+/**
+ * Always-upright badge for a bus/tram operating off its normal route outside a GTT depot.
+ * Visually distinct from the GTT depot "D" house icon and red stalled/stale "!" icon.
+ */
+private fun createOffRouteMarkerBitmap(
+    selected: Boolean,
+    density: Float,
+): Bitmap {
+    val sizeDp = if (selected) 56f else 44f
+    val sizePx = (sizeDp * density).roundToInt().coerceAtLeast(48)
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    bitmap.density = (density * 160f).roundToInt().coerceAtLeast(160)
+    val canvas = Canvas(bitmap)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+
+    val amberRim = AndroidColor.parseColor("#F59E0B")
+    val slateFill = AndroidColor.parseColor("#1E293B")
+    val glyphColor = AndroidColor.parseColor("#FEF3C7")
+
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val baseRadius = (if (selected) 15.2f else 12.2f) * density
+
+    paint.style = Paint.Style.FILL
+    paint.color = amberRim
+    paint.alpha = if (selected) 96 else 44
+    canvas.drawCircle(cx, cy, baseRadius + (if (selected) 8.6f else 4.8f) * density, paint)
+
+    if (selected) {
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.2f * density
+        paint.color = AndroidColor.WHITE
+        paint.alpha = 245
+        canvas.drawCircle(cx, cy, baseRadius + 4.2f * density, paint)
+    }
+
+    paint.style = Paint.Style.FILL
+    paint.color = AndroidColor.parseColor("#0B0F17")
+    paint.alpha = 245
+    canvas.drawCircle(cx, cy, baseRadius + 2.0f * density, paint)
+
+    paint.color = slateFill
+    paint.alpha = 250
+    canvas.drawCircle(cx, cy, baseRadius, paint)
+
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 2.3f * density
+    paint.color = amberRim
+    paint.alpha = 250
+    canvas.drawCircle(cx, cy, baseRadius - 1.15f * density, paint)
+
+    // Detour arrow: vertical stem curving up-right to a crisp chevron + faint main-line dot
+    val arrowPath = AndroidPath().apply {
+        val stemX = cx - baseRadius * 0.16f
+        moveTo(stemX, cy + baseRadius * 0.44f)
+        lineTo(stemX, cy + baseRadius * 0.04f)
+        quadTo(stemX, cy - baseRadius * 0.24f, cx + baseRadius * 0.34f, cy - baseRadius * 0.32f)
+    }
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 2.0f * density
+    paint.strokeCap = Paint.Cap.ROUND
+    paint.strokeJoin = Paint.Join.ROUND
+    paint.color = glyphColor
+    paint.alpha = 255
+    canvas.drawPath(arrowPath, paint)
+
+    val headPath = AndroidPath().apply {
+        val tipX = cx + baseRadius * 0.38f
+        val tipY = cy - baseRadius * 0.33f
+        moveTo(tipX - baseRadius * 0.30f, tipY - baseRadius * 0.10f)
+        lineTo(tipX, tipY)
+        lineTo(tipX - baseRadius * 0.14f, tipY + baseRadius * 0.28f)
+    }
+    paint.color = amberRim
+    canvas.drawPath(headPath, paint)
+
+    // Subtle abandoned-route ghost dot on upper-left to communicate deviation
+    paint.style = Paint.Style.FILL
+    paint.color = glyphColor
+    paint.alpha = 145
+    canvas.drawCircle(cx - baseRadius * 0.16f, cy - baseRadius * 0.44f, 1.35f * density, paint)
 
     return bitmap
 }

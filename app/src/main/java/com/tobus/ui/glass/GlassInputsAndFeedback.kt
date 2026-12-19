@@ -675,16 +675,20 @@ fun GlassShimmerBox(
             .clip(shape)
             .drawWithCache {
                 val bandW = (size.width * 0.65f).coerceAtLeast(160f)
+                val dy = size.height.coerceAtLeast(40f) * 0.45f
+                val slantPad = ((size.height * dy) / bandW).coerceAtLeast(dy) + 4f
+                val totalW = bandW + slantPad * 2f
                 val sheenColors = listOf(Color.Transparent, highlight, Color.Transparent)
                 val sheenBrush = Brush.linearGradient(
                     colors = sheenColors,
-                    start = Offset(0f, 0f),
-                    end = Offset(bandW, size.height.coerceAtLeast(60f) * 0.55f),
+                    start = Offset(slantPad, 0f),
+                    end = Offset(slantPad + bandW, dy),
                 )
-                val bandSize = Size(bandW, size.height)
+                val bandSize = Size(totalW, size.height)
                 onDrawBehind {
                     drawRect(color = base)
-                    val travelX = shiftState.value * (size.width + bandW) - bandW * 0.5f
+                    val norm = ((shiftState.value + 1f) / 2.6f).coerceIn(0f, 1f)
+                    val travelX = norm * (size.width + totalW) - totalW
                     translate(left = travelX, top = 0f) {
                         drawRect(
                             brush = sheenBrush,

@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.material3.Icon
@@ -299,6 +300,22 @@ fun WidgetStudioScreen(
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val scrimBaseColor = if (isExpressive) MaterialTheme.colorScheme.background else Color(0xFF07090F)
+    val topBarScrimBrush = remember(scrimBaseColor) {
+        Brush.verticalGradient(
+            0.0f to scrimBaseColor.copy(alpha = 0.98f),
+            0.65f to scrimBaseColor.copy(alpha = 0.88f),
+            1.0f to Color.Transparent,
+        )
+    }
+    val bottomDockScrimBrush = remember(scrimBaseColor) {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.55f to scrimBaseColor.copy(alpha = 0.82f),
+            1.0f to scrimBaseColor.copy(alpha = 0.98f),
+        )
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -491,7 +508,21 @@ fun WidgetStudioScreen(
                     widgetShowcaseContent = phoneShowcaseContent,
                 )
             }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(bottomNavClearance + navBarBottom + 24.dp)
+                    .background(bottomDockScrimBrush),
+            )
         }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(statusBarTop + 18.dp)
+                .background(topBarScrimBrush),
+        )
     }
 }
 
@@ -501,7 +532,7 @@ private fun StudioTopBar() {
         ExpressiveSettingsHeroHeader(
             title = tr("Impostazioni", "Settings"),
             subtitle = null,
-            icon = ToBusIcons.DirectionsBus,
+            icon = Icons.Rounded.Settings,
         )
     } else {
         HeroEntranceText(

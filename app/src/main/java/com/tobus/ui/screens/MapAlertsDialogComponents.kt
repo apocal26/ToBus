@@ -117,6 +117,8 @@ import com.tobus.ui.theme.visualStyle
 import kotlinx.coroutines.delay
 import java.util.Locale
 
+private val EXTRA_BLANK_LINES_REGEX = Regex("\\n{2,}")
+
 internal fun LazyListScope.alertSectionBlock(
     sectionKey: String,
     title: String,
@@ -803,8 +805,11 @@ internal fun AlertItemCard(
 
         // 3. Clean body copy
         if (alert.descriptionText.isNotBlank() && alert.descriptionText != alert.headerText) {
+            val cleanDisplayDesc = remember(alert.descriptionText) {
+                EXTRA_BLANK_LINES_REGEX.replace(alert.descriptionText, "\n")
+            }
             Text(
-                text = alert.descriptionText,
+                text = cleanDisplayDesc,
                 style = MaterialTheme.typography.bodySmall,
                 color = TextBody.copy(alpha = 0.94f),
                 maxLines = if (isExpanded) Int.MAX_VALUE else 3,

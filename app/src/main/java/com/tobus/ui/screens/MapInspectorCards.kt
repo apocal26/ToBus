@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +113,7 @@ internal fun SelectedBusInspectorCard(
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val colorScheme = MaterialTheme.colorScheme
     val liveEmerald = ToBusThemeTokens.liveEmerald
     val redInk = ToBusThemeTokens.redInk
@@ -470,16 +472,31 @@ internal fun SelectedBusInspectorCard(
                         bottomAccentAlpha = 0.48f,
                     )
                 }
+                val warnBgExpressive = if (health.showBlockedWarningOnMap) {
+                    colorScheme.errorContainer
+                } else {
+                    lerp(colorScheme.surfaceContainerHighest, amberInk, if (isDarkSurface) 0.22f else 0.16f)
+                }
+                val warnBorderExpressive = if (health.showBlockedWarningOnMap) {
+                    Color.Transparent
+                } else {
+                    amberInk.copy(alpha = if (isDarkSurface) 0.34f else 0.38f)
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .then(
                             if (isExpressive) {
-                                Modifier.background(
-                                    color = if (health.showBlockedWarningOnMap) colorScheme.errorContainer else colorScheme.tertiaryContainer,
-                                    shape = warnShape,
-                                )
+                                Modifier
+                                    .background(color = warnBgExpressive, shape = warnShape)
+                                    .then(
+                                        if (warnBorderExpressive != Color.Transparent) {
+                                            Modifier.border(0.9.dp, warnBorderExpressive, warnShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                             } else {
                                 Modifier
                                     .background(warnColor.copy(alpha = 0.14f), warnShape)
@@ -497,7 +514,7 @@ internal fun SelectedBusInspectorCard(
                         contentDescription = null,
                         tint = when {
                             isExpressive && health.showBlockedWarningOnMap -> colorScheme.onErrorContainer
-                            isExpressive -> colorScheme.onTertiaryContainer
+                            isExpressive -> amberInk
                             else -> warnColor
                         },
                         modifier = Modifier.size(18.dp),
@@ -507,7 +524,6 @@ internal fun SelectedBusInspectorCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = when {
                             isExpressive && health.showBlockedWarningOnMap -> colorScheme.onErrorContainer
-                            isExpressive -> colorScheme.onTertiaryContainer
                             else -> TextPrimary
                         },
                         modifier = Modifier.weight(1f),

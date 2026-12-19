@@ -742,7 +742,7 @@ internal fun AppBackupSupportSettingsSection(
 
                 ExpressiveActionCard(
                     title = tr("Aggiornamenti app", "App updates"),
-                    subtitle = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }}",
+                    subtitle = "v${BuildConfig.VERSION_NAME} · ${uiState.githubRepoSlug.ifBlank { BuildConfig.GITHUB_REPO }.replace("/", "\u2060/\u2060")}",
                     icon = ToBusIcons.SystemUpdate,
                     enabled = !isCheckingUpdate,
                     trailingLabel = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),

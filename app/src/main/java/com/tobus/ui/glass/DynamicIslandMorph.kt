@@ -481,7 +481,7 @@ fun DynamicIslandMorphContainer(
                 useInspectorChrome && isLightBasemap -> OverlayCardLightTop
                 useInspectorChrome -> OverlayCardDarkTop
                 isLightBasemap -> OverlayPillLightMapFill
-                else -> SmokedGlassFill
+                else -> Color(0xFB10131C)
             },
             animationSpec = colorAnimSpec,
             label = "island_surface_top",
@@ -493,7 +493,7 @@ fun DynamicIslandMorphContainer(
                 isExpanded && isLightBasemap -> OverlayCardLightBottom
                 isExpanded -> OverlayCardDarkBottom
                 isLightBasemap -> OverlayPillLightMapFill
-                else -> SmokedGlassFill
+                else -> Color(0xFD090C14)
             },
             animationSpec = colorAnimSpec,
             label = "island_surface_bottom",

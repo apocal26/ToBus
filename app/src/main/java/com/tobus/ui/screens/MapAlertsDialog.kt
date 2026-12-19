@@ -52,18 +52,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tobus.R
 import com.tobus.data.model.ServiceAlertCategory
@@ -295,7 +301,7 @@ internal fun GttAlertsDialog(
                     fullLabel = tr("Tutti", "All"),
                     compactLabel = tr("Tutti", "All"),
                     count = deduplicatedAll.size,
-                    accent = secondaryAccent,
+                    accent = highestHeaderStyle?.accent ?: primaryAccent,
                     testTag = "alerts_scope_all",
                 ),
             )
@@ -595,9 +601,65 @@ internal fun GttAlertsDialog(
                                     if (scopeOptions.size >= 2 || deduplicatedAll.size >= 6) {
                                         Spacer(modifier = Modifier.height(9.dp))
                                     }
+                                    val categoryListState = rememberLazyListState()
+                                    val isCategoriesRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                                    val canCatScrollBackState = remember(categoryListState) {
+                                        derivedStateOf { categoryListState.canScrollBackward }
+                                    }
+                                    val canCatScrollFwdState = remember(categoryListState) {
+                                        derivedStateOf { categoryListState.canScrollForward }
+                                    }
+                                    val hasCatEdgeFade by remember(canCatScrollBackState, canCatScrollFwdState) {
+                                        derivedStateOf { canCatScrollBackState.value || canCatScrollFwdState.value }
+                                    }
                                     LazyRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        contentPadding = PaddingValues(horizontal = 18.dp),
+                                        state = categoryListState,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (hasCatEdgeFade) {
+                                                    Modifier
+                                                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                                        .drawWithCache {
+                                                            val leftFadePx = 20.dp.toPx()
+                                                            val rightFadePx = 24.dp.toPx()
+                                                            val leftBrush = Brush.horizontalGradient(
+                                                                colors = listOf(Color.Transparent, Color.Black),
+                                                                startX = 0f,
+                                                                endX = leftFadePx,
+                                                            )
+                                                            val rightBrush = Brush.horizontalGradient(
+                                                                colors = listOf(Color.Black, Color.Transparent),
+                                                                startX = (size.width - rightFadePx).coerceAtLeast(0f),
+                                                                endX = size.width,
+                                                            )
+                                                            onDrawWithContent {
+                                                                drawContent()
+                                                                val fadeLeft = if (isCategoriesRtl) canCatScrollFwdState.value else canCatScrollBackState.value
+                                                                val fadeRight = if (isCategoriesRtl) canCatScrollBackState.value else canCatScrollFwdState.value
+                                                                if (fadeLeft && size.width > leftFadePx) {
+                                                                    drawRect(
+                                                                        brush = leftBrush,
+                                                                        topLeft = Offset.Zero,
+                                                                        size = Size(leftFadePx, size.height),
+                                                                        blendMode = BlendMode.DstIn,
+                                                                    )
+                                                                }
+                                                                if (fadeRight && size.width > rightFadePx) {
+                                                                    drawRect(
+                                                                        brush = rightBrush,
+                                                                        topLeft = Offset(size.width - rightFadePx, 0f),
+                                                                        size = Size(rightFadePx, size.height),
+                                                                        blendMode = BlendMode.DstIn,
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
+                                        contentPadding = PaddingValues(start = 18.dp, end = 20.dp),
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -851,7 +913,7 @@ internal fun GttAlertsDialog(
                                             val visibleCount = layoutInfo.visibleItemsInfo.size
                                             if (totalItems > visibleCount && visibleCount > 0 && size.height > 40f) {
                                                 val barWidth = 2.5.dp.toPx()
-                                                val vPad = 10.dp.toPx()
+                                                val vPad = 14.dp.toPx()
                                                 val trackHeight = (size.height - vPad * 2f).coerceAtLeast(24f)
                                                 val thumbFraction = (visibleCount.toFloat() / totalItems.toFloat()).coerceIn(0.16f, 0.78f)
                                                 val thumbHeight = (trackHeight * thumbFraction)
@@ -861,7 +923,7 @@ internal fun GttAlertsDialog(
                                                 val progress = (listState.firstVisibleItemIndex.toFloat() / maxFirstIndex.toFloat())
                                                     .coerceIn(0f, 1f)
                                                 val thumbY = vPad + (trackHeight - thumbHeight) * progress
-                                                val barX = size.width - barWidth - 5.dp.toPx()
+                                                val barX = size.width - barWidth - 6.dp.toPx()
                                                 val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
                                                 drawRoundRect(
                                                     color = scrollbarTrackColor,

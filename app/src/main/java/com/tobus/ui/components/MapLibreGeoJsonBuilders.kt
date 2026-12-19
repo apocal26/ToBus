@@ -175,7 +175,9 @@ internal fun buildBusesFeatureCollection(
         val bearing = rawBearing?.takeIf { it.isFinite() }
         val isSelected = bus.vehicleId == selectedVehicleId
         val health = busHealthById[bus.vehicleId]
-        val isDepotOrOffRoute = health != null && (health.isInDepot || health.isOffRoute)
+        val isInDepot = health?.isInDepot == true
+        val isOffRoute = health != null && !isInDepot && health.isOffRoute
+        val isDepotOrOffRoute = isInDepot || isOffRoute
         val isBlockedWarning = health != null && !isDepotOrOffRoute && health.showBlockedWarningOnMap
         val isAtTerminus = health != null && !isDepotOrOffRoute && !isBlockedWarning && health.isAtTerminus
         val resolvedDir = resolvedDirectionById[bus.vehicleId] ?: bus.directionId
@@ -185,7 +187,8 @@ internal fun buildBusesFeatureCollection(
             (crowdedVehicleIds.contains(bus.vehicleId) || crowdedVehicleIds.contains(bus.label))
 
         val iconId = when {
-            isDepotOrOffRoute -> if (isSelected) MapLibreTransitIds.ICON_DEPOT_SEL else MapLibreTransitIds.ICON_DEPOT
+            isInDepot -> if (isSelected) MapLibreTransitIds.ICON_DEPOT_SEL else MapLibreTransitIds.ICON_DEPOT
+            isOffRoute -> if (isSelected) MapLibreTransitIds.ICON_OFF_ROUTE_SEL else MapLibreTransitIds.ICON_OFF_ROUTE
             isBlockedWarning -> if (isSelected) MapLibreTransitIds.ICON_STALE_SEL else MapLibreTransitIds.ICON_STALE
             isAtTerminus -> when {
                 isCyan && isSelected -> MapLibreTransitIds.ICON_TERMINUS_CYAN_SEL

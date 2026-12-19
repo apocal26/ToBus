@@ -153,9 +153,13 @@ internal fun InteractiveVehicleBadge(
     val hazardBlink = remember { Animatable(0f) }
     val airPuff = remember { Animatable(0f) }
     val glintSweep = remember { Animatable(0f) }
-    val depotShutterProgress = remember { Animatable(if (isDepotMode) 1f else 0f) }
+    val depotShutterProgress = remember {
+        Animatable(if (isDepotMode && isReducedMotion) 1f else if (isDepotMode) 0.18f else 0f)
+    }
     val depotShutterPeek = remember { Animatable(0f) }
-    val depotLampGlow = remember { Animatable(if (isDepotMode) 1f else 0f) }
+    val depotLampGlow = remember {
+        Animatable(if (isDepotMode && isReducedMotion) 1f else if (isDepotMode) 0.2f else 0f)
+    }
 
     // Vehicle-switch arrival on road: emerges smoothly out of the upper-right portal + lively braking nose-dive
     var lastVehicleKey by remember { mutableStateOf(vehicleKey) }
@@ -229,7 +233,7 @@ internal fun InteractiveVehicleBadge(
 
     // Depot garage entry: vehicle backs smoothly into the sheltered bay while the shutter closes
     // and the warm overhead bay lamp flickers on, then settles at 0 FPS
-    var lastDepotStateKey by remember { mutableStateOf<Pair<String, Boolean>?>(vehicleKey to isDepotMode) }
+    var lastDepotStateKey by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     LaunchedEffect(vehicleKey, isDepotMode, isReducedMotion) {
         if (!isDepotMode) {
             lastDepotStateKey = vehicleKey to false
@@ -250,15 +254,15 @@ internal fun InteractiveVehicleBadge(
         }
         if (isTransition) {
             depotShutterPeek.snapTo(0f)
-            arrivalSlide.snapTo(-0.35f)
-            depotShutterProgress.snapTo(0.25f)
+            arrivalSlide.snapTo(-0.24f)
+            depotShutterProgress.snapTo(0.18f)
             depotLampGlow.snapTo(0.2f)
             launch {
                 arrivalSlide.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
             }
             launch {
-                depotShutterProgress.animateTo(1f, tween(235, easing = FastOutSlowInEasing))
-                depotShutterProgress.animateTo(0.95f, tween(45, easing = FastOutSlowInEasing))
+                depotShutterProgress.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+                depotShutterProgress.animateTo(0.94f, tween(50, easing = FastOutSlowInEasing))
                 depotShutterProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
@@ -266,7 +270,7 @@ internal fun InteractiveVehicleBadge(
             }
             launch {
                 depotLampGlow.animateTo(1f, tween(80, easing = FastOutSlowInEasing))
-                depotLampGlow.animateTo(0.55f, tween(65, easing = FastOutSlowInEasing))
+                depotLampGlow.animateTo(0.58f, tween(65, easing = FastOutSlowInEasing))
                 depotLampGlow.animateTo(1f, tween(115, easing = FastOutSlowInEasing))
             }
         } else {
@@ -991,7 +995,7 @@ internal fun InteractiveVehicleBadge(
                             null
                         }
 
-                        val ridgeInset = bodyCornerR * 1.18f
+                        val ridgeInset = bodyCornerR * 1.32f
                         return SculptedModuleGeometry(
                             flankPath = flank,
                             nosePath = nose,
@@ -1259,45 +1263,352 @@ internal fun InteractiveVehicleBadge(
                     val arrivalVecX = ISO_COS * isoScale * 0.68f
                     val arrivalVecY = -ISO_SIN * isoScale * 0.68f
 
-                    // Sheltered GTT depot parking geometry & pre-allocated garage bay brushes (zero per-frame allocs)
-                    val depotParkDx = if (isDepotMode) ISO_COS * isoScale * 0.30f else 0f
-                    val depotParkDy = if (isDepotMode) -ISO_SIN * isoScale * 0.30f else 0f
-                    val depotBusRestBouncePx = if (isDepotMode && !isTram) 0.8.dp.toPx() else 0f
+                    // True 3/4 isometric 3D GTT depot shed sharing the exact 30° frame as the vehicle
+                    // (ZERO per-frame Path/Brush/Stroke allocations inside onDrawBehind!)
+                    val depotMetrics = computeDepotPortalMetrics(
+                        isTram = isTram,
+                        len = len,
+                        wid = wid,
+                        zTop = zTop,
+                    )
+                    val depotParkDx = if (isDepotMode) ISO_COS * isoScale * depotMetrics.parkShiftX else 0f
+                    val depotParkDy = if (isDepotMode) -ISO_SIN * isoScale * depotMetrics.parkShiftX else 0f
+                    val depotBusRestBouncePx = if (isDepotMode && !isTram) 0.7.dp.toPx() else 0f
+
+                    fun depotIso(x: Float, y: Float, z: Float): Offset =
+                        projectIsoPoint(x + depotMetrics.parkShiftX, y, z, originX, originY, isoScale)
+
+                    fun isoQuadPath(pts: List<Offset>): Path = Path().apply {
+                        moveTo(pts[0].x, pts[0].y)
+                        for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                        close()
+                    }
+
+                    val dXp = depotMetrics.portalX
+                    val dXr = depotMetrics.rearX
+                    val dYr = depotMetrics.rightY
+                    val dYl = depotMetrics.leftY
+                    val dZRoof = depotMetrics.roofZ
+                    val dZLintel = depotMetrics.lintelZ
+                    val dZShutterBot = depotMetrics.shutterRestBotZ
+                    val dJambThick = 0.09f
+                    val dDoorYr = dYr + dJambThick
+                    val dDoorYl = dYl - dJambThick
+                    val maxShutterDropZ = (dZLintel - dZShutterBot).coerceAtLeast(0.18f)
+                    val maxShutterDropPx = maxShutterDropZ * isoScale
+
+                    // Background bay floor, interior left wall, left front jamb & angled threshold dashes
+                    val depotFloorPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dYr, 0f),
+                                depotIso(dXr, dYr, 0f),
+                                depotIso(dXr, dYl, 0f),
+                                depotIso(dXp, dYl, 0f),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotFloorColor = if (isDarkSurface) Color(0xFF0A0D14) else Color(0xFF283140)
+                    val depotLeftInteriorWallPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dYl, 0f),
+                                depotIso(dXr, dYl, 0f),
+                                depotIso(dXr, dYl, dZRoof),
+                                depotIso(dXp, dYl, dZRoof),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotLeftJambPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dDoorYl, 0f),
+                                depotIso(dXp, dYl, 0f),
+                                depotIso(dXp, dYl, dZLintel),
+                                depotIso(dXp, dDoorYl, dZLintel),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotThresholdLine = if (isDepotMode) {
+                        depotIso(dXp - 0.08f, dYr + 0.05f, 0f) to depotIso(dXp - 0.08f, dYl - 0.05f, 0f)
+                    } else {
+                        null
+                    }
                     val depotThresholdDashes = if (isDepotMode) {
+                        listOf(
+                            depotIso(dXp - 0.30f, wid * 0.14f, 0f) to depotIso(dXp - 0.14f, wid * 0.14f, 0f),
+                            depotIso(dXp - 0.30f, wid * 0.86f, 0f) to depotIso(dXp - 0.14f, wid * 0.86f, 0f),
+                        )
+                    } else {
+                        emptyList()
+                    }
+                    val depotFloorStrokeWidth = (trackStrokeWidth * 1.1f).coerceIn(0.9f, 1.7f)
+
+                    // Foreground animated 3D isometric corrugated shutter inside doorway jamb tracks
+                    val shutterOpeningClipPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dDoorYr - 0.005f, 0f),
+                                depotIso(dXp, dDoorYl + 0.005f, 0f),
+                                depotIso(dXp, dDoorYl + 0.005f, dZLintel + 0.005f),
+                                depotIso(dXp, dDoorYr - 0.005f, dZLintel + 0.005f),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val shutterPanelPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dDoorYr, dZShutterBot),
+                                depotIso(dXp, dDoorYl, dZShutterBot),
+                                depotIso(dXp, dDoorYl, dZLintel + 0.02f),
+                                depotIso(dXp, dDoorYr, dZLintel + 0.02f),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val shutterRibLines = if (isDepotMode) {
                         List(3) { idx ->
-                            val y0 = wid * (0.06f + idx * 0.31f)
-                            val y1 = y0 + wid * 0.19f
-                            val p0 = iso(-0.10f, y0, 0f)
-                            val p1 = iso(-0.10f, y1, 0f)
-                            Offset(p0.x + depotParkDx, p0.y + depotParkDy) to
-                                Offset(p1.x + depotParkDx, p1.y + depotParkDy)
+                            val rz = dZLintel - maxShutterDropZ * ((idx + 1) / 4f)
+                            depotIso(dXp, dDoorYr + 0.01f, rz) to depotIso(dXp, dDoorYl - 0.01f, rz)
                         }
                     } else {
                         emptyList()
                     }
-                    val depotBayLightH = innerSizePx * 0.72f
-                    val depotBayLightBrush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to palette.depotBayLight,
-                            0.48f to palette.depotBayLight.copy(alpha = 0.40f),
-                            1.0f to Color.Transparent,
-                        ),
-                        startY = 0f,
-                        endY = depotBayLightH,
-                    )
-                    val shutterShadowH = 4.dp.toPx()
-                    val shutterShadowBrush = Brush.verticalGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent),
-                        startY = 0f,
-                        endY = shutterShadowH,
-                    )
-                    val shutterRibStrokeWidth = (w * 0.012f).coerceIn(0.8f, 1.2f)
-                    val shutterLipH = (innerSizePx * 0.032f).coerceIn(1.1f, 2.0f)
-                    val shutterLedW = 3.dp.toPx()
-                    val shutterLedH = 1.2.dp.toPx()
-                    val shutterLedCorner = CornerRadius(shutterLedH * 0.5f, shutterLedH * 0.5f)
-                    val shutterLedCenterX = innerLeft + innerSizePx * 0.5f
-                    val depotFloorStrokeWidth = (trackStrokeWidth * 1.1f).coerceIn(0.9f, 1.7f)
+                    val shutterLipPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dDoorYr, dZShutterBot),
+                                depotIso(dXp, dDoorYl, dZShutterBot),
+                                depotIso(dXp, dDoorYl, dZShutterBot + 0.048f),
+                                depotIso(dXp, dDoorYr, dZShutterBot + 0.048f),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val shutterUnderShadowPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dDoorYr, dZShutterBot - 0.075f),
+                                depotIso(dXp, dDoorYl, dZShutterBot - 0.075f),
+                                depotIso(dXp, dDoorYl, dZShutterBot),
+                                depotIso(dXp, dDoorYr, dZShutterBot),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val bayLightWashPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dDoorYr, dZShutterBot - 0.34f),
+                                depotIso(dXp, dDoorYl, dZShutterBot - 0.34f),
+                                depotIso(dXp, dDoorYl, dZShutterBot),
+                                depotIso(dXp, dDoorYr, dZShutterBot),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val bayLightWashBrush = if (isDepotMode) {
+                        Brush.linearGradient(
+                            colorStops = arrayOf(
+                                0.0f to palette.depotBayLight,
+                                0.55f to palette.depotBayLight.copy(alpha = 0.32f),
+                                1.0f to Color.Transparent,
+                            ),
+                            start = depotIso(dXp, (dDoorYr + dDoorYl) * 0.5f, dZShutterBot),
+                            end = depotIso(dXp, (dDoorYr + dDoorYl) * 0.5f, dZShutterBot - 0.34f),
+                        )
+                    } else {
+                        null
+                    }
+                    val shutterRibStrokeWidth = (w * 0.013f).coerceIn(0.85f, 1.35f)
+
+                    // Foreground 3D architectural shed shell: right exterior wall, right front jamb,
+                    // front header fascia beam + tiny mounted bay lamp, and sunlit isometric roof
+                    val depotRightWallPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dYr, 0f),
+                                depotIso(dXr, dYr, 0f),
+                                depotIso(dXr, dYr, dZRoof),
+                                depotIso(dXp, dYr, dZRoof),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotRightJambPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dYr, 0f),
+                                depotIso(dXp, dDoorYr, 0f),
+                                depotIso(dXp, dDoorYr, dZLintel),
+                                depotIso(dXp, dYr, dZLintel),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotRightJambSafetyPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dYr + 0.006f, 0.07f),
+                                depotIso(dXp, dDoorYr - 0.006f, 0.07f),
+                                depotIso(dXp, dDoorYr - 0.006f, 0.19f),
+                                depotIso(dXp, dYr + 0.006f, 0.19f),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotFasciaPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dYr, dZLintel),
+                                depotIso(dXp, dYl, dZLintel),
+                                depotIso(dXp, dYl, dZRoof),
+                                depotIso(dXp, dYr, dZRoof),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotRoofPath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dYr, dZRoof),
+                                depotIso(dXr, dYr, dZRoof),
+                                depotIso(dXr, dYl, dZRoof),
+                                depotIso(dXp, dYl, dZRoof),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotShedOutlinePath = if (isDepotMode) {
+                        isoQuadPath(
+                            listOf(
+                                depotIso(dXp, dYr, 0f),
+                                depotIso(dXr, dYr, 0f),
+                                depotIso(dXr, dYr, dZRoof),
+                                depotIso(dXr, dYl, dZRoof),
+                                depotIso(dXp, dYl, dZRoof),
+                                depotIso(dXp, dYl, dZLintel),
+                                depotIso(dXp, dDoorYl, dZLintel),
+                                depotIso(dXp, dDoorYr, dZLintel),
+                                depotIso(dXp, dDoorYr, 0f),
+                            ),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotRightWallBrush = if (isDepotMode) {
+                        Brush.verticalGradient(
+                            colors = if (isDarkSurface) {
+                                listOf(
+                                    lerp(palette.depotShutterFill, palette.flankTop, 0.24f),
+                                    lerp(palette.depotShutterFill, Color.Black, 0.30f),
+                                )
+                            } else {
+                                listOf(Color(0xFF4F5D73), Color(0xFF334054))
+                            },
+                            startY = depotIso(dXp, dYr, dZRoof).y,
+                            endY = depotIso(dXp, dYr, 0f).y,
+                        )
+                    } else {
+                        null
+                    }
+                    val depotRightJambColor = if (isDarkSurface) {
+                        lerp(palette.depotShutterRib, palette.noseTop, 0.18f)
+                    } else {
+                        Color(0xFF677790)
+                    }
+                    val depotLeftJambColor = if (isDarkSurface) {
+                        lerp(palette.depotShutterFill, Color.Black, 0.12f)
+                    } else {
+                        Color(0xFF3E4C62)
+                    }
+                    val depotLeftInteriorColor = if (isDarkSurface) Color(0xFF141A24) else Color(0xFF2D3849)
+                    val depotFasciaBrush = if (isDepotMode) {
+                        Brush.linearGradient(
+                            colors = if (isDarkSurface) {
+                                listOf(
+                                    lerp(palette.depotShutterRib, palette.noseTop, 0.34f),
+                                    lerp(palette.depotShutterFill, palette.flankTop, 0.26f),
+                                )
+                            } else {
+                                listOf(Color(0xFF8392AA), Color(0xFF5D6C84))
+                            },
+                            start = depotIso(dXp, dYl, dZRoof),
+                            end = depotIso(dXp, dYr, dZLintel),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotRoofBrush = if (isDepotMode) {
+                        Brush.linearGradient(
+                            colors = if (isDarkSurface) {
+                                listOf(
+                                    lerp(palette.depotShutterRib, palette.roofRear, 0.44f),
+                                    lerp(palette.depotShutterFill, palette.roofRear, 0.18f),
+                                )
+                            } else {
+                                listOf(Color(0xFFA8B5C9), Color(0xFF7D8DA6))
+                            },
+                            start = depotIso(dXp, dYl, dZRoof),
+                            end = depotIso(dXr, dYr, dZRoof),
+                        )
+                    } else {
+                        null
+                    }
+                    val depotWallSeam = if (isDepotMode) {
+                        depotIso(dXp + 0.46f, dYr, 0.04f) to depotIso(dXp + 0.46f, dYr, dZRoof - 0.03f)
+                    } else {
+                        null
+                    }
+                    val depotRoofSeams = if (isDepotMode) {
+                        listOf(0.28f, 0.68f).map { frac ->
+                            val sy = dYr + (dYl - dYr) * frac
+                            depotIso(dXp + 0.04f, sy, dZRoof) to depotIso(dXr - 0.04f, sy, dZRoof)
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val depotFrontEaveRidge = if (isDepotMode) {
+                        insetSegment(depotIso(dXp, dYl, dZRoof), depotIso(dXp, dYr, dZRoof), bodyCornerR * 0.45f)
+                    } else {
+                        null
+                    }
+                    val depotRightEaveRidge = if (isDepotMode) {
+                        insetSegment(depotIso(dXp, dYr, dZRoof), depotIso(dXr, dYr, dZRoof), bodyCornerR * 0.45f)
+                    } else {
+                        null
+                    }
+                    val depotVerticalCornerRidge = if (isDepotMode) {
+                        insetSegment(depotIso(dXp, dYr, dZRoof), depotIso(dXp, dYr, 0.04f), bodyCornerR * 0.45f)
+                    } else {
+                        null
+                    }
+                    val depotBayLampPos = if (isDepotMode) {
+                        depotIso(dXp - 0.01f, (dYr + dYl) * 0.5f, (dZLintel + dZRoof) * 0.52f)
+                    } else {
+                        null
+                    }
+                    val depotBayLampRx = (isoScale * 0.068f).coerceIn(1.3f, 2.8f)
+                    val depotBayLampRy = (isoScale * 0.036f).coerceIn(0.8f, 1.6f)
+                    val depotSeamStrokeWidth = (w * 0.010f).coerceIn(0.65f, 1.15f)
+                    val depotShutterShadowColor = Color.Black.copy(alpha = 0.42f)
 
                     onDrawBehind {
                         val bouncePx = suspensionYDp.value * this.density + depotBusRestBouncePx
@@ -1342,6 +1653,19 @@ internal fun InteractiveVehicleBadge(
                                 )
                             }
                             if (isDepotMode) {
+                                depotFloorPath?.let { drawPath(path = it, color = depotFloorColor) }
+                                depotLeftInteriorWallPath?.let { drawPath(path = it, color = depotLeftInteriorColor) }
+                                depotLeftJambPath?.let { drawPath(path = it, color = depotLeftJambColor) }
+                                depotThresholdLine?.let { (tStart, tEnd) ->
+                                    drawLine(
+                                        color = palette.depotFloorStripe,
+                                        start = tStart,
+                                        end = tEnd,
+                                        strokeWidth = depotFloorStrokeWidth * 1.05f,
+                                        cap = StrokeCap.Round,
+                                        alpha = 0.52f,
+                                    )
+                                }
                                 for ((dStart, dEnd) in depotThresholdDashes) {
                                     drawLine(
                                         color = palette.depotFloorStripe,
@@ -1349,7 +1673,7 @@ internal fun InteractiveVehicleBadge(
                                         end = dEnd,
                                         strokeWidth = depotFloorStrokeWidth,
                                         cap = StrokeCap.Round,
-                                        alpha = 0.38f,
+                                        alpha = 0.36f,
                                     )
                                 }
                             }
@@ -1429,6 +1753,7 @@ internal fun InteractiveVehicleBadge(
                                 translate(top = bouncePx) {
                                     // A. Rear tram module + dark central articulated accordion bellows (back-to-front painter's order!)
                                     if (rearTramModule != null && bellowsSidePath != null && bellowsRoofPath != null) {
+                                        drawPath(path = rearTramModule.outerOutline, color = palette.flankTop)
                                         drawPath(path = rearTramModule.flankPath, brush = flankBrush)
                                         drawPath(path = rearTramModule.roofPath, brush = roofBrush)
                                         drawPath(path = rearTramModule.flankStripe, color = palette.accentStripe)
@@ -1460,7 +1785,8 @@ internal fun InteractiveVehicleBadge(
                                         }
                                     }
 
-                                    // B. Front module (or full sculpted bus body)
+                                    // B. Front module (or full sculpted bus body) — seam seal prevents 1px corner pinhole
+                                    drawPath(path = frontModule.outerOutline, color = palette.flankTop)
                                     drawPath(path = frontModule.flankPath, brush = flankBrush)
                                     frontModule.nosePath?.let { drawPath(path = it, brush = noseBrush) }
                                     drawPath(path = frontModule.roofPath, brush = roofBrush)
@@ -1583,11 +1909,11 @@ internal fun InteractiveVehicleBadge(
                                         )
                                     }
 
-                                    // Tram single-arm pantograph (folded neatly onto roof in depot, raised in service)
+                                    // Tram single-arm pantograph (stowed neatly onto roof in depot, raised in service)
                                     if (isTram) {
                                         val pMidY = wid * 0.5f
                                         val pantoFold = if (isDepotMode) {
-                                            (0.42f + pantographLift.value.coerceIn(0f, 1f) * 0.30f).coerceIn(0.42f, 0.72f)
+                                            (0.28f + pantographLift.value.coerceIn(0f, 1f) * 0.24f).coerceIn(0.28f, 0.52f)
                                         } else {
                                             1f
                                         }
@@ -1601,7 +1927,7 @@ internal fun InteractiveVehicleBadge(
                                         } else {
                                             zTop + 0.16f + pantoExtraZ * 0.45f
                                         }
-                                        val elbowX = if (isDepotMode) 0.20f + (pantoFold - 0.42f) * 0.14f else 0.24f
+                                        val elbowX = if (isDepotMode) 0.18f + (pantoFold - 0.28f) * 0.16f else 0.24f
                                         val baseAnchor = iso(0.56f, pMidY, zTop)
                                         val elbow = iso(elbowX, pMidY, pMidZ)
                                         val apex = iso(0.48f, pMidY, pTopZ)
@@ -1729,85 +2055,140 @@ internal fun InteractiveVehicleBadge(
                             }
                         }
 
-                        // 3. Sheltered GTT Depot Overlay (drawn strictly INSIDE innerPedestalPath, OVER the vehicle):
-                        //    warm overhead bay lamp wash + industrial ribbed roller shutter + central warm LED pill
+                        // 3. True 3/4 Isometric 3D GTT Depot Shed Shell (drawn strictly INSIDE innerPedestalPath,
+                        //    framing the rear half of the parked vehicle while its front nose sits outside the doorway)
                         val dropFrac = resolveDepotShutterDropFraction(
                             isInDepot = isDepotMode,
                             shutterProgress = depotShutterProgress.value,
                             peekLift = depotShutterPeek.value,
                         )
-                        if (dropFrac > 0.005f) {
-                            val shutterH = innerSizePx * dropFrac
-                            val shutterBottomY = innerTop + shutterH
+                        if (isDepotMode && depotRightWallPath != null && depotFasciaPath != null && depotRoofPath != null) {
                             val lampGlow = depotLampGlow.value.coerceIn(0f, 1.5f)
+                            val shutterDropNorm = (dropFrac / 0.24f).coerceIn(0f, 1.35f)
+                            val retractPx = (1f - shutterDropNorm) * maxShutterDropPx
                             clipPath(innerPedestalPath) {
-                                // Soft warm overhead bay lamp washing down over the parked roof
-                                if (lampGlow > 0.02f) {
-                                    translate(top = shutterBottomY) {
-                                        drawRect(
-                                            brush = depotBayLightBrush,
-                                            topLeft = Offset(innerLeft, 0f),
-                                            size = Size(innerSizePx, depotBayLightH),
-                                            alpha = (0.26f * lampGlow).coerceIn(0f, 0.40f),
-                                        )
+                                // A. Animated 3D isometric corrugated roll-up shutter sliding along vertical doorway jambs
+                                if (shutterOpeningClipPath != null && shutterPanelPath != null && shutterLipPath != null) {
+                                    clipPath(shutterOpeningClipPath) {
+                                        translate(top = -retractPx) {
+                                            if (lampGlow > 0.02f && bayLightWashPath != null && bayLightWashBrush != null) {
+                                                drawPath(
+                                                    path = bayLightWashPath,
+                                                    brush = bayLightWashBrush,
+                                                    alpha = (0.30f * lampGlow).coerceIn(0f, 0.44f),
+                                                )
+                                            }
+                                            shutterUnderShadowPath?.let {
+                                                drawPath(path = it, color = depotShutterShadowColor)
+                                            }
+                                            drawPath(path = shutterPanelPath, color = palette.depotShutterFill)
+                                            for ((rStart, rEnd) in shutterRibLines) {
+                                                drawLine(
+                                                    color = palette.depotShutterRib,
+                                                    start = rStart,
+                                                    end = rEnd,
+                                                    strokeWidth = shutterRibStrokeWidth,
+                                                    cap = StrokeCap.Butt,
+                                                )
+                                            }
+                                            drawPath(path = shutterLipPath, color = palette.depotShutterLip)
+                                        }
                                     }
                                 }
-                                // Crisp depth shadow immediately underneath the shutter lip
-                                translate(top = shutterBottomY) {
-                                    drawRect(
-                                        brush = shutterShadowBrush,
-                                        topLeft = Offset(innerLeft, 0f),
-                                        size = Size(innerSizePx, shutterShadowH),
-                                    )
-                                }
-                                // Industrial ribbed shutter body anchored to top of pedestal
-                                drawRect(
-                                    color = palette.depotShutterFill,
-                                    topLeft = Offset(innerLeft, innerTop),
-                                    size = Size(innerSizePx, shutterH),
-                                )
-                                // 3 crisp horizontal shutter ribs
-                                val ribZoneH = (shutterH - shutterLipH).coerceAtLeast(1f)
-                                for (ribIdx in 1..3) {
-                                    val ribY = innerTop + ribZoneH * (ribIdx / 4f)
+
+                                // B. Right exterior shed wall + front right doorway jamb pillar (with safety bumper)
+                                depotRightWallBrush?.let { drawPath(path = depotRightWallPath, brush = it) }
+                                depotWallSeam?.let { (ws0, ws1) ->
                                     drawLine(
-                                        color = palette.depotShutterRib,
-                                        start = Offset(innerLeft, ribY),
-                                        end = Offset(innerLeft + innerSizePx, ribY),
-                                        strokeWidth = shutterRibStrokeWidth,
+                                        color = palette.silhouetteOutline.copy(alpha = 0.40f),
+                                        start = ws0,
+                                        end = ws1,
+                                        strokeWidth = depotSeamStrokeWidth,
+                                        cap = StrokeCap.Round,
                                     )
                                 }
-                                // Metallic safety-amber bottom shutter lip
-                                drawRect(
-                                    color = palette.depotShutterLip,
-                                    topLeft = Offset(innerLeft, shutterBottomY - shutterLipH),
-                                    size = Size(innerSizePx, shutterLipH),
-                                )
-                                // Tiny centered warm depot status LED pill (zero opaque blobs!)
-                                val ledTopY = shutterBottomY - shutterLipH * 0.5f - shutterLedH * 0.5f
-                                if (lampGlow > 0.05f) {
-                                    drawRoundRect(
-                                        color = palette.depotBayLight,
-                                        topLeft = Offset(
-                                            shutterLedCenterX - shutterLedW * 0.78f,
-                                            ledTopY - shutterLedH * 0.55f,
+                                depotRightJambPath?.let { drawPath(path = it, color = depotRightJambColor) }
+                                depotRightJambSafetyPath?.let {
+                                    drawPath(
+                                        path = it,
+                                        color = palette.depotFloorStripe,
+                                        alpha = 0.72f,
+                                    )
+                                }
+
+                                // C. Front architectural fascia header beam (occludes retracted shutter cleanly)
+                                depotFasciaBrush?.let { drawPath(path = depotFasciaPath, brush = it) }
+
+                                // D. Sunlit 3D isometric shed roof with standing seams & specular eave catchlights
+                                depotRoofBrush?.let { drawPath(path = depotRoofPath, brush = it) }
+                                for ((rs0, rs1) in depotRoofSeams) {
+                                    drawLine(
+                                        color = palette.silhouetteOutline.copy(alpha = 0.28f),
+                                        start = rs0,
+                                        end = rs1,
+                                        strokeWidth = depotSeamStrokeWidth,
+                                        cap = StrokeCap.Round,
+                                    )
+                                }
+                                depotFrontEaveRidge?.let { (e0, e1) ->
+                                    drawLine(
+                                        color = palette.ridgeCatchlight,
+                                        start = e0,
+                                        end = e1,
+                                        strokeWidth = ridgeStrokeWidth * 0.90f,
+                                        cap = StrokeCap.Round,
+                                    )
+                                }
+                                depotRightEaveRidge?.let { (e0, e1) ->
+                                    drawLine(
+                                        color = palette.ridgeCatchlight.copy(alpha = palette.ridgeCatchlight.alpha * 0.75f),
+                                        start = e0,
+                                        end = e1,
+                                        strokeWidth = ridgeStrokeWidth * 0.80f,
+                                        cap = StrokeCap.Round,
+                                    )
+                                }
+                                depotVerticalCornerRidge?.let { (v0, v1) ->
+                                    drawLine(
+                                        color = palette.ridgeCatchlight.copy(alpha = palette.ridgeCatchlight.alpha * 0.60f),
+                                        start = v0,
+                                        end = v1,
+                                        strokeWidth = ridgeStrokeWidth * 0.72f,
+                                        cap = StrokeCap.Round,
+                                    )
+                                }
+                                depotShedOutlinePath?.let {
+                                    drawPath(
+                                        path = it,
+                                        color = palette.silhouetteOutline,
+                                        style = outlineStroke,
+                                    )
+                                }
+
+                                // E. Tiny mounted warm amber bay indicator lamp on the front fascia header
+                                depotBayLampPos?.let { lampPos ->
+                                    if (lampGlow > 0.05f) {
+                                        drawOval(
+                                            color = palette.depotBayLight,
+                                            topLeft = Offset(
+                                                lampPos.x - depotBayLampRx * 1.9f,
+                                                lampPos.y - depotBayLampRy * 2.1f,
+                                            ),
+                                            size = Size(depotBayLampRx * 3.8f, depotBayLampRy * 4.2f),
+                                            alpha = (0.28f * lampGlow).coerceIn(0f, 0.36f),
+                                        )
+                                    }
+                                    drawOval(
+                                        color = lerp(
+                                            palette.depotBayLight,
+                                            Color.White,
+                                            ((lampGlow - 0.75f) * 0.45f).coerceIn(0f, 0.42f),
                                         ),
-                                        size = Size(shutterLedW * 1.56f, shutterLedH * 2.1f),
-                                        cornerRadius = shutterLedCorner,
-                                        alpha = (0.20f * lampGlow).coerceIn(0f, 0.28f),
+                                        topLeft = Offset(lampPos.x - depotBayLampRx, lampPos.y - depotBayLampRy),
+                                        size = Size(depotBayLampRx * 2f, depotBayLampRy * 2f),
+                                        alpha = (0.85f * lampGlow).coerceIn(0.35f, 1f),
                                     )
                                 }
-                                drawRoundRect(
-                                    color = lerp(
-                                        palette.depotBayLight,
-                                        Color.White,
-                                        ((lampGlow - 0.8f) * 0.45f).coerceIn(0f, 0.40f),
-                                    ),
-                                    topLeft = Offset(shutterLedCenterX - shutterLedW * 0.5f, ledTopY),
-                                    size = Size(shutterLedW, shutterLedH),
-                                    cornerRadius = shutterLedCorner,
-                                    alpha = (0.85f * lampGlow).coerceIn(0.35f, 1f),
-                                )
                             }
                         }
                     }

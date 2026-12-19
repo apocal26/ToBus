@@ -401,10 +401,13 @@ internal fun ToBusOnboardingScreen(
                         val isValidatorStepCompact = currentStep == 5
                         val validatorOpticalTopPad = ((this@BoxWithConstraints.maxHeight - 620.dp) * 0.30f)
                             .coerceIn(12.dp, 68.dp)
+                        val welcomeOpticalTopPad = ((this@BoxWithConstraints.maxHeight - 640.dp) * 0.16f)
+                            .coerceIn(20.dp, 46.dp)
                         val compactTopPadding by animateDpAsState(
                             targetValue = when {
                                 collapseHeroForSearch -> 10.dp
                                 isValidatorStepCompact -> validatorOpticalTopPad
+                                currentStep == 0 || currentStep == 1 -> welcomeOpticalTopPad
                                 else -> 20.dp
                             },
                             animationSpec = if (isReducedMotion) snap() else tween(220),

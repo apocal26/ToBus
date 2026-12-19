@@ -1164,16 +1164,26 @@ private fun GlassLineTile(
             .testTag("line_tile_${summary.lineCode}"),
         contentAlignment = Alignment.Center,
     ) {
+        val isLongLineCode = titleText.length >= 4
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(
+                    start = if (isLongLineCode) 12.dp else 8.dp,
+                    end = if (isLongLineCode) 12.dp else 8.dp,
+                    top = if (isLongLineCode) 16.dp else 12.dp,
+                    bottom = if (isLongLineCode) 10.dp else 12.dp,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         ) {
             Text(
                 text = titleText,
-                style = styleCache.titleStyle,
+                style = if (isLongLineCode) {
+                    styleCache.titleStyle.copy(fontSize = styleCache.titleStyle.fontSize * 0.84f)
+                } else {
+                    styleCache.titleStyle
+                },
                 color = titleColor,
                 maxLines = 1,
                 softWrap = false,

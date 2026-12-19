@@ -841,8 +841,8 @@ private fun OnboardingMapStyleChoiceButton(
         targetValue = when {
             isSelected && isExpressive -> colorScheme.primaryContainer
             isSelected -> primaryAccent.copy(alpha = 0.20f)
-            isResolvedActive && isExpressive -> colorScheme.secondaryContainer.copy(alpha = 0.65f)
-            isResolvedActive -> primaryAccent.copy(alpha = 0.11f)
+            isResolvedActive && isExpressive -> colorScheme.surfaceContainer
+            isResolvedActive -> Color(0x1EFFFFFF)
             isExpressive -> colorScheme.surfaceContainerLow
             else -> GlassCardFill
         },
@@ -853,7 +853,8 @@ private fun OnboardingMapStyleChoiceButton(
         targetValue = when {
             isSelected && isExpressive -> colorScheme.primary
             isSelected -> primaryAccent.copy(alpha = 0.84f)
-            isResolvedActive -> primaryAccent.copy(alpha = 0.48f)
+            isResolvedActive && isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.72f)
+            isResolvedActive -> Color(0x38FFFFFF)
             isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.45f)
             else -> GlassCardBorder
         },

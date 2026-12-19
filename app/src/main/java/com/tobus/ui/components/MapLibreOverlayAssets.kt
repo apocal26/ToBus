@@ -83,6 +83,9 @@ internal object MapLibreTransitIds {
     const val ICON_DEPOT = "tobus-bus-depot"
     const val ICON_DEPOT_SEL = "tobus-bus-depot-sel"
 
+    const val ICON_OFF_ROUTE = "tobus-bus-off-route"
+    const val ICON_OFF_ROUTE_SEL = "tobus-bus-off-route-sel"
+
     const val ICON_STALE = "tobus-bus-stale"
     const val ICON_STALE_SEL = "tobus-bus-stale-sel"
 

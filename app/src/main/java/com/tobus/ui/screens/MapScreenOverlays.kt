@@ -32,9 +32,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -47,11 +47,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -85,6 +87,7 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.isTurinMetroLine
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.DynamicIslandMorphContainer
@@ -770,7 +773,19 @@ internal fun ActiveBusChipsBar(
 if (sortedVehicles.isNotEmpty()) {
     val palettePrimary = Color(uiState.settings.routeColorPalette.primaryArgb)
     val paletteSecondary = Color(uiState.settings.routeColorPalette.secondaryArgb)
-    val chipsListState = rememberLazyListState()
+    val chipsListState = remember(uiState.settings.selectedLine) { LazyListState() }
+    var userHasScrolled by remember(uiState.settings.selectedLine) { mutableStateOf(false) }
+    LaunchedEffect(chipsListState) {
+        snapshotFlow { chipsListState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) userHasScrolled = true
+        }
+    }
+    val firstVehicleKey = sortedVehicles.firstOrNull()?.let { "${it.vehicleId}_${it.lineCode}" }
+    LaunchedEffect(firstVehicleKey, uiState.selectedVehicleId) {
+        if (!userHasScrolled && uiState.selectedVehicleId == null && firstVehicleKey != null) {
+            chipsListState.scrollToItem(0)
+        }
+    }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val canScrollBackwardState = remember(chipsListState) {
         derivedStateOf { chipsListState.canScrollBackward }
@@ -882,12 +897,31 @@ if (sortedVehicles.isNotEmpty()) {
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = ToBusIcons.vehicleForLine(uiState.settings.selectedLine),
-                    contentDescription = null,
-                    tint = if (isNonLiveLine) ToBusThemeTokens.secondaryAccent else ToBusThemeTokens.primaryAccent,
-                    modifier = Modifier.size(16.dp),
-                )
+                if (isTurinMetroLine(uiState.settings.selectedLine)) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .background(Color(0xFFE3261E), RoundedCornerShape(5.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "M",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = ToBusIcons.vehicleForLine(uiState.settings.selectedLine),
+                        contentDescription = null,
+                        tint = if (isNonLiveLine) ToBusThemeTokens.secondaryAccent else ToBusThemeTokens.primaryAccent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(

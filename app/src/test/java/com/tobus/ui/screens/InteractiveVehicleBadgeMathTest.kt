@@ -450,4 +450,25 @@ class InteractiveVehicleBadgeMathTest {
             expressiveLightDepot.roofFront.luminance() - expressiveLightDepot.depotShutterFill.luminance() >= 0.50f,
         )
     }
+
+    @Test
+    fun depotPortalMetrics_alignsIsometricBayCleanlyForTramAndBus() {
+        for (isTram in listOf(true, false)) {
+            val len = if (isTram) 1.82f else 1.54f
+            val wid = if (isTram) 0.62f else 0.72f
+            val zBase = if (isTram) 0.14f else 0.16f
+            val bodyH = if (isTram) 0.68f else 0.74f
+            val zTop = zBase + bodyH
+
+            val metrics = computeDepotPortalMetrics(isTram = isTram, len = len, wid = wid, zTop = zTop)
+            assertTrue(metrics.parkShiftX > 0f && metrics.parkShiftX < 0.4f)
+            assertTrue("isTram=$isTram portalX must frame vehicle midsection", metrics.portalX in 0.4f..len)
+            assertTrue("isTram=$isTram rearX must enclose vehicle tail", metrics.rearX > len)
+            assertTrue("isTram=$isTram rightY must clear vehicle right flank", metrics.rightY < 0f)
+            assertTrue("isTram=$isTram leftY must clear vehicle left flank", metrics.leftY > wid)
+            assertTrue("isTram=$isTram roofZ must exceed lintelZ", metrics.roofZ > metrics.lintelZ)
+            assertTrue("isTram=$isTram lintelZ must exceed shutterRestBotZ", metrics.lintelZ > metrics.shutterRestBotZ)
+            assertTrue("isTram=$isTram shutter must frame doorway upper opening", metrics.shutterRestBotZ > zBase)
+        }
+    }
 }

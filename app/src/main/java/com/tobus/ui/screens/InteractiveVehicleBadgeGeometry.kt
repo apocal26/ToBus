@@ -320,6 +320,38 @@ internal fun resolveDepotShutterDropFraction(
     return peekedDrop.coerceIn(0f, 0.34f)
 }
 
+/**
+ * Pure 3/4 isometric dimensions for the sheltered GTT depot bay surrounding a parked vehicle.
+ * Coordinates live in the vehicle's own local frame shifted along `+x` by [parkShiftX], so
+ * jambs, fascia, roof, and corrugated roll-up shutter share the exact 30° isometric projection.
+ */
+internal data class DepotPortalMetrics(
+    val parkShiftX: Float,
+    val portalX: Float,
+    val rearX: Float,
+    val rightY: Float,
+    val leftY: Float,
+    val roofZ: Float,
+    val lintelZ: Float,
+    val shutterRestBotZ: Float,
+)
+
+internal fun computeDepotPortalMetrics(
+    isTram: Boolean,
+    len: Float,
+    wid: Float,
+    zTop: Float,
+): DepotPortalMetrics = DepotPortalMetrics(
+    parkShiftX = 0.16f,
+    portalX = if (isTram) 0.88f else 0.72f,
+    rearX = len + 0.70f,
+    rightY = -0.18f,
+    leftY = wid + 0.18f,
+    roofZ = zTop + (if (isTram) 0.34f else 0.28f),
+    lintelZ = zTop + (if (isTram) 0.21f else 0.17f),
+    shutterRestBotZ = zTop - 0.03f,
+)
+
 internal data class IsoVehiclePalette(
     val pedestalContainer: Color,
     val pedestalBorder: Color,
@@ -421,7 +453,7 @@ internal fun resolveIsoVehiclePalette(
         return if (isDarkSurface) {
             // Expressive Dark: crisp luminous satin-titanium chassis over a clean dark tonal cookie
             // (high figure-ground separation, zero muddy brown-on-grey!)
-            val pedestal = lerp(colorScheme.surfaceContainerLow, badgeAccent, 0.16f)
+            val pedestal = lerp(colorScheme.surfaceContainerHigh, badgeAccent, 0.22f)
             val baseRoofFront = lerp(Color(0xFFE2E8F2), badgeAccent, 0.16f)
             val baseRoofRear = lerp(Color(0xFFBDC7D8), badgeAccent, 0.14f)
             val baseNoseTop = lerp(Color(0xFFA7B4C9), badgeAccent, 0.14f)
@@ -442,7 +474,7 @@ internal fun resolveIsoVehiclePalette(
                     isWarningState -> warningLampColor.copy(alpha = 0.72f)
                     isDepotState -> amberInk.copy(alpha = 0.55f)
                     showCrowdedAccent -> orangeInk.copy(alpha = 0.78f)
-                    else -> dirColors.onContainer.copy(alpha = 0.18f)
+                    else -> dirColors.onContainer.copy(alpha = 0.28f)
                 },
                 roofFront = roofFront,
                 roofRear = roofRear,
@@ -534,7 +566,7 @@ internal fun resolveIsoVehiclePalette(
                 sparkCoreColor = Color(0xFFFFFDF4),
                 sparkHaloColor = lerp(Color(0xFF38BDF8), badgeAccent, 0.40f),
                 headlightCore = if (isWarningState) warningLampColor else Color(0xFFFFDE7A),
-                headlightBeam = if (isWarningState) warningLampColor else Color(0xFFFFBC38),
+                headlightBeam = if (isWarningState) warningLampColor else Color(0xFFF59E0B),
                 headlightBaseAlpha = lampAlpha,
                 hazardAmber = Color(0xFFF59E0B),
                 airPuffColor = dirColors.onContainer.copy(alpha = 0.28f),

@@ -342,4 +342,85 @@ class TurinVectorStyleAndOverlayTest {
         assertTrue(idxEndTerminus < idxFav)
         assertTrue(idxFav < idxSelected)
     }
+
+    @Test
+    fun busesGeoJson_separatesDepotOffRouteAndStaleWarningIcons() {
+        fun mkBus(id: String) = BusVehicle(
+            entityId = "e-$id",
+            vehicleId = id,
+            label = id,
+            lineCode = "4",
+            rawRouteId = "4U",
+            latitude = 45.0600,
+            longitude = 7.6700,
+            bearing = 90f,
+            speedKmh = 10f,
+            timestampSeconds = 1_730_000_000L,
+            tripId = "T4-$id",
+            directionId = 0,
+            stopId = null,
+            status = VehicleStopStatus.IN_TRANSIT_TO,
+        )
+
+        val depotBus = mkBus("8032")
+        val offRouteBus = mkBus("6012")
+        val staleBus = mkBus("8011")
+
+        val healthMap = mapOf(
+            depotBus.vehicleId to com.tobus.data.model.VehicleHealthAssessment(
+                depotName = "Deposito Nizza",
+                isStaleGps = false,
+                isStuck = false,
+                isOffRoute = true,
+                gpsAgeSeconds = 5L,
+                stationarySeconds = 120L,
+            ),
+            offRouteBus.vehicleId to com.tobus.data.model.VehicleHealthAssessment(
+                depotName = null,
+                isStaleGps = false,
+                isStuck = false,
+                isOffRoute = true,
+                gpsAgeSeconds = 5L,
+                stationarySeconds = 0L,
+            ),
+            staleBus.vehicleId to com.tobus.data.model.VehicleHealthAssessment(
+                depotName = null,
+                isStaleGps = true,
+                isStuck = false,
+                isOffRoute = false,
+                gpsAgeSeconds = 400L,
+                stationarySeconds = 300L,
+            ),
+        )
+
+        val fcUnselected = buildBusesFeatureCollection(
+            vehicles = listOf(depotBus, offRouteBus, staleBus),
+            poseForBus = { Triple(it.latitude, it.longitude, it.bearing) },
+            selectedVehicleId = null,
+            busHealthById = healthMap,
+            resolvedDirectionById = emptyMap(),
+            colorByDirection = false,
+            showVehicleLabels = false,
+        )
+        val iconById = fcUnselected.features().orEmpty().associate {
+            it.getStringProperty("id") to it.getStringProperty("icon")
+        }
+        assertEquals(MapLibreTransitIds.ICON_DEPOT, iconById["8032"])
+        assertEquals(MapLibreTransitIds.ICON_OFF_ROUTE, iconById["6012"])
+        assertEquals(MapLibreTransitIds.ICON_STALE, iconById["8011"])
+
+        val fcOffRouteSel = buildBusesFeatureCollection(
+            vehicles = listOf(offRouteBus),
+            poseForBus = { Triple(it.latitude, it.longitude, it.bearing) },
+            selectedVehicleId = "6012",
+            busHealthById = healthMap,
+            resolvedDirectionById = emptyMap(),
+            colorByDirection = false,
+            showVehicleLabels = false,
+        )
+        assertEquals(
+            MapLibreTransitIds.ICON_OFF_ROUTE_SEL,
+            fcOffRouteSel.features()!!.first().getStringProperty("icon"),
+        )
+    }
 }

@@ -842,7 +842,7 @@ internal fun InteractiveStopSignBadge(
                     }
 
                     // Clipped & inset catchlight ridges (zero protruding corner whiskers!)
-                    val ridgeInset = bodyCornerR * 1.15f
+                    val ridgeInset = bodyCornerR * 1.32f
                     val ridgeFrontTop = insetSegment(pTopFL, pTopFR, ridgeInset)
                     val ridgeRightTop = insetSegment(pTopFR, pTopRR, ridgeInset)
                     val ridgeVertical = insetSegment(pTopFR, pBotFR, ridgeInset)
@@ -895,9 +895,12 @@ internal fun InteractiveStopSignBadge(
                                     cap = StrokeCap.Round,
                                 )
 
-                                // 3. Sculpted 3D totem head
+                                // 3. Sculpted 3D totem head (base seam seal prevents 1px corner pinhole)
+                                drawPath(path = outerOutline, color = palette.faceTop)
                                 drawPath(path = flankPath, brush = flankBrush)
-                                drawPath(path = flankAccentBandPath, color = palette.accentBand.copy(alpha = 0.78f))
+                                if (!isMetro) {
+                                    drawPath(path = flankAccentBandPath, color = palette.accentBand.copy(alpha = 0.78f))
+                                }
                                 drawPath(path = frontFacePath, brush = frontFaceBrush)
                                 drawPath(path = crownPath, brush = crownBrush)
 

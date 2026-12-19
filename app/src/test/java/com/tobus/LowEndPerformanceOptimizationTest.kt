@@ -167,8 +167,12 @@ class LowEndPerformanceOptimizationTest {
             ToBusIcons.GridView,
             ToBusIcons.SystemUpdate,
             ToBusIcons.Widgets,
+            ToBusIcons.DepotGarage,
+            ToBusIcons.VehicleTag,
+            ToBusIcons.VisibilityOff,
+            ToBusIcons.KeepScreenOn,
         )
-        assertEquals(15, icons.size)
+        assertEquals(19, icons.size)
         icons.forEach { vector ->
             assertNotNull(vector)
             assertFalse("Icon ${vector.name} should not have empty root", vector.root.size == 0)

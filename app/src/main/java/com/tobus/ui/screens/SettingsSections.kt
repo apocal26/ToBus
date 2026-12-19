@@ -536,7 +536,7 @@ internal fun AppearanceMapSettingsSection(
                 GlassToggleRow(
                     title = tr("Depositi GTT sulla mappa", "GTT depots on map"),
                     subtitle = tr("Evidenzia i piazzali e depositi di Torino", "Highlight Turin GTT yards and depots"),
-                    icon = ToBusIcons.DirectionsBus,
+                    icon = ToBusIcons.DepotGarage,
                     iconAccent = primaryAccent,
                     checked = settings.showDepotsOnMap,
                     onCheckedChange = onToggleDepotsOnMap,
@@ -562,7 +562,7 @@ internal fun AppearanceMapSettingsSection(
                 GlassToggleRow(
                     title = tr("Numero vettura sui mezzi", "Fleet numbers on vehicles"),
                     subtitle = tr("Mostra la matricola GTT sulla mappa", "Show GTT fleet ID on the map"),
-                    icon = ToBusIcons.vehicleForLine(settings.selectedLine),
+                    icon = ToBusIcons.VehicleTag,
                     iconAccent = secondaryAccent,
                     checked = settings.showVehicleLabels,
                     onCheckedChange = onToggleVehicleLabels,
@@ -573,7 +573,7 @@ internal fun AppearanceMapSettingsSection(
                 GlassToggleRow(
                     title = tr("Nascondi mezzi fermi", "Hide inactive vehicles"),
                     subtitle = tr("Esclude dalla mappa mezzi fermi o in deposito", "Hide stopped or depot vehicles from the map"),
-                    icon = ToBusIcons.MyLocation,
+                    icon = ToBusIcons.VisibilityOff,
                     iconAccent = secondaryAccent,
                     checked = settings.hideInactiveOnMap,
                     onCheckedChange = onToggleHideInactiveOnMap,
@@ -584,7 +584,7 @@ internal fun AppearanceMapSettingsSection(
                 GlassToggleRow(
                     title = tr("Schermo sempre acceso", "Keep screen on"),
                     subtitle = tr("Evita lo spegnimento mentre aspetti il mezzo", "Prevent screen timeout while waiting"),
-                    icon = ToBusIcons.AutoAwesome,
+                    icon = ToBusIcons.KeepScreenOn,
                     iconAccent = secondaryAccent,
                     checked = settings.keepScreenOn,
                     onCheckedChange = onToggleKeepScreenOn,
