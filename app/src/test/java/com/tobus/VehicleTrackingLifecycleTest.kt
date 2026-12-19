@@ -1448,12 +1448,132 @@ class VehicleTrackingLifecycleTest {
                 service.lastDepotLoadSummary.contains("overpass-api.de+Nominatim") &&
                     service.lastDepotLoadSummary.contains("mancanti: Tortona, Nizza, Novara, Fiochetto"),
             )
-            assertTrue("Persisted cache must be upgraded to schema v4", cacheFile.readText().contains("\"version\":4"))
+            assertTrue("Persisted cache must be upgraded to schema v5", cacheFile.readText().contains("\"version\":5"))
+        } finally {
+            GttFleetAnalyzer.resetDepotsForTest()
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun scenario22_novaraCompoundNameDisambiguationAndNominatimReverseYardFallback() {
+        // 1. Compound OSM name mentioning both Tortona and Novara near Corso Novara 122 must map to Deposito Novara,
+        //    and adjacent Amiat context in display_name must not reject an explicit GTT depot (while pure Amiat is rejected).
+        val novaraSearchJson = """
+            [
+              {
+                "osm_type": "way",
+                "category": "landuse",
+                "type": "industrial",
+                "name": "Stabilimento GTT Tortona - Deposito Novara",
+                "display_name": "Stabilimento GTT Tortona - Deposito Novara, Corso Novara 122, vicino Amiat, Torino",
+                "extratags": {"operator": "GTT"},
+                "geojson": {
+                  "type": "Polygon",
+                  "coordinates": [[[7.6982, 45.0801],[7.6998, 45.0801],[7.6998, 45.0813],[7.6982, 45.0813],[7.6982, 45.0801]]]
+                }
+              },
+              {
+                "osm_type": "way",
+                "category": "landuse",
+                "type": "industrial",
+                "name": "Sede Amiat Novara",
+                "display_name": "Sede Amiat, Corso Novara, Torino",
+                "extratags": {"operator": "Amiat"},
+                "geojson": {
+                  "type": "Polygon",
+                  "coordinates": [[[7.7000, 45.0801],[7.7014, 45.0801],[7.7014, 45.0813],[7.7000, 45.0813],[7.7000, 45.0801]]]
+                }
+              }
+            ]
+        """.trimIndent()
+        val parsedNovara = GttDepotGeometryService.parseNominatimDepotsJson(novaraSearchJson)
+        assertEquals(
+            "Compound Tortona-Novara GTT depot near Corso Novara must resolve to Deposito Novara and reject pure Amiat",
+            listOf("Deposito Novara"),
+            parsedNovara.map { it.name },
+        )
+
+        // 2. When /search returns empty for Deposito Novara, service falls back to Nominatim /reverse at the yard coordinate
+        val tmpDir = java.nio.file.Files.createTempDirectory("tobus_depot_reverse").toFile()
+        try {
+            GttFleetAnalyzer.resetDepotsToDefault()
+            val cacheFile = java.io.File(tmpDir, "depots.json")
+            var reverseCalledForNovara = false
+            val mockClient = okhttp3.OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val req = chain.request()
+                    val url = req.url.toString()
+                    val (code, body) = when {
+                        url.contains("overpass-api.de") -> 502 to "<html>502</html>"
+                        url.contains("nominatim.example/search") -> 200 to "[]"
+                        url.contains("nominatim.example/reverse") && url.contains("lat=45.08070") -> {
+                            reverseCalledForNovara = true
+                            200 to """
+                                {
+                                  "osm_type": "way",
+                                  "category": "landuse",
+                                  "type": "industrial",
+                                  "name": "",
+                                  "display_name": "Corso Novara, 122, Regio Parco, Torino",
+                                  "extratags": {},
+                                  "geojson": {
+                                    "type": "Polygon",
+                                    "coordinates": [[[7.6982, 45.0801],[7.6998, 45.0801],[7.6998, 45.0813],[7.6982, 45.0813],[7.6982, 45.0801]]]
+                                  }
+                                }
+                            """.trimIndent()
+                        }
+                        url.contains("nominatim.example/reverse") -> {
+                            // Verify a residential polygon returned by /reverse is STILL strictly rejected
+                            200 to """
+                                {
+                                  "osm_type": "way",
+                                  "category": "building",
+                                  "type": "apartments",
+                                  "name": "Condominio",
+                                  "display_name": "Condominio, Torino",
+                                  "geojson": {
+                                    "type": "Polygon",
+                                    "coordinates": [[[7.6320, 45.0637],[7.6336, 45.0637],[7.6336, 45.0647],[7.6320, 45.0647],[7.6320, 45.0637]]]
+                                  }
+                                }
+                            """.trimIndent()
+                        }
+                        else -> 404 to "{}"
+                    }
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(code)
+                        .message("Mock")
+                        .header("Content-Type", "application/json")
+                        .body(with(okhttp3.ResponseBody.Companion) { body.toResponseBody(null) })
+                        .build()
+                }
+                .build()
+
+            val service = GttDepotGeometryService(
+                cacheFileProvider = { cacheFile },
+                httpClientProvider = { mockClient },
+                userAgent = "ToBusTest/1.0",
+                overpassEndpoints = listOf("https://overpass-api.de/api/interpreter"),
+                nominatimSearchUrl = "https://nominatim.example/search",
+                nominatimDelayMillis = 0L,
+            )
+            val loaded = kotlinx.coroutines.runBlocking { service.fetchOrLoadDepots() }
+            assertTrue("Should call Nominatim /reverse for unmatched Deposito Novara", reverseCalledForNovara)
+            assertEquals(
+                "Reverse fallback should recover unnamed industrial yard enclosing Novara seed while rejecting residential apartments",
+                listOf("Deposito Novara"),
+                loaded.map { it.name },
+            )
         } finally {
             GttFleetAnalyzer.resetDepotsForTest()
             tmpDir.deleteRecursively()
         }
     }
 }
+
 
 

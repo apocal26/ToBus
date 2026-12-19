@@ -248,8 +248,6 @@ internal class GttRealtimeHttpFeeds(
         val OVERPASS_ENDPOINTS = listOf(
             "https://overpass-api.de/api/interpreter",
             "https://maps.vk.com/osm/tools/overpass/api/interpreter",
-            "https://overpass.osm.jp/api/interpreter",
-            "https://overpass.private.coffee/api/interpreter",
         )
     }
 }

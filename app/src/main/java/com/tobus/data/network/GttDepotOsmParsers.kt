@@ -84,7 +84,13 @@ internal object GttDepotOsmParsers {
             keywords = listOf("novara", "regio parco"),
             lat = 45.0807,
             lon = 7.6990,
-            nominatimQueries = listOf("Deposito Novara Torino", "GTT Novara Torino", "Corso Novara 122 Torino"),
+            nominatimQueries = listOf(
+                "Deposito GTT Novara",
+                "Deposito Novara",
+                "Stabilimento GTT Tortona Deposito Novara",
+                "Corso Novara 122 Torino",
+                "Corso Novara 134 Torino",
+            ),
         ),
         CanonicalDepotSeed(
             displayName = "Deposito Fiochetto",
@@ -107,9 +113,9 @@ internal object GttDepotOsmParsers {
     )
 
     // Standard explicit node/way/relation Overpass query (universally compatible across Overpass versions;
-    // uses exact city-wide depot tags + compact per-depot bounding boxes with zero slow `around:` scans).
+    // uses fast exact city-wide index lookups + lean per-depot bounding boxes with zero slow `around:` scans).
     internal val OVERPASS_DEPOTS_QL: String = buildString {
-        append("[out:json][timeout:18];\n(\n")
+        append("[out:json][timeout:12];\n(\n")
         append("  way[\"landuse\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  relation[\"landuse\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  way[\"building\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
@@ -120,12 +126,8 @@ internal object GttDepotOsmParsers {
         append("  relation[\"industrial\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  way[\"railway\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  relation[\"railway\"=\"depot\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-        append("  way[\"depot\"~\"^(bus|tram|bus;tram|tram;bus|public_transport|trolleybus|yes)$\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-        append("  relation[\"depot\"~\"^(bus|tram|bus;tram|tram;bus|public_transport|trolleybus|yes)$\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  way[\"operator\"=\"GTT\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         append("  relation[\"operator\"=\"GTT\"]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-        append("  way[\"operator\"~\"^(G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti|GTT S\\\\.?p\\\\.?A\\\\.?)$\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
-        append("  relation[\"operator\"~\"^(G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti|GTT S\\\\.?p\\\\.?A\\\\.?)$\",i]($MIN_LAT,$MIN_LON,$MAX_LAT,$MAX_LON);\n")
         for (seed in CANONICAL_SEEDS) {
             val bb = seed.customBbox ?: run {
                 val s = String.format(Locale.US, "%.4f", seed.lat - seed.bboxLatHalfSpan)
@@ -134,20 +136,10 @@ internal object GttDepotOsmParsers {
                 val e = String.format(Locale.US, "%.4f", seed.lon + seed.bboxLonHalfSpan)
                 "$s,$w,$n,$e"
             }
-            append("  way[\"landuse\"~\"^(depot|industrial|railway|commercial)$\"]($bb);\n")
-            append("  relation[\"landuse\"~\"^(depot|industrial|railway|commercial)$\"]($bb);\n")
-            append("  way[\"building\"~\"^(depot|industrial|warehouse|transportation|service|roof|garage|garages)$\"]($bb);\n")
-            append("  relation[\"building\"~\"^(depot|industrial|warehouse|transportation|service|roof|garage|garages)$\"]($bb);\n")
-            append("  way[\"amenity\"~\"^(bus_station|parking)$\"]($bb);\n")
-            append("  relation[\"amenity\"~\"^(bus_station|parking)$\"]($bb);\n")
-            append("  way[\"railway\"~\"^(depot|yard)$\"]($bb);\n")
-            append("  relation[\"railway\"~\"^(depot|yard)$\"]($bb);\n")
-            append("  way[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|Autostazione|Autoparco|GTT|G\\\\.T\\\\.T\\\\.\",i]($bb);\n")
-            append("  relation[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|Autostazione|Autoparco|GTT|G\\\\.T\\\\.T\\\\.\",i]($bb);\n")
-            append("  way[\"operator\"~\"GTT|G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti\",i]($bb);\n")
-            append("  relation[\"operator\"~\"GTT|G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti\",i]($bb);\n")
-            append("  node[\"name\"~\"Deposito|Rimessa|Stabilimento|Comprensorio|Officin|Autostazione|Autoparco|GTT|G\\\\.T\\\\.T\\\\.\",i]($bb);\n")
-            append("  node[\"operator\"~\"GTT|G\\\\.T\\\\.T\\\\.|Gruppo Torinese Trasporti\",i]($bb);\n")
+            append("  way[\"landuse\"~\"^(depot|industrial|railway)$\"]($bb);\n")
+            append("  relation[\"landuse\"~\"^(depot|industrial|railway)$\"]($bb);\n")
+            append("  way[\"name\"~\"Deposito|Rimessa|Stabilimento|Autostazione|GTT\",i]($bb);\n")
+            append("  node[\"name\"~\"Deposito|Rimessa|Stabilimento|Autostazione|GTT\",i]($bb);\n")
         }
         append(");\nout tags geom;")
     }
@@ -359,63 +351,154 @@ internal object GttDepotOsmParsers {
     ): List<GttDepot> {
         val items = runCatching { MinimalJsonParser.parseArray(jsonText) }.getOrNull() ?: return emptyList()
         val candidates = mutableListOf<ParsedDepotCandidate>()
-
         for (item in items) {
             val obj = item as? Map<*, *> ?: continue
-            val osmType = obj.optString("osm_type", "").trim().lowercase(Locale.ROOT)
-            if (osmType != "way" && osmType != "relation") continue
+            parseNominatimSingleObject(
+                obj = obj,
+                expectedSeed = expectedSeed,
+                allowUnnamedYardContainingSeed = false,
+            )?.let { candidates.add(it) }
+        }
+        return deduplicateCandidates(candidates)
+    }
 
-            val category = obj.optString("category", "").trim().lowercase(Locale.ROOT)
-            val osmTagType = obj.optString("type", "").trim().lowercase(Locale.ROOT)
-            if (category in FORBIDDEN_NOMINATIM_CATEGORIES) continue
+    /**
+     * Parses a single OSM Nominatim `/reverse` GeoJSON response for a verified depot yard coordinate.
+     * Accepts only closed non-residential industrial/depot/parking polygons that strictly enclose
+     * [expectedSeed] and pass all negative filters (residential, rail, non-GTT operators).
+     */
+    fun parseNominatimReverseDepotJson(
+        jsonText: String,
+        expectedSeed: CanonicalDepotSeed,
+    ): GttDepot? {
+        val obj = runCatching { MinimalJsonParser.parseObject(jsonText) }.getOrNull() ?: return null
+        return parseNominatimSingleObject(
+            obj = obj,
+            expectedSeed = expectedSeed,
+            allowUnnamedYardContainingSeed = true,
+        )?.depot
+    }
 
-            val displayName = obj.optString("display_name", "").trim()
-            val displayLower = displayName.lowercase(Locale.ROOT)
-            if (FORBIDDEN_OPERATORS_OR_NAMES.any { displayLower.contains(it) }) continue
+    private fun parseNominatimSingleObject(
+        obj: Map<*, *>,
+        expectedSeed: CanonicalDepotSeed?,
+        allowUnnamedYardContainingSeed: Boolean,
+    ): ParsedDepotCandidate? {
+        val osmType = obj.optString("osm_type", "").trim().lowercase(Locale.ROOT)
+        if (osmType != "way" && osmType != "relation") return null
 
-            val geojson = obj["geojson"] as? Map<*, *> ?: continue
-            val ring = extractGeoJsonOuterRing(geojson) ?: continue
-            val geom = computePolygonMetrics(ring) ?: continue
-            if (geom.areaSqm < MIN_DEPOT_AREA_SQM || geom.areaSqm > MAX_DEPOT_AREA_SQM) continue
-            if (geom.centroidLat !in MIN_LAT..MAX_LAT || geom.centroidLon !in MIN_LON..MAX_LON) continue
+        val category = obj.optString("category", "").trim().lowercase(Locale.ROOT)
+        val osmTagType = obj.optString("type", "").trim().lowercase(Locale.ROOT)
+        if (category in FORBIDDEN_NOMINATIM_CATEGORIES) return null
 
-            if (expectedSeed != null) {
-                val distToSeed = GttFleetAnalyzer.haversineMeters(
-                    geom.centroidLat,
-                    geom.centroidLon,
-                    expectedSeed.lat,
-                    expectedSeed.lon,
-                )
-                if (distToSeed > CANONICAL_NAME_MAX_DIST_METERS) continue
-            }
+        val displayName = obj.optString("display_name", "").trim()
+        val displayLower = displayName.lowercase(Locale.ROOT)
+        val hasGttInDisplay = isExplicitGttText(displayLower)
+        if (hasForbiddenOperatorOrName(displayLower, allowSharedBlockAmiat = hasGttInDisplay)) return null
 
-            val mergedTags = LinkedHashMap<String, Any?>()
-            val extraTags = obj["extratags"] as? Map<*, *>
-            if (extraTags != null) {
-                for ((k, v) in extraTags) {
-                    val key = (k as? String)?.trim() ?: continue
-                    if (key.isNotEmpty() && v != null) {
-                        mergedTags[key] = v
-                    }
-                }
-            }
-            if (category.isNotEmpty() && osmTagType.isNotEmpty() && !mergedTags.containsKey(category)) {
-                mergedTags[category] = osmTagType
-            }
-            val rawName = obj.optString("name", "").trim()
-                .ifEmpty { displayName.substringBefore(',').trim() }
-            if (rawName.isNotEmpty() && !mergedTags.containsKey("name")) {
-                mergedTags["name"] = rawName
-            }
+        val geojson = obj["geojson"] as? Map<*, *> ?: return null
+        val ring = extractGeoJsonOuterRing(geojson) ?: return null
+        val geom = computePolygonMetrics(ring) ?: return null
+        if (geom.areaSqm < MIN_DEPOT_AREA_SQM || geom.areaSqm > MAX_DEPOT_AREA_SQM) return null
+        if (geom.centroidLat !in MIN_LAT..MAX_LAT || geom.centroidLon !in MIN_LON..MAX_LON) return null
 
-            val candidate = classifyAndValidateCandidate(mergedTags, ring, geom) ?: continue
-            if (expectedSeed != null && !candidate.canonicalName.equals(expectedSeed.displayName, ignoreCase = true)) {
-                continue
-            }
-            candidates.add(candidate)
+        if (expectedSeed != null) {
+            val distToSeed = GttFleetAnalyzer.haversineMeters(
+                geom.centroidLat,
+                geom.centroidLon,
+                expectedSeed.lat,
+                expectedSeed.lon,
+            )
+            if (distToSeed > CANONICAL_NAME_MAX_DIST_METERS) return null
         }
 
-        return deduplicateCandidates(candidates)
+        val mergedTags = LinkedHashMap<String, Any?>()
+        val extraTags = obj["extratags"] as? Map<*, *>
+        if (extraTags != null) {
+            for ((k, v) in extraTags) {
+                val key = (k as? String)?.trim() ?: continue
+                if (key.isNotEmpty() && v != null) {
+                    mergedTags[key] = v
+                }
+            }
+        }
+        if (category.isNotEmpty() && osmTagType.isNotEmpty() && !mergedTags.containsKey(category)) {
+            mergedTags[category] = osmTagType
+        }
+        val rawName = obj.optString("name", "").trim()
+            .ifEmpty { displayName.substringBefore(',').trim() }
+        if (rawName.isNotEmpty() && !mergedTags.containsKey("name")) {
+            mergedTags["name"] = rawName
+        }
+
+        val candidate = classifyAndValidateCandidate(mergedTags, ring, geom)
+        if (candidate != null) {
+            if (expectedSeed != null && !candidate.canonicalName.equals(expectedSeed.displayName, ignoreCase = true)) {
+                return null
+            }
+            return candidate
+        }
+
+        if (!allowUnnamedYardContainingSeed || expectedSeed == null) return null
+        if (!isPlausiblePoiContainerPolygon(mergedTags)) return null
+
+        val building = mergedTags.optString("building", "").trim().lowercase(Locale.ROOT)
+        val landuse = mergedTags.optString("landuse", "").trim().lowercase(Locale.ROOT)
+        val railway = mergedTags.optString("railway", "").trim().lowercase(Locale.ROOT)
+        val station = mergedTags.optString("station", "").trim().lowercase(Locale.ROOT)
+        val subway = mergedTags.optString("subway", "").trim().lowercase(Locale.ROOT)
+        val depotTag = mergedTags.optString("depot", "").trim().lowercase(Locale.ROOT)
+        val textBlob = listOf(
+            mergedTags.optString("name", ""),
+            mergedTags.optString("operator", ""),
+            mergedTags.optString("brand", ""),
+            mergedTags.optString("network", ""),
+        ).joinToString(" ").lowercase(Locale.ROOT)
+        if (building in FORBIDDEN_BUILDINGS || landuse in FORBIDDEN_LANDUSE) return null
+        if (railway == "station" || railway == "halt" || railway == "subway_entrance") return null
+        if (station == "subway" || subway == "yes") return null
+        if (hasForbiddenOperatorOrName(textBlob, allowSharedBlockAmiat = isExplicitGttText(textBlob))) return null
+        if (depotTag.isNotEmpty() && (
+                depotTag.contains("train") || depotTag.contains("rail") || depotTag.contains("subway") ||
+                    depotTag.contains("metro") || depotTag.contains("freight") || depotTag.contains("military")
+                )
+        ) {
+            return null
+        }
+
+        // Only accept an unnamed reverse-geocoded industrial/parking yard if it literally encloses our verified seed point.
+        val enclosesSeed = GttFleetAnalyzer.isPointInOrNearPolygon(
+            lat = expectedSeed.lat,
+            lon = expectedSeed.lon,
+            polygon = ring,
+            marginMeters = POI_NODE_POLYGON_MARGIN_METERS,
+        )
+        if (!enclosesSeed) return null
+
+        val boundingRadius = ring.maxOf { pt ->
+            GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, pt.lat, pt.lon)
+        }.coerceIn(35.0, 480.0)
+
+        return ParsedDepotCandidate(
+            canonicalName = expectedSeed.displayName,
+            isOuterLanduse = landuse.isNotEmpty() || building.isEmpty(),
+            hasExplicitGtt = isExplicitGttText(textBlob),
+            areaSqm = geom.areaSqm,
+            depot = GttDepot(
+                name = expectedSeed.displayName,
+                lat = geom.centroidLat,
+                lon = geom.centroidLon,
+                radiusMeters = boundingRadius,
+                polygon = ring,
+            ),
+        )
+    }
+
+    private fun hasForbiddenOperatorOrName(
+        textLower: String,
+        allowSharedBlockAmiat: Boolean,
+    ): Boolean = FORBIDDEN_OPERATORS_OR_NAMES.any { forbidden ->
+        textLower.contains(forbidden) && !(allowSharedBlockAmiat && forbidden == "amiat")
     }
 
     internal fun deduplicateCandidates(candidates: List<ParsedDepotCandidate>): List<GttDepot> {
@@ -493,7 +576,8 @@ internal object GttDepotOsmParsers {
         if (landuse in FORBIDDEN_LANDUSE) return null
         if (railway == "station" || railway == "halt" || railway == "subway_entrance") return null
         if (station == "subway" || subway == "yes") return null
-        if (FORBIDDEN_OPERATORS_OR_NAMES.any { fullTextBlob.contains(it) }) return null
+        val hasExplicitGttPrecheck = isExplicitGttText(fullTextBlob)
+        if (hasForbiddenOperatorOrName(fullTextBlob, allowSharedBlockAmiat = hasExplicitGttPrecheck)) return null
 
         val isBusOrTramDepotTag = depotTag.contains("bus") ||
             depotTag.contains("tram") ||
@@ -563,12 +647,16 @@ internal object GttDepotOsmParsers {
                 )
         if (!hasDepotTag) return null
 
-        // 3. Match to canonical Turin GTT depot
-        val matchedByName = CANONICAL_SEEDS.firstOrNull { seed ->
-            seed.keywords.any { kw -> nameLower.contains(kw) } &&
-                GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, seed.lat, seed.lon) <=
-                CANONICAL_NAME_MAX_DIST_METERS
-        }
+        // 3. Match to canonical Turin GTT depot (pick CLOSEST matching seed so compound names like
+        // "Stabilimento GTT Tortona - Deposito Novara" resolve to Novara rather than Tortona).
+        val matchedByName = CANONICAL_SEEDS
+            .mapNotNull { seed ->
+                if (!seed.keywords.any { kw -> nameLower.contains(kw) }) return@mapNotNull null
+                val dist = GttFleetAnalyzer.haversineMeters(geom.centroidLat, geom.centroidLon, seed.lat, seed.lon)
+                if (dist <= CANONICAL_NAME_MAX_DIST_METERS) seed to dist else null
+            }
+            .minByOrNull { it.second }
+            ?.first
 
         val matchedByProximity = if (matchedByName == null && (hasExplicitGtt || isExplicitDepotTag || amenity == "bus_station")) {
             val maxDist = if (!hasExplicitGtt) 600.0 else UNNAMED_DEPOT_MAX_DIST_METERS

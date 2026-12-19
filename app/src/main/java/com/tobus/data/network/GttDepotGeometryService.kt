@@ -47,9 +47,9 @@ internal class GttDepotGeometryService(
 
     private val fastOsmHttpClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         httpClientProvider().newBuilder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(18, TimeUnit.SECONDS)
-            .callTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .callTimeout(14, TimeUnit.SECONDS)
             .build()
     }
 
@@ -352,6 +352,8 @@ internal class GttDepotGeometryService(
         var requestCount = 0
         var rateLimitedOrBlocked = false
 
+        val reverseUrl = deriveNominatimReverseUrl(baseUrl)
+
         for (seed in seeds) {
             if (rateLimitedOrBlocked) break
             val seedKey = seed.displayName.lowercase()
@@ -404,6 +406,48 @@ internal class GttDepotGeometryService(
                     if (e.message?.contains("timeout", ignoreCase = true) == true) {
                         break
                     }
+                }
+            }
+
+            // If text search didn't match this depot (e.g. unnamed industrial yard or ambiguous Italian city name like "Novara"),
+            // query Nominatim /reverse at the verified yard coordinate to fetch its exact enclosing OSM polygon.
+            if (!rateLimitedOrBlocked && !matchedByKey.containsKey(seedKey) && reverseUrl != null) {
+                if (requestCount > 0 && nominatimDelayMillis > 0L) {
+                    delay(nominatimDelayMillis)
+                }
+                requestCount++
+                try {
+                    val latStr = String.format(java.util.Locale.US, "%.5f", seed.lat)
+                    val lonStr = String.format(java.util.Locale.US, "%.5f", seed.lon)
+                    val url = "$reverseUrl?lat=$latStr&lon=$lonStr&format=jsonv2&polygon_geojson=1&extratags=1&zoom=18"
+                    val req = Request.Builder()
+                        .url(url)
+                        .get()
+                        .header("User-Agent", "$userAgent (tobus.support@gmail.com)")
+                        .header("Accept", "application/json")
+                        .header("Accept-Language", "it")
+                        .build()
+
+                    fastOsmHttpClient.newCall(req).awaitResponse().use { resp ->
+                        if (resp.code == 429 || resp.code == 403) {
+                            endpointErrors.add("nominatim-rev HTTP ${resp.code}")
+                            onRateLimited()
+                            rateLimitedOrBlocked = true
+                            return@use
+                        }
+                        if (!resp.isSuccessful) {
+                            return@use
+                        }
+                        val body = resp.body?.string().orEmpty()
+                        val reverseDepot = GttDepotOsmParsers.parseNominatimReverseDepotJson(body, expectedSeed = seed)
+                        if (reverseDepot != null) {
+                            matchedByKey[seedKey] = reverseDepot
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.d(TAG, "Nominatim reverse skip (${seed.displayName}): ${e.message}")
                 }
             }
         }
@@ -509,7 +553,7 @@ internal class GttDepotGeometryService(
         internal const val CACHE_FILE_NAME = "gtt_depots_osm_v1.json"
         internal const val DEFAULT_NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
         private const val MIN_COMPATIBLE_CACHE_VERSION = 2
-        private const val CACHE_SCHEMA_VERSION = 4
+        private const val CACHE_SCHEMA_VERSION = 5
         private const val CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1000L
         private const val PARTIAL_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
         private const val BACKOFF_STEP_1_MS = 2L * 60L * 1000L
@@ -592,6 +636,14 @@ internal class GttDepotGeometryService(
             jsonText: String,
             expectedSeed: GttDepotOsmParsers.CanonicalDepotSeed? = null,
         ): List<GttDepot> = GttDepotOsmParsers.parseNominatimDepotsJson(jsonText, expectedSeed)
+
+        private fun deriveNominatimReverseUrl(searchUrl: String): String? {
+            val trimmed = searchUrl.trim().trimEnd('/')
+            return when {
+                trimmed.endsWith("/search") -> trimmed.removeSuffix("/search") + "/reverse"
+                else -> null
+            }
+        }
 
         private fun extractHost(url: String): String =
             url.substringAfter("://").substringBefore('/').ifBlank { url }
