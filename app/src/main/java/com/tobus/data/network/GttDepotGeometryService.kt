@@ -42,6 +42,7 @@ internal class GttDepotGeometryService(
     private val overpassEndpoints: List<String>,
     private val nominatimSearchUrl: String? = DEFAULT_NOMINATIM_SEARCH_URL,
     private val nominatimDelayMillis: Long = NOMINATIM_REQUEST_INTERVAL_MS,
+    private val bundledDepotsJsonProvider: (() -> String?)? = null,
 ) {
     private val fetchMutex = Mutex()
 
@@ -69,6 +70,12 @@ internal class GttDepotGeometryService(
     private var backoffUntilMillis: Long = 0L
 
     @Volatile
+    private var bundledCacheLoaded: Boolean = false
+
+    @Volatile
+    private var bundledDepotsCache: List<GttDepot> = emptyList()
+
+    @Volatile
     internal var lastDepotLoadSummary: String = "In attesa"
 
     /**
@@ -78,22 +85,28 @@ internal class GttDepotGeometryService(
     fun loadCachedDepotsFast(nowMillis: Long = System.currentTimeMillis()): List<GttDepot> {
         val inMem = memoryCache
         if (inMem.isNotEmpty()) return inMem
-        val parsed = readCacheFromDisk(nowMillis, allowExpired = true)
-        if (parsed != null && parsed.depots.isNotEmpty()) {
-            memoryCache = parsed.depots
-            memoryFetchedAtMillis = parsed.fetchedAtMillis
-            memoryCacheSchemaVersion = parsed.schemaVersion
-            GttFleetAnalyzer.updateResolvedDepots(parsed.depots)
-            lastDepotLoadSummary = formatDepotLoadSummary("Cache locale", parsed.depots)
-            return parsed.depots
+        val bundled = loadBundledDepots()
+        val parsedDisk = readCacheFromDisk(nowMillis, allowExpired = true)
+        val merged = mergeDepotsByCanonicalName(parsedDisk?.depots.orEmpty(), bundled)
+        if (merged.isNotEmpty()) {
+            val usedBundled = bundled.isNotEmpty() && (parsedDisk == null || merged.size > parsedDisk.depots.size)
+            memoryCache = merged
+            memoryFetchedAtMillis = parsedDisk?.fetchedAtMillis ?: nowMillis
+            memoryCacheSchemaVersion = parsedDisk?.schemaVersion ?: CACHE_SCHEMA_VERSION
+            GttFleetAnalyzer.updateResolvedDepots(merged)
+            lastDepotLoadSummary = formatDepotLoadSummary(
+                if (parsedDisk == null) "Poligoni integrati OSM" else if (usedBundled) "Cache + Integrati OSM" else "Cache locale",
+                merged,
+            )
+            return merged
         }
         return emptyList()
     }
 
     /**
-     * Ensures real OSM depot polygons are loaded from fresh disk cache, Overpass mirrors,
-     * and targeted OSM Nominatim GeoJSON gap-fill for any missing canonical Turin depots.
-     * Thread-safe with mutex deduplication and backoff.
+     * Ensures real OSM depot polygons are loaded from bundled app assets, fresh disk cache,
+     * Overpass mirrors, and targeted OSM Nominatim GeoJSON gap-fill for any missing canonical
+     * Turin depots. Thread-safe with mutex deduplication and backoff.
      */
     suspend fun fetchOrLoadDepots(
         forceRefresh: Boolean = false,
@@ -102,7 +115,7 @@ internal class GttDepotGeometryService(
         if (!forceRefresh &&
             memoryCache.isNotEmpty() &&
             memoryCacheSchemaVersion == CACHE_SCHEMA_VERSION &&
-            isCacheFresh(memoryCache, memoryFetchedAtMillis, nowMillis)
+            isSatisfiedWithoutNetwork(memoryCache, memoryFetchedAtMillis, nowMillis)
         ) {
             return@withContext memoryCache
         }
@@ -112,20 +125,36 @@ internal class GttDepotGeometryService(
             if (!forceRefresh &&
                 memoryCache.isNotEmpty() &&
                 memoryCacheSchemaVersion == CACHE_SCHEMA_VERSION &&
-                isCacheFresh(memoryCache, memoryFetchedAtMillis, now)
+                isSatisfiedWithoutNetwork(memoryCache, memoryFetchedAtMillis, now)
             ) {
                 return@withLock memoryCache
             }
 
+            val bundled = loadBundledDepots()
             if (!forceRefresh) {
                 val disk = readCacheFromDisk(now, allowExpired = false)
                 if (disk != null && disk.depots.isNotEmpty()) {
-                    memoryCache = disk.depots
+                    val merged = mergeDepotsByCanonicalName(disk.depots, bundled)
+                    val usedBundled = bundled.isNotEmpty() && merged.size > disk.depots.size
+                    memoryCache = merged
                     memoryFetchedAtMillis = disk.fetchedAtMillis
                     memoryCacheSchemaVersion = disk.schemaVersion
-                    GttFleetAnalyzer.updateResolvedDepots(disk.depots)
-                    lastDepotLoadSummary = formatDepotLoadSummary("Cache locale", disk.depots)
-                    return@withLock disk.depots
+                    GttFleetAnalyzer.updateResolvedDepots(merged)
+                    lastDepotLoadSummary = formatDepotLoadSummary(
+                        if (usedBundled) "Cache + Integrati OSM" else "Cache locale",
+                        merged,
+                    )
+                    return@withLock merged
+                }
+                if (bundled.isNotEmpty() && hasSufficientBundledDepots(bundled)) {
+                    val staleDisk = readCacheFromDisk(now, allowExpired = true)
+                    val merged = mergeDepotsByCanonicalName(staleDisk?.depots.orEmpty(), bundled)
+                    memoryCache = merged
+                    memoryFetchedAtMillis = now
+                    memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
+                    GttFleetAnalyzer.updateResolvedDepots(merged)
+                    lastDepotLoadSummary = formatDepotLoadSummary("Poligoni integrati OSM", merged)
+                    return@withLock merged
                 }
             }
 
@@ -154,7 +183,10 @@ internal class GttDepotGeometryService(
                 } else {
                     emptyList()
                 }
-                val fetched = mergeDepotsByCanonicalName(overpassDepots, gapFillDepots)
+                val fetched = mergeDepotsByCanonicalName(
+                    mergeDepotsByCanonicalName(overpassDepots, gapFillDepots),
+                    bundled,
+                )
                 val sourceLabel = if (gapFillDepots.isNotEmpty()) "OK via $host+Nominatim" else "OK via $host"
                 consecutiveFailures = 0
                 backoffUntilMillis = 0L
@@ -175,10 +207,13 @@ internal class GttDepotGeometryService(
                 return@withLock fetched
             }
 
-            val nominatimDepots = queryNominatimTurinDepots(
-                seeds = GttDepotOsmParsers.CANONICAL_SEEDS,
-                endpointErrors = endpointErrors,
-                onRateLimited = { hitRateLimitOrBlock = true },
+            val nominatimDepots = mergeDepotsByCanonicalName(
+                queryNominatimTurinDepots(
+                    seeds = GttDepotOsmParsers.CANONICAL_SEEDS,
+                    endpointErrors = endpointErrors,
+                    onRateLimited = { hitRateLimitOrBlock = true },
+                ),
+                bundled,
             )
             if (nominatimDepots.isNotEmpty()) {
                 consecutiveFailures = 0
@@ -213,15 +248,20 @@ internal class GttDepotGeometryService(
                 severity = DiagSeverity.WARN,
             )
 
-            // Fallback to expired/older-schema disk cache if all OSM endpoints are temporarily unreachable
+            // Fallback to expired/older-schema disk cache + bundled asset if all OSM endpoints are temporarily unreachable
             val staleDisk = readCacheFromDisk(now, allowExpired = true)
-            if (staleDisk != null && staleDisk.depots.isNotEmpty()) {
-                memoryCache = staleDisk.depots
-                memoryFetchedAtMillis = staleDisk.fetchedAtMillis
-                memoryCacheSchemaVersion = staleDisk.schemaVersion
-                GttFleetAnalyzer.updateResolvedDepots(staleDisk.depots)
-                lastDepotLoadSummary = "Cache prec. (${staleDisk.depots.size}) · rete KO"
-                return@withLock staleDisk.depots
+            val fallbackMerged = mergeDepotsByCanonicalName(staleDisk?.depots.orEmpty(), bundled)
+            if (fallbackMerged.isNotEmpty()) {
+                memoryCache = fallbackMerged
+                memoryFetchedAtMillis = staleDisk?.fetchedAtMillis ?: now
+                memoryCacheSchemaVersion = staleDisk?.schemaVersion ?: CACHE_SCHEMA_VERSION
+                GttFleetAnalyzer.updateResolvedDepots(fallbackMerged)
+                lastDepotLoadSummary = if (staleDisk != null) {
+                    "Cache prec. (${fallbackMerged.size}) · rete KO"
+                } else {
+                    formatDepotLoadSummary("Poligoni integrati OSM", fallbackMerged)
+                }
+                return@withLock fallbackMerged
             }
             memoryCache
         }
@@ -464,11 +504,48 @@ internal class GttDepotGeometryService(
         val depots: List<GttDepot>,
     )
 
+    private fun loadBundledDepots(): List<GttDepot> {
+        if (bundledCacheLoaded) return bundledDepotsCache
+        val provider = bundledDepotsJsonProvider ?: run {
+            bundledCacheLoaded = true
+            return emptyList()
+        }
+        val raw = runCatching { provider() }.getOrNull()
+        val parsed = if (!raw.isNullOrBlank()) {
+            parseDepotCacheJson(raw, nowMillis = 0L, allowExpired = true)?.depots.orEmpty()
+        } else {
+            emptyList()
+        }
+        bundledDepotsCache = parsed
+        bundledCacheLoaded = true
+        return parsed
+    }
+
+    private fun isSatisfiedWithoutNetwork(
+        depots: List<GttDepot>,
+        fetchedAtMillis: Long,
+        nowMillis: Long,
+    ): Boolean {
+        if (isCacheFresh(depots, fetchedAtMillis, nowMillis)) return true
+        val bundled = loadBundledDepots()
+        return bundled.isNotEmpty() && hasSufficientBundledDepots(bundled)
+    }
+
     private fun readCacheFromDisk(nowMillis: Long, allowExpired: Boolean): DiskDepotCache? {
         return runCatching {
             val file = cacheFileProvider()
             if (!file.exists() || file.length() <= 0L) return null
-            val root = MinimalJsonParser.parseObject(file.readText(Charsets.UTF_8)) ?: return null
+            parseDepotCacheJson(file.readText(Charsets.UTF_8), nowMillis, allowExpired)
+        }.getOrNull()
+    }
+
+    private fun parseDepotCacheJson(
+        rawJson: String,
+        nowMillis: Long,
+        allowExpired: Boolean,
+    ): DiskDepotCache? {
+        return runCatching {
+            val root = MinimalJsonParser.parseObject(rawJson) ?: return null
             val schemaVersion = root.optLong("version", 0L).toInt()
             if (schemaVersion !in MIN_COMPATIBLE_CACHE_VERSION..CACHE_SCHEMA_VERSION) return null
             val fetchedAt = root.optLong("fetchedAtMillis", 0L)
@@ -551,15 +628,25 @@ internal class GttDepotGeometryService(
     companion object {
         private const val TAG = "GttDepotGeometry"
         internal const val CACHE_FILE_NAME = "gtt_depots_osm_v1.json"
+        internal const val BUNDLED_ASSET_FILE_NAME = "gtt_depots_osm_bundled.json"
         internal const val DEFAULT_NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
         private const val MIN_COMPATIBLE_CACHE_VERSION = 2
         private const val CACHE_SCHEMA_VERSION = 5
+        private const val MIN_BUNDLED_SUFFICIENT_CORE_DEPOTS = 7
         private const val CACHE_TTL_MS = 30L * 24L * 60L * 60L * 1000L
         private const val PARTIAL_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
         private const val BACKOFF_STEP_1_MS = 2L * 60L * 1000L
         private const val BACKOFF_STEP_2_MS = 10L * 60L * 1000L
         private const val BACKOFF_MAX_MS = 30L * 60L * 1000L
         private const val NOMINATIM_REQUEST_INTERVAL_MS = 1_050L
+
+        internal fun hasSufficientBundledDepots(depots: List<GttDepot>): Boolean {
+            val coreNames = GttFleetAnalyzer.DEFAULT_TURIN_DEPOTS.map { it.name.trim().lowercase() }.toSet()
+            val matchedCore = depots.count {
+                it.hasVerifiedPolygon && it.name.trim().lowercase() in coreNames
+            }
+            return matchedCore >= MIN_BUNDLED_SUFFICIENT_CORE_DEPOTS
+        }
 
         internal fun findMissingCoreDepotSeeds(
             loadedDepots: List<GttDepot>,

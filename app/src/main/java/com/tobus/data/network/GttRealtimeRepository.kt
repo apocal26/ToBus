@@ -93,6 +93,13 @@ class GttRealtimeRepository private constructor(context: Context) {
             httpClientProvider = { routeHttpClient },
             userAgent = USER_AGENT,
             overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
+            bundledDepotsJsonProvider = {
+                runCatching {
+                    appContext.assets.open(GttDepotGeometryService.BUNDLED_ASSET_FILE_NAME)
+                        .bufferedReader(Charsets.UTF_8)
+                        .use { it.readText() }
+                }.getOrNull()
+            },
         )
     }
     internal val matoGraphQlClient: GttMatoGraphQlClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {

@@ -51,7 +51,7 @@ object GttFleetAnalyzer {
     val DEFAULT_TURIN_DEPOTS: List<GttDepot> = listOf(
         GttDepot("Deposito Gerbido", 45.0393, 7.5882, 200.0),    // Via Paolo Gorini 26
         GttDepot("Deposito San Paolo", 45.0642, 7.6328, 105.0),  // Corso Trapani 154 / Via Monginevro
-        GttDepot("Deposito Venaria", 45.1215, 7.6468, 150.0),    // Via Gaetano Amati 178, Venaria Reale
+        GttDepot("Deposito Venaria", 45.116444, 7.651136, 181.0), // Via Gaetano Amati / Strada Venaria
         GttDepot("Deposito Tortona", 45.0746, 7.7047, 105.0),    // Corso Tortona 53/55
         GttDepot("Deposito Nizza", 45.0445, 7.6651, 95.0),       // Corso Bramante 68
         GttDepot("Deposito Novara", 45.0807, 7.6990, 95.0),      // Corso Novara 122

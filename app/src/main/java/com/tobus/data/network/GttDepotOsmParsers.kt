@@ -59,8 +59,8 @@ internal object GttDepotOsmParsers {
         CanonicalDepotSeed(
             displayName = "Deposito Venaria",
             keywords = listOf("venaria", "amati", "altessano"),
-            lat = 45.1218,
-            lon = 7.6440,
+            lat = 45.116444,
+            lon = 7.651136,
             nominatimQueries = listOf("Deposito Venaria", "Stabilimento GTT Venaria", "Via Gaetano Amati Venaria Reale"),
             // Covers full Via Gaetano Amati / Rigola-Stadio / Strada Venaria depot corridor
             customBbox = "45.1130,7.6190,45.1370,7.6540",
