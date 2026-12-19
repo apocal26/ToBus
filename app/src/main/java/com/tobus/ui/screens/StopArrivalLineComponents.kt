@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalView
@@ -102,7 +103,9 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal object StopArrivalHapticGuard {
     private const val SUPPRESS_WINDOW_MS = 1_500L
@@ -384,6 +387,7 @@ internal fun StopArrivalLineCard(
                 val isOneShotActive = activeOneShot != null
                 var wasOneShotActive by remember(stop.stopId, lineCode) { mutableStateOf(isOneShotActive) }
                 val bellIconBounceScale = remember(stop.stopId, lineCode) { Animatable(1f) }
+                val bellIconRingDeg = remember(stop.stopId, lineCode) { Animatable(0f) }
                 LaunchedEffect(stop.stopId, lineCode, isOneShotActive, isReducedMotion) {
                     if (!wasOneShotActive && isOneShotActive) {
                         if (playHaptics && !StopArrivalHapticGuard.shouldSuppressToggleOnHaptic()) {
@@ -393,20 +397,45 @@ internal fun StopArrivalLineCard(
                             try {
                                 delay(60)
                                 bellIconBounceScale.snapTo(1f)
-                                bellIconBounceScale.animateTo(
-                                    targetValue = 1.26f,
-                                    animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
-                                )
-                                bellIconBounceScale.animateTo(
-                                    targetValue = 1f,
-                                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 540f),
-                                )
+                                bellIconRingDeg.snapTo(0f)
+                                coroutineScope {
+                                    launch {
+                                        bellIconBounceScale.animateTo(
+                                            targetValue = 1.26f,
+                                            animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
+                                        )
+                                        bellIconBounceScale.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = spring(dampingRatio = 0.45f, stiffness = 540f),
+                                        )
+                                    }
+                                    launch {
+                                        bellIconRingDeg.animateTo(
+                                            targetValue = 15f,
+                                            animationSpec = tween(durationMillis = 65, easing = FastOutSlowInEasing),
+                                        )
+                                        bellIconRingDeg.animateTo(
+                                            targetValue = -11f,
+                                            animationSpec = tween(durationMillis = 75, easing = FastOutSlowInEasing),
+                                        )
+                                        bellIconRingDeg.animateTo(
+                                            targetValue = 6f,
+                                            animationSpec = tween(durationMillis = 75, easing = FastOutSlowInEasing),
+                                        )
+                                        bellIconRingDeg.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing),
+                                        )
+                                    }
+                                }
                             } finally {
                                 bellIconBounceScale.snapTo(1f)
+                                bellIconRingDeg.snapTo(0f)
                             }
                         }
                     } else if (!isOneShotActive) {
                         bellIconBounceScale.snapTo(1f)
+                        bellIconRingDeg.snapTo(0f)
                     }
                     wasOneShotActive = isOneShotActive
                 }
@@ -482,6 +511,8 @@ internal fun StopArrivalLineCard(
                                             val s = bellIconBounceScale.value
                                             scaleX = s
                                             scaleY = s
+                                            rotationZ = bellIconRingDeg.value
+                                            transformOrigin = TransformOrigin(0.5f, 0.15f)
                                         },
                                 )
                                 if (bellStatusText != null) {

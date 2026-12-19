@@ -43,7 +43,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
@@ -100,7 +99,6 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import androidx.compose.ui.draw.clip
-import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
@@ -119,15 +117,12 @@ import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.animation.core.animateDpAsState
 import com.tobus.ui.expressive.ExpressiveLoadingCard
 import com.tobus.ui.expressive.ExpressiveMotion
-import com.tobus.ui.expressive.ExpressiveOrganicBadge
-import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.ui.theme.expressiveDirectionColors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -181,6 +176,9 @@ internal fun SelectedStopArrivalsCard(
     val displayStopName = remember(stop.name) { shortTurinPlaceName(stop.name) }
     val shortTerminus = remember(terminusName) { terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName) }
     val canOpenInMaps = remember(stop.lat, stop.lon) { hasValidStopCoordinates(stop.lat, stop.lon) }
+    val hasImminentArrival = remember(arrivals, nowMillis) {
+        arrivals.any { it.isRealtime && it.minutesUntil(nowMillis) <= 2 }
+    }
 
     // Group arrivals cleanly by line (tracked line first, then by earliest arrival)
     val groupedLines = remember(arrivals, selectedLine) {
@@ -291,6 +289,7 @@ internal fun SelectedStopArrivalsCard(
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
                 StopArrivalsCardHeader(
+                    stopKey = stop.stopId,
                     displayStopName = displayStopName,
                     displayCode = stop.displayCode,
                     shortTerminus = shortTerminus,
@@ -302,6 +301,7 @@ internal fun SelectedStopArrivalsCard(
                     },
                     isFavorite = isFavorite,
                     isLoading = isLoading,
+                    hasImminentArrival = hasImminentArrival,
                     canOpenInMaps = canOpenInMaps,
                     onOpenInMaps = {
                         if (playHeaderButtonHaptics) {
@@ -779,6 +779,7 @@ internal fun SelectedStopArrivalsCard(
 
 @Composable
 private fun StopArrivalsCardHeader(
+    stopKey: String,
     displayStopName: String,
     displayCode: String,
     shortTerminus: String?,
@@ -786,6 +787,7 @@ private fun StopArrivalsCardHeader(
     favoriteAccent: Color,
     isFavorite: Boolean,
     isLoading: Boolean,
+    hasImminentArrival: Boolean,
     canOpenInMaps: Boolean,
     onOpenInMaps: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -820,24 +822,7 @@ private fun StopArrivalsCardHeader(
     }
 
     val isExpressiveHeader = ToBusThemeTokens.isExpressive
-    val isDarkHeaderSurface = ToBusThemeTokens.isDarkSurface
     val headerColorScheme = MaterialTheme.colorScheme
-    val expressiveDirColors = remember(
-        isExpressiveHeader,
-        badgeAccent,
-        headerColorScheme.surfaceContainerLow,
-        isDarkHeaderSurface,
-    ) {
-        if (isExpressiveHeader) {
-            expressiveDirectionColors(
-                accent = badgeAccent,
-                surfaceBase = headerColorScheme.surfaceContainerLow,
-                isDarkSurface = isDarkHeaderSurface,
-            )
-        } else {
-            null
-        }
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -850,31 +835,15 @@ private fun StopArrivalsCardHeader(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.testTag("selected_stop_icon_badge")) {
-            if (isExpressiveHeader && expressiveDirColors != null) {
-                ExpressiveOrganicBadge(
-                    shape = ExpressiveSquircleShape,
-                    containerColor = expressiveDirColors.container,
-                    size = 40.dp,
-                    animateKey = displayCode,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Place,
-                        contentDescription = null,
-                        tint = expressiveDirColors.onContainer,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-            } else {
-                AccentIconBadge(
-                    icon = Icons.Rounded.Place,
-                    accent = badgeAccent,
-                    size = 38.dp,
-                    iconSize = 19.dp,
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(if (isExpressiveHeader) 8.dp else 10.dp))
+        InteractiveStopSignBadge(
+            badgeAccent = badgeAccent,
+            isFavorite = isFavorite,
+            isLoading = isLoading,
+            hasImminentArrival = hasImminentArrival,
+            stopKey = stopKey,
+            modifier = Modifier.testTag("selected_stop_icon_badge"),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(if (isExpressiveHeader) 8.dp else 7.dp),

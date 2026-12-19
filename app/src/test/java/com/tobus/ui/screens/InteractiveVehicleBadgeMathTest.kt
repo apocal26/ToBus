@@ -178,7 +178,29 @@ class InteractiveVehicleBadgeMathTest {
         )
         assertTrue(
             "Liquid Glass roof must clearly separate from dark obsidian pedestal",
-            liquidGlass.roofFront.luminance() - liquidGlass.pedestalContainer.luminance() >= 0.18f,
+            liquidGlass.roofFront.luminance() - liquidGlass.pedestalContainer.luminance() >= 0.36f,
+        )
+
+        val liquidGlassDarkBlue = resolveIsoVehiclePalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = Color(0xFF1D4ED8),
+            dirColors = null,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.MOVING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFFB703),
+            orangeInk = Color(0xFFFF7A00),
+            redInk = Color(0xFFEF4444),
+            isInDepot = false,
+        )
+        assertTrue(
+            "Liquid Glass roof (${liquidGlassDarkBlue.roofFront.luminance()}) must stay brightly legible even with dark blue accents",
+            liquidGlassDarkBlue.roofFront.luminance() - liquidGlassDarkBlue.pedestalContainer.luminance() >= 0.32f,
+        )
+        assertTrue(
+            "Liquid Glass nose (${liquidGlassDarkBlue.noseTop.luminance()}) must clearly separate from dark pedestal",
+            liquidGlassDarkBlue.noseTop.luminance() - liquidGlassDarkBlue.pedestalContainer.luminance() >= 0.16f,
         )
 
         val lightScheme = lightColorScheme()
@@ -313,5 +335,119 @@ class InteractiveVehicleBadgeMathTest {
 
         val (sNan, _) = insetSegment(Offset(0f, 0f), Offset(10f, 0f), insetPx = Float.NaN)
         assertEquals(0f, sNan.x, 0.001f)
+    }
+
+    @Test
+    fun depotShutterDropFraction_behavesPredictablyAndStaysNanSafe() {
+        // Out of depot: shutter stays completely retracted
+        assertEquals(0f, resolveDepotShutterDropFraction(isInDepot = false, shutterProgress = 1f, peekLift = 0f), 0.0001f)
+        assertEquals(0f, resolveDepotShutterDropFraction(isInDepot = false, shutterProgress = 1f, peekLift = 0.5f), 0.0001f)
+
+        // Resting in depot: covers ~24% of pedestal top
+        val rested = resolveDepotShutterDropFraction(isInDepot = true, shutterProgress = 1f, peekLift = 0f)
+        assertTrue("Rested shutter drop ($rested) should be around 0.24f", rested in 0.20f..0.28f)
+
+        // Tap peek lifts shutter noticeably (~12%)
+        val peeked = resolveDepotShutterDropFraction(isInDepot = true, shutterProgress = 1f, peekLift = 1f)
+        assertTrue("Peeked shutter ($peeked) must be clearly smaller than rested ($rested)", peeked < rested - 0.08f)
+        assertTrue("Peeked shutter ($peeked) should sit around 0.12f", peeked in 0.09f..0.15f)
+
+        // Extreme & non-finite inputs remain clamped within [0f..0.34f]
+        val extreme = resolveDepotShutterDropFraction(isInDepot = true, shutterProgress = 99f, peekLift = -5f)
+        assertTrue("Extreme input must stay clamped <= 0.34f, got $extreme", extreme in 0f..0.34f)
+        val nanProg = resolveDepotShutterDropFraction(isInDepot = true, shutterProgress = Float.NaN, peekLift = Float.POSITIVE_INFINITY)
+        assertTrue("NaN input must be finite and safe", nanProg.isFinite() && nanProg in 0f..0.34f)
+    }
+
+    @Test
+    fun depotPalettes_preserveClearContrastAndAttenuatedLightsAcrossAllThemes() {
+        val goldAccent = Color(0xFFF5C542)
+        val cyanAccent = Color(0xFF38BDF8)
+        val amberInk = Color(0xFFFFB703)
+        val orangeInk = Color(0xFFFF7A00)
+        val redInk = Color(0xFFEF4444)
+
+        val darkScheme = darkColorScheme()
+        val darkDir = expressiveDirectionColors(goldAccent, darkScheme.surfaceContainerLow, isDarkSurface = true)
+        val expressiveDarkDepot = resolveIsoVehiclePalette(
+            isExpressive = true,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = darkDir,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.IN_DEPOT,
+            showCrowdedAccent = false,
+            amberInk = amberInk,
+            orangeInk = orangeInk,
+            redInk = redInk,
+            isInDepot = true,
+        )
+        assertTrue(
+            "Expressive Dark depot headlights must stay softly dimmed (<= 0.35f), got ${expressiveDarkDepot.headlightBaseAlpha}",
+            expressiveDarkDepot.headlightBaseAlpha <= 0.35f,
+        )
+        assertTrue(
+            "Expressive Dark depot roof (${expressiveDarkDepot.roofFront.luminance()}) must stand out from pedestal (${expressiveDarkDepot.pedestalContainer.luminance()})",
+            expressiveDarkDepot.roofFront.luminance() - expressiveDarkDepot.pedestalContainer.luminance() >= 0.32f,
+        )
+        assertTrue(
+            "Expressive Dark depot roof (${expressiveDarkDepot.roofFront.luminance()}) must contrast sharply against shutter (${expressiveDarkDepot.depotShutterFill.luminance()})",
+            expressiveDarkDepot.roofFront.luminance() - expressiveDarkDepot.depotShutterFill.luminance() >= 0.35f,
+        )
+        assertTrue(
+            "Expressive Dark depot LED display should be dimmed vs vivid accent",
+            expressiveDarkDepot.ledDisplay != goldAccent,
+        )
+
+        val liquidGlassDepot = resolveIsoVehiclePalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = cyanAccent,
+            dirColors = null,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.IN_DEPOT,
+            showCrowdedAccent = false,
+            amberInk = amberInk,
+            orangeInk = orangeInk,
+            redInk = redInk,
+            isInDepot = true,
+        )
+        assertTrue(
+            "Liquid Glass depot headlights must stay softly dimmed (<= 0.35f)",
+            liquidGlassDepot.headlightBaseAlpha <= 0.35f,
+        )
+        assertEquals(
+            "Liquid Glass depot pedestal rim must use warm amber accent",
+            amberInk,
+            liquidGlassDepot.pedestalBorder,
+        )
+        assertTrue(
+            "Liquid Glass depot roof (${liquidGlassDepot.roofFront.luminance()}) must contrast clearly against shutter (${liquidGlassDepot.depotShutterFill.luminance()})",
+            liquidGlassDepot.roofFront.luminance() - liquidGlassDepot.depotShutterFill.luminance() >= 0.22f,
+        )
+
+        val lightScheme = lightColorScheme()
+        val lightDir = expressiveDirectionColors(goldAccent, lightScheme.surfaceContainerLow, isDarkSurface = false)
+        val expressiveLightDepot = resolveIsoVehiclePalette(
+            isExpressive = true,
+            isDarkSurface = false,
+            badgeAccent = goldAccent,
+            dirColors = lightDir,
+            colorScheme = lightScheme,
+            motionState = VehicleBadgeMotionState.IN_DEPOT,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFD97706),
+            orangeInk = Color(0xFFEA580C),
+            redInk = Color(0xFFDC2626),
+            isInDepot = true,
+        )
+        assertTrue(
+            "Expressive Light depot headlights must stay softly dimmed (<= 0.35f)",
+            expressiveLightDepot.headlightBaseAlpha <= 0.35f,
+        )
+        assertTrue(
+            "Expressive Light depot shutter (${expressiveLightDepot.depotShutterFill.luminance()}) must contrast cleanly against light roof (${expressiveLightDepot.roofFront.luminance()})",
+            expressiveLightDepot.roofFront.luminance() - expressiveLightDepot.depotShutterFill.luminance() >= 0.50f,
+        )
     }
 }
