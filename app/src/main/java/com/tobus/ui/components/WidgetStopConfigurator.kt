@@ -1,6 +1,15 @@
 package com.tobus.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,6 +78,8 @@ import com.tobus.data.model.WidgetStopConfig
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.GlassCircleIconButton
+import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.icons.ToBusIcons
@@ -301,10 +312,12 @@ fun WidgetStopConfigurator(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val isExpressiveHeader = ToBusThemeTokens.isExpressive
+                val headerScheme = MaterialTheme.colorScheme
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = secondaryAccent.copy(alpha = 0.14f),
-                    border = BorderStroke(0.75.dp, secondaryAccent.copy(alpha = 0.42f)),
+                    color = if (isExpressiveHeader) headerScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f),
+                    border = if (isExpressiveHeader) null else BorderStroke(0.75.dp, secondaryAccent.copy(alpha = 0.42f)),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
@@ -314,13 +327,13 @@ fun WidgetStopConfigurator(
                         Icon(
                             imageVector = Icons.Rounded.Place,
                             contentDescription = null,
-                            tint = secondaryAccent,
+                            tint = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
                             text = tr("Widget Fermate", "Stops Widget"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = secondaryAccent,
+                            color = if (isExpressiveHeader) headerScheme.onSecondaryContainer else secondaryAccent,
                         )
                     }
                 }
@@ -479,7 +492,14 @@ fun WidgetStopConfigurator(
                         tagPrefix = "widget_stop_line_mode",
                     )
 
-                    AnimatedVisibility(visible = filterMode == StopWidgetLineFilterMode.ALL_LINES) {
+                    val isReducedMotion = LocalToBusReducedMotion.current
+                    val isExpressiveLines = ToBusThemeTokens.isExpressive
+                    val linesScheme = MaterialTheme.colorScheme
+                    AnimatedVisibility(
+                        visible = filterMode == StopWidgetLineFilterMode.ALL_LINES,
+                        enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                        exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                    ) {
                         Text(
                             text = tr(
                                 "Mostra tutti i mezzi in arrivo alla fermata, ordinati per prossimo passaggio.",
@@ -490,7 +510,11 @@ fun WidgetStopConfigurator(
                         )
                     }
 
-                    AnimatedVisibility(visible = filterMode == StopWidgetLineFilterMode.SELECTED_LINES) {
+                    AnimatedVisibility(
+                        visible = filterMode == StopWidgetLineFilterMode.SELECTED_LINES,
+                        enter = if (isReducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                        exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+                    ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -522,7 +546,7 @@ fun WidgetStopConfigurator(
                                     color = TextSubtitle,
                                 )
                             } else {
-                                // Quick helper row when multiple lines serve this stop
+                                // Quick helper row when multiple lines serve this stop (48.dp outer touch targets)
                                 val favoriteLinesAtStop = remember(availableLines, favoriteLineSet) {
                                     availableLines.filter { it in favoriteLineSet }.toSet()
                                 }
@@ -535,43 +559,62 @@ fun WidgetStopConfigurator(
                                         if (favoriteLinesAtStop.isNotEmpty()) {
                                             val favBtnInt = remember { MutableInteractionSource() }
                                             val amberInk = ToBusThemeTokens.amberInk
-                                            Surface(
+                                            Box(
                                                 modifier = Modifier
-                                                    .heightIn(min = 36.dp)
-                                                    .glassInteractive(favBtnInt) {
+                                                    .heightIn(min = 48.dp)
+                                                    .glassInteractive(
+                                                        interactionSource = favBtnInt,
+                                                        hapticKind = LightHapticKind.TOGGLE_ON,
+                                                    ) {
                                                         selectedLines = favoriteLinesAtStop
                                                     }
                                                     .testTag("widget_stop_select_favorites_btn"),
-                                                shape = RoundedCornerShape(999.dp),
-                                                color = amberInk.copy(alpha = 0.14f),
-                                                border = BorderStroke(0.75.dp, amberInk.copy(alpha = 0.40f)),
+                                                contentAlignment = Alignment.Center,
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                Surface(
+                                                    modifier = Modifier.heightIn(min = 36.dp),
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = if (isExpressiveLines) {
+                                                        linesScheme.primaryContainer
+                                                    } else {
+                                                        amberInk.copy(alpha = 0.14f)
+                                                    },
+                                                    border = if (isExpressiveLines) {
+                                                        null
+                                                    } else {
+                                                        BorderStroke(0.75.dp, amberInk.copy(alpha = 0.40f))
+                                                    },
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Star,
-                                                        contentDescription = null,
-                                                        tint = amberInk,
-                                                        modifier = Modifier.size(13.dp),
-                                                    )
-                                                    Text(
-                                                        text = tr("Solo preferite", "Favorites only"),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = TextPrimary,
-                                                    )
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Star,
+                                                            contentDescription = null,
+                                                            tint = if (isExpressiveLines) linesScheme.onPrimaryContainer else amberInk,
+                                                            modifier = Modifier.size(13.dp),
+                                                        )
+                                                        Text(
+                                                            text = tr("Solo preferite", "Favorites only"),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (isExpressiveLines) linesScheme.onPrimaryContainer else TextPrimary,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
 
                                         val allSelected = selectedLines.size == availableLines.size
                                         val toggleAllInt = remember { MutableInteractionSource() }
-                                        Surface(
+                                        Box(
                                             modifier = Modifier
-                                                .heightIn(min = 36.dp)
-                                                .glassInteractive(toggleAllInt) {
+                                                .heightIn(min = 48.dp)
+                                                .glassInteractive(
+                                                    interactionSource = toggleAllInt,
+                                                    hapticKind = if (allSelected) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
+                                                ) {
                                                     selectedLines = if (allSelected) {
                                                         emptySet()
                                                     } else {
@@ -579,23 +622,28 @@ fun WidgetStopConfigurator(
                                                     }
                                                 }
                                                 .testTag("widget_stop_toggle_all_lines_btn"),
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = GlassPillFill,
-                                            border = BorderStroke(0.75.dp, GlassPillBorder),
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            Box(
-                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                                contentAlignment = Alignment.Center,
+                                            Surface(
+                                                modifier = Modifier.heightIn(min = 36.dp),
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = if (isExpressiveLines) linesScheme.surfaceContainerHighest else GlassPillFill,
+                                                border = if (isExpressiveLines) null else BorderStroke(0.75.dp, GlassPillBorder),
                                             ) {
-                                                Text(
-                                                    text = if (allSelected) {
-                                                        tr("Deseleziona tutte", "Clear all")
-                                                    } else {
-                                                        tr("Seleziona tutte", "Select all")
-                                                    },
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = TextSubtitle,
-                                                )
+                                                Box(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        text = if (allSelected) {
+                                                            tr("Deseleziona tutte", "Clear all")
+                                                        } else {
+                                                            tr("Seleziona tutte", "Select all")
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = TextSubtitle,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -610,11 +658,33 @@ fun WidgetStopConfigurator(
                                     availableLines.forEach { lineCode ->
                                         val isChecked = lineCode in selectedLines
                                         val isFav = lineCode in favoriteLineSet
-                                        val chipInt = remember { MutableInteractionSource() }
+                                        val chipInt = remember(lineCode) { MutableInteractionSource() }
+                                        val chipFill by animateColorAsState(
+                                            targetValue = when {
+                                                isExpressiveLines && isChecked -> linesScheme.secondaryContainer
+                                                isExpressiveLines -> linesScheme.surfaceContainerHigh
+                                                isChecked -> primaryAccent.copy(alpha = 0.22f)
+                                                else -> GlassRowFill
+                                            },
+                                            animationSpec = if (isReducedMotion) snap() else tween(160),
+                                            label = "widget_stop_line_bg_$lineCode",
+                                        )
+                                        val chipFg by animateColorAsState(
+                                            targetValue = when {
+                                                isExpressiveLines && isChecked -> linesScheme.onSecondaryContainer
+                                                isChecked -> TextPrimary
+                                                else -> TextSubtitle
+                                            },
+                                            animationSpec = if (isReducedMotion) snap() else tween(160),
+                                            label = "widget_stop_line_fg_$lineCode",
+                                        )
                                         Surface(
                                             modifier = Modifier
                                                 .heightIn(min = 48.dp)
-                                                .glassInteractive(chipInt) {
+                                                .glassInteractive(
+                                                    interactionSource = chipInt,
+                                                    hapticKind = if (isChecked) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
+                                                ) {
                                                     selectedLines = if (isChecked) {
                                                         selectedLines - lineCode
                                                     } else {
@@ -622,16 +692,16 @@ fun WidgetStopConfigurator(
                                                     }
                                                 }
                                                 .testTag("widget_stop_line_chip_$lineCode"),
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = if (isChecked) {
-                                                primaryAccent.copy(alpha = 0.22f)
+                                            shape = RoundedCornerShape(if (isExpressiveLines) 18.dp else 14.dp),
+                                            color = chipFill,
+                                            border = if (isExpressiveLines) {
+                                                null
                                             } else {
-                                                GlassRowFill
+                                                BorderStroke(
+                                                    width = if (isChecked) 1.25.dp else 0.75.dp,
+                                                    color = if (isChecked) primaryAccent.copy(alpha = 0.80f) else GlassRowBorder,
+                                                )
                                             },
-                                            border = BorderStroke(
-                                                width = if (isChecked) 1.25.dp else 0.75.dp,
-                                                color = if (isChecked) primaryAccent.copy(alpha = 0.80f) else GlassRowBorder,
-                                            ),
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -642,20 +712,24 @@ fun WidgetStopConfigurator(
                                                     Icon(
                                                         imageVector = Icons.Rounded.Star,
                                                         contentDescription = null,
-                                                        tint = ToBusThemeTokens.amberInk,
+                                                        tint = if (isExpressiveLines && isChecked) {
+                                                            linesScheme.onSecondaryContainer
+                                                        } else {
+                                                            ToBusThemeTokens.amberInk
+                                                        },
                                                         modifier = Modifier.size(14.dp),
                                                     )
                                                 }
                                                 Text(
                                                     text = lineCode,
                                                     style = MaterialTheme.typography.titleSmall,
-                                                    color = if (isChecked) TextPrimary else TextSubtitle,
+                                                    color = chipFg,
                                                 )
                                                 if (isChecked) {
                                                     Icon(
                                                         imageVector = Icons.Rounded.Check,
                                                         contentDescription = null,
-                                                        tint = primaryAccent,
+                                                        tint = if (isExpressiveLines) linesScheme.onSecondaryContainer else primaryAccent,
                                                         modifier = Modifier.size(16.dp),
                                                     )
                                                 }
@@ -713,7 +787,10 @@ fun WidgetStopConfigurator(
                 .alpha(if (isLineSelectionValid) 1f else 0.45f)
                 .then(
                     if (isLineSelectionValid) {
-                        Modifier.glassInteractive(confirmInt) {
+                        Modifier.glassInteractive(
+                            interactionSource = confirmInt,
+                            hapticKind = LightHapticKind.SUCCESS,
+                        ) {
                             onConfirm(
                                 WidgetStopConfig(
                                     stopId = selectedStopId,
@@ -728,7 +805,7 @@ fun WidgetStopConfigurator(
                 .testTag("widget_stop_config_confirm_button"),
             shape = RoundedCornerShape(999.dp),
             color = ctaBg,
-            border = if (isExpressiveCta) null else BorderStroke(1.dp, Color(0x45FFFFFF)),
+            border = if (isExpressiveCta) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.27f)),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -766,17 +843,55 @@ private fun StopOptionRow(
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val rowBg by animateColorAsState(
+        targetValue = when {
+            isExpressive && isSelected -> cs.secondaryContainer
+            isExpressive -> cs.surfaceContainerHigh
+            isSelected -> GlassRowActiveFill
+            else -> GlassRowFill
+        },
+        animationSpec = if (isReducedMotion) snap() else tween(170),
+        label = "stop_option_bg",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isExpressive && isSelected) cs.onSecondaryContainer else TextPrimary,
+        animationSpec = if (isReducedMotion) snap() else tween(170),
+        label = "stop_option_title",
+    )
+    val subtitleColor by animateColorAsState(
+        targetValue = if (isExpressive && isSelected) cs.onSecondaryContainer.copy(alpha = 0.78f) else TextSubtitle,
+        animationSpec = if (isReducedMotion) snap() else tween(170),
+        label = "stop_option_subtitle",
+    )
+    val badgeBg = when {
+        isExpressive && isSelected -> cs.onSecondaryContainer.copy(alpha = 0.14f)
+        isExpressive -> cs.surfaceContainerHighest
+        isSelected -> accent.copy(alpha = 0.22f)
+        else -> GlassPillFill
+    }
+    val badgeFg = when {
+        isExpressive && isSelected -> cs.onSecondaryContainer
+        isSelected -> accent
+        else -> TextSubtitle
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 58.dp)
             .glassInteractive(interaction, onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) GlassRowActiveFill else GlassRowFill,
-        border = BorderStroke(
-            width = if (isSelected) 1.2.dp else 0.75.dp,
-            color = if (isSelected) accent.copy(alpha = 0.75f) else GlassRowBorder,
-        ),
+        shape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp),
+        color = rowBg,
+        border = if (isExpressive) {
+            null
+        } else {
+            BorderStroke(
+                width = if (isSelected) 1.2.dp else 0.75.dp,
+                color = if (isSelected) accent.copy(alpha = 0.75f) else GlassRowBorder,
+            )
+        },
     ) {
         Row(
             modifier = Modifier
@@ -788,21 +903,24 @@ private fun StopOptionRow(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .background(
-                        if (isSelected) accent.copy(alpha = 0.22f) else GlassPillFill,
-                        CircleShape,
-                    )
-                    .border(
-                        width = 0.75.dp,
-                        color = if (isSelected) accent.copy(alpha = 0.55f) else GlassPillBorder,
-                        shape = CircleShape,
+                    .background(badgeBg, CircleShape)
+                    .then(
+                        if (isExpressive) {
+                            Modifier
+                        } else {
+                            Modifier.border(
+                                width = 0.75.dp,
+                                color = if (isSelected) accent.copy(alpha = 0.55f) else GlassPillBorder,
+                                shape = CircleShape,
+                            )
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (isCycleAll) ToBusIcons.AutoAwesome else Icons.Rounded.Star,
                     contentDescription = null,
-                    tint = if (isSelected) accent else TextSubtitle,
+                    tint = badgeFg,
                     modifier = Modifier.size(17.dp),
                 )
             }
@@ -811,14 +929,14 @@ private fun StopOptionRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSubtitle,
+                    color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -828,7 +946,7 @@ private fun StopOptionRow(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = accent,
+                    tint = badgeFg,
                     modifier = Modifier.size(19.dp),
                 )
             }
@@ -857,11 +975,13 @@ private fun EmptyFavoritesStopPickerCard(
         }
     }
 
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = GlassRowFill,
-        border = BorderStroke(0.75.dp, GlassRowBorder),
+        shape = RoundedCornerShape(if (isExpressive) 22.dp else 18.dp),
+        color = if (isExpressive) cs.surfaceContainerHigh else GlassRowFill,
+        border = if (isExpressive) null else BorderStroke(0.75.dp, GlassRowBorder),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -892,12 +1012,15 @@ private fun EmptyFavoritesStopPickerCard(
             )
 
             if (canQuickAdd && candidates.isNotEmpty()) {
+                val inputShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .background(GlassPillFill, RoundedCornerShape(14.dp))
-                        .border(0.75.dp, GlassPillBorder, RoundedCornerShape(14.dp))
+                        .background(if (isExpressive) cs.surfaceContainerLowest else GlassPillFill, inputShape)
+                        .then(
+                            if (isExpressive) Modifier else Modifier.border(0.75.dp, GlassPillBorder, inputShape),
+                        )
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -932,16 +1055,19 @@ private fun EmptyFavoritesStopPickerCard(
                 if (filtered.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         filtered.forEach { entry ->
-                            val addInt = remember { MutableInteractionSource() }
+                            val addInt = remember(entry.stopId) { MutableInteractionSource() }
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
-                                    .glassInteractive(addInt) { onQuickAddStop(entry) }
+                                    .glassInteractive(
+                                        interactionSource = addInt,
+                                        hapticKind = LightHapticKind.FAVORITE_ADD,
+                                    ) { onQuickAddStop(entry) }
                                     .testTag("widget_stop_quick_add_${entry.stopId}"),
-                                shape = RoundedCornerShape(12.dp),
-                                color = GlassPillFill,
-                                border = BorderStroke(0.75.dp, accent.copy(alpha = 0.35f)),
+                                shape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp),
+                                color = if (isExpressive) cs.secondaryContainer else GlassPillFill,
+                                border = if (isExpressive) null else BorderStroke(0.75.dp, accent.copy(alpha = 0.35f)),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -952,7 +1078,7 @@ private fun EmptyFavoritesStopPickerCard(
                                         Text(
                                             text = shortTurinPlaceName(entry.name),
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = TextPrimary,
+                                            color = if (isExpressive) cs.onSecondaryContainer else TextPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -961,7 +1087,7 @@ private fun EmptyFavoritesStopPickerCard(
                                             text = "#${entry.stopCode.ifBlank { entry.stopId }}" +
                                                 if (lineHint.isNotBlank()) " · $lineHint" else "",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = TextSubtitle,
+                                            color = if (isExpressive) cs.onSecondaryContainer.copy(alpha = 0.78f) else TextSubtitle,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -969,7 +1095,7 @@ private fun EmptyFavoritesStopPickerCard(
                                     Icon(
                                         imageVector = Icons.Rounded.Add,
                                         contentDescription = tr("Aggiungi fermata", "Add stop"),
-                                        tint = accent,
+                                        tint = if (isExpressive) cs.onSecondaryContainer else accent,
                                         modifier = Modifier.size(19.dp),
                                     )
                                 }

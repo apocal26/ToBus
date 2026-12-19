@@ -294,4 +294,98 @@ class DynamicIslandMorphTest {
         assertFalse("Popup must collapse after downward swipe", isExpanded)
         assertFalse("Expanded content must unmount after collapse settles", keepMounted)
     }
+
+    @Test
+    fun tabletFloatingCard_resistsUpAndLeft_andDismissesOnRightOrDownFlick() {
+        var isExpanded by mutableStateOf(true)
+        var dismissCount = 0
+        var settled = false
+
+        composeRule.setContent {
+            DynamicIslandMorphContainer(
+                isExpanded = isExpanded,
+                keepExpandedContentMounted = true,
+                accentTint = null,
+                isLightBasemap = false,
+                maxAvailableHeight = 800.dp,
+                onCollapseSettled = {
+                    if (!isExpanded) settled = true
+                },
+                dockWidth = 136.dp,
+                dockHeight = 46.dp,
+                expandedHorizontalPadding = 0.dp,
+                expandedMaxWidth = 408.dp,
+                horizontalAnchor = androidx.compose.ui.Alignment.End,
+                hideShellWhenCollapsed = true,
+                animateInitialExpand = true,
+                allowEndEdgeDismiss = true,
+                onSwipeDismiss = {
+                    dismissCount++
+                    isExpanded = false
+                },
+                dockContent = null,
+                expandedContent = {
+                    Box(Modifier.fillMaxWidth().height(300.dp))
+                },
+                modifier = Modifier.testTag("tablet_morph_shell"),
+            )
+        }
+
+        composeRule.waitForIdle()
+
+        // 1. Upward pull on tablet handle must resist and NOT dismiss
+        composeRule.onNodeWithTag("tablet_morph_shell").performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, 18f),
+                end = Offset(width * 0.5f, -150f),
+                durationMillis = 220L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Upward pull on tablet card must not dismiss", 0, dismissCount)
+        assertTrue("Tablet card must stay expanded after upward pull", isExpanded)
+
+        // 2. Leftward (inward toward map) pull on tablet handle must resist and NOT dismiss
+        composeRule.onNodeWithTag("tablet_morph_shell").performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, 18f),
+                end = Offset(width * 0.5f - 180f, 18f),
+                durationMillis = 220L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Leftward pull on tablet card must not dismiss", 0, dismissCount)
+        assertTrue("Tablet card must stay expanded after leftward pull", isExpanded)
+
+        // 3. Rightward flick toward right edge must dismiss cleanly
+        composeRule.onNodeWithTag("tablet_morph_shell").performTouchInput {
+            swipe(
+                start = Offset(width * 0.35f, 18f),
+                end = Offset(width * 0.35f + 300f, 24f),
+                durationMillis = 200L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Rightward flick on tablet card must dismiss once", 1, dismissCount)
+        assertFalse("Tablet card must collapse after rightward flick", isExpanded)
+        assertTrue("Tablet card should settle cleanly after rightward flick", settled)
+
+        // 4. Re-open and dismiss with downward flick
+        composeRule.runOnIdle {
+            settled = false
+            isExpanded = true
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tablet_morph_shell").performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, 18f),
+                end = Offset(width * 0.5f, 280f),
+                durationMillis = 200L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Downward flick on tablet card must dismiss again", 2, dismissCount)
+        assertFalse("Tablet card must collapse after downward flick", isExpanded)
+        assertTrue("Tablet card should settle cleanly after downward flick", settled)
+    }
 }

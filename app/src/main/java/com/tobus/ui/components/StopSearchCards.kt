@@ -1,11 +1,17 @@
 package com.tobus.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +39,7 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -498,16 +505,37 @@ internal fun StopHubAccordionCard(
     var selectedHubLine by remember(hub.groupKey) { mutableStateOf<String?>(null) }
     var hasToggled by remember(hub.groupKey) { mutableStateOf(false) }
 
-    val cardFill = when {
+    val targetCardFill = when {
         isExpanded -> styleCache.hubCardExpandedFill
         hub.hasActiveLine || hub.hasQueryLineMatch -> styleCache.hubCardHighlightFill
         else -> styleCache.hubCardFill
     }
-    val cardBorder = when {
+    val targetCardBorder = when {
         isExpanded -> accentTint.copy(alpha = 0.50f)
         hub.hasQueryLineMatch -> secondaryAccent.copy(alpha = 0.44f)
         hub.hasActiveLine -> primaryAccent.copy(alpha = 0.36f)
         else -> styleCache.hubCardBorderIdle
+    }
+    val shouldAnimateCard = hasToggled && !styleCache.isReducedMotion
+    val cardFill = if (shouldAnimateCard) {
+        val animFill by animateColorAsState(
+            targetValue = targetCardFill,
+            animationSpec = tween(durationMillis = 190),
+            label = "hub_card_fill",
+        )
+        animFill
+    } else {
+        targetCardFill
+    }
+    val cardBorder = if (shouldAnimateCard) {
+        val animBorder by animateColorAsState(
+            targetValue = targetCardBorder,
+            animationSpec = tween(durationMillis = 190),
+            label = "hub_card_border",
+        )
+        animBorder
+    } else {
+        targetCardBorder
     }
 
     val titleAnnotated = remember(hub.displayName, highlightTokens, secondaryAccent) {
@@ -534,7 +562,10 @@ internal fun StopHubAccordionCard(
                     interactionSource = null,
                     indication = null,
                 ) {
-                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    performLightHaptic(
+                        view,
+                        if (isExpanded) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
+                    )
                     hasToggled = true
                     if (isExpanded) {
                         selectedHubLine = null
@@ -613,9 +644,29 @@ internal fun StopHubAccordionCard(
                     }
                 }
 
-                val chevronBg = if (isExpanded) accentTint.copy(alpha = 0.16f) else styleCache.chevronIdleBg
-                val chevronBorder = if (isExpanded) accentTint.copy(alpha = 0.36f) else styleCache.chevronIdleBorder
-                val chevronIconModifier = if (hasToggled && !styleCache.isReducedMotion) {
+                val targetChevronBg = if (isExpanded) accentTint.copy(alpha = 0.16f) else styleCache.chevronIdleBg
+                val targetChevronBorder = if (isExpanded) accentTint.copy(alpha = 0.36f) else styleCache.chevronIdleBorder
+                val chevronBg = if (shouldAnimateCard) {
+                    val animBg by animateColorAsState(
+                        targetValue = targetChevronBg,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "hub_chevron_bg",
+                    )
+                    animBg
+                } else {
+                    targetChevronBg
+                }
+                val chevronBorder = if (shouldAnimateCard) {
+                    val animBorder by animateColorAsState(
+                        targetValue = targetChevronBorder,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "hub_chevron_border",
+                    )
+                    animBorder
+                } else {
+                    targetChevronBorder
+                }
+                val chevronIconModifier = if (shouldAnimateCard) {
                     val animatedRot by animateFloatAsState(
                         targetValue = if (isExpanded) 180f else 0f,
                         animationSpec = if (styleCache.isExpressive) {
@@ -658,27 +709,63 @@ internal fun StopHubAccordionCard(
                 }
             }
 
-            // Collapsed compact line preview (zero idle AnimatedVisibility controllers while scrolling)
-            if (!isExpanded && hub.previewLines.isNotEmpty()) {
-                FastWrapChipRow(
-                    horizontalSpacing = 5.dp,
-                    verticalSpacing = 5.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 60.dp, end = 14.dp, bottom = 11.dp),
-                ) {
-                    for (chip in hub.previewLines) {
-                        StopLineChipBadge(chip = chip, styleCache = styleCache)
+            // Collapsed compact line preview: zero idle AnimatedVisibility controllers while scrolling,
+            // smoothly tucks/restores with spring physics as soon as the user toggles the hub.
+            if (hub.previewLines.isNotEmpty()) {
+                if (shouldAnimateCard) {
+                    val previewVisibleState = remember(hub.groupKey) {
+                        MutableTransitionState(isExpanded)
                     }
-                    if (hub.overflowLineCount > 0) {
-                        StopLineOverflowPill(count = hub.overflowLineCount, styleCache = styleCache)
+                    previewVisibleState.targetState = !isExpanded
+                    AnimatedVisibility(
+                        visibleState = previewVisibleState,
+                        enter = expandVertically(
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 440f),
+                            expandFrom = Alignment.Top,
+                        ) + fadeIn(tween(durationMillis = 170, delayMillis = 35)),
+                        exit = shrinkVertically(
+                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 520f),
+                            shrinkTowards = Alignment.Top,
+                        ) + fadeOut(tween(durationMillis = 90)),
+                    ) {
+                        FastWrapChipRow(
+                            horizontalSpacing = 5.dp,
+                            verticalSpacing = 5.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 60.dp, end = 14.dp, bottom = 11.dp),
+                        ) {
+                            for (chip in hub.previewLines) {
+                                StopLineChipBadge(chip = chip, styleCache = styleCache)
+                            }
+                            if (hub.overflowLineCount > 0) {
+                                StopLineOverflowPill(count = hub.overflowLineCount, styleCache = styleCache)
+                            }
+                        }
+                    }
+                } else if (!isExpanded) {
+                    FastWrapChipRow(
+                        horizontalSpacing = 5.dp,
+                        verticalSpacing = 5.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 60.dp, end = 14.dp, bottom = 11.dp),
+                    ) {
+                        for (chip in hub.previewLines) {
+                            StopLineChipBadge(chip = chip, styleCache = styleCache)
+                        }
+                        if (hub.overflowLineCount > 0) {
+                            StopLineOverflowPill(count = hub.overflowLineCount, styleCache = styleCache)
+                        }
                     }
                 }
             }
         }
 
-        // Expanded physical poles connected by a transit stem rail + optional in-hub line filter pills
-        if (isExpanded) {
+        // Expanded physical poles connected by a transit stem rail + optional in-hub line filter pills.
+        // Uses MutableTransitionState once toggled so idle scrolling allocates zero animation state
+        // while the very first tap expands or collapses smoothly with spring physics.
+        val expandedBodyContent: @Composable () -> Unit = {
             val activeHubLine = selectedHubLine?.takeIf { sel ->
                 hub.allLineChips.any { it.code.equals(sel, ignoreCase = true) }
             }
@@ -770,6 +857,35 @@ internal fun StopHubAccordionCard(
                 }
             }
         }
+        if (shouldAnimateCard) {
+            val expandedVisibleState = remember(hub.groupKey) {
+                MutableTransitionState(!isExpanded)
+            }
+            expandedVisibleState.targetState = isExpanded
+            AnimatedVisibility(
+                visibleState = expandedVisibleState,
+                enter = expandVertically(
+                    animationSpec = if (styleCache.isExpressive) {
+                        ExpressiveMotion.defaultSpatial()
+                    } else {
+                        spring(dampingRatio = 0.84f, stiffness = 410f)
+                    },
+                    expandFrom = Alignment.Top,
+                ) + fadeIn(tween(durationMillis = 195, delayMillis = 30)),
+                exit = shrinkVertically(
+                    animationSpec = if (styleCache.isExpressive) {
+                        ExpressiveMotion.fastSpatial()
+                    } else {
+                        spring(dampingRatio = 0.88f, stiffness = 470f)
+                    },
+                    shrinkTowards = Alignment.Top,
+                ) + fadeOut(tween(durationMillis = 115)),
+            ) {
+                expandedBodyContent()
+            }
+        } else if (isExpanded) {
+            expandedBodyContent()
+        }
     }
 }
 
@@ -786,6 +902,7 @@ internal fun HubInCardLineFilterRow(
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onSecondaryAccent = ToBusThemeTokens.onSecondaryAccent
     val primaryAccent = ToBusThemeTokens.primaryAccent
@@ -808,36 +925,45 @@ internal fun HubInCardLineFilterRow(
             val allText = if (isAll) secondaryAccent else TextSubtitle
             Box(
                 modifier = Modifier
-                    .heightIn(min = 32.dp)
+                    .minimumInteractiveComponentSize()
                     .clickable(
                         interactionSource = null,
                         indication = null,
                         role = Role.Button,
-                        onClick = { onSelectLine(null) },
+                        onClick = {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            onSelectLine(null)
+                        },
                     )
-                    .drawWithCache {
-                        val r = size.height * 0.5f
-                        val corner = CornerRadius(r, r)
-                        val borderStroke = Stroke(width = 1.dp.toPx())
-                        onDrawBehind {
-                            drawRoundRect(color = allFill, cornerRadius = corner)
-                            drawRoundRect(
-                                color = allBorder,
-                                cornerRadius = corner,
-                                style = borderStroke,
-                            )
-                        }
-                    }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
                     .testTag("hub_line_filter_${hubGroupKey}_all"),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = tr("Tutte", "All"),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isAll) FontWeight.SemiBold else FontWeight.Medium,
-                    color = allText,
-                )
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 32.dp)
+                        .drawWithCache {
+                            val r = size.height * 0.5f
+                            val corner = CornerRadius(r, r)
+                            val borderStroke = Stroke(width = 1.dp.toPx())
+                            onDrawBehind {
+                                drawRoundRect(color = allFill, cornerRadius = corner)
+                                drawRoundRect(
+                                    color = allBorder,
+                                    cornerRadius = corner,
+                                    style = borderStroke,
+                                )
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = tr("Tutte", "All"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isAll) FontWeight.SemiBold else FontWeight.Medium,
+                        color = allText,
+                    )
+                }
             }
         }
         items(
@@ -864,36 +990,45 @@ internal fun HubInCardLineFilterRow(
             }
             Box(
                 modifier = Modifier
-                    .heightIn(min = 32.dp)
+                    .minimumInteractiveComponentSize()
                     .clickable(
                         interactionSource = null,
                         indication = null,
                         role = Role.Button,
-                        onClick = { onSelectLine(chip.code) },
+                        onClick = {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            onSelectLine(chip.code)
+                        },
                     )
-                    .drawWithCache {
-                        val r = size.height * 0.5f
-                        val corner = CornerRadius(r, r)
-                        val borderStroke = Stroke(width = 1.dp.toPx())
-                        onDrawBehind {
-                            drawRoundRect(color = pillFill, cornerRadius = corner)
-                            drawRoundRect(
-                                color = pillBorder,
-                                cornerRadius = corner,
-                                style = borderStroke,
-                            )
-                        }
-                    }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
                     .testTag("hub_line_filter_${hubGroupKey}_${chip.code}"),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = chip.code,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isSelected || chip.tier == StopLineChipTier.ACTIVE) FontWeight.Bold else FontWeight.SemiBold,
-                    color = pillTextColor,
-                )
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 32.dp)
+                        .drawWithCache {
+                            val r = size.height * 0.5f
+                            val corner = CornerRadius(r, r)
+                            val borderStroke = Stroke(width = 1.dp.toPx())
+                            onDrawBehind {
+                                drawRoundRect(color = pillFill, cornerRadius = corner)
+                                drawRoundRect(
+                                    color = pillBorder,
+                                    cornerRadius = corner,
+                                    style = borderStroke,
+                                )
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = chip.code,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected || chip.tier == StopLineChipTier.ACTIVE) FontWeight.Bold else FontWeight.SemiBold,
+                        color = pillTextColor,
+                    )
+                }
             }
         }
     }

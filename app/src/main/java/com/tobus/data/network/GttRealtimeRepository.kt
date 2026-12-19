@@ -805,6 +805,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             sourceReports: Map<String, SourceHealthReport> = emptyMap(),
             previousPoses: Map<String, GttVehicleMergeEngine.VehicleKinematicPose> = emptyMap(),
             matoRetainedCandidates: List<BusVehicle> = emptyList(),
+            activeTripUpdates: List<TripDelayInfo> = emptyList(),
             onDecision: ((PipelineBusDecision) -> Unit)? = null,
         ): List<BusVehicle> = GttVehicleMergeEngine.mergeMultiSourceVehicles(
             matoVehicles = matoVehicles,
@@ -815,6 +816,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             sourceReports = sourceReports,
             previousPoses = previousPoses,
             matoRetainedCandidates = matoRetainedCandidates,
+            activeTripUpdates = activeTripUpdates,
             onDecision = onDecision,
         )
 

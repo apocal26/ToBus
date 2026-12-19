@@ -50,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -360,7 +361,7 @@ internal fun StopLineTimetableContent(
                 .padding(
                     start = if (isInlineWidePanel) 8.dp else 18.dp,
                     end = 8.dp,
-                    top = if (isInlineWidePanel) 10.dp else 4.dp,
+                    top = 4.dp,
                     bottom = 11.dp,
                 ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -770,42 +771,48 @@ internal fun StopLineTimetableContent(
                                 bottomAccentAlpha = 0.52f,
                             )
                         }
-                        Surface(
+                        Box(
                             modifier = Modifier
-                                .heightIn(min = 30.dp)
-                                .clip(RoundedCornerShape(999.dp))
+                                .minimumInteractiveComponentSize()
                                 .glassInteractive(activeInt) {
                                     onOpenQuickAlertForDeparture(null)
                                 }
-                                .liquidGlassSpecularPress(activeInt, tint = badgeColor)
                                 .testTag("timetable_existing_alert_badge"),
-                            shape = RoundedCornerShape(999.dp),
-                            color = badgeColor.copy(alpha = 0.18f),
-                            border = if (isExpressive) {
-                                BorderStroke(1.dp, badgeColor.copy(alpha = 0.54f))
-                            } else {
-                                BorderStroke(1.dp, alertBadgeRim)
-                            },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Row(
+                            Surface(
                                 modifier = Modifier
-                                    .then(if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    .heightIn(min = 30.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .liquidGlassSpecularPress(activeInt, tint = badgeColor),
+                                shape = RoundedCornerShape(999.dp),
+                                color = badgeColor.copy(alpha = 0.18f),
+                                border = if (isExpressive) {
+                                    BorderStroke(1.dp, badgeColor.copy(alpha = 0.54f))
+                                } else {
+                                    BorderStroke(1.dp, alertBadgeRim)
+                                },
                             ) {
-                                Icon(
-                                    imageVector = ToBusIcons.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = badgeColor,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                                Text(
-                                    text = if (isExistingOneShotLive) "Live" else tr("Avviso", "Alert"),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = badgeColor,
-                                    maxLines = 1,
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .then(if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = ToBusIcons.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = badgeColor,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = if (isExistingOneShotLive) "Live" else tr("Avviso", "Alert"),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = badgeColor,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1039,39 +1046,45 @@ internal fun StopLineTimetableContent(
                                                 modifier = Modifier.weight(1f),
                                             )
                                             val tomorrowInt = remember { MutableInteractionSource() }
-                                            Surface(
+                                            Box(
                                                 modifier = Modifier
-                                                    .heightIn(min = 36.dp)
-                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .minimumInteractiveComponentSize()
                                                     .glassInteractive(tomorrowInt) {
                                                         selectedDay = TimetableDayTab.TOMORROW
                                                     }
-                                                    .liquidGlassSpecularPress(tomorrowInt, tint = lineAccent)
                                                     .testTag("timetable_switch_tomorrow_button"),
-                                                shape = RoundedCornerShape(999.dp),
-                                                color = lineAccent,
-                                                border = if (isExpressiveTimetable) null else BorderStroke(0.85.dp, Color.White.copy(alpha = 0.34f)),
+                                                contentAlignment = Alignment.Center,
                                             ) {
-                                                Row(
+                                                Surface(
                                                     modifier = Modifier
-                                                        .then(if (isExpressiveTimetable) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
-                                                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                        .heightIn(min = 36.dp)
+                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .liquidGlassSpecularPress(tomorrowInt, tint = lineAccent),
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = lineAccent,
+                                                    border = if (isExpressiveTimetable) null else BorderStroke(0.85.dp, Color.White.copy(alpha = 0.34f)),
                                                 ) {
-                                                    Text(
-                                                        text = tr("Domani", "Tomorrow"),
-                                                        style = MaterialTheme.typography.labelMedium.copy(
-                                                            fontWeight = FontWeight.Bold,
-                                                        ),
-                                                        color = onLineAccent,
-                                                    )
-                                                    Icon(
-                                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                                        contentDescription = null,
-                                                        tint = onLineAccent,
-                                                        modifier = Modifier.size(16.dp),
-                                                    )
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .then(if (isExpressiveTimetable) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
+                                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = tr("Domani", "Tomorrow"),
+                                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                                fontWeight = FontWeight.Bold,
+                                                            ),
+                                                            color = onLineAccent,
+                                                        )
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                            contentDescription = null,
+                                                            tint = onLineAccent,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }

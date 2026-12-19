@@ -269,7 +269,12 @@ class BusMapWidgetConfigureActivity : ComponentActivity() {
                     AnimatedContent(
                         targetState = showingLinePicker,
                         transitionSpec = {
-                            fadeIn(tween(170)) togetherWith fadeOut(tween(120))
+                            if (isReducedMotion) {
+                                androidx.compose.animation.EnterTransition.None togetherWith
+                                    androidx.compose.animation.ExitTransition.None
+                            } else {
+                                fadeIn(tween(170)) togetherWith fadeOut(tween(120))
+                            }
                         },
                         label = "widget_configure_activity_step",
                         modifier = Modifier

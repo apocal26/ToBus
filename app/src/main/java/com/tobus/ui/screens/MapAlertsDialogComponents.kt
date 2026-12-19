@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -422,53 +423,59 @@ internal fun AlertCategoryDotFilter(
     val selectedRim = remember(accent) {
         liquidGlassTintedRimBrush(accent, topWhiteAlpha = 0.44f, midAccentAlpha = 0.24f, bottomAccentAlpha = 0.34f)
     }
-    Row(
+    Box(
         modifier = Modifier
-            .heightIn(min = 34.dp)
+            .minimumInteractiveComponentSize()
             .glassInteractive(interaction, enableHoverScale = false, onClick = onClick)
-            .clip(pillShape)
-            .background(bgColor, pillShape)
-            .then(
-                if (!isExpressive && selected) {
-                    Modifier
-                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
-                        .border(0.85.dp, selectedRim, pillShape)
-                } else {
-                    Modifier
-                },
-            )
-            .liquidGlassSpecularPress(interaction, tint = accent, pressAlpha = 0.16f, hoverAlpha = 0.07f)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        if (dotColor != null) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .graphicsLayer {
-                        scaleX = dotScale
-                        scaleY = dotScale
-                    }
-                    .background(dotColor, CircleShape),
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            color = labelColor,
-            maxLines = 1,
-        )
-        if (count != null) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 34.dp)
+                .clip(pillShape)
+                .background(bgColor, pillShape)
+                .then(
+                    if (!isExpressive && selected) {
+                        Modifier
+                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
+                            .border(0.85.dp, selectedRim, pillShape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .liquidGlassSpecularPress(interaction, tint = accent, pressAlpha = 0.16f, hoverAlpha = 0.07f)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (dotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .graphicsLayer {
+                            scaleX = dotScale
+                            scaleY = dotScale
+                        }
+                        .background(dotColor, CircleShape),
+                )
+            }
             Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) labelColor.copy(alpha = 0.78f) else TextTertiary,
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = labelColor,
                 maxLines = 1,
             )
+            if (count != null) {
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) labelColor.copy(alpha = 0.78f) else TextTertiary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

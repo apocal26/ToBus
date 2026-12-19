@@ -16,7 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import java.util.IdentityHashMap
+import java.util.WeakHashMap
 
 /**
  * Expressive tactile haptic synthesizer crafted for the ToBus Turin boarding-pass onboarding.
@@ -782,7 +782,7 @@ internal class OnboardingHaptics(
 
     private companion object {
         private val capabilityCacheLock = Any()
-        private val capabilityCache = IdentityHashMap<Vibrator, VibratorCapabilities>()
+        private val capabilityCache = WeakHashMap<Vibrator, VibratorCapabilities>()
 
         private val touchVibrationAttributes: VibrationAttributes by lazy(LazyThreadSafetyMode.PUBLICATION) {
             VibrationAttributes.Builder()

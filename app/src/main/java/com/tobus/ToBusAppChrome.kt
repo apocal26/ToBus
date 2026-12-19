@@ -977,6 +977,15 @@ internal fun GlassNavigationRail(
                         val label = dest.localizedLabel()
                         val interaction = remember { MutableInteractionSource() }
                         val pressed by interaction.collectIsPressedAsState()
+                        val iconWiggle = remember(dest) { Animatable(0f) }
+                        LaunchedEffect(isSelected, isExpressive, isReducedMotion) {
+                            if (isSelected && isExpressive && !isReducedMotion) {
+                                iconWiggle.snapTo(-14f)
+                                iconWiggle.animateTo(0f, animationSpec = ExpressiveMotion.fastSpatial())
+                            } else {
+                                iconWiggle.snapTo(0f)
+                            }
+                        }
                         val itemScaleState = animateFloatAsState(
                             targetValue = when {
                                 pressed -> if (isExpressive) 0.88f else 0.94f
@@ -1059,7 +1068,9 @@ internal fun GlassNavigationRail(
                                 imageVector = if (isSelected) dest.selectedIcon else dest.unselectedIcon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .graphicsLayer { rotationZ = iconWiggle.value },
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(

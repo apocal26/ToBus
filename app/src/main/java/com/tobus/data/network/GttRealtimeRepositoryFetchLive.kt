@@ -261,6 +261,11 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                 }
             }
 
+            val isMatoOnlyFallbackNow = useMato && !widgetFastMode && gttVehicles.isEmpty() && busOneVehicles.isEmpty()
+            if (!widgetFastMode) {
+                matoMqttClient.setMatoOnlyFallbackActive(isMatoOnlyFallbackNow)
+            }
+
             val finalGttFrozen = allowCrossSourceFallback &&
                 sourceReports["GTT Ufficiale"]?.isFrozenForLine(normFocus ?: "", normFocus) == true
             val finalBusOneFrozen = allowCrossSourceFallback &&
@@ -415,7 +420,8 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                             it.lineCode.equals(normFocus, ignoreCase = true) ||
                                 it.rawRouteId.equals(normFocus, ignoreCase = true)
                         }
-                    if (primarySnap == null && secondarySnap == null && (!matoMatchesWidgetFocus || matoCombined.isEmpty())) {
+                    val matoFocusedStreamAlive = !widgetFastMode && !normFocus.isNullOrBlank() && matoOnline
+                    if (primarySnap == null && secondarySnap == null && !matoFocusedStreamAlive && (!matoMatchesWidgetFocus || matoCombined.isEmpty())) {
                         val err = gttRes?.error ?: busOneRes?.error
                             ?: IOException("Tutte le fonti GTT/MaTO sono irraggiungibili")
                         if (!widgetFastMode) {
@@ -428,6 +434,14 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                             )
                         }
                         return@coroutineScope Result.failure(err)
+                    } else if (primarySnap == null && secondarySnap == null && matoFocusedStreamAlive && matoCombined.isEmpty()) {
+                        matoMqttClient.nudgeFocusedLineSubscription(normFocus, nowMillis)
+                        ToBusDiagnosticsLog.record(
+                            category = DiagCategory.POLL,
+                            message = "Poll AUTO in fallback MaTO Live (GTT/BusOne offline, MQTT connesso)",
+                            detail = "linea=$normFocus stagedRetained=${matoMqttClient.stagedRetainedCount()} gtt=${gttRes?.error?.message ?: "n/d"} busOne=${busOneRes?.error?.message ?: "n/d"}",
+                            severity = DiagSeverity.WARN,
+                        )
                     }
                 }
             }
@@ -542,6 +556,7 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                     sourceReports = if (allowCrossSourceFallback) sourceReports else emptyMap(),
                     previousPoses = if (widgetFastMode) emptyMap() else kinematicTracker,
                     matoRetainedCandidates = matoRetainedCandidates,
+                    activeTripUpdates = if (effectiveMode != DataSourceMode.MATO_LIVE && isMatoOnlyFallbackNow) activeTripUpdates else emptyList(),
                     onDecision = decisionSink,
                 )
                 val quarantinedIds = HashSet<String>(4)

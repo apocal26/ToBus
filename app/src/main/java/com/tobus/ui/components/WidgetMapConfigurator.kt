@@ -271,17 +271,26 @@ fun WidgetAnchorStopSelector(
                     }
                     val chipInt = remember(fav.stopId) { MutableInteractionSource() }
                     val chipShape = RoundedCornerShape(999.dp)
-                    val chipFill = when {
-                        isExpressive && isSelected -> colorScheme.secondaryContainer
-                        isExpressive -> colorScheme.surfaceContainerHigh
-                        isSelected -> GlassRowActiveFill
-                        else -> GlassRowFill
-                    }
-                    val chipTitleColor = when {
-                        isExpressive && isSelected -> colorScheme.onSecondaryContainer
-                        isSelected -> TextPrimary
-                        else -> TextBody
-                    }
+                    val isAnchorReducedMotion = LocalToBusReducedMotion.current
+                    val chipFill by animateColorAsState(
+                        targetValue = when {
+                            isExpressive && isSelected -> colorScheme.secondaryContainer
+                            isExpressive -> colorScheme.surfaceContainerHigh
+                            isSelected -> GlassRowActiveFill
+                            else -> GlassRowFill
+                        },
+                        animationSpec = if (isAnchorReducedMotion) snap() else tween(160),
+                        label = "widget_anchor_bg_${fav.stopId}",
+                    )
+                    val chipTitleColor by animateColorAsState(
+                        targetValue = when {
+                            isExpressive && isSelected -> colorScheme.onSecondaryContainer
+                            isSelected -> TextPrimary
+                            else -> TextBody
+                        },
+                        animationSpec = if (isAnchorReducedMotion) snap() else tween(160),
+                        label = "widget_anchor_title_${fav.stopId}",
+                    )
                     val chipSubColor = if (isExpressive && isSelected) {
                         colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
                     } else {
@@ -429,18 +438,31 @@ fun WidgetDirectionFilterSelector(
                 }
                 val shape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
                 val rowInt = remember(filter) { MutableInteractionSource() }
-                val rowFill = when {
-                    isExpressive && isSelected -> colorScheme.secondaryContainer
-                    isExpressive -> colorScheme.surfaceContainerHigh
-                    isSelected -> GlassRowActiveFill
-                    else -> GlassRowFill
-                }
-                val rowTitleColor = if (isExpressive && isSelected) colorScheme.onSecondaryContainer else TextPrimary
-                val rowSubtitleColor = if (isExpressive && isSelected) {
-                    colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
-                } else {
-                    TextSubtitle
-                }
+                val isDirReducedMotion = LocalToBusReducedMotion.current
+                val rowFill by animateColorAsState(
+                    targetValue = when {
+                        isExpressive && isSelected -> colorScheme.secondaryContainer
+                        isExpressive -> colorScheme.surfaceContainerHigh
+                        isSelected -> GlassRowActiveFill
+                        else -> GlassRowFill
+                    },
+                    animationSpec = if (isDirReducedMotion) snap() else tween(170),
+                    label = "widget_dir_bg_${filter.id}",
+                )
+                val rowTitleColor by animateColorAsState(
+                    targetValue = if (isExpressive && isSelected) colorScheme.onSecondaryContainer else TextPrimary,
+                    animationSpec = if (isDirReducedMotion) snap() else tween(170),
+                    label = "widget_dir_title_${filter.id}",
+                )
+                val rowSubtitleColor by animateColorAsState(
+                    targetValue = if (isExpressive && isSelected) {
+                        colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                    } else {
+                        TextSubtitle
+                    },
+                    animationSpec = if (isDirReducedMotion) snap() else tween(170),
+                    label = "widget_dir_sub_${filter.id}",
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1047,22 +1069,35 @@ fun WidgetMapConfigStep(
                     val isSelected = cameraMode == mode
                     val modeInt = remember(mode) { MutableInteractionSource() }
                     val shape = RoundedCornerShape(if (isExpressiveStep) 18.dp else 14.dp)
-                    val modeFill = when {
-                        isExpressiveStep && isSelected -> stepScheme.secondaryContainer
-                        isExpressiveStep -> stepScheme.surfaceContainerHigh
-                        isSelected -> GlassRowActiveFill
-                        else -> GlassRowFill
-                    }
-                    val modeTitleColor = if (isExpressiveStep && isSelected) {
-                        stepScheme.onSecondaryContainer
-                    } else {
-                        TextPrimary
-                    }
-                    val modeDescColor = if (isExpressiveStep && isSelected) {
-                        stepScheme.onSecondaryContainer.copy(alpha = 0.78f)
-                    } else {
-                        TextSubtitle
-                    }
+                    val isConfigRowReducedMotion = LocalToBusReducedMotion.current
+                    val modeFill by animateColorAsState(
+                        targetValue = when {
+                            isExpressiveStep && isSelected -> stepScheme.secondaryContainer
+                            isExpressiveStep -> stepScheme.surfaceContainerHigh
+                            isSelected -> GlassRowActiveFill
+                            else -> GlassRowFill
+                        },
+                        animationSpec = if (isConfigRowReducedMotion) snap() else tween(170),
+                        label = "widget_cam_bg_${mode.id}",
+                    )
+                    val modeTitleColor by animateColorAsState(
+                        targetValue = if (isExpressiveStep && isSelected) {
+                            stepScheme.onSecondaryContainer
+                        } else {
+                            TextPrimary
+                        },
+                        animationSpec = if (isConfigRowReducedMotion) snap() else tween(170),
+                        label = "widget_cam_title_${mode.id}",
+                    )
+                    val modeDescColor by animateColorAsState(
+                        targetValue = if (isExpressiveStep && isSelected) {
+                            stepScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                        } else {
+                            TextSubtitle
+                        },
+                        animationSpec = if (isConfigRowReducedMotion) snap() else tween(170),
+                        label = "widget_cam_desc_${mode.id}",
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1182,7 +1217,10 @@ fun WidgetMapConfigStep(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .glassInteractive(confirmInt) {
+                .glassInteractive(
+                    interactionSource = confirmInt,
+                    hapticKind = LightHapticKind.SUCCESS,
+                ) {
                     onConfirm(
                         WidgetMapConfig(
                             lineCode = cleanLine,
@@ -1197,7 +1235,7 @@ fun WidgetMapConfigStep(
                 .testTag("widget_config_confirm_button"),
             shape = RoundedCornerShape(999.dp),
             color = ctaBg,
-            border = if (isExpressiveCta) null else BorderStroke(1.dp, Color(0x45FFFFFF)),
+            border = if (isExpressiveCta) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.27f)),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

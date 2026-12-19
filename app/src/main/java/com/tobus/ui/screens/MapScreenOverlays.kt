@@ -80,6 +80,7 @@ import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.GlassCircleIconButton
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
+import com.tobus.ui.glass.LocalDynamicIslandHeaderDragModifier
 import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.performLightHaptic
@@ -508,8 +509,8 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
             }
         }
     }
-    val wideScrollMax = (maxViewportHeight - 210.dp).coerceIn(110.dp, 356.dp)
-    val wideTimetableHeight = (maxViewportHeight - 176.dp).coerceIn(320.dp, 560.dp)
+    val wideScrollMax = (maxViewportHeight - 238.dp).coerceIn(110.dp, 344.dp)
+    val wideTimetableHeight = (maxViewportHeight - 208.dp).coerceIn(300.dp, 540.dp)
     val wideExpandedMaxWidth = if (wideRenderedTarget is MapInspectorTarget.StopTimetable) 440.dp else 408.dp
 
     DynamicIslandMorphContainer(
@@ -532,6 +533,18 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
         horizontalAnchor = Alignment.End,
         hideShellWhenCollapsed = true,
         animateInitialExpand = true,
+        allowEndEdgeDismiss = true,
+        onSwipeDismiss = {
+            when (wideRenderedTarget) {
+                is MapInspectorTarget.Bus -> onSelectVehicle(null)
+                is MapInspectorTarget.Stop -> onSelectStop(null)
+                is MapInspectorTarget.StopTimetable -> {
+                    onDismissTimetable()
+                    onSelectStop(null)
+                }
+                MapInspectorTarget.None -> Unit
+            }
+        },
         dockContent = null,
         expandedContent = {
             val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
@@ -710,6 +723,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             },
                             colorByDirection = colorByDir,
                             isInlineWidePanel = true,
+                            dragDismissModifier = LocalDynamicIslandHeaderDragModifier.current,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(wideTimetableHeight),
@@ -890,7 +904,7 @@ if (sortedVehicles.isNotEmpty()) {
                         onClick = { onSelectDataSourceMode(DataSourceMode.AUTO) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         modifier = Modifier
-                            .heightIn(min = 36.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("switch_to_auto_source_button"),
                     ) {
                         Text(

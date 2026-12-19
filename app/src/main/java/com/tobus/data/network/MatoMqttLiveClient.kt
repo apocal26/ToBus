@@ -39,7 +39,10 @@ class MatoMqttLiveClient(
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val vehiclesById = ConcurrentHashMap<String, BusVehicle>()
     internal val retainedCandidatesById = ConcurrentHashMap<String, BusVehicle>()
+    private val stationaryLiveFirstSeenById = ConcurrentHashMap<String, Long>()
     private val pendingTeleportById = ConcurrentHashMap<String, BusVehicle>()
+    @Volatile
+    internal var matoOnlyFallbackActive: Boolean = false
     internal val subscribedTopicsForConn = ConcurrentHashMap.newKeySet<String>()
     internal val subscribedTopicsByLine = ConcurrentHashMap<String, MutableSet<String>>()
     internal val broadFallbackTopicsForConn = ConcurrentHashMap.newKeySet<String>()
@@ -124,6 +127,16 @@ class MatoMqttLiveClient(
 
     fun stagedRetainedCount(): Int = retainedCandidatesById.size
 
+    fun setMatoOnlyFallbackActive(active: Boolean) {
+        val previous = matoOnlyFallbackActive
+        matoOnlyFallbackActive = active
+        if (!active && previous) {
+            stationaryLiveFirstSeenById.clear()
+        }
+    }
+
+    fun isMatoOnlyFallbackActive(): Boolean = matoOnlyFallbackActive
+
     fun parsedVehicleCount(): Long = parsedVehicleCount.get()
 
     fun subAckAcceptedCount(): Int = subAckAcceptedCount.get()
@@ -176,8 +189,10 @@ class MatoMqttLiveClient(
     private fun pruneNonFocusedLineCaches(targetLine: String) {
         val key = targetLine.trim().uppercase()
         if (key.isEmpty()) return
-        retainedCandidatesById.entries.removeIf { (_, v) ->
-            !v.lineCode.equals(key, ignoreCase = true) && !v.rawRouteId.equals(key, ignoreCase = true)
+        retainedCandidatesById.entries.removeIf { (k, v) ->
+            val remove = !v.lineCode.equals(key, ignoreCase = true) && !v.rawRouteId.equals(key, ignoreCase = true)
+            if (remove) stationaryLiveFirstSeenById.remove(k)
+            remove
         }
         vehiclesById.entries.removeIf { (_, v) ->
             !v.lineCode.equals(key, ignoreCase = true) && !v.rawRouteId.equals(key, ignoreCase = true)
@@ -422,12 +437,14 @@ class MatoMqttLiveClient(
         runCatching { wsToClose?.close(1000, "Service stopped") }
         vehiclesById.clear()
         retainedCandidatesById.clear()
+        stationaryLiveFirstSeenById.clear()
         pendingTeleportById.clear()
         scope.cancel()
     }
 
     fun snapshotFreshVehicles(nowMillis: Long = System.currentTimeMillis()): List<BusVehicle> {
-        val cutoff = nowMillis - LIVE_TTL_MILLIS
+        val activeTtlMillis = if (matoOnlyFallbackActive) LIVE_TTL_MATO_ONLY_FALLBACK_MILLIS else LIVE_TTL_MILLIS
+        val cutoff = nowMillis - activeTtlMillis
         val out = ArrayList<BusVehicle>(vehiclesById.size)
         val iterator = vehiclesById.entries.iterator()
         val focus = focusedLine
@@ -443,7 +460,7 @@ class MatoMqttLiveClient(
                     ToBusDiagnosticsLog.record(
                         category = DiagCategory.VEHICLE,
                         message = "#${v.vehicleId} L.${v.lineCode} MQTT_LIVE_EXPIRED",
-                        detail = "silent=${silentSec}s>${LIVE_TTL_MILLIS / 1000L}s age=${ToBusDiagnosticsLog.formatDurationCompact(v.gpsAgeSeconds(nowMillis))} pos=${ToBusDiagnosticsLog.formatCoordPair(v.latitude, v.longitude)}",
+                        detail = "silent=${silentSec}s>${activeTtlMillis / 1000L}s age=${ToBusDiagnosticsLog.formatDurationCompact(v.gpsAgeSeconds(nowMillis))} pos=${ToBusDiagnosticsLog.formatCoordPair(v.latitude, v.longitude)}",
                         severity = DiagSeverity.WARN,
                         timestampMillis = nowMillis,
                     )
@@ -464,6 +481,7 @@ class MatoMqttLiveClient(
             val entry = iterator.next()
             val v = entry.value
             if (v.fetchedAtMillis < cutoff || vehiclesById.containsKey(entry.key)) {
+                stationaryLiveFirstSeenById.remove(entry.key)
                 iterator.remove()
             } else {
                 out.add(v)
@@ -529,19 +547,62 @@ class MatoMqttLiveClient(
                 normalizedBus.longitude,
             )
             val hasPositiveSpeed = (normalizedBus.speedKmh ?: 0f) >= 3f
+            var fallbackPromoteReason: String? = null
             if (deltaM <= 12.0 && !hasPositiveSpeed) {
-                return
+                if (!matoOnlyFallbackActive) {
+                    return
+                }
+                val busNowSec = normalizedBus.fetchedAtMillis / 1000L
+                val isStaleExplicitTs = normalizedBus.hasExplicitTimestamp &&
+                    normalizedBus.timestampSeconds > 0L &&
+                    (busNowSec - normalizedBus.timestampSeconds) > STATIONARY_FALLBACK_MAX_EXPLICIT_AGE_SEC
+                val isInsideDepot = com.tobus.data.model.GttFleetAnalyzer.resolveVehicleDepot(
+                    normalizedBus,
+                    nowMillis = normalizedBus.fetchedAtMillis,
+                ) != null
+                if (isStaleExplicitTs || isInsideDepot) {
+                    return
+                }
+                val hasFreshAdvancingExplicitTs = normalizedBus.hasExplicitTimestamp &&
+                    stagedRetained.hasExplicitTimestamp &&
+                    normalizedBus.timestampSeconds > stagedRetained.timestampSeconds
+                if (hasFreshAdvancingExplicitTs) {
+                    val advSec = (normalizedBus.timestampSeconds - stagedRetained.timestampSeconds).coerceAtLeast(1L)
+                    fallbackPromoteReason = "fallback_tsAdvance=+${advSec}s"
+                } else {
+                    val firstSeen = stationaryLiveFirstSeenById[canonId]
+                    val spanMs = if (firstSeen != null) normalizedBus.fetchedAtMillis - firstSeen else -1L
+                    if (firstSeen == null || spanMs < 0L || spanMs > LIVE_TTL_MATO_ONLY_FALLBACK_MILLIS) {
+                        stationaryLiveFirstSeenById[canonId] = normalizedBus.fetchedAtMillis
+                        if (!isDedicatedServiceClient && isFocused) {
+                            ToBusDiagnosticsLog.record(
+                                category = DiagCategory.VEHICLE,
+                                message = "#$canonId L.${normalizedBus.lineCode} MQTT_LIVE_STATIONARY_ARMED",
+                                detail = "from=retained delta=${deltaM.toInt()}m waiting>=${STATIONARY_FALLBACK_CONFIRM_SPAN_MS / 1000L}s_2nd_live",
+                                severity = DiagSeverity.INFO,
+                                timestampMillis = normalizedBus.fetchedAtMillis,
+                            )
+                        }
+                        return
+                    }
+                    if (spanMs < STATIONARY_FALLBACK_CONFIRM_SPAN_MS) {
+                        return
+                    }
+                    fallbackPromoteReason = "fallback_2live_span=${spanMs / 1000L}s"
+                }
             }
             if (deltaM > 12.0) {
                 verifiedMoveMillis = normalizedBus.fetchedAtMillis
             }
             retainedCandidatesById.remove(canonId)
+            stationaryLiveFirstSeenById.remove(canonId)
             if (!isDedicatedServiceClient && isFocused) {
                 val spdTag = normalizedBus.speedKmh?.let { "${it.toInt()}kmh" } ?: "-"
+                val extraTag = fallbackPromoteReason?.let { " mode=$it" }.orEmpty()
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.VEHICLE,
                     message = "#$canonId L.${normalizedBus.lineCode} MQTT_PROMOTED_LIVE",
-                    detail = "from=retained delta=${deltaM.toInt()}m spd=$spdTag age=${ToBusDiagnosticsLog.formatDurationCompact(normalizedBus.gpsAgeSeconds(normalizedBus.fetchedAtMillis))} pos=${ToBusDiagnosticsLog.formatCoordPair(normalizedBus.latitude, normalizedBus.longitude)}",
+                    detail = "from=retained delta=${deltaM.toInt()}m spd=$spdTag$extraTag age=${ToBusDiagnosticsLog.formatDurationCompact(normalizedBus.gpsAgeSeconds(normalizedBus.fetchedAtMillis))} pos=${ToBusDiagnosticsLog.formatCoordPair(normalizedBus.latitude, normalizedBus.longitude)}",
                     severity = DiagSeverity.OK,
                     timestampMillis = normalizedBus.fetchedAtMillis,
                 )
@@ -768,6 +829,9 @@ class MatoMqttLiveClient(
         internal const val TAG = "MatoMqttLive"
         internal const val MAX_ACCUMULATOR_BUFFER_BYTES = 256 * 1024
         private const val LIVE_TTL_MILLIS = 120_000L
+        internal const val LIVE_TTL_MATO_ONLY_FALLBACK_MILLIS = 210_000L
+        internal const val STATIONARY_FALLBACK_CONFIRM_SPAN_MS = 8_000L
+        internal const val STATIONARY_FALLBACK_MAX_EXPLICIT_AGE_SEC = 120L
         private const val RETAINED_STAGING_TTL_MILLIS = 10 * 60_000L
         internal const val NOTIFY_DEBOUNCE_MS = 1_500L
         internal const val BROWSER_USER_AGENT =

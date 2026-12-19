@@ -32,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -642,6 +643,7 @@ private fun StopFilterGlassChip(
     subtleAccentOutline: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     val isExpressive = ToBusThemeTokens.isExpressive
     val fillColor = when {
         selected -> accentColor.copy(alpha = 0.22f)
@@ -659,32 +661,40 @@ private fun StopFilterGlassChip(
         else -> TextBody
     }
 
-    Row(
+    Box(
         modifier = modifier
-            .heightIn(min = 38.dp)
+            .minimumInteractiveComponentSize()
             .clickable(
                 interactionSource = null,
                 indication = null,
                 role = Role.Button,
-                onClick = onClick,
-            )
-            .drawWithCache {
-                val r = size.height * 0.5f
-                val corner = CornerRadius(r, r)
-                val borderStroke = Stroke(width = 1.dp.toPx())
-                onDrawBehind {
-                    drawRoundRect(color = fillColor, cornerRadius = corner)
-                    drawRoundRect(
-                        color = borderColor,
-                        cornerRadius = corner,
-                        style = borderStroke,
-                    )
-                }
-            }
-            .padding(horizontal = 13.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                onClick = {
+                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    onClick()
+                },
+            ),
+        contentAlignment = Alignment.Center,
     ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 38.dp)
+                .drawWithCache {
+                    val r = size.height * 0.5f
+                    val corner = CornerRadius(r, r)
+                    val borderStroke = Stroke(width = 1.dp.toPx())
+                    onDrawBehind {
+                        drawRoundRect(color = fillColor, cornerRadius = corner)
+                        drawRoundRect(
+                            color = borderColor,
+                            cornerRadius = corner,
+                            style = borderStroke,
+                        )
+                    }
+                }
+                .padding(horizontal = 13.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
@@ -693,12 +703,13 @@ private fun StopFilterGlassChip(
                 modifier = Modifier.size(15.dp),
             )
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected || subtleAccentOutline) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentColor,
-        )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected || subtleAccentOutline) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+            )
+        }
     }
 }
 

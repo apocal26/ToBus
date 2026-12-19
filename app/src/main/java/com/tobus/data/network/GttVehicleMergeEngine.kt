@@ -25,6 +25,9 @@ internal object GttVehicleMergeEngine {
     private const val MOVING_BEATS_STUCK_MAX_LAG_SECONDS = 30L
     private const val SAME_LINE_CORROBORATION_MAX_DIST_METERS = 1_200.0
     private const val RETAINED_CORROBORATION_MAX_DIST_METERS = 500.0
+    internal const val RETAINED_TRIP_UPDATE_MAX_AGE_SECONDS = 180L
+    internal const val RETAINED_TRIP_UPDATE_MAX_CANDIDATE_GPS_AGE_SECONDS = 240L
+    internal const val RETAINED_TRIP_UPDATE_MAX_STAGED_AGE_MS = 180_000L
 
     data class VehicleKinematicPose(
         val lineCode: String,
@@ -425,34 +428,33 @@ internal object GttVehicleMergeEngine {
         sourceReports: Map<String, SourceHealthReport> = emptyMap(),
         previousPoses: Map<String, VehicleKinematicPose> = emptyMap(),
         matoRetainedCandidates: List<BusVehicle> = emptyList(),
+        activeTripUpdates: List<TripDelayInfo> = emptyList(),
         onDecision: ((PipelineBusDecision) -> Unit)? = null,
     ): List<BusVehicle> {
         val nowSec = nowMillis / 1000L
         val normFocus = focusLine?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
         fun isFocusedLine(line: String): Boolean = normFocus != null && line.equals(normFocus, ignoreCase = true)
 
-        // Retained MaTO candidates are NEVER injected standalone! Promote ONLY those strictly
-        // corroborated by an active non-zombie GTT Ufficiale or BusOne Proxy vehicle on the same line,
-        // and cap their timestamp so a synthetic retained packet can never defeat official coordinates.
-        val corroboratedRetained = if (matoRetainedCandidates.isEmpty() || (gttVehicles.isEmpty() && busOneVehicles.isEmpty())) {
-            if (onDecision != null && normFocus != null) {
-                for (candidate in matoRetainedCandidates) {
-                    if (isFocusedLine(candidate.lineCode)) {
-                        val cid = GtfsRtProtobufParser.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
-                        onDecision(
-                            PipelineBusDecision(
-                                vehicleId = cid,
-                                lineCode = candidate.lineCode,
-                                stage = "RETAINED_STAGE",
-                                action = "STAGED",
-                                reason = "retained_waiting_official_feeds",
-                                detail = "gtt=${gttVehicles.size} busOne=${busOneVehicles.size}",
-                            ),
-                        )
-                    }
-                }
-            }
+        // Retained MaTO candidates are NEVER injected standalone!
+        // - Whenever GTT Ufficiale or BusOne Proxy has vehicles (normal daytime operation),
+        //   promote ONLY those strictly corroborated by an active non-zombie GTT/BusOne vehicle
+        //   on the same line within 500m, capping timestamp so official coordinates always win.
+        // - Exclusively when BOTH GTT Ufficiale AND BusOne Proxy return zero vehicles (MaTO-only
+        //   evening fallback), allow strict corroboration against fresh, actively-running GTFS-RT
+        //   TripUpdates (same line, exact tripId or physical vehicleId+fresh explicit GPS, upcoming
+        //   stop prediction right now, non-depot, zero duplicates against live MaTO).
+        val corroboratedRetained = if (matoRetainedCandidates.isEmpty()) {
             emptyList()
+        } else if (gttVehicles.isEmpty() && busOneVehicles.isEmpty()) {
+            corroborateRetainedWithActiveTripUpdates(
+                matoRetainedCandidates = matoRetainedCandidates,
+                liveMatoVehicles = matoVehicles,
+                activeTripUpdates = activeTripUpdates,
+                nowMillis = nowMillis,
+                nowSec = nowSec,
+                isFocusedLine = ::isFocusedLine,
+                onDecision = onDecision,
+            )
         } else {
             val officialById = HashMap<String, BusVehicle>(gttVehicles.size + busOneVehicles.size)
             for (official in gttVehicles) {
@@ -1042,5 +1044,217 @@ internal object GttVehicleMergeEngine {
             it.id == "mato_live" && it.isOnline && it.itemCount > 0
         }
         return tripUpdatesAlive || matoLiveAlive
+    }
+
+    /**
+     * Strictly-gated MaTO-only evening fallback corroborator: promotes a staged MQTT retained
+     * candidate ONLY when BOTH GTT Ufficiale and BusOne Proxy have 0 vehicles AND an actively
+     * running, fresh (< 3 min) GTFS-RT `TripUpdate` with upcoming stop predictions proves the exact
+     * same trip (or physical bus with fresh explicit GPS) is currently in service on the same line.
+     */
+    private fun corroborateRetainedWithActiveTripUpdates(
+        matoRetainedCandidates: List<BusVehicle>,
+        liveMatoVehicles: List<BusVehicle>,
+        activeTripUpdates: List<TripDelayInfo>,
+        nowMillis: Long,
+        nowSec: Long,
+        isFocusedLine: (String) -> Boolean,
+        onDecision: ((PipelineBusDecision) -> Unit)?,
+    ): List<BusVehicle> {
+        fun recordStaged(candidate: BusVehicle, cid: String, reason: String, detail: String) {
+            if (onDecision != null && isFocusedLine(candidate.lineCode)) {
+                onDecision(
+                    PipelineBusDecision(
+                        vehicleId = cid,
+                        lineCode = candidate.lineCode,
+                        stage = "RETAINED_STAGE",
+                        action = "STAGED",
+                        reason = reason,
+                        detail = detail,
+                    ),
+                )
+            }
+        }
+
+        if (activeTripUpdates.isEmpty()) {
+            for (candidate in matoRetainedCandidates) {
+                val cid = GtfsRtProtobufParser.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
+                recordStaged(candidate, cid, "retained_waiting_official_feeds", "gtt=0 busOne=0 tu=0")
+            }
+            return emptyList()
+        }
+
+        data class FreshActiveTripUpdate(
+            val raw: TripDelayInfo,
+            val normTripId: String?,
+            val normVehicleId: String?,
+            val normLine: String?,
+        )
+
+        val freshByTrip = HashMap<String, FreshActiveTripUpdate>(activeTripUpdates.size)
+        val freshByVehicle = HashMap<String, FreshActiveTripUpdate>(activeTripUpdates.size)
+        for (tu in activeTripUpdates) {
+            val tuTs = if (tu.timestampSeconds > 1_000_000_000_000L) tu.timestampSeconds / 1000L else tu.timestampSeconds
+            if (tuTs <= 0L || (nowSec - tuTs) !in -120L..RETAINED_TRIP_UPDATE_MAX_AGE_SECONDS) continue
+            val hasActiveUpcomingStop = tu.stopPredictions.any { pred ->
+                val ep = pred.departureEpochSeconds ?: pred.arrivalEpochSeconds
+                ep != null && ep in (nowSec - 90L)..(nowSec + 2_400L)
+            }
+            if (!hasActiveUpcomingStop) continue
+            val normTrip = GtfsRtProtobufParser.normalizeTripId(tu.tripId)?.uppercase()
+            val normVeh = tu.vehicleId?.let { GtfsRtProtobufParser.canonicalFleetId(it) }?.takeIf { it.isNotEmpty() }
+            val normLine = tu.routeId?.takeIf { it.isNotBlank() }?.let {
+                GtfsRtProtobufParser.normalizeGttLineCode(it).takeIf { code -> code.isNotBlank() && code != "?" }
+            }
+            if (normTrip == null && normVeh == null) continue
+            val entry = FreshActiveTripUpdate(tu, normTrip, normVeh, normLine)
+            if (normTrip != null) {
+                val prev = freshByTrip[normTrip]
+                if (prev == null || tuTs > prev.raw.timestampSeconds) {
+                    freshByTrip[normTrip] = entry
+                }
+            }
+            if (normVeh != null) {
+                val prev = freshByVehicle[normVeh]
+                if (prev == null || tuTs > prev.raw.timestampSeconds) {
+                    freshByVehicle[normVeh] = entry
+                }
+            }
+        }
+
+        if (freshByTrip.isEmpty() && freshByVehicle.isEmpty()) {
+            for (candidate in matoRetainedCandidates) {
+                val cid = GtfsRtProtobufParser.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
+                recordStaged(candidate, cid, "retained_waiting_official_feeds", "gtt=0 busOne=0 tuFresh=0")
+            }
+            return emptyList()
+        }
+
+        val liveIds = HashSet<String>(liveMatoVehicles.size * 2)
+        val liveLineTrips = HashSet<String>(liveMatoVehicles.size * 2)
+        for (live in liveMatoVehicles) {
+            if (live.isMqttRetained) continue
+            val lid = GtfsRtProtobufParser.canonicalFleetId(live.vehicleId).ifBlank { live.vehicleId.trim() }
+            if (lid.isNotEmpty()) liveIds.add(lid)
+            val lTrip = GtfsRtProtobufParser.normalizeTripId(live.tripId)?.uppercase()
+            if (lTrip != null && live.lineCode.isNotBlank()) {
+                liveLineTrips.add("${live.lineCode.trim().uppercase()}|$lTrip")
+            }
+        }
+
+        // Prefer physical fleet IDs and freshest staged candidates first to prevent any trip collision
+        val orderedCandidates = matoRetainedCandidates.sortedWith(
+            compareByDescending<BusVehicle> {
+                GtfsRtProtobufParser.isPhysicalFleetId(
+                    GtfsRtProtobufParser.canonicalFleetId(it.vehicleId).ifBlank { it.vehicleId.trim() },
+                )
+            }.thenByDescending { it.hasExplicitTimestamp }
+                .thenByDescending { it.fetchedAtMillis },
+        )
+
+        val promoted = ArrayList<BusVehicle>()
+        val claimedIds = HashSet<String>()
+        val claimedLineTrips = HashSet<String>()
+
+        for (candidate in orderedCandidates) {
+            val cid = GtfsRtProtobufParser.canonicalFleetId(candidate.vehicleId).ifBlank { candidate.vehicleId.trim() }
+            if (cid.isEmpty() || cid in liveIds || cid in claimedIds) continue
+
+            val candLine = candidate.lineCode.trim().uppercase()
+            val candTrip = GtfsRtProtobufParser.normalizeTripId(candidate.tripId)?.uppercase()
+            val candLineTrip = if (candTrip != null && candLine.isNotEmpty()) "$candLine|$candTrip" else null
+            if (candLineTrip != null && (candLineTrip in liveLineTrips || candLineTrip in claimedLineTrips)) {
+                recordStaged(candidate, cid, "retained_trip_already_live", "trip=$candTrip")
+                continue
+            }
+
+            if (GttFleetAnalyzer.resolveVehicleDepot(candidate, nowMillis = nowMillis) != null) {
+                recordStaged(candidate, cid, "retained_in_depot_blocked", "depot=true")
+                continue
+            }
+
+            val candTs = if (candidate.timestampSeconds > 1_000_000_000_000L) candidate.timestampSeconds / 1000L else candidate.timestampSeconds
+            val candidateFresh = if (candidate.hasExplicitTimestamp && candTs > 0L) {
+                (nowSec - candTs) in -120L..RETAINED_TRIP_UPDATE_MAX_CANDIDATE_GPS_AGE_SECONDS
+            } else {
+                (nowMillis - candidate.fetchedAtMillis) in 0L..RETAINED_TRIP_UPDATE_MAX_STAGED_AGE_MS
+            }
+            if (!candidateFresh) {
+                recordStaged(candidate, cid, "retained_too_old_for_tu_fallback", "explicitTs=${candidate.hasExplicitTimestamp}")
+                continue
+            }
+
+            var matched: FreshActiveTripUpdate? = null
+            var matchKind = ""
+
+            // Path 1: Exact tripId match (unique per run; rejects any mismatching physical vehicleId)
+            if (candTrip != null) {
+                val tuByTrip = freshByTrip[candTrip]
+                if (tuByTrip != null) {
+                    val lineOk = tuByTrip.normLine == null || tuByTrip.normLine.equals(candLine, ignoreCase = true)
+                    val vehOk = tuByTrip.normVehicleId == null || tuByTrip.normVehicleId.equals(cid, ignoreCase = true)
+                    if (lineOk && vehOk) {
+                        matched = tuByTrip
+                        matchKind = "tripId"
+                    }
+                }
+            }
+
+            // Path 2: Exact physical vehicleId match ONLY with fresh explicit GPS timestamp and non-conflicting tripId
+            if (matched == null &&
+                candidate.hasExplicitTimestamp &&
+                GtfsRtProtobufParser.isPhysicalFleetId(cid)
+            ) {
+                val tuByVeh = freshByVehicle[cid]
+                if (tuByVeh != null) {
+                    val lineOk = tuByVeh.normLine != null && tuByVeh.normLine.equals(candLine, ignoreCase = true)
+                    val tripConsistent = candTrip == null || tuByVeh.normTripId == null || candTrip == tuByVeh.normTripId
+                    if (lineOk && tripConsistent) {
+                        matched = tuByVeh
+                        matchKind = "vehicleId_explicitTs"
+                    }
+                }
+            }
+
+            if (matched == null) {
+                recordStaged(candidate, cid, "retained_no_active_trip_update_match", "gtt=0 busOne=0 tuFresh=${freshByTrip.size}")
+                continue
+            }
+
+            val finalTrip = candTrip ?: matched.normTripId
+            val finalLineTrip = if (finalTrip != null && candLine.isNotEmpty()) "$candLine|$finalTrip" else null
+            if (finalLineTrip != null && (finalLineTrip in liveLineTrips || finalLineTrip in claimedLineTrips)) {
+                recordStaged(candidate, cid, "retained_trip_already_claimed", "trip=$finalTrip")
+                continue
+            }
+
+            claimedIds.add(cid)
+            if (finalLineTrip != null) claimedLineTrips.add(finalLineTrip)
+
+            if (onDecision != null && isFocusedLine(candidate.lineCode)) {
+                val tuAgeSec = (nowSec - matched.raw.timestampSeconds).coerceAtLeast(0L)
+                onDecision(
+                    PipelineBusDecision(
+                        vehicleId = cid,
+                        lineCode = candidate.lineCode,
+                        stage = "RETAINED_STAGE",
+                        action = "PROMOTED",
+                        reason = "retained_corroborated_by_trip_updates_mato_only",
+                        detail = "match=$matchKind tuAge=${tuAgeSec}s trip=${finalTrip ?: "-"}",
+                    ),
+                )
+            }
+
+            promoted.add(
+                candidate.copy(
+                    tripId = candidate.tripId ?: matched.raw.tripId,
+                    directionId = candidate.directionId ?: matched.raw.directionId,
+                    isMqttRetained = false,
+                    sourceName = "MaTO Live",
+                    contributingSources = candidate.contributingSources + setOf("MaTO Live", "TripUpdates"),
+                ),
+            )
+        }
+        return promoted
     }
 }

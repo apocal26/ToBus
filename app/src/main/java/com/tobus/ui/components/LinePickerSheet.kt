@@ -5,7 +5,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -69,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,11 +80,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -110,6 +119,8 @@ import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassFastSpec
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.performResistanceCreakHaptic
+import com.tobus.ui.glass.performRubberSnapBackHaptic
 import androidx.compose.ui.platform.LocalView
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.TextBody
@@ -120,6 +131,7 @@ import com.tobus.ui.theme.TextTertiary
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.UserLocationState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -151,6 +163,31 @@ internal fun moveFavoriteLineByStep(
     val moved = updated.removeAt(idx)
     updated.add(nextIdx, moved)
     return updated
+}
+
+/**
+ * Pure velocity + distance physics gate for dismissing [LinePickerSheet] on vertical drag release:
+ * - Fast downward flick dismisses once the user has pulled down past [minFlickDistancePx].
+ * - Pulling past [dismissDistancePx] dismisses UNLESS the user actively flicks back upward faster
+ *   than [cancelUpwardVelocityPxPerSec] (allowing intuitive mid-drag cancellation).
+ * - Moderate downward toss dismisses when momentum projection clears the threshold comfortably.
+ */
+internal fun shouldDismissLinePickerSheet(
+    currentOffsetPx: Float,
+    velocityYPxPerSec: Float,
+    dismissDistancePx: Float,
+    dismissVelocityPxPerSec: Float,
+    minFlickDistancePx: Float,
+    cancelUpwardVelocityPxPerSec: Float,
+): Boolean {
+    if (currentOffsetPx <= 0f) return false
+    if (velocityYPxPerSec <= -cancelUpwardVelocityPxPerSec) return false
+    if (velocityYPxPerSec >= dismissVelocityPxPerSec && currentOffsetPx >= minFlickDistancePx) return true
+    if (currentOffsetPx >= dismissDistancePx) return true
+    val projectedY = currentOffsetPx + (velocityYPxPerSec * 0.14f)
+    return projectedY >= dismissDistancePx * 1.15f &&
+        currentOffsetPx >= minFlickDistancePx * 3f &&
+        velocityYPxPerSec > dismissVelocityPxPerSec * 0.36f
 }
 
 /**
@@ -390,9 +427,20 @@ fun LinePickerSheet(
 
     val sheetScope = rememberCoroutineScope()
     val view = LocalView.current
-    val headerDragOffsetY = remember { Animatable(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var isDraggingSheet by remember { mutableStateOf(false) }
+    var isDismissingByDrag by remember { mutableStateOf(false) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+    var measuredSheetHeightPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
-    val dismissThresholdPx = with(density) { 72.dp.toPx() }
+    val dismissDistancePx = remember(density) { with(density) { 112.dp.toPx() } }
+    val dismissVelocityPxPerSec = remember(density) { with(density) { 720.dp.toPx() } }
+    val minFlickDistancePx = remember(density) { with(density) { 14.dp.toPx() } }
+    val cancelUpwardVelocityPxPerSec = remember(density) { with(density) { 260.dp.toPx() } }
+    val maxUpwardStretchPx = remember(density) { with(density) { 22.dp.toPx() } }
+    val minExitVelocityPx = remember(density) { with(density) { 480.dp.toPx() } }
+    val maxExitVelocityPx = remember(density) { with(density) { 4200.dp.toPx() } }
+    val fallbackOffscreenPx = remember(density) { with(density) { 560.dp.toPx() } }
     val sharedStarPath = remember(density) {
         with(density) { buildSharedStarPath(32.dp.toPx(), 6.8.dp.toPx()) }
     }
@@ -402,7 +450,7 @@ fun LinePickerSheet(
     val linesListState = rememberLazyListState()
     val stopListState = rememberLazyListState()
 
-    BackHandler(enabled = !isInitialSetup, onBack = latestOnDismiss)
+    BackHandler(enabled = !isInitialSetup && !isDismissingByDrag, onBack = latestOnDismiss)
     BackHandler(enabled = reorderingLineCode != null) { reorderingLineCode = null }
 
     // Observe IME visibility via derivedStateOf so per-frame keyboard height changes
@@ -419,27 +467,203 @@ fun LinePickerSheet(
         val isTabletWide = maxWidth >= 740.dp
         val isTightHeight = maxHeight < 520.dp
         val horizontalPad = if (isTabletWide) 24.dp else 20.dp
-        val isCompactStopsHeader = activeTab == PickerTab.STOPS && !isInitialSetup
         val isCompactTypingMode = activeTab == PickerTab.STOPS && (isImeVisible || isTightHeight) && !isInitialSetup
 
         val sheetTopPadding = if (isImeVisible || isTightHeight) 4.dp else if (isTabletWide) 18.dp else 22.dp
         val sheetHeightFraction = if (isImeVisible || isTightHeight) 1f else if (isTabletWide) 0.90f else 0.93f
         val typingTopSpacer = if (isCompactTypingMode) 10.dp else 0.dp
-        val postSearchSpacer = if (activeTab == PickerTab.STOPS) 8.dp else 12.dp
+        val postSearchSpacer = 10.dp
 
         val isExpressive = ToBusThemeTokens.isExpressive
+        val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
         val colorScheme = MaterialTheme.colorScheme
         val activeSheetShape = if (isExpressive) ExpressiveSheetTopShape else SheetTopShape
+        val sheetSurfaceColor = if (isExpressive) colorScheme.surfaceContainerLow else SheetOpaqueContainerColor
+        val scrimBaseColor = if (isExpressive) colorScheme.scrim else Color(0xFF05070D)
+        val scrimMaxAlpha = if (isExpressive) 0.56f else 0.86f
 
-        // Clickable scrim behind sheet (absorbs map touches; non-dismissible during initial line choice)
+        val sheetDismissDragModifier = remember(
+            isInitialSetup,
+            dismissDistancePx,
+            dismissVelocityPxPerSec,
+            minFlickDistancePx,
+            cancelUpwardVelocityPxPerSec,
+            maxUpwardStretchPx,
+            minExitVelocityPx,
+            maxExitVelocityPx,
+            fallbackOffscreenPx,
+            isExpressive,
+            isReducedMotion,
+        ) {
+            if (isInitialSetup) {
+                Modifier
+            } else {
+                Modifier.pointerInput(isExpressive, isReducedMotion) {
+                    val velocityTracker = VelocityTracker()
+                    var startOffsetY = 0f
+                    var startWindowY = Float.NaN
+                    var lastResistanceBucket = 0
+                    var crossedDismissThreshold = false
+
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            if (!isDismissingByDrag) {
+                                settleJob?.cancel()
+                                settleJob = null
+                                isDraggingSheet = true
+                                startOffsetY = dragOffsetY
+                                startWindowY = Float.NaN
+                                lastResistanceBucket = 0
+                                crossedDismissThreshold = dragOffsetY >= dismissDistancePx
+                                velocityTracker.resetTracking()
+                            }
+                        },
+                        onVerticalDrag = { change, _ ->
+                            if (!isDismissingByDrag) {
+                                change.consume()
+                                // Reconstruct true stationary window-space Y so translating the parent
+                                // sheet via graphicsLayer.translationY NEVER creates a coordinate feedback loop.
+                                val currentTranslationY = dragOffsetY
+                                if (startWindowY.isNaN()) {
+                                    startWindowY = change.previousPosition.y + currentTranslationY
+                                    velocityTracker.addPosition(change.previousUptimeMillis, Offset(0f, startWindowY))
+                                }
+                                val curWindowY = change.position.y + currentTranslationY
+                                velocityTracker.addPosition(change.uptimeMillis, Offset(0f, curWindowY))
+                                val rawY = startOffsetY + (curWindowY - startWindowY)
+                                if (rawY >= 0f) {
+                                    dragOffsetY = rawY
+                                    if (!crossedDismissThreshold && rawY >= dismissDistancePx) {
+                                        crossedDismissThreshold = true
+                                        performLightHaptic(view, LightHapticKind.WHEEL_TICK)
+                                    } else if (crossedDismissThreshold && rawY < dismissDistancePx * 0.78f) {
+                                        crossedDismissThreshold = false
+                                    }
+                                    lastResistanceBucket = 0
+                                } else {
+                                    val overscroll = (-rawY).coerceAtMost(maxUpwardStretchPx * 4.5f)
+                                    val stretched = -(maxUpwardStretchPx * (1f - kotlin.math.exp(-overscroll / (maxUpwardStretchPx * 1.55f))))
+                                    dragOffsetY = stretched
+                                    val tension = ((-stretched) / maxUpwardStretchPx).coerceIn(0f, 1f)
+                                    val resBucket = (tension * 5.0f).toInt()
+                                    if (resBucket > lastResistanceBucket && tension > 0.18f) {
+                                        lastResistanceBucket = resBucket
+                                        performResistanceCreakHaptic(view, tension)
+                                    } else if (resBucket < lastResistanceBucket) {
+                                        lastResistanceBucket = resBucket
+                                    }
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            isDraggingSheet = false
+                            if (!isDismissingByDrag) {
+                                val vy = velocityTracker.calculateVelocity().y
+                                val currentY = dragOffsetY
+                                val shouldDismiss = shouldDismissLinePickerSheet(
+                                    currentOffsetPx = currentY,
+                                    velocityYPxPerSec = vy,
+                                    dismissDistancePx = dismissDistancePx,
+                                    dismissVelocityPxPerSec = dismissVelocityPxPerSec,
+                                    minFlickDistancePx = minFlickDistancePx,
+                                    cancelUpwardVelocityPxPerSec = cancelUpwardVelocityPxPerSec,
+                                )
+                                if (shouldDismiss) {
+                                    isDismissingByDrag = true
+                                    performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
+                                    settleJob?.cancel()
+                                    settleJob = sheetScope.launch {
+                                        val targetOffscreenY = measuredSheetHeightPx.coerceAtLeast(fallbackOffscreenPx)
+                                        if (isReducedMotion) {
+                                            dragOffsetY = targetOffscreenY
+                                        } else {
+                                            val exitAnim = Animatable(currentY)
+                                            exitAnim.animateTo(
+                                                targetValue = targetOffscreenY,
+                                                initialVelocity = vy.coerceIn(minExitVelocityPx, maxExitVelocityPx),
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = 340f,
+                                                    visibilityThreshold = 4f,
+                                                ),
+                                            ) {
+                                                dragOffsetY = value
+                                            }
+                                        }
+                                        latestOnDismiss()
+                                    }
+                                } else {
+                                    val upTension = ((-currentY) / maxUpwardStretchPx).coerceIn(0f, 1f)
+                                    if (upTension > 0.14f) {
+                                        performRubberSnapBackHaptic(view, upTension)
+                                    }
+                                    settleJob?.cancel()
+                                    settleJob = sheetScope.launch {
+                                        if (isReducedMotion) {
+                                            dragOffsetY = 0f
+                                        } else {
+                                            val snapAnim = Animatable(currentY)
+                                            snapAnim.animateTo(
+                                                targetValue = 0f,
+                                                initialVelocity = vy.coerceIn(-maxExitVelocityPx, maxExitVelocityPx),
+                                                animationSpec = if (upTension > 0.14f) {
+                                                    spring(dampingRatio = 0.54f, stiffness = 440f)
+                                                } else if (isExpressive) {
+                                                    ExpressiveMotion.fastSpatial()
+                                                } else {
+                                                    LiquidGlassMotion.silkyFast()
+                                                },
+                                            ) {
+                                                dragOffsetY = value
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onDragCancel = {
+                            isDraggingSheet = false
+                            if (!isDismissingByDrag) {
+                                val currentY = dragOffsetY
+                                settleJob?.cancel()
+                                settleJob = sheetScope.launch {
+                                    if (isReducedMotion) {
+                                        dragOffsetY = 0f
+                                    } else {
+                                        val snapAnim = Animatable(currentY)
+                                        snapAnim.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = if (isExpressive) {
+                                                ExpressiveMotion.fastSpatial()
+                                            } else {
+                                                LiquidGlassMotion.silkyFast()
+                                            },
+                                        ) {
+                                            dragOffsetY = value
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        // Clickable scrim behind sheet (lightens smoothly in draw phase with drag progress; zero recomposition)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (isExpressive) colorScheme.scrim.copy(alpha = 0.56f) else Color(0xDC05070D))
+                .drawBehind {
+                    val sheetH = measuredSheetHeightPx.coerceAtLeast(fallbackOffscreenPx)
+                    val dragFrac = (dragOffsetY / sheetH).coerceIn(0f, 1f)
+                    val effectiveAlpha = (scrimMaxAlpha * (1f - dragFrac)).coerceIn(0f, 1f)
+                    drawRect(scrimBaseColor.copy(alpha = effectiveAlpha))
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    enabled = !isInitialSetup,
+                    enabled = !isInitialSetup && !isDismissingByDrag,
                     onClick = latestOnDismiss,
                 ),
         )
@@ -454,9 +678,31 @@ fun LinePickerSheet(
                 .widthIn(max = if (isTabletWide) 940.dp else 580.dp)
                 .fillMaxWidth()
                 .fillMaxHeight(sheetHeightFraction)
-                .graphicsLayer { translationY = headerDragOffsetY.value }
+                .onSizeChanged { measuredSheetHeightPx = it.height.toFloat() }
+                .graphicsLayer {
+                    val y = dragOffsetY
+                    val sheetH = measuredSheetHeightPx.coerceAtLeast(fallbackOffscreenPx)
+                    val dragFrac = (y / sheetH).coerceIn(0f, 1f)
+                    translationY = y
+                    if (!isReducedMotion && dragFrac > 0f) {
+                        val s = 1f - dragFrac * 0.025f
+                        scaleX = s
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                    }
+                }
+                .drawBehind {
+                    // Bottom overscroll skirt seals the bottom edge during upward rubber-band stretch
+                    if (dragOffsetY < 0f) {
+                        val skirtHeight = (-dragOffsetY + 8.dp.toPx()).coerceAtMost(maxUpwardStretchPx + 12.dp.toPx())
+                        drawRect(
+                            color = sheetSurfaceColor,
+                            topLeft = Offset(0f, size.height - 1f),
+                            size = Size(size.width, skirtHeight + 1f),
+                        )
+                    }
+                }
                 .background(
-                    if (isExpressive) colorScheme.surfaceContainerLow else SheetOpaqueContainerColor,
+                    sheetSurfaceColor,
                     activeSheetShape,
                 )
                 .then(
@@ -478,7 +724,6 @@ fun LinePickerSheet(
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            val isReducedMotion = com.tobus.ui.glass.LocalToBusReducedMotion.current
             // Dedicated top grab handle & header — collapses smoothly with spring physics while typing
             // in Stops tab so the search bar & results get maximum vertical room above the keyboard.
             AnimatedVisibility(
@@ -500,84 +745,47 @@ fun LinePickerSheet(
                         .then(
                             if (isExpressive) Modifier else Modifier.background(SheetHeaderTopWash, activeSheetShape),
                         )
-                        .then(
-                            if (!isInitialSetup) {
-                                Modifier.pointerInput(dismissThresholdPx, isExpressive, isReducedMotion) {
-                                    detectVerticalDragGestures(
-                                        onVerticalDrag = { _, dragAmount ->
-                                            val next = (headerDragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                            sheetScope.launch { headerDragOffsetY.snapTo(next) }
-                                        },
-                                        onDragEnd = {
-                                            if (headerDragOffsetY.value >= dismissThresholdPx) {
-                                                latestOnDismiss()
-                                            } else {
-                                                sheetScope.launch {
-                                                    if (isReducedMotion) {
-                                                        headerDragOffsetY.snapTo(0f)
-                                                    } else {
-                                                        headerDragOffsetY.animateTo(
-                                                            0f,
-                                                            animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        onDragCancel = {
-                                            sheetScope.launch {
-                                                if (isReducedMotion) {
-                                                    headerDragOffsetY.snapTo(0f)
-                                                } else {
-                                                    headerDragOffsetY.animateTo(
-                                                        0f,
-                                                        animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else LiquidGlassMotion.silkyFast(),
-                                                    )
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                            } else {
-                                Modifier
-                            },
-                        )
+                        .then(sheetDismissDragModifier)
                         .padding(
                             start = horizontalPad,
                             end = horizontalPad,
-                            top = if (isCompactStopsHeader) 10.dp else 12.dp,
-                            bottom = if (isCompactStopsHeader) 8.dp else 12.dp,
+                            top = 12.dp,
+                            bottom = 12.dp,
                         ),
                 ) {
                 if (!isInitialSetup) {
-                    val isDraggingHeader by remember { derivedStateOf { headerDragOffsetY.value > 2f } }
-                    val glassHandleWidth = if (isExpressive) {
-                        38.dp
-                    } else {
-                        val animW by animateDpAsState(
-                            targetValue = if (isDraggingHeader) 52.dp else 40.dp,
-                            animationSpec = liquidGlassFastSpec(),
-                            label = "picker_glass_handle_w",
-                        )
-                        animW
+                    val isDraggingHeader by remember { derivedStateOf { isDraggingSheet || dragOffsetY > 2f } }
+                    val isArmedToDismiss by remember(dismissDistancePx) {
+                        derivedStateOf { dragOffsetY >= dismissDistancePx }
                     }
-                    val glassHandleColor = if (isExpressive) {
-                        colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
-                    } else {
-                        val animC by animateColorAsState(
-                            targetValue = if (isDraggingHeader) Color(0xB8FFFFFF) else Color(0x4EFFFFFF),
-                            animationSpec = liquidGlassEffectsSpec(160),
-                            label = "picker_glass_handle_c",
-                        )
-                        animC
-                    }
+                    val handleWidth by animateDpAsState(
+                        targetValue = when {
+                            isArmedToDismiss -> 56.dp
+                            isDraggingHeader -> 48.dp
+                            isExpressive -> 38.dp
+                            else -> 40.dp
+                        },
+                        animationSpec = if (isExpressive) ExpressiveMotion.fastSpatial() else liquidGlassFastSpec(),
+                        label = "picker_handle_w",
+                    )
+                    val handleColor by animateColorAsState(
+                        targetValue = when {
+                            isArmedToDismiss -> ToBusThemeTokens.primaryAccent.copy(alpha = 0.90f)
+                            isDraggingHeader && isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                            isDraggingHeader -> Color(0xB8FFFFFF)
+                            isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
+                            else -> Color(0x4EFFFFFF)
+                        },
+                        animationSpec = liquidGlassEffectsSpec(150),
+                        label = "picker_handle_c",
+                    )
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
-                            .padding(bottom = if (isCompactStopsHeader) 6.dp else 10.dp)
-                            .width(glassHandleWidth)
+                            .padding(bottom = 10.dp)
+                            .width(handleWidth)
                             .height(4.dp)
-                            .background(glassHandleColor, CircleShape),
+                            .background(handleColor, CircleShape),
                     )
                 } else {
                     Spacer(modifier = Modifier.height(6.dp))
@@ -590,82 +798,101 @@ fun LinePickerSheet(
                     AnimatedContent(
                         targetState = activeTab,
                         modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
                         transitionSpec = {
                             if (isReducedMotion) {
-                                EnterTransition.None togetherWith ExitTransition.None
+                                (EnterTransition.None togetherWith ExitTransition.None)
+                                    .using(SizeTransform(clip = false))
                             } else {
-                                fadeIn(animationSpec = tween(150)) togetherWith fadeOut(animationSpec = tween(100))
+                                (
+                                    fadeIn(animationSpec = tween(175, delayMillis = 25)) togetherWith
+                                        fadeOut(animationSpec = tween(105))
+                                    ).using(SizeTransform(clip = false))
                             }
                         },
                         label = "picker_header_tab_swap",
                     ) { headerTab ->
                         if (headerTab == PickerTab.STOPS) {
                             val secondaryAccent = ToBusThemeTokens.secondaryAccent
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = tr("Fermate", "Stops"),
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = TextHero,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val stopsPillFg = when {
+                                        isExpressive && userLocation != null -> colorScheme.onSecondaryContainer
+                                        isExpressive -> colorScheme.onSurfaceVariant
+                                        userLocation != null -> secondaryAccent
+                                        else -> TextSubtitle
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .background(
+                                                if (userLocation != null) {
+                                                    if (isExpressive) colorScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f)
+                                                } else {
+                                                    if (isExpressive) colorScheme.surfaceContainerHigh else Color(0x14FFFFFF)
+                                                },
+                                                PillShape,
+                                            )
+                                            .then(
+                                                if (isExpressive) {
+                                                    Modifier
+                                                } else {
+                                                    Modifier.border(
+                                                        1.dp,
+                                                        if (userLocation != null) secondaryAccent.copy(alpha = 0.34f) else Color(0x20FFFFFF),
+                                                        PillShape,
+                                                    )
+                                                },
+                                            )
+                                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .background(
+                                                    when {
+                                                        isExpressive && userLocation != null -> colorScheme.onSecondaryContainer
+                                                        userLocation != null -> secondaryAccent
+                                                        else -> TextTertiary
+                                                    },
+                                                    CircleShape,
+                                                ),
+                                        )
+                                        Text(
+                                            text = if (userLocation != null) {
+                                                tr("Vicino a te", "Near you")
+                                            } else {
+                                                tr("Torino", "Turin")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = stopsPillFg,
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = tr("Fermate", "Stops"),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = TextHero,
+                                    text = if (userLocation != null) {
+                                        tr("Fermate e paline GTT ordinate per distanza", "GTT stops & poles sorted by distance")
+                                    } else {
+                                        tr("Cerca per nome, codice palina o linea", "Search by name, pole code or line")
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSubtitle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val stopsPillFg = when {
-                                    isExpressive && userLocation != null -> colorScheme.onSecondaryContainer
-                                    isExpressive -> colorScheme.onSurfaceVariant
-                                    userLocation != null -> secondaryAccent
-                                    else -> TextSubtitle
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .background(
-                                            if (userLocation != null) {
-                                                if (isExpressive) colorScheme.secondaryContainer else secondaryAccent.copy(alpha = 0.14f)
-                                            } else {
-                                                if (isExpressive) colorScheme.surfaceContainerHigh else Color(0x14FFFFFF)
-                                            },
-                                            PillShape,
-                                        )
-                                        .then(
-                                            if (isExpressive) {
-                                                Modifier
-                                            } else {
-                                                Modifier.border(
-                                                    1.dp,
-                                                    if (userLocation != null) secondaryAccent.copy(alpha = 0.34f) else Color(0x20FFFFFF),
-                                                    PillShape,
-                                                )
-                                            },
-                                        )
-                                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .background(
-                                                when {
-                                                    isExpressive && userLocation != null -> colorScheme.onSecondaryContainer
-                                                    userLocation != null -> secondaryAccent
-                                                    else -> TextTertiary
-                                                },
-                                                CircleShape,
-                                            ),
-                                    )
-                                    Text(
-                                        text = if (userLocation != null) {
-                                            tr("Vicino a te", "Near you")
-                                        } else {
-                                            tr("Torino", "Turin")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = stopsPillFg,
-                                    )
-                                }
                             }
                         } else {
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -846,6 +1073,7 @@ fun LinePickerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(sheetDismissDragModifier)
                     .padding(horizontal = horizontalPad),
             ) {
                 if (isTabletWide) {

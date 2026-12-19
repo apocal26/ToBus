@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -582,30 +583,36 @@ internal fun DebugLogViewerTab(
         ) {
             DebugLogFilter.entries.forEach { filter ->
                 val selected = filter == selectedFilter
-                val interaction = remember { MutableInteractionSource() }
+                val interaction = remember(filter) { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 36.dp)
+                        .minimumInteractiveComponentSize()
                         .glassInteractive(interaction, enableHoverScale = false) {
                             onSelectFilter(filter)
-                        }
-                        .background(
-                            if (selected) cyanInk.copy(alpha = 0.22f) else GlassPillFill,
-                            RoundedCornerShape(999.dp),
-                        )
-                        .border(
-                            1.dp,
-                            if (selected) cyanInk.copy(alpha = 0.65f) else GlassPillBorder,
-                            RoundedCornerShape(999.dp),
-                        )
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = filter.labelIt,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) cyanInk else TextBody,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .background(
+                                if (selected) cyanInk.copy(alpha = 0.22f) else GlassPillFill,
+                                RoundedCornerShape(999.dp),
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) cyanInk.copy(alpha = 0.65f) else GlassPillBorder,
+                                RoundedCornerShape(999.dp),
+                            )
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = filter.labelIt,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) cyanInk else TextBody,
+                        )
+                    }
                 }
             }
         }

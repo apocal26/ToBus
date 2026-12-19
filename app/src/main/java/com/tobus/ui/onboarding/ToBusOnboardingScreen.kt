@@ -1320,28 +1320,25 @@ private fun OnboardingContinuousHeroStage(
                     }
                 }
 
-                // Dedicated subtle affordance on Step 0 inviting users to tilt/tap the boarding pass
-                AnimatedVisibility(
-                    visible = currentStep == 0,
-                    enter = fadeIn(tween(240)),
-                    exit = fadeOut(tween(120)),
-                ) {
-                    Text(
-                        text = tr("Tocca o inclina il pass", "Tap or tilt your pass"),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.25.sp,
-                        ),
-                        color = TextSubtitle.copy(alpha = 0.72f),
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-
                 // Reserved cushion below the ticket so rubber-band downward pulls NEVER overlap the hint or headline
                 AnimatedVisibility(
                     visible = isValidatorStep,
-                    enter = fadeIn(tween(200)),
-                    exit = fadeOut(tween(120)),
+                    enter = if (isReducedMotion) {
+                        fadeIn(tween(120))
+                    } else {
+                        expandVertically(
+                            animationSpec = spring(dampingRatio = 0.84f, stiffness = 340f),
+                            expandFrom = Alignment.Top,
+                        ) + fadeIn(tween(200))
+                    },
+                    exit = if (isReducedMotion) {
+                        fadeOut(tween(100))
+                    } else {
+                        shrinkVertically(
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f),
+                            shrinkTowards = Alignment.Top,
+                        ) + fadeOut(tween(120))
+                    },
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,

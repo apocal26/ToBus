@@ -222,12 +222,33 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
             nowMillis = nowMillis,
         )
         val matoRetained = matoMqttClient.snapshotRetainedCandidates(nowMillis)
+        val freshTripUpdates = if (!isFixedMato) freshCachedTripUpdates(nowMillis) else emptyList()
         if (matoLive.isEmpty() && !connected && !(isFixedMato && lastErr != null)) {
             return@synchronized null
         }
 
+        val gttInputsPreview = if (isFixedMato) {
+            emptyList()
+        } else {
+            GttRealtimeRepository.filterFreshOverlayVehicles(lastGttRawVehicles, lastGttFetchedAtMillis, nowMillis)
+        }
+        val busOneInputsPreview = if (isFixedMato) {
+            emptyList()
+        } else {
+            GttRealtimeRepository.filterFreshOverlayVehicles(lastBusOneRawVehicles, lastBusOneFetchedAtMillis, nowMillis)
+        }
+        if (gttInputsPreview.isNotEmpty() || busOneInputsPreview.isNotEmpty()) {
+            matoMqttClient.setMatoOnlyFallbackActive(false)
+        }
+        val canCorroborateRetainedOnOverlay = !isFixedMato &&
+            matoMqttClient.isMatoOnlyFallbackActive() &&
+            gttInputsPreview.isEmpty() &&
+            busOneInputsPreview.isEmpty() &&
+            matoRetained.isNotEmpty() &&
+            freshTripUpdates.isNotEmpty()
+
         val base = lastSnapshot
-        if (matoLive.isEmpty() && base != null) {
+        if (matoLive.isEmpty() && !canCorroborateRetainedOnOverlay && base != null) {
             val matoStatus = DataSourceStatus(
                 id = "mato_live",
                 name = "MaTO Live",
@@ -363,6 +384,7 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
             sourceReports = sourceReports,
             previousPoses = kinematicTracker,
             matoRetainedCandidates = if (isFixedMato) emptyList() else matoRetained,
+            activeTripUpdates = if (canCorroborateRetainedOnOverlay) freshTripUpdates else emptyList(),
             onDecision = decisionSink,
         )
         val quarantinedIds = HashSet<String>(4)

@@ -147,6 +147,7 @@ fun DynamicIslandMorphContainer(
     horizontalAnchor: Alignment.Horizontal = Alignment.CenterHorizontally,
     hideShellWhenCollapsed: Boolean = false,
     animateInitialExpand: Boolean = false,
+    allowEndEdgeDismiss: Boolean = false,
     onSwipeDismiss: (() -> Unit)? = null,
     dockContent: (@Composable (isInteractive: Boolean) -> Unit)? = null,
     expandedContent: @Composable () -> Unit,
@@ -161,6 +162,7 @@ fun DynamicIslandMorphContainer(
     val latestOnSwipeDismiss by rememberUpdatedState(onSwipeDismiss)
     val latestOnCollapseSettled by rememberUpdatedState(onCollapseSettled)
     val latestHideShellWhenCollapsed by rememberUpdatedState(hideShellWhenCollapsed)
+    val latestAllowEndEdgeDismiss by rememberUpdatedState(allowEndEdgeDismiss)
 
     val outerAlignment = when (horizontalAnchor) {
         Alignment.End -> Alignment.BottomEnd
@@ -209,15 +211,19 @@ fun DynamicIslandMorphContainer(
         val latestDockHeightPx by rememberUpdatedState(dockHeightPx)
 
         val dismissThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
-        val flingVelocityThresholdPx = remember(density) { with(density) { 1080.dp.toPx() } }
+        val rightDismissThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
+        val flingVelocityThresholdPx = remember(density) { with(density) { 920.dp.toPx() } }
         val minFlingDragPx = remember(density) { with(density) { 24.dp.toPx() } }
         val maxUpStretchPx = remember(density) { with(density) { 42.dp.toPx() } }
         val maxSideStretchPx = remember(density) { with(density) { 34.dp.toPx() } }
+        val extraDismissGlidePx = remember(density) { with(density) { 56.dp.toPx() } }
         val latestDismissThresholdPx by rememberUpdatedState(dismissThresholdPx)
+        val latestRightDismissThresholdPx by rememberUpdatedState(rightDismissThresholdPx)
         val latestFlingVelocityPx by rememberUpdatedState(flingVelocityThresholdPx)
         val latestMinFlingDragPx by rememberUpdatedState(minFlingDragPx)
         val latestMaxUpStretchPx by rememberUpdatedState(maxUpStretchPx)
         val latestMaxSideStretchPx by rememberUpdatedState(maxSideStretchPx)
+        val latestExtraDismissGlidePx by rememberUpdatedState(extraDismissGlidePx)
 
         val targetSizeFlow = remember { MutableStateFlow<DynamicIslandTargetSize?>(null) }
         val lastTargetHolder = remember { LastIslandTargetHolder() }
@@ -571,7 +577,7 @@ fun DynamicIslandMorphContainer(
                                 isDraggingHandle = true
                                 velocityTracker = VelocityTracker()
                                 lastRootPos = nodeCoords?.takeIf { it.isAttached }?.localToRoot(startLocal)
-                                rawX = 0f
+                                rawX = if (latestAllowEndEdgeDismiss) dragXState.floatValue.coerceAtLeast(0f) else 0f
                                 rawY = dragYState.floatValue.coerceAtLeast(0f)
                                 lastResistanceBucket = 0
                                 dismissThresholdLocked = false
@@ -592,8 +598,10 @@ fun DynamicIslandMorphContainer(
                                 }
 
                                 val dismissThresh = latestDismissThresholdPx
+                                val rightDismissThresh = latestRightDismissThresholdPx
                                 val maxUpPx = latestMaxUpStretchPx
                                 val maxSidePx = latestMaxSideStretchPx
+                                val allowEndDismiss = latestAllowEndEdgeDismiss
 
                                 // 1. Vertical axis: free close downward, taut exponential resistance upward
                                 rawY += delta.y
@@ -614,26 +622,50 @@ fun DynamicIslandMorphContainer(
                                     upNorm = (stretchedUp / maxUpPx).coerceIn(0f, 1f)
                                 }
 
-                                // 2. Horizontal axis: taut exponential resistance in both directions
-                                rawX = (rawX + delta.x).coerceIn(-maxSidePx * 4.5f, maxSidePx * 4.5f)
-                                val rawSideAbs = abs(rawX)
-                                val stretchedSide = maxSidePx * (1f - exp(-rawSideAbs / (maxSidePx * 1.45f)))
-                                val nextX = if (rawX >= 0f) stretchedSide else -stretchedSide
-                                val sideNorm = (stretchedSide / maxSidePx).coerceIn(0f, 1f)
+                                // 2. Horizontal axis:
+                                // - Smartphone / centered dock: taut exponential resistance in both directions
+                                // - Tablet bottom-end floating card (allowEndDismiss): free rightward flick-to-dismiss,
+                                //   taut exponential resistance leftward (inward toward map center)
+                                rawX += delta.x
+                                val nextX: Float
+                                val sideNorm: Float
+                                val rightProgress: Float
+                                if (allowEndDismiss && rawX >= 0f) {
+                                    sideNorm = 0f
+                                    nextX = if (rawX <= rightDismissThresh) {
+                                        rawX * 0.88f
+                                    } else {
+                                        val extra = rawX - rightDismissThresh
+                                        rightDismissThresh * 0.88f + extra * 0.36f
+                                    }
+                                    rightProgress = (rawX / rightDismissThresh).coerceIn(0f, 1f)
+                                } else {
+                                    rawX = if (allowEndDismiss) {
+                                        rawX.coerceAtLeast(-maxSidePx * 4.5f)
+                                    } else {
+                                        rawX.coerceIn(-maxSidePx * 4.5f, maxSidePx * 4.5f)
+                                    }
+                                    val rawSideAbs = abs(rawX)
+                                    val stretchedSide = maxSidePx * (1f - exp(-rawSideAbs / (maxSidePx * 1.45f)))
+                                    nextX = if (rawX >= 0f) stretchedSide else -stretchedSide
+                                    sideNorm = (stretchedSide / maxSidePx).coerceIn(0f, 1f)
+                                    rightProgress = 0f
+                                }
 
-                                // Downward close progress lock tick (measured on actual finger drag so damping never adds hidden travel)
+                                // Close progress lock tick (downward, or rightward on bottom-end tablet card)
                                 val downProgress = (rawY / dismissThresh).coerceIn(0f, 1f)
-                                if (rawY >= dismissThresh && !dismissThresholdLocked) {
+                                val dismissProgress = maxOf(downProgress, rightProgress)
+                                if (dismissProgress >= 1f && !dismissThresholdLocked) {
                                     dismissThresholdLocked = true
                                     performLightHaptic(view, LightHapticKind.SWITCH_STOP)
-                                } else if (rawY < dismissThresh * 0.82f && dismissThresholdLocked) {
+                                } else if (dismissProgress < 0.82f && dismissThresholdLocked) {
                                     dismissThresholdLocked = false
                                 }
 
-                                // Combined elastic tension for upward/sideways pull (mirrors onboarding boarding pass)
+                                // Combined elastic tension for resisted pull directions (mirrors onboarding boarding pass)
                                 val tension = hypot(upNorm, sideNorm).coerceIn(0f, 1f)
                                 val resBucket = (tension * 6.5f).toInt()
-                                if (resBucket > lastResistanceBucket && tension > 0.14f && downProgress < 0.12f) {
+                                if (resBucket > lastResistanceBucket && tension > 0.14f && dismissProgress < 0.14f) {
                                     lastResistanceBucket = resBucket
                                     performResistanceCreakHaptic(view, tension)
                                 } else if (resBucket < lastResistanceBucket) {
@@ -649,34 +681,63 @@ fun DynamicIslandMorphContainer(
                             onDragEnd = {
                                 isDraggingHandle = false
                                 lastRootPos = null
-                                val vy = velocityTracker?.calculateVelocity()?.y ?: 0f
+                                val velocity = velocityTracker?.calculateVelocity()
+                                val vx = velocity?.x ?: 0f
+                                val vy = velocity?.y ?: 0f
                                 velocityTracker = null
+                            val draggedRawX = rawX
                             val draggedRawY = rawY
                             val draggedY = dragYState.floatValue
                             val draggedX = dragXState.floatValue
                             val tension = dragTensionState.floatValue
                             val dismissThresh = latestDismissThresholdPx
+                            val rightDismissThresh = latestRightDismissThresholdPx
+                            val allowEndDismiss = latestAllowEndEdgeDismiss
                             val reduced = latestIsReducedMotion
 
-                            val shouldDismiss = draggedRawY >= dismissThresh ||
+                            val shouldDismissDown = draggedRawY >= dismissThresh ||
                                 draggedY >= dismissThresh ||
                                 (vy >= latestFlingVelocityPx && (draggedRawY >= latestMinFlingDragPx || draggedY >= latestMinFlingDragPx))
+                            val shouldDismissRight = allowEndDismiss && (
+                                draggedRawX >= rightDismissThresh ||
+                                    draggedX >= rightDismissThresh ||
+                                    (vx >= latestFlingVelocityPx && (draggedRawX >= latestMinFlingDragPx || draggedX >= latestMinFlingDragPx))
+                                )
+                            val shouldDismiss = shouldDismissDown || shouldDismissRight
 
                             dragSettleJobs.cancelAll()
                             if (shouldDismiss) {
                                 performLightHaptic(view, LightHapticKind.SHEET_CLOSE)
                                 latestOnSwipeDismiss?.invoke()
                                 if (latestHideShellWhenCollapsed) {
-                                    val exitTargetY = maxOf(draggedY + 48f, dismissThresh * 1.15f)
+                                    val extraGlide = latestExtraDismissGlidePx
+                                    val exitTargetX = when {
+                                        shouldDismissRight -> maxOf(draggedX + extraGlide, rightDismissThresh * 1.35f)
+                                        allowEndDismiss && draggedX > 0f -> draggedX + extraGlide * 0.35f
+                                        else -> 0f
+                                    }
+                                    val exitTargetY = when {
+                                        shouldDismissDown -> maxOf(draggedY + extraGlide, dismissThresh * 1.15f)
+                                        shouldDismissRight -> draggedY + (vy * 0.035f).coerceIn(-18f, 36f)
+                                        else -> 0f
+                                    }
+                                    val glideSpec = tween<Float>(durationMillis = 165, easing = FastOutSlowInEasing)
+                                    dragSettleJobs.x = scope.launch {
+                                        if (reduced) {
+                                            dragXState.floatValue = exitTargetX
+                                        } else {
+                                            animate(draggedX, exitTargetX, animationSpec = glideSpec) { v, _ ->
+                                                dragXState.floatValue = v
+                                            }
+                                        }
+                                    }
                                     dragSettleJobs.y = scope.launch {
                                         if (reduced) {
                                             dragYState.floatValue = exitTargetY
                                         } else {
-                                            animate(
-                                                draggedY,
-                                                exitTargetY,
-                                                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
-                                            ) { v, _ -> dragYState.floatValue = v }
+                                            animate(draggedY, exitTargetY, animationSpec = glideSpec) { v, _ ->
+                                                dragYState.floatValue = v
+                                            }
                                         }
                                     }
                                 } else {
@@ -689,19 +750,21 @@ fun DynamicIslandMorphContainer(
                                             }
                                         }
                                     }
-                                }
-                                dragSettleJobs.x = scope.launch {
-                                    if (reduced) {
-                                        dragXState.floatValue = 0f
-                                    } else {
-                                        animate(draggedX, 0f, animationSpec = DismissSettleSpring) { v, _ ->
-                                            dragXState.floatValue = v
+                                    dragSettleJobs.x = scope.launch {
+                                        if (reduced) {
+                                            dragXState.floatValue = 0f
+                                        } else {
+                                            animate(draggedX, 0f, animationSpec = DismissSettleSpring) { v, _ ->
+                                                dragXState.floatValue = v
+                                            }
                                         }
                                     }
                                 }
                                 dragTensionState.floatValue = 0f
                             } else {
-                                val wasRubberStretched = tension > 0.14f || abs(draggedX) > 3f || draggedY < -3f
+                                val wasRubberStretched = tension > 0.14f ||
+                                    (abs(draggedX) > 3f && (!allowEndDismiss || draggedX < -3f)) ||
+                                    draggedY < -3f
                                 if (wasRubberStretched) {
                                     performRubberSnapBackHaptic(view, tension.coerceAtLeast(0.18f))
                                 }
@@ -806,23 +869,43 @@ fun DynamicIslandMorphContainer(
                     val shellShape = shapeCache.getOrPut(cornerHalfDp) {
                         RoundedCornerShape((cornerHalfDp / 2f).dp)
                     }
-                    alpha = shellAlphaAnim.value.coerceIn(0f, 1f)
+                    val tx = dragXState.floatValue
+                    val ty = dragYState.floatValue
+                    val tension = dragTensionState.floatValue
+                    val downFrac = (ty / dismissThresholdPx).coerceIn(0f, 1f)
+                    val rightFrac = if (allowEndEdgeDismiss) {
+                        (tx / rightDismissThresholdPx).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val dismissFrac = maxOf(downFrac, rightFrac)
+
+                    alpha = (
+                        shellAlphaAnim.value *
+                            if (hideShellWhenCollapsed && dismissFrac > 0.01f) (1f - 0.20f * dismissFrac) else 1f
+                        ).coerceIn(0f, 1f)
                     shadowElevation = if (isExpressive) expressiveShadowPx else glassShadowPx
                     shape = shellShape
                     clip = true
 
-                    val tx = dragXState.floatValue
-                    val ty = dragYState.floatValue
-                    val tension = dragTensionState.floatValue
                     if (abs(tx) > 0.01f || abs(ty) > 0.01f) {
                         translationX = tx
                         translationY = ty
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                        if (ty > 0.01f) {
-                            val dragFrac = (ty / dismissThresholdPx).coerceIn(0f, 1f)
-                            val dragScale = 1f - 0.04f * dragFrac
+                        transformOrigin = when (horizontalAnchor) {
+                            Alignment.End -> TransformOrigin(0.84f, 0.88f)
+                            Alignment.Start -> TransformOrigin(0.16f, 0.88f)
+                            else -> TransformOrigin(0.5f, 1f)
+                        }
+                        if (dismissFrac > 0.01f) {
+                            val dragScale = 1f - 0.045f * dismissFrac
                             scaleX = dragScale
                             scaleY = dragScale
+                            if (!isReducedMotion && allowEndEdgeDismiss && tx > 0.01f) {
+                                val rightNorm = (tx / rightDismissThresholdPx).coerceIn(0f, 1.35f)
+                                rotationZ = rightNorm * 2.1f
+                                rotationY = rightNorm * 2.8f
+                                cameraDistance = 18f * density.density
+                            }
                         } else if (!isReducedMotion && tension > 0.005f) {
                             val upNorm = ((-ty) / maxUpStretchPx).coerceIn(0f, 1f)
                             val sideNorm = (tx / maxSideStretchPx).coerceIn(-1f, 1f)
@@ -984,16 +1067,28 @@ fun DynamicIslandMorphContainer(
                                         val handleWidth: Dp
                                         val handleColor: Color
                                         if (isExpressive) {
-                                            handleWidth = 40.dp
-                                            handleColor = if (accentTint != null) {
-                                                lerp(
-                                                    colorScheme.onSurfaceVariant,
-                                                    sheenTintColorState.value,
-                                                    0.58f,
-                                                ).copy(alpha = 0.72f)
-                                            } else {
-                                                colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
-                                            }
+                                            val expressiveHandleWidth by animateDpAsState(
+                                                targetValue = if (isDraggingHandle) 50.dp else 40.dp,
+                                                animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+                                                label = "island_expressive_handle_width",
+                                            )
+                                            val expressiveHandleColor by animateColorAsState(
+                                                targetValue = if (accentTint != null) {
+                                                    lerp(
+                                                        colorScheme.onSurfaceVariant,
+                                                        sheenTintColorState.value,
+                                                        if (isDraggingHandle) 0.72f else 0.58f,
+                                                    ).copy(alpha = if (isDraggingHandle) 0.92f else 0.72f)
+                                                } else {
+                                                    colorScheme.onSurfaceVariant.copy(
+                                                        alpha = if (isDraggingHandle) 0.66f else 0.42f,
+                                                    )
+                                                },
+                                                animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 150),
+                                                label = "island_expressive_handle_color",
+                                            )
+                                            handleWidth = expressiveHandleWidth
+                                            handleColor = expressiveHandleColor
                                         } else {
                                             val glassHandleWidth by animateDpAsState(
                                                 targetValue = if (isDraggingHandle) 48.dp else 36.dp,
