@@ -1240,6 +1240,20 @@ fun LinePickerSheet(
 
             // Scrollable content owns 100% of remaining vertical space cleanly without mounting
             // both heavy LazyColumns simultaneously during tab switches.
+            val activeCanScrollDown by remember(activeTab, linesListState, stopListState) {
+                derivedStateOf {
+                    if (activeTab == PickerTab.LINES) {
+                        linesListState.canScrollForward
+                    } else {
+                        stopListState.canScrollForward
+                    }
+                }
+            }
+            val bottomSheetFadeBrush = remember(sheetSurfaceColor) {
+                Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, sheetSurfaceColor),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1659,6 +1673,15 @@ fun LinePickerSheet(
                     onRequestUserLocation = onRequestUserLocation,
                     precomputedHubs = precomputedStopHubs,
                     modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (activeCanScrollDown) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .background(bottomSheetFadeBrush),
                 )
             }
             }

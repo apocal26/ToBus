@@ -90,6 +90,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -649,7 +650,7 @@ private fun OnboardingStepAnimatedBody(
                     val top = ticketFavoriteLines.take(3).joinToString(" · ")
                     if (ticketFavoriteLines.size > 3) "$top +${ticketFavoriteLines.size - 3}" else top
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = if (isValidated) {
@@ -675,7 +676,7 @@ private fun OnboardingStepAnimatedBody(
                                     "Slide your pass into the slot or tap the button to open the map right away.",
                                 )
                             },
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
                             color = TextSubtitle,
                         )
                     }
@@ -717,6 +718,17 @@ private fun OnboardingStepAnimatedBody(
                                 )
                             }
                         }
+                    }
+
+                    if (!isValidated) {
+                        Text(
+                            text = tr(
+                                "Potrai modificare stile, mappa o linee preferite in qualsiasi momento dalle Impostazioni.",
+                                "You can change style, map, or favorite lines anytime in Settings.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Heading),
+                            color = TextSubtitle.copy(alpha = 0.78f),
+                        )
                     }
                 }
             }

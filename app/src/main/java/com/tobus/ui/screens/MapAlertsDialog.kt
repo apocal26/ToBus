@@ -197,13 +197,26 @@ internal fun GttAlertsDialog(
         }
     }
 
-    val categoryCounts = remember(scopeAlerts) {
-        val counts = LinkedHashMap<ServiceAlertCategory, Int>()
-        for (cat in ServiceAlertCategory.entries) {
-            val c = scopeAlerts.count { it.classifyCategory() == cat }
-            if (c > 0) counts[cat] = c
+    val categoryByAlert = remember(deduplicatedAll) {
+        HashMap<ServiceAlertInfo, ServiceAlertCategory>(deduplicatedAll.size * 2).apply {
+            for (alert in deduplicatedAll) {
+                put(alert, alert.classifyCategory())
+            }
         }
-        counts
+    }
+
+    val categoryCounts = remember(scopeAlerts, categoryByAlert) {
+        val rawCounts = HashMap<ServiceAlertCategory, Int>(ServiceAlertCategory.entries.size * 2)
+        for (alert in scopeAlerts) {
+            val cat = categoryByAlert[alert] ?: alert.classifyCategory()
+            rawCounts[cat] = (rawCounts[cat] ?: 0) + 1
+        }
+        val ordered = LinkedHashMap<ServiceAlertCategory, Int>()
+        for (cat in ServiceAlertCategory.entries) {
+            val c = rawCounts[cat] ?: 0
+            if (c > 0) ordered[cat] = c
+        }
+        ordered
     }
     val effectiveCategory = selectedCategory?.takeIf { (categoryCounts[it] ?: 0) > 0 }
 
@@ -214,7 +227,7 @@ internal fun GttAlertsDialog(
         alert: ServiceAlertInfo,
         category: ServiceAlertCategory?,
     ): Boolean {
-        if (category != null && alert.classifyCategory() != category) return false
+        if (category != null && (categoryByAlert[alert] ?: alert.classifyCategory()) != category) return false
         if (normalizedQuery.isEmpty()) return true
         if (alert.affectedLines.any { it.equals(rawQueryUpper, ignoreCase = true) || it.contains(rawQueryUpper, ignoreCase = true) }) {
             return true
@@ -743,18 +756,34 @@ internal fun GttAlertsDialog(
                                     }
                                 }
                             } else {
-                                // Compute lists scoped to `target` so the outgoing pane stays frozen during fade-out
-                                val targetSelected = remember(target.category, organized.selectedLineAlerts, normalizedQuery, rawQueryUpper) {
-                                    organized.selectedLineAlerts.filter { matchesAlert(it, target.category) }
+                                // Compute only the lists needed by `target.scope` so first-open and scope switches stay light
+                                val targetSelected = remember(target.scope, target.category, organized.selectedLineAlerts, normalizedQuery, rawQueryUpper) {
+                                    if (target.scope == AlertsScopeFilter.ALL) {
+                                        organized.selectedLineAlerts.filter { matchesAlert(it, target.category) }
+                                    } else {
+                                        emptyList()
+                                    }
                                 }
-                                val targetFavorites = remember(target.category, organized.favoriteLineAlerts, normalizedQuery, rawQueryUpper) {
-                                    organized.favoriteLineAlerts.filter { matchesAlert(it, target.category) }
+                                val targetFavorites = remember(target.scope, target.category, organized.favoriteLineAlerts, normalizedQuery, rawQueryUpper) {
+                                    if (target.scope == AlertsScopeFilter.ALL) {
+                                        organized.favoriteLineAlerts.filter { matchesAlert(it, target.category) }
+                                    } else {
+                                        emptyList()
+                                    }
                                 }
-                                val targetNetwork = remember(target.category, organized.networkWideAlerts, normalizedQuery, rawQueryUpper) {
-                                    organized.networkWideAlerts.filter { matchesAlert(it, target.category) }
+                                val targetNetwork = remember(target.scope, target.category, organized.networkWideAlerts, normalizedQuery, rawQueryUpper) {
+                                    if (target.scope == AlertsScopeFilter.ALL) {
+                                        organized.networkWideAlerts.filter { matchesAlert(it, target.category) }
+                                    } else {
+                                        emptyList()
+                                    }
                                 }
-                                val targetOther = remember(target.category, organized.otherLineAlerts, normalizedQuery, rawQueryUpper) {
-                                    organized.otherLineAlerts.filter { matchesAlert(it, target.category) }
+                                val targetOther = remember(target.scope, target.category, organized.otherLineAlerts, normalizedQuery, rawQueryUpper) {
+                                    if (target.scope == AlertsScopeFilter.ALL) {
+                                        organized.otherLineAlerts.filter { matchesAlert(it, target.category) }
+                                    } else {
+                                        emptyList()
+                                    }
                                 }
                                 val targetScopedFlat = remember(
                                     target.scope,
@@ -765,15 +794,19 @@ internal fun GttAlertsDialog(
                                     normalizedQuery,
                                     rawQueryUpper,
                                 ) {
-                                    val base = when (target.scope) {
-                                        AlertsScopeFilter.ALL -> organized.allOrdered
-                                        AlertsScopeFilter.ACTIVE_LINE -> organized.selectedLineAlerts
-                                        AlertsScopeFilter.FAVORITES -> deduplicatedAll.filter { alert ->
-                                            favoriteSet.any { fav -> ServiceAlertOrganizer.matchesLine(alert, fav) }
+                                    if (target.scope == AlertsScopeFilter.ALL) {
+                                        emptyList()
+                                    } else {
+                                        val base = when (target.scope) {
+                                            AlertsScopeFilter.ALL -> organized.allOrdered
+                                            AlertsScopeFilter.ACTIVE_LINE -> organized.selectedLineAlerts
+                                            AlertsScopeFilter.FAVORITES -> deduplicatedAll.filter { alert ->
+                                                favoriteSet.any { fav -> ServiceAlertOrganizer.matchesLine(alert, fav) }
+                                            }
+                                            AlertsScopeFilter.NETWORK_WIDE -> organized.networkWideAlerts
                                         }
-                                        AlertsScopeFilter.NETWORK_WIDE -> organized.networkWideAlerts
+                                        base.filter { matchesAlert(it, target.category) }
                                     }
-                                    base.filter { matchesAlert(it, target.category) }
                                 }
 
                                 // Fresh LazyListState per scope/category guarantees every switch opens cleanly at index 0
@@ -867,6 +900,7 @@ internal fun GttAlertsDialog(
                                                     highlightForLine = true,
                                                     showNetworkBadgeOnCards = false,
                                                     isFirstSection = isFirstSection,
+                                                    categoryByAlert = categoryByAlert,
                                                 )
                                                 isFirstSection = false
                                             }
@@ -883,6 +917,7 @@ internal fun GttAlertsDialog(
                                                     highlightForLine = false,
                                                     showNetworkBadgeOnCards = false,
                                                     isFirstSection = isFirstSection,
+                                                    categoryByAlert = categoryByAlert,
                                                 )
                                                 isFirstSection = false
                                             }
@@ -899,6 +934,7 @@ internal fun GttAlertsDialog(
                                                     highlightForLine = false,
                                                     showNetworkBadgeOnCards = false,
                                                     isFirstSection = isFirstSection,
+                                                    categoryByAlert = categoryByAlert,
                                                 )
                                                 isFirstSection = false
                                             }
@@ -915,6 +951,7 @@ internal fun GttAlertsDialog(
                                                     highlightForLine = false,
                                                     showNetworkBadgeOnCards = false,
                                                     isFirstSection = isFirstSection,
+                                                    categoryByAlert = categoryByAlert,
                                                 )
                                             }
                                         } else {
@@ -931,6 +968,7 @@ internal fun GttAlertsDialog(
                                                     showNetworkBadge = target.scope != AlertsScopeFilter.NETWORK_WIDE,
                                                     indexInGroup = idx,
                                                     groupSize = targetScopedFlat.size,
+                                                    precomputedCategory = categoryByAlert[alert],
                                                 )
                                             }
                                         }

@@ -2,6 +2,7 @@ package com.tobus.data.model
 
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Organized, deduplicated view of GTT service alerts grouped into non-overlapping
@@ -56,6 +57,7 @@ object ServiceAlertOrganizer {
         pattern = "\\b(?:linea|linee)\\s+([0-9]{1,4}[a-z/+]?|metro|m1s?|star\\s*[12]|sf\\s*[12]|ve\\s*1|n[0-9]{1,2}[a-z]?|w[0-9]{1,2})\\b",
         option = RegexOption.IGNORE_CASE,
     )
+    private val lineMentionRegexCache = ConcurrentHashMap<String, Regex>()
     private val NETWORK_WIDE_KEYWORDS = listOf(
         "tutte le linee",
         "tutta la rete",
@@ -241,7 +243,7 @@ object ServiceAlertOrganizer {
             }
         }
 
-        return merged.sortedWith(smartAlertComparator(nowEpochSeconds))
+        return sortAlertsSmart(merged, nowEpochSeconds)
     }
 
     /**
@@ -278,12 +280,11 @@ object ServiceAlertOrganizer {
             }
         }
 
-        val comparator = smartAlertComparator(nowEpochSeconds)
         return OrganizedServiceAlerts(
-            selectedLineAlerts = selectedList.sortedWith(comparator),
-            favoriteLineAlerts = favoriteList.sortedWith(comparator),
-            networkWideAlerts = networkList.sortedWith(comparator),
-            otherLineAlerts = otherList.sortedWith(comparator),
+            selectedLineAlerts = sortAlertsSmart(selectedList, nowEpochSeconds),
+            favoriteLineAlerts = sortAlertsSmart(favoriteList, nowEpochSeconds),
+            networkWideAlerts = sortAlertsSmart(networkList, nowEpochSeconds),
+            otherLineAlerts = sortAlertsSmart(otherList, nowEpochSeconds),
         )
     }
 
@@ -299,10 +300,12 @@ object ServiceAlertOrganizer {
     fun matchesLineText(alert: ServiceAlertInfo, targetLine: String): Boolean {
         val target = targetLine.trim().uppercase(Locale.ROOT)
         if (target.isEmpty()) return false
-        val mentionRegex = Regex(
-            pattern = "\\b(?:linea|linee)\\b[^.\\n]{0,45}\\b${Regex.escape(target)}\\b",
-            option = RegexOption.IGNORE_CASE,
-        )
+        val mentionRegex = lineMentionRegexCache.getOrPut(target) {
+            Regex(
+                pattern = "\\b(?:linea|linee)\\b[^.\\n]{0,45}\\b${Regex.escape(target)}\\b",
+                option = RegexOption.IGNORE_CASE,
+            )
+        }
         return mentionRegex.containsMatchIn(alert.headerText) ||
             mentionRegex.containsMatchIn(alert.descriptionText)
     }
@@ -431,11 +434,37 @@ object ServiceAlertOrganizer {
         }
     }
 
-    private fun smartAlertComparator(nowEpochSeconds: Long): Comparator<ServiceAlertInfo> =
-        compareByDescending<ServiceAlertInfo> { it.isActiveNow(nowEpochSeconds) }
-            .thenByDescending { it.classifyCategory().priority }
-            .thenBy { it.earliestRelevantStartSeconds(nowEpochSeconds) }
-            .thenBy { it.headerText.lowercase(Locale.ITALY) }
+    private class AlertSortKey(
+        val alert: ServiceAlertInfo,
+        val activeNow: Boolean,
+        val categoryPriority: Int,
+        val earliestStart: Long,
+        val headerLower: String,
+    )
+
+    private fun sortAlertsSmart(
+        alerts: List<ServiceAlertInfo>,
+        nowEpochSeconds: Long,
+    ): List<ServiceAlertInfo> {
+        if (alerts.size <= 1) return alerts.toList()
+        return alerts
+            .map { alert ->
+                AlertSortKey(
+                    alert = alert,
+                    activeNow = alert.isActiveNow(nowEpochSeconds),
+                    categoryPriority = alert.classifyCategory().priority,
+                    earliestStart = alert.earliestRelevantStartSeconds(nowEpochSeconds),
+                    headerLower = alert.headerText.lowercase(Locale.ITALY),
+                )
+            }
+            .sortedWith(
+                compareByDescending<AlertSortKey> { it.activeNow }
+                    .thenByDescending { it.categoryPriority }
+                    .thenBy { it.earliestStart }
+                    .thenBy { it.headerLower },
+            )
+            .map { it.alert }
+    }
 
     val naturalLineComparator: Comparator<String> = Comparator { a, b ->
         val aUpper = a.trim().uppercase(Locale.ROOT)

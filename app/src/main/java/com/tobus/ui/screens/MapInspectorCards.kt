@@ -3,12 +3,8 @@ package com.tobus.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,9 +34,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -627,31 +624,23 @@ internal fun SelectedBusInspectorCard(
                 !health.isOffRoute &&
                 !health.showBlockedWarningOnMap &&
                 freshness == VehicleFreshness.LIVE
-            val pulseAlphaState: State<Float>?
-            val pulseScaleState: State<Float>?
-            if (shouldPulse && !isReducedMotion) {
-                val pulseTransition = rememberInfiniteTransition(label = "bus_live_dot_pulse")
-                pulseAlphaState = pulseTransition.animateFloat(
-                    initialValue = 0.22f,
-                    targetValue = 0.72f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                    label = "bus_live_halo_alpha",
-                )
-                pulseScaleState = pulseTransition.animateFloat(
-                    initialValue = 1.0f,
-                    targetValue = 1.95f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                    label = "bus_live_halo_scale",
-                )
-            } else {
-                pulseAlphaState = null
-                pulseScaleState = null
+            // Periodic calm radar heartbeat: smooth 780ms GPU-only pulse followed by 1.65s idle rest (0 FPS)
+            // instead of locking 120Hz displays at continuous full frame rate while the card sits open.
+            val pulseProgress = remember { Animatable(0f) }
+            LaunchedEffect(shouldPulse, isReducedMotion) {
+                if (!shouldPulse || isReducedMotion) {
+                    pulseProgress.snapTo(0f)
+                    return@LaunchedEffect
+                }
+                while (true) {
+                    pulseProgress.snapTo(0f)
+                    pulseProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing),
+                    )
+                    pulseProgress.snapTo(0f)
+                    delay(1_650L)
+                }
             }
 
             val signalLabel = when {
@@ -717,10 +706,24 @@ internal fun SelectedBusInspectorCard(
                                 modifier = Modifier
                                     .size(6.5.dp)
                                     .graphicsLayer {
-                                        val s = pulseScaleState?.value ?: 1.45f
-                                        scaleX = s
-                                        scaleY = s
-                                        alpha = pulseAlphaState?.value ?: 0.28f
+                                        if (isReducedMotion) {
+                                            scaleX = 1.45f
+                                            scaleY = 1.45f
+                                            alpha = 0.28f
+                                        } else {
+                                            val p = pulseProgress.value
+                                            if (p <= 0.001f || p >= 0.999f) {
+                                                scaleX = 1f
+                                                scaleY = 1f
+                                                alpha = 0f
+                                            } else {
+                                                val s = 1f + p * 1.15f
+                                                scaleX = s
+                                                scaleY = s
+                                                alpha = (if (p < 0.2f) p / 0.2f else (1f - p) / 0.8f)
+                                                    .coerceIn(0f, 1f) * 0.68f
+                                            }
+                                        }
                                     }
                                     .background(if (isExpressive) expressiveSignalDot else freshnessColor, CircleShape),
                             )

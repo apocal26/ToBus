@@ -393,11 +393,7 @@ internal fun AppearanceMapSettingsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (isExpressive) {
-                        tr("Tema e stile mappa", "Theme & map style")
-                    } else {
-                        tr("Stile mappa", "Map style")
-                    },
+                    text = tr("Stile mappa", "Map style"),
                     style = MaterialTheme.typography.titleSmall,
                     color = TextPrimary,
                     maxLines = 1,

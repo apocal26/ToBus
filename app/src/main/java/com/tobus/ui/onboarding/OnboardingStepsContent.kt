@@ -102,6 +102,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -176,10 +177,10 @@ internal fun OnboardingWelcomeStepContent(
         )
         Text(
             text = tr(
-                "Tutto il trasporto pubblico di Torino in tempo reale. Personalizza il tuo pass in pochi secondi o entra subito.",
-                "All of Turin public transit in real time. Personalize your pass in seconds or jump right in.",
+                "Tutto il trasporto pubblico di Torino in tempo reale. Personalizza il tuo pass o entra subito.",
+                "All of Turin public transit in real time. Personalize your pass or jump right in.",
             ),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
             color = TextSubtitle,
         )
         Spacer(modifier = Modifier.height(2.dp))
@@ -378,10 +379,10 @@ internal fun OnboardingStyleStepContent(
         )
         Text(
             text = tr(
-                "Tocca uno stile per trasformare subito l'interfaccia e il tuo pass. Potrai cambiarlo in qualsiasi momento.",
+                "Tocca uno stile per trasformare l'interfaccia e il tuo pass. Potrai cambiarlo quando vuoi.",
                 "Tap a style to transform the interface and your pass live. Change it anytime.",
             ),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
             color = TextSubtitle,
         )
 
@@ -992,8 +993,8 @@ internal fun OnboardingLinesStepContent(
         } else {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             displayedLines.forEach { code ->
                 val isFav = favoriteLines.any { it.equals(code, ignoreCase = true) }
@@ -1035,7 +1036,7 @@ internal fun OnboardingLinesStepContent(
 
                 Row(
                     modifier = Modifier
-                        .defaultMinSize(minWidth = 66.dp, minHeight = 48.dp)
+                        .defaultMinSize(minWidth = 58.dp, minHeight = 48.dp)
                         .graphicsLayer {
                             scaleX = chipScale.value
                             scaleY = chipScale.value
@@ -1050,7 +1051,7 @@ internal fun OnboardingLinesStepContent(
                         }
                         .background(bg, chipShape)
                         .border(if (isFav) 1.5.dp else 1.dp, border, chipShape)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
                         .testTag("onboarding_line_chip_$code"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),

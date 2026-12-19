@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.data.model.AppLocale
+import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.tr
@@ -128,6 +129,7 @@ internal fun LazyListScope.alertSectionBlock(
     highlightForLine: Boolean,
     showNetworkBadgeOnCards: Boolean,
     isFirstSection: Boolean,
+    categoryByAlert: Map<ServiceAlertInfo, ServiceAlertCategory> = emptyMap(),
 ) {
     item(key = "${sectionKey}_header") {
         AlertSectionHeader(
@@ -150,6 +152,7 @@ internal fun LazyListScope.alertSectionBlock(
             showNetworkBadge = showNetworkBadgeOnCards,
             indexInGroup = idx,
             groupSize = alerts.size,
+            precomputedCategory = categoryByAlert[alert],
         )
     }
 }
@@ -346,7 +349,7 @@ internal fun AlertsSlidingScopeBar(
                         },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(
-                        if (useCompactLabels) 2.dp else 3.dp,
+                        if (useCompactLabels) 3.dp else 5.dp,
                         Alignment.CenterHorizontally,
                     ),
                 ) {
@@ -362,16 +365,33 @@ internal fun AlertsSlidingScopeBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (option.count > 0) {
-                        Text(
-                            text = option.count.toString(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = if (useCompactLabels) 10.sp else 10.5.sp,
-                            ),
-                            color = countColor,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        val badgeBg = when {
+                            isSelected && isExpressive -> cs.onPrimaryContainer.copy(alpha = 0.14f)
+                            isSelected -> option.accent.copy(alpha = 0.18f)
+                            isExpressive -> cs.onSurface.copy(alpha = 0.08f)
+                            else -> Color.White.copy(alpha = 0.09f)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .background(badgeBg, CircleShape)
+                                .padding(
+                                    horizontal = if (useCompactLabels) 4.5.dp else 5.5.dp,
+                                    vertical = 1.dp,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = option.count.toString(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    fontSize = if (useCompactLabels) 9.5.sp else 10.sp,
+                                    lineHeight = 12.sp,
+                                ),
+                                color = countColor,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
@@ -622,13 +642,14 @@ internal fun AlertItemCard(
     showNetworkBadge: Boolean = false,
     indexInGroup: Int = 0,
     groupSize: Int = 1,
+    precomputedCategory: ServiceAlertCategory? = null,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val isExpressive = ToBusThemeTokens.isExpressive
     val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val cs = MaterialTheme.colorScheme
-    val category = remember(alert) { alert.classifyCategory() }
+    val category = remember(alert, precomputedCategory) { precomputedCategory ?: alert.classifyCategory() }
     val style = remember(category, isDarkSurface) { category.visualStyle(isDarkSurface = isDarkSurface) }
     val cardShape = if (isExpressive) {
         expressiveGroupedShape(indexInGroup, groupSize, outerRadius = 24.dp, innerRadius = 6.dp)
@@ -660,7 +681,9 @@ internal fun AlertItemCard(
     }
     val visibleLines = remember(sortedLines) { sortedLines.take(8) }
     val extraLinesCount = (sortedLines.size - visibleLines.size).coerceAtLeast(0)
-    val isNetworkWide = remember(alert) { ServiceAlertOrganizer.isNetworkWide(alert) }
+    val isNetworkWide = remember(alert, showNetworkBadge) {
+        if (showNetworkBadge) ServiceAlertOrganizer.isNetworkWide(alert) else false
+    }
 
     val isReducedMotion = LocalToBusReducedMotion.current
     val highlightRimBrush = remember(style.accent) {

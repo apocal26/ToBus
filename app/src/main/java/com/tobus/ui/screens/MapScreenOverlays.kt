@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -46,13 +47,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -62,6 +72,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.data.model.BusVehicle
@@ -753,8 +764,64 @@ internal fun ActiveBusChipsBar(
 if (sortedVehicles.isNotEmpty()) {
     val palettePrimary = Color(uiState.settings.routeColorPalette.primaryArgb)
     val paletteSecondary = Color(uiState.settings.routeColorPalette.secondaryArgb)
+    val chipsListState = rememberLazyListState()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val canScrollBackwardState = remember(chipsListState) {
+        derivedStateOf { chipsListState.canScrollBackward }
+    }
+    val canScrollForwardState = remember(chipsListState) {
+        derivedStateOf { chipsListState.canScrollForward }
+    }
+    val hasEdgeFade by remember(canScrollBackwardState, canScrollForwardState) {
+        derivedStateOf { canScrollBackwardState.value || canScrollForwardState.value }
+    }
     LazyRow(
-        modifier = Modifier.fillMaxWidth(),
+        state = chipsListState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (hasEdgeFade) {
+                    Modifier
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithCache {
+                            val leftFadePx = 20.dp.toPx()
+                            val rightFadePx = 28.dp.toPx()
+                            val leftBrush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, Color.Black),
+                                startX = 0f,
+                                endX = leftFadePx,
+                            )
+                            val rightBrush = Brush.horizontalGradient(
+                                colors = listOf(Color.Black, Color.Transparent),
+                                startX = (size.width - rightFadePx).coerceAtLeast(0f),
+                                endX = size.width,
+                            )
+                            onDrawWithContent {
+                                drawContent()
+                                val fadeLeft = if (isRtl) canScrollForwardState.value else canScrollBackwardState.value
+                                val fadeRight = if (isRtl) canScrollBackwardState.value else canScrollForwardState.value
+                                if (fadeLeft && size.width > leftFadePx) {
+                                    drawRect(
+                                        brush = leftBrush,
+                                        topLeft = Offset.Zero,
+                                        size = Size(leftFadePx, size.height),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                                if (fadeRight && size.width > rightFadePx) {
+                                    drawRect(
+                                        brush = rightBrush,
+                                        topLeft = Offset(size.width - rightFadePx, 0f),
+                                        size = Size(rightFadePx, size.height),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                            }
+                        }
+                } else {
+                    Modifier
+                },
+            ),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

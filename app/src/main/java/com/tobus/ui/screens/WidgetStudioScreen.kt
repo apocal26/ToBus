@@ -596,7 +596,7 @@ private fun LiveWidgetShowcaseBand(
                 .then(
                     if (isExpressive) Modifier else Modifier.border(1.dp, GlassBandBorder, stageShape),
                 )
-                .padding(horizontal = if (embeddedInSection) 12.dp else 16.dp, vertical = 18.dp),
+                .padding(if (embeddedInSection) 12.dp else 16.dp),
             contentAlignment = Alignment.Center,
         ) {
             // Only the widget card inside the stage reflects the device's OS theme,
@@ -667,7 +667,7 @@ private fun LiveWidgetShowcaseBand(
                                 routeColorPalette = uiState.settings.routeColorPalette,
                                 effectiveMapIsDark = effectiveMapIsDark,
                                 onRefreshPreview = onRefreshPreview,
-                                modifier = Modifier.fillMaxWidth(0.96f),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }

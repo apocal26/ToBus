@@ -1156,9 +1156,20 @@ private fun ToBusApp(
                 }
 
                 // Compact Liquid Glass / Expressive Toast Pill:
+                // - On wide 2-pane Settings, anchor cleanly at top-end beside the "Impostazioni" header so it never straddles the column split
                 // - On compact non-Map screens (Settings), float cleanly under status bar so bottom cards stay unobstructed
-                // - On wide screens or bottom-clear contexts, anchor cleanly at bottom-center
-                if (toastAtTop && currentTab != AppDestination.MAP) {
+                // - On wide map or bottom-clear contexts, anchor cleanly at bottom-center
+                if (useNavigationRail && currentTab == AppDestination.WIDGET) {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 18.dp, end = 24.dp, start = leftRailClearance + 24.dp),
+                    ) { data ->
+                        renderToastPill(data.visuals.message)
+                    }
+                } else if (toastAtTop && currentTab != AppDestination.MAP) {
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier

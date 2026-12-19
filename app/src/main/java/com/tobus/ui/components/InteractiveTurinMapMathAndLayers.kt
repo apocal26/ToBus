@@ -1,12 +1,13 @@
 package com.tobus.ui.components
 
+import android.os.SystemClock
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -648,27 +649,21 @@ internal fun MapLayerAndBusMotionEffects(
             }
             return@LaunchedEffect
         }
-        val pulseAnim = Animatable(0f)
-        var lastPulsePushNs = 0L
-        pulseAnim.animateTo(
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1900, easing = LinearOutSlowInEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-        ) {
-            val nowNs = System.nanoTime()
-            if (isMapAlive() && style.isFullyLoaded && nowNs - lastPulsePushNs >= 42_000_000L) {
-                lastPulsePushNs = nowNs
-                val radius = 10f + value * 16f
-                val alpha = ((1f - value) * 0.34f).coerceIn(0f, 0.34f)
-                runCatching {
-                    pulseLayer.setProperties(
-                        PropertyFactory.circleRadius(radius),
-                        PropertyFactory.circleOpacity(alpha),
-                    )
-                }
+        // Drive GPS halo at a steady ~24Hz coroutine cadence without waking Compose Choreographer at 120Hz
+        val periodMs = 1_900L
+        val startMs = SystemClock.uptimeMillis()
+        while (isActive && isMapAlive() && style.isFullyLoaded) {
+            val linear = ((SystemClock.uptimeMillis() - startMs) % periodMs).toFloat() / periodMs.toFloat()
+            val eased = LinearOutSlowInEasing.transform(linear)
+            val radius = 10f + eased * 16f
+            val alpha = ((1f - eased) * 0.34f).coerceIn(0f, 0.34f)
+            runCatching {
+                pulseLayer.setProperties(
+                    PropertyFactory.circleRadius(radius),
+                    PropertyFactory.circleOpacity(alpha),
+                )
             }
+            delay(42L)
         }
     }
 
