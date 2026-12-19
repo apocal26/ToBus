@@ -115,6 +115,26 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.launch
 
 /**
+ * Wraps any angle in degrees continuously into `[-180f, 180f)` so inner-face parallax
+ * never snaps by ±24° (±5.76 px) when a spring crosses `0°`, `±360°`, `±720°`, ...
+ */
+internal fun normalizeSignedAngle180(angleDeg: Float): Float =
+    ((angleDeg + 180f) % 360f + 360f) % 360f - 180f
+
+/**
+ * Computes front/back inner-face horizontal parallax offset in pixels continuously across
+ * full 360° revolutions.
+ */
+internal fun computeTicketParallaxX(
+    rotYDeg: Float,
+    isBackFace: Boolean = false,
+): Float {
+    val reference = if (isBackFace) rotYDeg - 180f else rotYDeg
+    val signed = normalizeSignedAngle180(reference).coerceIn(-24f, 24f)
+    return (if (isBackFace) -signed else signed) * 0.24f
+}
+
+/**
  * Custom boarding-pass ticket outline with crisp rounded corners and authentic
  * semicircular tear-notches along both vertical sides at [perforationFraction].
  */
@@ -1095,8 +1115,8 @@ internal fun TurinBoardingPassCard(
                 tuckedProgressState = tuckedProgressState,
                 showStampOverlay = showStampOverlay,
                 stampProgressProvider = { stampProgress.value },
-                parallaxXProvider = { (computeRotY() % 360f).coerceIn(-24f, 24f) * 0.24f },
-                parallaxYProvider = { -computeRotX().coerceIn(-20f, 20f) * 0.22f },
+                parallaxXProvider = { computeTicketParallaxX(computeRotY(), isBackFace = false) },
+                parallaxYProvider = { -normalizeSignedAngle180(computeRotX()).coerceIn(-20f, 20f) * 0.22f },
             )
         } else {
             TurinTicketBackFace(
@@ -1117,8 +1137,8 @@ internal fun TurinBoardingPassCard(
                     .graphicsLayer {
                         rotationY = 180f
                         if (!isReducedMotion) {
-                            translationX = -(computeRotY() % 360f).coerceIn(-24f, 24f) * 0.24f
-                            translationY = -computeRotX().coerceIn(-20f, 20f) * 0.22f
+                            translationX = computeTicketParallaxX(computeRotY(), isBackFace = true)
+                            translationY = -normalizeSignedAngle180(computeRotX()).coerceIn(-20f, 20f) * 0.22f
                         }
                     },
             )
