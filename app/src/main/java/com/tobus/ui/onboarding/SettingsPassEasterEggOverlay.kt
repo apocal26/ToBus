@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.tobus.BuildConfig
+import androidx.compose.ui.zIndex
 import com.tobus.data.model.tr
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.glass.LocalToBusReducedMotion
@@ -49,16 +49,16 @@ import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassCardBorder
 import com.tobus.ui.theme.GlassCardFill
 import com.tobus.ui.theme.TextHero
-import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
- * Hidden commuter pass easter egg revealed by overscrolling past the bottom of Settings.
+ * Hidden commuter pass easter egg revealed by straining past the bottom of Settings.
  * Displays lightweight local usage stats above the full interactive 3D [TurinBoardingPassCard].
  */
 @Composable
@@ -86,19 +86,31 @@ fun SettingsPassEasterEggOverlay(
     }
 
     val enterAlpha = remember { Animatable(if (isReducedMotion) 1f else 0f) }
-    val enterScale = remember { Animatable(if (isReducedMotion) 1f else 0.90f) }
+    val enterScale = remember { Animatable(if (isReducedMotion) 1f else 0.78f) }
+    val enterShiftY = remember { Animatable(if (isReducedMotion) 0f else 56f) }
     LaunchedEffect(isReducedMotion) {
         if (isReducedMotion) {
             enterAlpha.snapTo(1f)
             enterScale.snapTo(1f)
+            enterShiftY.snapTo(0f)
         } else {
-            haptics.playStepTransition(forward = true)
-            enterAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+            enterAlpha.animateTo(1f, tween(210, easing = FastOutSlowInEasing))
         }
     }
     LaunchedEffect(isReducedMotion) {
         if (!isReducedMotion) {
-            enterScale.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 360f))
+            enterScale.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 310f))
+        }
+    }
+    LaunchedEffect(isReducedMotion) {
+        if (!isReducedMotion) {
+            enterShiftY.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 320f))
+        }
+    }
+    LaunchedEffect(isReducedMotion) {
+        if (!isReducedMotion) {
+            delay(110L)
+            haptics.playTicketDispense()
         }
     }
 
@@ -115,7 +127,7 @@ fun SettingsPassEasterEggOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = enterAlpha.value }
-                .background(Color(0xD6060912))
+                .background(Color(0xD9060912))
                 .clickable(interactionSource = backdropInteraction, indication = null, onClick = onDismiss)
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 18.dp)
@@ -155,43 +167,30 @@ fun SettingsPassEasterEggOverlay(
                     .graphicsLayer {
                         scaleX = enterScale.value
                         scaleY = enterScale.value
+                        translationY = enterShiftY.value
                     }
                     .clickable(interactionSource = cardInteraction, indication = null, onClick = {}),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // Header tag
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                // Minimal header
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = ToBusIcons.ConfirmationNumber,
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = tr("TESSERA DEL PENDOLARE", "COMMUTER PASS"),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 1.2.sp,
-                            ),
-                            color = primaryAccent,
-                        )
-                    }
+                    Icon(
+                        imageVector = ToBusIcons.ConfirmationNumber,
+                        contentDescription = null,
+                        tint = primaryAccent,
+                        modifier = Modifier.size(16.dp),
+                    )
                     Text(
-                        text = tr(
-                            "L'hai trovata! Perfetta per ingannare l'attesa.",
-                            "You found it! Perfect while waiting for your ride.",
+                        text = tr("TESSERA DEL PENDOLARE", "COMMUTER PASS"),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.2.sp,
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xCCEEF2FA),
-                        textAlign = TextAlign.Center,
+                        color = primaryAccent,
                     )
                 }
 
@@ -261,23 +260,32 @@ fun SettingsPassEasterEggOverlay(
                     }
                 }
 
-                // Real interactive 3D Turin Boarding Pass
-                TurinBoardingPassCard(
-                    visualStyle = uiState.settings.appVisualStyle,
-                    routePalette = uiState.settings.routeColorPalette,
-                    favoriteLines = uiState.favoriteLines,
-                    nowMillis = uiState.nowMillis,
-                    stepIndex = 4,
-                    isValidated = true,
-                    enableTouchTilt = true,
-                    haptics = haptics,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                // Generous vertical clearance prevents the 3D tilted pass & shadow from touching stats or hint
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 24.dp, bottom = 34.dp)
+                        .zIndex(2f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TurinBoardingPassCard(
+                        visualStyle = uiState.settings.appVisualStyle,
+                        routePalette = uiState.settings.routeColorPalette,
+                        favoriteLines = uiState.favoriteLines,
+                        nowMillis = uiState.nowMillis,
+                        stepIndex = 4,
+                        isValidated = true,
+                        enableTouchTilt = true,
+                        freeFlipAndSpin = true,
+                        haptics = haptics,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
 
                 Text(
                     text = tr(
-                        "Inclina, tocca o gira il pass · v${BuildConfig.VERSION_NAME}",
-                        "Tilt, tap or flip the pass · v${BuildConfig.VERSION_NAME}",
+                        "Inclina, tocca o gira il pass",
+                        "Tilt, tap or flip the pass",
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSubtitle.copy(alpha = 0.85f),

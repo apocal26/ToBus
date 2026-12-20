@@ -115,9 +115,16 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.performOverscrollBreakBurstHaptic
+import com.tobus.ui.glass.performResistanceCreakHaptic
+import com.tobus.ui.glass.performRubberSnapBackHaptic
 import com.tobus.ui.onboarding.SettingsPassEasterEggOverlay
 import com.tobus.ui.theme.AccentEmerald
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.exp
+import kotlin.math.pow
+import kotlin.math.sin
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.GlassBandBorder
@@ -356,18 +363,68 @@ fun WidgetStudioScreen(
         val view = LocalView.current
         val pullScope = rememberCoroutineScope()
         val isReducedMotion = LocalToBusReducedMotion.current
-        val pullThresholdPx = remember(density) { with(density) { 74.dp.toPx() } }
-        val maxPullPx = remember(density) { with(density) { 112.dp.toPx() } }
+        // Generous raw pull so "Qui non c'è altro…" stays visible and resistance builds dramatically
+        val rawBreakThresholdPx = remember(density) { with(density) { 330.dp.toPx() } }
+        val maxVisualPullPx = remember(density) { with(density) { 108.dp.toPx() } }
+        var rawPullPx by remember { mutableFloatStateOf(0f) }
         var bottomPullPx by remember { mutableFloatStateOf(0f) }
-        var pullArmed by remember { mutableStateOf(false) }
+        var lastCreakBucket by remember { mutableStateOf(0) }
+        var tensionShakeX by remember { mutableFloatStateOf(0f) }
+        var pullReleasedOrBroken by remember { mutableStateOf(false) }
+
+        val pullProgress = (rawPullPx / rawBreakThresholdPx).coerceIn(0f, 1f)
+        val isStrainingHard = pullProgress >= 0.72f && !showPassEasterEgg
+
+        // Escalating HD vibration rumble & visual tremor as the user strains near breakthrough
+        LaunchedEffect(isStrainingHard, isReducedMotion) {
+            if (!isStrainingHard) {
+                tensionShakeX = 0f
+                return@LaunchedEffect
+            }
+            var step = 0
+            while (rawPullPx > 0f && !showPassEasterEgg && !pullReleasedOrBroken) {
+                val p = (rawPullPx / rawBreakThresholdPx).coerceIn(0f, 1f)
+                if (p < 0.72f) break
+                val strain = ((p - 0.72f) / 0.28f).coerceIn(0f, 1f)
+                performResistanceCreakHaptic(view, (0.72f + strain * 0.28f).coerceIn(0.72f, 1f))
+                if (!isReducedMotion) {
+                    val ampPx = with(density) { (1.8f + strain * 4.4f).dp.toPx() }
+                    tensionShakeX = sin(step * 2.15f) * ampPx
+                }
+                step++
+                val delayMs = (128L - (strain * 58f).toLong()).coerceIn(66L, 128L)
+                delay(delayMs)
+            }
+            tensionShakeX = 0f
+        }
+
+        fun updateVisualPull(nextRaw: Float) {
+            rawPullPx = nextRaw.coerceIn(0f, rawBreakThresholdPx)
+            bottomPullPx = maxVisualPullPx * (1f - exp(-rawPullPx / (rawBreakThresholdPx * 0.52f)))
+        }
+
+        fun triggerBreakthrough() {
+            pullReleasedOrBroken = true
+            tensionShakeX = 0f
+            lastCreakBucket = 0
+            rawPullPx = 0f
+            bottomPullPx = 0f
+            performOverscrollBreakBurstHaptic(view)
+            showPassEasterEgg = true
+        }
 
         fun makeBottomPullConnection(canScrollForwardProvider: () -> Boolean): NestedScrollConnection =
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    if (source == NestedScrollSource.UserInput && available.y > 0f && bottomPullPx > 0f) {
-                        val consumed = available.y.coerceAtMost(bottomPullPx)
-                        bottomPullPx = (bottomPullPx - consumed).coerceAtLeast(0f)
-                        if (bottomPullPx < pullThresholdPx * 0.85f) pullArmed = false
+                    if (source == NestedScrollSource.UserInput && available.y > 0f && rawPullPx > 0f) {
+                        val consumed = available.y.coerceAtMost(rawPullPx)
+                        updateVisualPull(rawPullPx - consumed)
+                        val p = (rawPullPx / rawBreakThresholdPx).coerceIn(0f, 1f)
+                        lastCreakBucket = (p.pow(1.35f) * 14f).toInt()
+                        if (rawPullPx <= 1f) {
+                            tensionShakeX = 0f
+                            pullReleasedOrBroken = false
+                        }
                         return Offset(0f, consumed)
                     }
                     return Offset.Zero
@@ -380,16 +437,27 @@ fun WidgetStudioScreen(
                 ): Offset {
                     if (source == NestedScrollSource.UserInput &&
                         available.y < 0f &&
-                        !canScrollForwardProvider()
+                        !canScrollForwardProvider() &&
+                        !showPassEasterEgg &&
+                        !pullReleasedOrBroken
                     ) {
-                        val next = (bottomPullPx + (-available.y) * 0.42f).coerceIn(0f, maxPullPx)
-                        bottomPullPx = next
-                        val nowArmed = next >= pullThresholdPx
-                        if (nowArmed && !pullArmed) {
-                            pullArmed = true
-                            performLightHaptic(view, LightHapticKind.SWITCH_STOP)
-                        } else if (!nowArmed && next < pullThresholdPx * 0.82f) {
-                            pullArmed = false
+                        val nextRaw = rawPullPx + (-available.y)
+                        updateVisualPull(nextRaw)
+                        val p = (rawPullPx / rawBreakThresholdPx).coerceIn(0f, 1f)
+                        if (p >= 1f) {
+                            triggerBreakthrough()
+                            return Offset(0f, available.y)
+                        }
+                        // Escalating HD creak ticks spaced tighter as tension builds
+                        val bucket = (p.pow(1.35f) * 14f).toInt()
+                        if (bucket > lastCreakBucket && p >= 0.08f) {
+                            lastCreakBucket = bucket
+                            val hapticTension = (0.18f + p * 0.82f).coerceIn(0.18f, 1f)
+                            performResistanceCreakHaptic(view, hapticTension)
+                            if (!isReducedMotion && p >= 0.48f) {
+                                val joltPx = with(density) { ((p - 0.40f) * 4.5f).dp.toPx() }
+                                tensionShakeX = if (bucket % 2 == 0) joltPx else -joltPx
+                            }
                         }
                         return Offset(0f, available.y)
                     }
@@ -397,25 +465,30 @@ fun WidgetStudioScreen(
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    val currentPull = bottomPullPx
-                    if (currentPull > 0f) {
-                        val shouldTrigger = currentPull >= pullThresholdPx
-                        pullArmed = false
-                        if (shouldTrigger) {
-                            performLightHaptic(view, LightHapticKind.SHEET_OPEN)
-                            bottomPullPx = 0f
-                            showPassEasterEgg = true
-                        } else if (isReducedMotion) {
-                            bottomPullPx = 0f
+                    val currentRaw = rawPullPx
+                    tensionShakeX = 0f
+                    pullReleasedOrBroken = false
+                    if (currentRaw > 0f) {
+                        val p = (currentRaw / rawBreakThresholdPx).coerceIn(0f, 1f)
+                        lastCreakBucket = 0
+                        if (p >= 0.94f) {
+                            triggerBreakthrough()
                         } else {
-                            pullScope.launch {
-                                val start = currentPull
-                                val anim = Animatable(start)
-                                anim.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-                                ) {
-                                    bottomPullPx = value
+                            if (p >= 0.14f) {
+                                performRubberSnapBackHaptic(view, p.coerceIn(0.20f, 0.95f))
+                            }
+                            if (isReducedMotion) {
+                                rawPullPx = 0f
+                                bottomPullPx = 0f
+                            } else {
+                                pullScope.launch {
+                                    val anim = Animatable(currentRaw)
+                                    anim.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(dampingRatio = 0.56f, stiffness = 360f),
+                                    ) {
+                                        updateVisualPull(value)
+                                    }
                                 }
                             }
                         }
@@ -425,10 +498,18 @@ fun WidgetStudioScreen(
                 }
             }
 
+        LaunchedEffect(showPassEasterEgg) {
+            if (!showPassEasterEgg) {
+                pullReleasedOrBroken = false
+                lastCreakBucket = 0
+                tensionShakeX = 0f
+            }
+        }
+
         if (isWideScreen) {
             val wideLeftState = rememberLazyListState()
             val wideRightState = rememberLazyListState()
-            val widePullConnection = remember(wideLeftState, pullThresholdPx, maxPullPx, isReducedMotion) {
+            val widePullConnection = remember(wideLeftState, rawBreakThresholdPx, maxVisualPullPx, isReducedMotion) {
                 makeBottomPullConnection { wideLeftState.canScrollForward }
             }
             // Tablet / Landscape 2-pane Glass Settings: full-width header, Settings on left, Widget Preview on right
@@ -452,7 +533,8 @@ fun WidgetStudioScreen(
                             .fillMaxHeight()
                             .nestedScroll(widePullConnection)
                             .graphicsLayer {
-                                translationY = -bottomPullPx * 0.45f
+                                translationY = -bottomPullPx * 0.52f
+                                translationX = tensionShakeX * 0.25f
                             }
                             .testTag("widget_studio_scroll_list"),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -555,7 +637,7 @@ fun WidgetStudioScreen(
                     content()
                 }
             }
-            val compactPullConnection = remember(compactListState, pullThresholdPx, maxPullPx, isReducedMotion) {
+            val compactPullConnection = remember(compactListState, rawBreakThresholdPx, maxVisualPullPx, isReducedMotion) {
                 makeBottomPullConnection { compactListState.canScrollForward }
             }
             LazyColumn(
@@ -564,7 +646,8 @@ fun WidgetStudioScreen(
                     .fillMaxSize()
                     .nestedScroll(compactPullConnection)
                     .graphicsLayer {
-                        translationY = -bottomPullPx * 0.45f
+                        translationY = -bottomPullPx * 0.52f
+                        translationX = tensionShakeX * 0.25f
                     }
                     .testTag("widget_studio_scroll_list"),
                 contentPadding = PaddingValues(
@@ -636,26 +719,28 @@ fun WidgetStudioScreen(
                 .height(statusBarTop + 18.dp)
                 .background(topBarScrimBrush),
         )
-        if (bottomPullPx > 8f) {
-            val progress = (bottomPullPx / pullThresholdPx).coerceIn(0f, 1f)
+        if (rawPullPx > 10f && !showPassEasterEgg) {
+            val progress = pullProgress
             val isExpressive = ToBusThemeTokens.isExpressive
             val colorScheme = MaterialTheme.colorScheme
             val primaryAccent = ToBusThemeTokens.primaryAccent
+            val isHighStrain = progress >= 0.80f
             val peekLabel = when {
-                pullArmed -> tr("Rilascia per la tessera!", "Release for the pass!")
-                progress > 0.45f -> tr("…o forse sì?", "…or maybe there is?")
+                isHighStrain -> tr("Dai, ancora un po'…", "Come on, a bit more…")
+                progress >= 0.48f -> tr("…o forse sì?", "…or maybe there is?")
                 else -> tr("Qui non c'è altro…", "Nothing else down here…")
             }
+            val pillScale = 0.92f + 0.12f * progress
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomNavClearance + navBarBottom + 14.dp)
                     .graphicsLayer {
-                        alpha = (progress * 1.15f).coerceIn(0f, 1f)
-                        translationY = (1f - progress) * 18f
-                        val scale = 0.92f + 0.08f * progress
-                        scaleX = scale
-                        scaleY = scale
+                        alpha = (progress * 3.2f).coerceIn(0f, 1f)
+                        translationX = tensionShakeX
+                        translationY = (1f - (progress * 2.2f).coerceIn(0f, 1f)) * 18f
+                        scaleX = pillScale
+                        scaleY = pillScale
                     }
                     .background(
                         color = if (isExpressive) {
@@ -666,9 +751,11 @@ fun WidgetStudioScreen(
                         shape = RoundedCornerShape(999.dp),
                     )
                     .border(
-                        width = if (pullArmed) 1.5.dp else 1.dp,
-                        color = if (pullArmed) {
+                        width = if (isHighStrain) 1.75.dp else 1.dp,
+                        color = if (isHighStrain) {
                             primaryAccent
+                        } else if (progress >= 0.48f) {
+                            primaryAccent.copy(alpha = 0.58f)
                         } else if (isExpressive) {
                             colorScheme.outlineVariant.copy(alpha = 0.55f)
                         } else {
@@ -684,13 +771,13 @@ fun WidgetStudioScreen(
                 Icon(
                     imageVector = ToBusIcons.ConfirmationNumber,
                     contentDescription = null,
-                    tint = if (pullArmed) primaryAccent else TextSubtitle,
+                    tint = if (progress >= 0.48f) primaryAccent else TextSubtitle,
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
                     text = peekLabel,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (pullArmed) primaryAccent else TextPrimary,
+                    color = if (isHighStrain) primaryAccent else TextPrimary,
                     maxLines = 1,
                 )
             }

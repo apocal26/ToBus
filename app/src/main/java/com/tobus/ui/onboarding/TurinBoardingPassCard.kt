@@ -387,6 +387,7 @@ internal fun TurinBoardingPassCard(
     isValidated: Boolean = false,
     isStampRuined: Boolean = false,
     enableTouchTilt: Boolean = true,
+    freeFlipAndSpin: Boolean = false,
     isTucked: Boolean = false,
     insertProgressProvider: () -> Float = { 0f },
     pulseAccent: Color? = null,
@@ -756,11 +757,12 @@ internal fun TurinBoardingPassCard(
     }
 
     val tiltModifier = if (enableTouchTilt && !isReducedMotion) {
-        Modifier.pointerInput(haptics) {
+        Modifier.pointerInput(haptics, freeFlipAndSpin) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val downTimeMs = System.currentTimeMillis()
                 val startPos = down.position
+                var lastPos = down.position
                 var maxTravelPx = 0f
                 var lastScrubBucketX = Int.MIN_VALUE
                 var lastScrubBucketY = Int.MIN_VALUE
@@ -768,8 +770,13 @@ internal fun TurinBoardingPassCard(
 
                 isPointerDownState.value = true
                 haptics?.playTicketPickup()
+                val pickupScale = if (freeFlipAndSpin) 1.06f else 1.045f
+                val maxTiltY = if (freeFlipAndSpin) 23f else 19.5f
+                val maxTiltX = if (freeFlipAndSpin) 17.5f else 15.5f
+                val scrubScaleX = if (freeFlipAndSpin) 3.4f else 2.6f
+                val scrubScaleY = if (freeFlipAndSpin) 2.8f else 2.2f
                 scope.launch {
-                    touchScale.animateTo(1.045f, spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMedium))
+                    touchScale.animateTo(pickupScale, spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMedium))
                 }
 
                 fun applyPointer(pos: Offset, emitScrub: Boolean) {
@@ -777,20 +784,20 @@ internal fun TurinBoardingPassCard(
                     val ny = ((pos.y / size.height.coerceAtLeast(1)) - 0.5f).coerceIn(-0.5f, 0.5f) * 2f
                     sheenBiasXState.floatValue = (0.5f + nx * 0.44f).coerceIn(0.06f, 0.94f)
                     sheenBiasYState.floatValue = (0.5f + ny * 0.44f).coerceIn(0.06f, 0.94f)
-                    val bx = (nx * 2.6f).toInt()
-                    val by = (ny * 2.2f).toInt()
+                    val bx = (nx * scrubScaleX).toInt()
+                    val by = (ny * scrubScaleY).toInt()
                     if (emitScrub && (bx != lastScrubBucketX || by != lastScrubBucketY)) {
                         lastScrubBucketX = bx
                         lastScrubBucketY = by
-                        val radialIntensity = hypot(nx, ny).coerceIn(0.3f, 1f)
+                        val radialIntensity = hypot(nx, ny).coerceIn(0.32f, 1f)
                         haptics?.playTicketFoilScrub(radialIntensity)
                     } else if (!emitScrub) {
                         lastScrubBucketX = bx
                         lastScrubBucketY = by
                     }
                     scope.launch {
-                        touchTiltY.snapTo(nx * 19.5f)
-                        touchTiltX.snapTo(-ny * 15.5f)
+                        touchTiltY.snapTo(nx * maxTiltY)
+                        touchTiltX.snapTo(-ny * maxTiltX)
                         touchDragX.snapTo(nx * 14f)
                         touchDragY.snapTo(ny * 11f)
                     }
@@ -804,16 +811,28 @@ internal fun TurinBoardingPassCard(
                         wasConsumedByParent = true
                         break
                     }
-                    if (!change.pressed) break
+                    if (!change.pressed) {
+                        lastPos = change.position
+                        break
+                    }
+                    lastPos = change.position
                     val dist = hypot(change.position.x - startPos.x, change.position.y - startPos.y)
                     if (dist > maxTravelPx) maxTravelPx = dist
-                    applyPointer(change.position, emitScrub = dist > 16f)
+                    applyPointer(change.position, emitScrub = dist > 14f)
                 }
 
                 isPointerDownState.value = false
                 val elapsedMs = System.currentTimeMillis() - downTimeMs
                 val tapSlop = (viewConfiguration.touchSlop * 1.4f).coerceAtLeast(36f)
                 val isQuickTap = !wasConsumedByParent && elapsedMs < 360L && maxTravelPx < tapSlop
+                val dx = lastPos.x - startPos.x
+                val dy = lastPos.y - startPos.y
+                val flipMinPx = (size.width * 0.19f).coerceAtLeast(52f)
+                val isHorizontalFlip = freeFlipAndSpin &&
+                    !wasConsumedByParent &&
+                    !isQuickTap &&
+                    abs(dx) >= flipMinPx &&
+                    abs(dx) > abs(dy) * 1.35f
 
                 scope.launch {
                     launch { touchTiltX.animateTo(0f, spring(dampingRatio = 0.44f, stiffness = 280f)) }
@@ -821,19 +840,49 @@ internal fun TurinBoardingPassCard(
                     launch { touchDragX.animateTo(0f, spring(dampingRatio = 0.48f, stiffness = 300f)) }
                     launch { touchDragY.animateTo(0f, spring(dampingRatio = 0.48f, stiffness = 300f)) }
                     launch { touchScale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 320f)) }
-                    if (isQuickTap) {
+                    if (isHorizontalFlip) {
+                        val dir = if (dx >= 0f) 1f else -1f
+                        haptics?.playTicketSpinPop()
+                        shockwaveColor = primaryAccent
+                        launch {
+                            val currentHalfTurn = kotlin.math.round(spinRotationY.value / 180f)
+                            val targetAngle = (currentHalfTurn + dir) * 180f
+                            spinRotationY.animateTo(
+                                targetValue = targetAngle,
+                                animationSpec = spring(dampingRatio = 0.60f, stiffness = 170f),
+                            )
+                        }
+                        launch {
+                            kickScale.snapTo(1.09f)
+                            kickScale.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 260f))
+                        }
+                        launch {
+                            flashSweepProgress.snapTo(0f)
+                            flashSweepProgress.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+                            flashSweepProgress.snapTo(0f)
+                        }
+                        launch {
+                            shockwaveProgress.snapTo(0f)
+                            shockwaveProgress.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
+                            shockwaveProgress.snapTo(0f)
+                        }
+                    } else if (isQuickTap) {
                         // Playful 360° barrel-spin + pop + prismatic flash!
                         haptics?.playTicketSpinPop()
                         shockwaveColor = primaryAccent
                         launch {
-                            val nextTarget = ((spinRotationY.value / 360f).toInt() + 1) * 360f
+                            val targetSpin = if (freeFlipAndSpin) {
+                                spinRotationY.value + 360f
+                            } else {
+                                ((spinRotationY.value / 360f).toInt() + 1) * 360f
+                            }
                             spinRotationY.animateTo(
-                                targetValue = nextTarget,
-                                animationSpec = spring(dampingRatio = 0.56f, stiffness = 175f),
+                                targetValue = targetSpin,
+                                animationSpec = spring(dampingRatio = 0.54f, stiffness = 170f),
                             )
                         }
                         launch {
-                            kickScale.snapTo(1.08f)
+                            kickScale.snapTo(if (freeFlipAndSpin) 1.11f else 1.08f)
                             kickScale.animateTo(1f, spring(dampingRatio = 0.44f, stiffness = 280f))
                         }
                         launch {

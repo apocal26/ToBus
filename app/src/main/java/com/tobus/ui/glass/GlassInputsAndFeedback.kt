@@ -1130,6 +1130,59 @@ private object ToBusHapticSynthesizer {
         }
         view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
     }
+
+    @SuppressLint("MissingPermission")
+    fun playOverscrollBreakBurst(view: View) {
+        val context = view.context ?: return
+        if (!isSystemHapticsEnabled(view, context)) return
+        val vib = resolveVibrator(context)
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val caps = capabilitiesFor(vib)
+            if (caps.hasClick || caps.hasTick || caps.hasLowTick) {
+                val composed = runCatching {
+                    val comp = VibrationEffect.startComposition()
+                    if (caps.hasQuickRise && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.95f)
+                    } else if (caps.hasTick) {
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.85f)
+                    }
+                    if (caps.hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 18)
+                    } else if (caps.hasClick) {
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 18)
+                    }
+                    val pop = when {
+                        caps.hasClick -> VibrationEffect.Composition.PRIMITIVE_CLICK
+                        caps.hasTick -> VibrationEffect.Composition.PRIMITIVE_TICK
+                        else -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                    }
+                    comp.addPrimitive(pop, 1.0f, 34)
+                    if (caps.hasTick) {
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.72f, 48)
+                    }
+                    comp.compose()
+                }.getOrNull()
+                if (composed != null && dispatchEffect(vib, composed)) return
+            }
+        }
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val caps = capabilitiesFor(vib)
+            val timings = longArrayOf(0L, 22L, 16L, 42L, 28L, 18L)
+            val amps = intArrayOf(0, 210, 0, 255, 0, 195)
+            val effect = if (caps.hasAmplitudeControl) {
+                VibrationEffect.createWaveform(timings, amps, -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
+            if (dispatchEffect(vib, effect)) return
+        }
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+        view.performHapticFeedback(fallbackConst)
+    }
 }
 
 /**
@@ -1147,6 +1200,13 @@ fun performLightHaptic(view: View, kind: LightHapticKind) {
  */
 fun performResistanceCreakHaptic(view: View, tension: Float) {
     ToBusHapticSynthesizer.playResistanceCreak(view, tension)
+}
+
+/**
+ * Dramatic HD burst played when pulling past the resistance limit finally breaks open the easter egg.
+ */
+fun performOverscrollBreakBurstHaptic(view: View) {
+    ToBusHapticSynthesizer.playOverscrollBreakBurst(view)
 }
 
 /**
