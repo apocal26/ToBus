@@ -104,6 +104,8 @@ internal object MapLibreTransitIds {
     const val LM_HOSPITAL = "tobus-lm-hospital"
     const val LM_STADIUM = "tobus-lm-stadium"
     const val LM_DEFAULT = "tobus-lm-default"
+
+    const val LM_MOLE = "tobus-lm-mole"
 }
 
 /**

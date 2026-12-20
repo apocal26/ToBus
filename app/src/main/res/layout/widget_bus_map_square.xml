@@ -14,73 +14,89 @@
         android:contentDescription="@string/widget_description_square"
         android:scaleType="centerCrop" />
 
-    <!-- Compact top-left Smoked Glass pill: Line Badge + Count -->
+    <!-- Collision-free compact top HUD row: Line + Count pill never collides with Refresh -->
     <LinearLayout
-        android:id="@+id/widget_header_pill"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_margin="8dp"
-        android:background="@drawable/widget_pill_dark"
+        android:layout_gravity="top"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="3dp"
-        android:paddingTop="3dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="3dp">
+        android:paddingStart="8dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="8dp">
 
-        <TextView
-            android:id="@+id/widget_line_badge"
-            android:layout_width="wrap_content"
+        <FrameLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:background="@drawable/widget_badge_amber"
-            android:fontFamily="sans-serif-medium"
-            android:gravity="center"
-            android:minWidth="24dp"
-            android:paddingStart="6dp"
-            android:paddingTop="1dp"
-            android:paddingEnd="6dp"
-            android:paddingBottom="1dp"
-            android:text="4"
-            android:textColor="#FF0D0D12"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1">
 
-        <ImageView
-            android:id="@+id/widget_live_dot"
-            android:layout_width="6dp"
-            android:layout_height="6dp"
-            android:layout_marginStart="6dp"
-            android:contentDescription="@null"
-            android:src="@drawable/widget_live_dot" />
+            <LinearLayout
+                android:id="@+id/widget_header_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start|center_vertical"
+                android:background="@drawable/widget_pill_dark"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="3.5dp"
+                android:paddingTop="3.5dp"
+                android:paddingEnd="8.5dp"
+                android:paddingBottom="3.5dp">
 
-        <TextView
-            android:id="@+id/widget_status_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif"
-            android:maxLines="1"
-            android:text="—"
-            android:textColor="#F2FFFFFF"
-            android:textSize="11sp" />
+                <TextView
+                    android:id="@+id/widget_line_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/widget_badge_amber"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:minWidth="24dp"
+                    android:paddingStart="6dp"
+                    android:paddingTop="1.5dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="1.5dp"
+                    android:text="4"
+                    android:textColor="#FF0D0D12"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/widget_live_dot"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_marginStart="6dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/widget_live_dot" />
+
+                <TextView
+                    android:id="@+id/widget_status_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4.5dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:text="—"
+                    android:textColor="@color/widget_glass_on_surface"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <ImageButton
+            android:id="@+id/widget_refresh_btn"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_refresh_btn_dark"
+            android:contentDescription="@string/widget_tap_to_refresh"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_refresh_light"
+            android:tint="@color/widget_glass_refresh_tint" />
     </LinearLayout>
 
-    <!-- Compact top-right refresh circle -->
-    <ImageButton
-        android:id="@+id/widget_refresh_btn"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_gravity="top|end"
-        android:layout_margin="6dp"
-        android:background="@drawable/widget_refresh_btn_dark"
-        android:contentDescription="@string/widget_tap_to_refresh"
-        android:padding="9dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_widget_refresh_light" />
-
-    <!-- Compact bottom-left timestamp pill -->
+    <!-- Compact bottom-left freshness pill -->
     <TextView
         android:id="@+id/widget_time_pill"
         android:layout_width="wrap_content"
@@ -88,13 +104,14 @@
         android:layout_gravity="bottom|start"
         android:layout_margin="8dp"
         android:background="@drawable/widget_pill_dark"
-        android:fontFamily="sans-serif"
-        android:paddingStart="7dp"
-        android:paddingTop="2dp"
-        android:paddingEnd="7dp"
-        android:paddingBottom="2dp"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:paddingStart="7.5dp"
+        android:paddingTop="2.5dp"
+        android:paddingEnd="7.5dp"
+        android:paddingBottom="2.5dp"
         android:text="--:--"
-        android:textColor="#B3FFFFFF"
-        android:textSize="9sp" />
+        android:textColor="@color/widget_glass_on_surface_variant"
+        android:textSize="9.5sp" />
 
 </FrameLayout>

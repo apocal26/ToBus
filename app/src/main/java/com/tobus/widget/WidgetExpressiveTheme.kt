@@ -12,22 +12,22 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.data.model.WidgetThemeMode
-import com.tobus.ui.theme.visualStyle
 
 /**
- * Material You / Material 3 Expressive theming helpers for Home Screen [RemoteViews] widgets,
- * plus explicit Liquid Glass restoration helpers for [RemoteViews.reapply] round-trips.
+ * Unified Home Screen widget styling engine supporting both:
+ * 1. **Material 3 Expressive / Material You** (`apply*`):
+ *    On Android 12+ (API 31+), binds `@android:color/system_*` resources via
+ *    [RemoteViews.setColorStateList] so placed widgets dynamically track the user's wallpaper
+ *    palette and OS Light/Dark theme directly inside the launcher. Uses concentric system widget
+ *    radii and expressive rounded-squircle controls.
+ * 2. **Liquid Glass** (`restoreLiquidGlass*`):
+ *    Frosted Alabaster Glass in Light mode and Smoked Obsidian Glass in Dark mode, backed by
+ *    day/night-qualified `@color/widget_glass_*` resources so Liquid Glass widgets also adapt
+ *    automatically to OS Light/Dark switches and per-widget Map theme overrides.
  *
- * Strictly invoked ONLY when [UserWidgetSettings.appVisualStyle] == [AppVisualStyle.MATERIAL_EXPRESSIVE]
- * (for `apply*`) or [AppVisualStyle.LIQUID_GLASS] (for `restoreLiquidGlass*`).
- * On Android 12+ (API 31+), uses [RemoteViews.setColorStateList] backed by `@android:color/system_*`
- * resources in `values-v31` / `values-night-v31` so placed widgets dynamically track both the user's
- * wallpaper palette and Light/Dark system theme switches directly inside the launcher.
- * On Android 7–11 (API 24–30), resolves the calibrated Light/Dark tonal fallback resources cleanly.
- *
- * When switching back from Material Expressive to Liquid Glass, `AppWidgetHostView.reapply()`
- * reuses the existing in-memory View tree instead of re-inflating XML, so every mutated attribute
- * (backgrounds, text colors, drawables, and image tints) must be explicitly restored to XML defaults.
+ * Every mutated view property (background, text color, image resource, image tint) is explicitly
+ * applied in both paths so `AppWidgetHostView.reapply()` round-trips cleanly when toggling style
+ * or theme without stale attributes leaking across modes.
  */
 internal object WidgetExpressiveTheme {
 
@@ -64,18 +64,6 @@ internal object WidgetExpressiveTheme {
             views.setColorStateList(viewId, "setImageTintList", colorRes)
         } else {
             views.setInt(viewId, "setColorFilter", ContextCompat.getColor(context, colorRes))
-        }
-    }
-
-    private fun restoreImageTint(
-        views: RemoteViews,
-        viewId: Int,
-        @ColorRes tintColorRes: Int,
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setColorStateList(viewId, "setImageTintList", tintColorRes)
-        } else {
-            views.setInt(viewId, "setColorFilter", 0)
         }
     }
 
@@ -153,12 +141,53 @@ internal object WidgetExpressiveTheme {
     }
 
     fun restoreLiquidGlassMapChrome(
+        context: Context,
         views: RemoteViews,
         palette: RouteColorPalette,
         useSecondaryBadge: Boolean,
+        themeMode: WidgetThemeMode = WidgetThemeMode.AUTO,
     ) {
-        views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_bg_rounded)
-        views.setInt(R.id.widget_header_pill, "setBackgroundResource", R.drawable.widget_pill_dark)
+        val forceLight = themeMode == WidgetThemeMode.LIGHT || themeMode == WidgetThemeMode.CLASSIC
+        val forceDark = themeMode == WidgetThemeMode.DARK || themeMode == WidgetThemeMode.SATELLITE
+
+        val rootBgRes = when {
+            forceLight -> R.drawable.widget_glass_light_bg_rounded
+            forceDark -> R.drawable.widget_glass_dark_bg_rounded
+            else -> R.drawable.widget_bg_rounded
+        }
+        val pillBgRes = when {
+            forceLight -> R.drawable.widget_glass_light_map_pill
+            forceDark -> R.drawable.widget_glass_dark_map_pill
+            else -> R.drawable.widget_pill_dark
+        }
+        val liveDotRes = when {
+            forceLight -> R.drawable.widget_glass_light_live_dot
+            forceDark -> R.drawable.widget_glass_dark_live_dot
+            else -> R.drawable.widget_live_dot
+        }
+        val statusInkRes = when {
+            forceLight -> R.color.widget_glass_light_on_surface
+            forceDark -> R.color.widget_glass_dark_on_surface
+            else -> R.color.widget_glass_on_surface
+        }
+        val refreshBgRes = when {
+            forceLight -> R.drawable.widget_glass_light_refresh_btn
+            forceDark -> R.drawable.widget_glass_dark_refresh_btn
+            else -> R.drawable.widget_refresh_btn_dark
+        }
+        val refreshInkRes = when {
+            forceLight -> R.color.widget_glass_light_refresh_tint
+            forceDark -> R.color.widget_glass_dark_refresh_tint
+            else -> R.color.widget_glass_refresh_tint
+        }
+        val timeInkRes = when {
+            forceLight -> R.color.widget_glass_light_on_surface_variant
+            forceDark -> R.color.widget_glass_dark_on_surface_variant
+            else -> R.color.widget_glass_on_surface_variant
+        }
+
+        views.setInt(R.id.widget_root, "setBackgroundResource", rootBgRes)
+        views.setInt(R.id.widget_header_pill, "setBackgroundResource", pillBgRes)
         views.setInt(
             R.id.widget_line_badge,
             "setBackgroundResource",
@@ -168,12 +197,12 @@ internal object WidgetExpressiveTheme {
             R.id.widget_line_badge,
             if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb,
         )
-        views.setImageViewResource(R.id.widget_live_dot, R.drawable.widget_live_dot)
-        views.setTextColor(R.id.widget_status_text, 0xF2FFFFFF.toInt())
-        views.setInt(R.id.widget_refresh_btn, "setBackgroundResource", R.drawable.widget_refresh_btn_dark)
-        restoreImageTint(views, R.id.widget_refresh_btn, R.color.widget_glass_refresh_tint)
-        views.setInt(R.id.widget_time_pill, "setBackgroundResource", R.drawable.widget_pill_dark)
-        views.setTextColor(R.id.widget_time_pill, 0xB3FFFFFF.toInt())
+        views.setImageViewResource(R.id.widget_live_dot, liveDotRes)
+        applyTextColor(context, views, R.id.widget_status_text, statusInkRes)
+        views.setInt(R.id.widget_refresh_btn, "setBackgroundResource", refreshBgRes)
+        applyImageTint(context, views, R.id.widget_refresh_btn, refreshInkRes)
+        views.setInt(R.id.widget_time_pill, "setBackgroundResource", pillBgRes)
+        applyTextColor(context, views, R.id.widget_time_pill, timeInkRes)
     }
 
     fun applyStopWidgetChrome(
@@ -181,37 +210,34 @@ internal object WidgetExpressiveTheme {
         views: RemoteViews,
     ) {
         views.setInt(R.id.stop_widget_root, "setBackgroundResource", R.drawable.widget_exp_bg_rounded)
-        applyTextColor(context, views, R.id.stop_widget_star, R.color.widget_exp_primary)
+        views.setInt(R.id.stop_widget_star, "setBackgroundResource", R.drawable.widget_exp_alert_pill)
+        applyImageTint(context, views, R.id.stop_widget_star, R.color.widget_exp_on_primary_container)
         applyTextColor(context, views, R.id.stop_widget_title, R.color.widget_exp_on_surface)
         applyTextColor(context, views, R.id.stop_widget_subtitle, R.color.widget_exp_on_surface_variant)
         views.setInt(R.id.stop_widget_switch_btn, "setBackgroundResource", R.drawable.widget_exp_switcher_pill)
         applyTextColor(context, views, R.id.stop_widget_switch_btn, R.color.widget_exp_on_secondary_container)
         views.setInt(R.id.stop_widget_refresh_btn, "setBackgroundResource", R.drawable.widget_exp_refresh_btn)
         applyImageTint(context, views, R.id.stop_widget_refresh_btn, R.color.widget_exp_on_primary_container)
-        views.setInt(R.id.stop_widget_scroll_hint, "setBackgroundResource", R.drawable.widget_exp_bottom_fade)
-        views.setInt(R.id.stop_widget_scroll_chevron, "setBackgroundResource", R.drawable.widget_exp_scroll_chevron)
-        applyImageTint(context, views, R.id.stop_widget_scroll_chevron, R.color.widget_exp_on_secondary_container)
         views.setInt(R.id.stop_widget_empty_text, "setBackgroundResource", R.drawable.widget_exp_row_bg)
         applyTextColor(context, views, R.id.stop_widget_empty_text, R.color.widget_exp_on_surface_variant)
     }
 
     fun restoreLiquidGlassStopChrome(
+        context: Context,
         views: RemoteViews,
-        starColorArgb: Int,
+        palette: RouteColorPalette,
     ) {
         views.setInt(R.id.stop_widget_root, "setBackgroundResource", R.drawable.widget_bg_rounded)
-        views.setTextColor(R.id.stop_widget_star, starColorArgb)
-        views.setTextColor(R.id.stop_widget_title, 0xFFFFFFFF.toInt())
-        views.setTextColor(R.id.stop_widget_subtitle, 0x99FFFFFF.toInt())
+        views.setInt(R.id.stop_widget_star, "setBackgroundResource", palette.widgetAlertCountPillRes)
+        applyImageTint(context, views, R.id.stop_widget_star, palette.widgetGlassAccentInkColorRes)
+        applyTextColor(context, views, R.id.stop_widget_title, R.color.widget_glass_on_surface)
+        applyTextColor(context, views, R.id.stop_widget_subtitle, R.color.widget_glass_on_surface_variant)
         views.setInt(R.id.stop_widget_switch_btn, "setBackgroundResource", R.drawable.widget_pill_dark)
-        views.setTextColor(R.id.stop_widget_switch_btn, 0xF0FFFFFF.toInt())
+        applyTextColor(context, views, R.id.stop_widget_switch_btn, R.color.widget_glass_on_surface)
         views.setInt(R.id.stop_widget_refresh_btn, "setBackgroundResource", R.drawable.widget_refresh_btn_dark)
-        restoreImageTint(views, R.id.stop_widget_refresh_btn, R.color.widget_glass_refresh_tint)
-        views.setInt(R.id.stop_widget_scroll_hint, "setBackgroundResource", R.drawable.widget_bottom_scroll_fade)
-        views.setInt(R.id.stop_widget_scroll_chevron, "setBackgroundResource", R.drawable.widget_scroll_chevron_pill)
-        restoreImageTint(views, R.id.stop_widget_scroll_chevron, R.color.widget_glass_chevron_tint)
+        applyImageTint(context, views, R.id.stop_widget_refresh_btn, R.color.widget_glass_refresh_tint)
         views.setInt(R.id.stop_widget_empty_text, "setBackgroundResource", R.drawable.widget_stop_row_bg)
-        views.setTextColor(R.id.stop_widget_empty_text, 0xB8FFFFFF.toInt())
+        applyTextColor(context, views, R.id.stop_widget_empty_text, R.color.widget_glass_on_surface_secondary)
     }
 
     fun applyStopRowChrome(
@@ -253,6 +279,7 @@ internal object WidgetExpressiveTheme {
     }
 
     fun restoreLiquidGlassStopRowChrome(
+        context: Context,
         views: RemoteViews,
         palette: RouteColorPalette,
         isPrimaryLine: Boolean,
@@ -269,17 +296,21 @@ internal object WidgetExpressiveTheme {
             isPrimaryLine -> palette.widgetPrimaryBadgeRes
             else -> R.drawable.widget_badge_neutral
         }
-        val badgeTextColor = when {
-            isPrimaryLine && useSecondaryBadge -> palette.onSecondaryArgb
-            isPrimaryLine -> palette.onPrimaryArgb
-            else -> 0xFFFFFFFF.toInt()
-        }
         views.setInt(R.id.widget_line_badge, "setBackgroundResource", badgeBg)
-        views.setTextColor(R.id.widget_line_badge, badgeTextColor)
-        views.setTextColor(R.id.widget_line_headsign, 0xE6FFFFFF.toInt())
-        views.setTextColor(
-            R.id.widget_line_status,
-            if (hasAnyLive) 0xFF34D399.toInt() else 0x8AFFFFFF.toInt(),
+        if (isPrimaryLine) {
+            views.setTextColor(
+                R.id.widget_line_badge,
+                if (useSecondaryBadge) palette.onSecondaryArgb else palette.onPrimaryArgb,
+            )
+        } else {
+            applyTextColor(context, views, R.id.widget_line_badge, R.color.widget_glass_badge_neutral_ink)
+        }
+        applyTextColor(context, views, R.id.widget_line_headsign, R.color.widget_glass_on_surface)
+        applyTextColor(
+            context = context,
+            views = views,
+            viewId = R.id.widget_line_status,
+            colorRes = if (hasAnyLive) R.color.widget_glass_eta_live_ink else R.color.widget_glass_on_surface_variant,
         )
     }
 
@@ -305,6 +336,7 @@ internal object WidgetExpressiveTheme {
     }
 
     fun restoreLiquidGlassStopEtaChip(
+        context: Context,
         views: RemoteViews,
         viewId: Int,
         isRealtime: Boolean,
@@ -316,12 +348,12 @@ internal object WidgetExpressiveTheme {
             "setBackgroundResource",
             if (useLiveChip) R.drawable.widget_eta_chip_live else R.drawable.widget_eta_chip_sched,
         )
-        val textColor = when {
-            useLiveChip -> 0xFF34D399.toInt()
-            isRealtime -> 0xFFFFFFFF.toInt()
-            else -> 0xB8FFFFFF.toInt()
+        val inkRes = when {
+            useLiveChip -> R.color.widget_glass_eta_live_ink
+            isRealtime -> R.color.widget_glass_eta_sched_ink_rt
+            else -> R.color.widget_glass_eta_sched_ink
         }
-        views.setTextColor(viewId, textColor)
+        applyTextColor(context, views, viewId, inkRes)
     }
 
     fun applyAlertsWidgetChrome(
@@ -329,15 +361,15 @@ internal object WidgetExpressiveTheme {
         views: RemoteViews,
         state: AlertsHeaderState,
         hasCriticalAlert: Boolean = false,
+        topAlertCategory: ServiceAlertCategory? = null,
     ) {
         views.setInt(R.id.alerts_widget_root, "setBackgroundResource", R.drawable.widget_exp_bg_rounded)
         applyTextColor(context, views, R.id.alerts_widget_title, R.color.widget_exp_on_surface)
         applyTextColor(context, views, R.id.alerts_widget_subtitle, R.color.widget_exp_on_surface_variant)
         views.setInt(R.id.alerts_widget_refresh_btn, "setBackgroundResource", R.drawable.widget_exp_refresh_btn)
         applyImageTint(context, views, R.id.alerts_widget_refresh_btn, R.color.widget_exp_on_primary_container)
-        views.setInt(R.id.alerts_widget_scroll_hint, "setBackgroundResource", R.drawable.widget_exp_bottom_fade)
-        views.setInt(R.id.alerts_widget_scroll_chevron, "setBackgroundResource", R.drawable.widget_exp_scroll_chevron)
-        applyImageTint(context, views, R.id.alerts_widget_scroll_chevron, R.color.widget_exp_on_secondary_container)
+        views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", R.drawable.widget_exp_count_chip)
+        applyTextColor(context, views, R.id.alerts_widget_count_pill, R.color.widget_exp_on_secondary_container)
 
         when (state) {
             AlertsHeaderState.EMPTY_FAVORITES -> {
@@ -357,12 +389,18 @@ internal object WidgetExpressiveTheme {
             }
 
             AlertsHeaderState.HAS_ALERTS -> {
-                val pillBg = if (hasCriticalAlert) R.drawable.widget_exp_alert_critical_pill else R.drawable.widget_exp_alert_pill
-                val pillInk = if (hasCriticalAlert) R.color.widget_exp_alert_critical_ink else R.color.widget_exp_on_primary_container
-                views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", pillBg)
-                applyTextColor(context, views, R.id.alerts_widget_icon, pillInk)
-                views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", pillBg)
-                applyTextColor(context, views, R.id.alerts_widget_count_pill, pillInk)
+                val effectiveTop = when {
+                    topAlertCategory != null -> topAlertCategory
+                    hasCriticalAlert -> ServiceAlertCategory.CRITICAL
+                    else -> ServiceAlertCategory.NOTICE
+                }
+                val (iconBg, iconInk) = expressiveHeaderBadgeFor(effectiveTop)
+                views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", iconBg)
+                applyTextColor(context, views, R.id.alerts_widget_icon, iconInk)
+                if (effectiveTop == ServiceAlertCategory.CRITICAL) {
+                    views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", R.drawable.widget_exp_alert_critical_pill)
+                    applyTextColor(context, views, R.id.alerts_widget_count_pill, R.color.widget_exp_alert_critical_ink)
+                }
             }
 
             AlertsHeaderState.ALL_CLEAR -> {
@@ -376,51 +414,72 @@ internal object WidgetExpressiveTheme {
     }
 
     fun restoreLiquidGlassAlertsChrome(
+        context: Context,
         views: RemoteViews,
         state: AlertsHeaderState,
         palette: RouteColorPalette,
+        topAlertCategory: ServiceAlertCategory? = null,
     ) {
         views.setInt(R.id.alerts_widget_root, "setBackgroundResource", R.drawable.widget_bg_rounded)
-        views.setTextColor(R.id.alerts_widget_title, 0xFFFFFFFF.toInt())
-        views.setTextColor(R.id.alerts_widget_subtitle, 0x99FFFFFF.toInt())
+        applyTextColor(context, views, R.id.alerts_widget_title, R.color.widget_glass_on_surface)
+        applyTextColor(context, views, R.id.alerts_widget_subtitle, R.color.widget_glass_on_surface_variant)
         views.setInt(R.id.alerts_widget_refresh_btn, "setBackgroundResource", R.drawable.widget_refresh_btn_dark)
-        restoreImageTint(views, R.id.alerts_widget_refresh_btn, R.color.widget_glass_refresh_tint)
-        views.setInt(R.id.alerts_widget_scroll_hint, "setBackgroundResource", R.drawable.widget_bottom_scroll_fade)
-        views.setInt(R.id.alerts_widget_scroll_chevron, "setBackgroundResource", R.drawable.widget_scroll_chevron_pill)
-        restoreImageTint(views, R.id.alerts_widget_scroll_chevron, R.color.widget_glass_chevron_tint)
+        applyImageTint(context, views, R.id.alerts_widget_refresh_btn, R.color.widget_glass_refresh_tint)
+        views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", R.drawable.widget_pill_dark)
+        applyTextColor(context, views, R.id.alerts_widget_count_pill, R.color.widget_glass_on_surface)
 
         when (state) {
             AlertsHeaderState.EMPTY_FAVORITES -> {
                 views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
-                views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
+                applyTextColor(context, views, R.id.alerts_widget_icon, palette.widgetGlassAccentInkColorRes)
                 views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
-                views.setTextColor(R.id.alerts_widget_empty_title, palette.primaryArgb)
-                views.setTextColor(R.id.alerts_widget_empty_body, 0xC8FFFFFF.toInt())
+                applyTextColor(context, views, R.id.alerts_widget_empty_title, palette.widgetGlassAccentInkColorRes)
+                applyTextColor(context, views, R.id.alerts_widget_empty_body, R.color.widget_glass_on_surface_secondary)
             }
 
             AlertsHeaderState.OFFLINE_ERROR -> {
                 views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_pill_dark)
-                views.setTextColor(R.id.alerts_widget_icon, 0xCCFFFFFF.toInt())
+                applyTextColor(context, views, R.id.alerts_widget_icon, R.color.widget_glass_on_surface_secondary)
                 views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_stop_row_bg)
-                views.setTextColor(R.id.alerts_widget_empty_title, 0xE6FFFFFF.toInt())
-                views.setTextColor(R.id.alerts_widget_empty_body, 0xC8FFFFFF.toInt())
+                applyTextColor(context, views, R.id.alerts_widget_empty_title, R.color.widget_glass_on_surface)
+                applyTextColor(context, views, R.id.alerts_widget_empty_body, R.color.widget_glass_on_surface_secondary)
             }
 
             AlertsHeaderState.HAS_ALERTS -> {
-                views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", palette.widgetAlertCountPillRes)
-                views.setTextColor(R.id.alerts_widget_icon, palette.primaryArgb)
-                views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", palette.widgetAlertCountPillRes)
-                views.setTextColor(R.id.alerts_widget_count_pill, palette.primaryArgb)
+                val effectiveTop = topAlertCategory ?: ServiceAlertCategory.NOTICE
+                val (iconBg, iconInk) = glassHeaderBadgeFor(effectiveTop)
+                views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", iconBg)
+                applyTextColor(context, views, R.id.alerts_widget_icon, iconInk)
+                if (effectiveTop == ServiceAlertCategory.CRITICAL) {
+                    views.setInt(R.id.alerts_widget_count_pill, "setBackgroundResource", R.drawable.widget_glass_alert_critical_pill)
+                    applyTextColor(context, views, R.id.alerts_widget_count_pill, R.color.widget_glass_alert_critical_ink)
+                }
             }
 
             AlertsHeaderState.ALL_CLEAR -> {
                 views.setInt(R.id.alerts_widget_icon, "setBackgroundResource", R.drawable.widget_alert_ok_pill)
-                views.setTextColor(R.id.alerts_widget_icon, 0xFF34D399.toInt())
+                applyTextColor(context, views, R.id.alerts_widget_icon, R.color.widget_glass_alert_positive_ink)
                 views.setInt(R.id.alerts_widget_empty_container, "setBackgroundResource", R.drawable.widget_alert_ok_bg)
-                views.setTextColor(R.id.alerts_widget_empty_title, 0xFF34D399.toInt())
-                views.setTextColor(R.id.alerts_widget_empty_body, 0xC8FFFFFF.toInt())
+                applyTextColor(context, views, R.id.alerts_widget_empty_title, R.color.widget_glass_alert_positive_ink)
+                applyTextColor(context, views, R.id.alerts_widget_empty_body, R.color.widget_glass_on_surface_secondary)
             }
         }
+    }
+
+    private fun expressiveHeaderBadgeFor(category: ServiceAlertCategory): Pair<Int, Int> = when (category) {
+        ServiceAlertCategory.CRITICAL -> R.drawable.widget_exp_alert_critical_pill to R.color.widget_exp_alert_critical_ink
+        ServiceAlertCategory.DISRUPTION -> R.drawable.widget_exp_alert_disruption_pill to R.color.widget_exp_alert_disruption_ink
+        ServiceAlertCategory.NOTICE -> R.drawable.widget_exp_alert_notice_pill to R.color.widget_exp_alert_notice_ink
+        ServiceAlertCategory.POSITIVE -> R.drawable.widget_exp_alert_ok_pill to R.color.widget_exp_alert_positive_ink
+        ServiceAlertCategory.INFO -> R.drawable.widget_exp_alert_info_pill to R.color.widget_exp_alert_info_ink
+    }
+
+    private fun glassHeaderBadgeFor(category: ServiceAlertCategory): Pair<Int, Int> = when (category) {
+        ServiceAlertCategory.CRITICAL -> R.drawable.widget_glass_alert_critical_pill to R.color.widget_glass_alert_critical_ink
+        ServiceAlertCategory.DISRUPTION -> R.drawable.widget_glass_alert_disruption_pill to R.color.widget_glass_alert_disruption_ink
+        ServiceAlertCategory.NOTICE -> R.drawable.widget_glass_alert_notice_pill to R.color.widget_glass_alert_notice_ink
+        ServiceAlertCategory.POSITIVE -> R.drawable.widget_alert_ok_pill to R.color.widget_glass_alert_positive_ink
+        ServiceAlertCategory.INFO -> R.drawable.widget_glass_alert_info_pill to R.color.widget_glass_alert_info_ink
     }
 
     @DrawableRes
@@ -442,6 +501,15 @@ internal object WidgetExpressiveTheme {
         ServiceAlertCategory.NOTICE -> R.color.widget_exp_alert_notice_ink
         ServiceAlertCategory.POSITIVE -> R.color.widget_exp_alert_positive_ink
         ServiceAlertCategory.INFO -> R.color.widget_exp_alert_info_ink
+    }
+
+    @ColorRes
+    fun glassAlertStatusInkColorRes(category: ServiceAlertCategory): Int = when (category) {
+        ServiceAlertCategory.CRITICAL -> R.color.widget_glass_alert_critical_ink
+        ServiceAlertCategory.DISRUPTION -> R.color.widget_glass_alert_disruption_ink
+        ServiceAlertCategory.NOTICE -> R.color.widget_glass_alert_notice_ink
+        ServiceAlertCategory.POSITIVE -> R.color.widget_glass_alert_positive_ink
+        ServiceAlertCategory.INFO -> R.color.widget_glass_alert_info_ink
     }
 
     fun applyAlertRowChrome(
@@ -467,6 +535,7 @@ internal object WidgetExpressiveTheme {
     }
 
     fun restoreLiquidGlassAlertRowChrome(
+        context: Context,
         views: RemoteViews,
         palette: RouteColorPalette,
         category: ServiceAlertCategory,
@@ -492,13 +561,10 @@ internal object WidgetExpressiveTheme {
         }
         if (hasExtraMoreBadge) {
             views.setInt(R.id.widget_alert_line_more, "setBackgroundResource", R.drawable.widget_badge_neutral)
-            views.setTextColor(R.id.widget_alert_line_more, 0xFFFFFFFF.toInt())
+            applyTextColor(context, views, R.id.widget_alert_line_more, R.color.widget_glass_badge_neutral_ink)
         }
-        views.setTextColor(
-            R.id.widget_alert_status,
-            category.visualStyle().widgetStatusColorArgb,
-        )
-        views.setTextColor(R.id.widget_alert_title, 0xFFFFFFFF.toInt())
-        views.setTextColor(R.id.widget_alert_body, 0xCCFFFFFF.toInt())
+        applyTextColor(context, views, R.id.widget_alert_status, glassAlertStatusInkColorRes(category))
+        applyTextColor(context, views, R.id.widget_alert_title, R.color.widget_glass_on_surface)
+        applyTextColor(context, views, R.id.widget_alert_body, R.color.widget_glass_on_surface_secondary)
     }
 }

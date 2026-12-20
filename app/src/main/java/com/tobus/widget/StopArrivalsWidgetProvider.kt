@@ -6,10 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
@@ -20,12 +22,12 @@ import com.tobus.data.model.WidgetStopConfig
 import com.tobus.data.model.isGenericDirectionLabel
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
-import com.tobus.ui.components.sortStopWidgetLineCodes
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.ToBusDiagnosticsLog
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.ui.components.sortStopWidgetLineCodes
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -44,10 +46,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Full-board Favorite Stop Home Screen Widget ("ToBus · Fermate Live"):
  * - Focuses on ONE favorite stop per widget instance (mirroring the in-app Stop popup) so ALL
- *   incoming lines at that stop are clearly separated in a scrollable Dark Glass list.
- * - Each placed widget tracks its own active favorite stop index independently; when 2+ favorite
- *   stops exist, a compact header switcher ("1/3 ›") lets the user cycle between stops in one tap.
- * - Tapping the header or any line row opens ToBus directly centered on that stop.
+ *   incoming lines at that stop are clearly separated in a scrollable adaptive list.
+ * - Adapts padding, header metadata, and ETA chip formatting across narrow (2×2 / 3×2), standard
+ *   (4×2), and wide/tablet sizes so chips never clip horizontally.
+ * - Supports both Material 3 Expressive (Material You) and Light/Dark Liquid Glass seamlessly.
  */
 class StopArrivalsWidgetProvider : AppWidgetProvider() {
 
@@ -98,7 +100,14 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
         widgetScope.launch {
             try {
                 withTimeoutOrNull(WidgetInternalActionReceiver.RECEIVER_GO_ASYNC_TIMEOUT_MS) {
-                    refreshAllStopWidgets(appContext, showLoading = false, onlyWidgetId = appWidgetId)
+                    // Immediate zero-network re-layout using cached rows for instant resize responsiveness
+                    refreshAllStopWidgets(
+                        context = appContext,
+                        showLoading = false,
+                        onlyWidgetId = appWidgetId,
+                        useCachedOnly = true,
+                        providedOptions = newOptions,
+                    )
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -183,12 +192,37 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             return arrivals.filter { it.lineCode.trim().uppercase() in wanted }
         }
 
+        internal fun resolveWidgetWidthDp(context: Context, options: Bundle): Int {
+            val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 260).coerceAtLeast(110)
+            val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW).coerceAtLeast(minW)
+            var widthDp = if (isLandscape) maxW else minW
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                @Suppress("DEPRECATION")
+                val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                if (!sizes.isNullOrEmpty()) {
+                    val chosen = if (isLandscape) sizes.maxByOrNull { it.width } else sizes.minByOrNull { it.width }
+                    if (chosen != null && chosen.width >= 90f) {
+                        widthDp = chosen.width.toInt()
+                    }
+                }
+            }
+            return widthDp
+        }
+
+        internal fun resolveDensity(widthDp: Int): StopWidgetRowCache.DensityMode = when {
+            widthDp < 225 -> StopWidgetRowCache.DensityMode.NARROW
+            widthDp >= 320 -> StopWidgetRowCache.DensityMode.WIDE
+            else -> StopWidgetRowCache.DensityMode.STANDARD
+        }
+
         suspend fun refreshAllStopWidgets(
             context: Context,
             showLoading: Boolean,
             onlyWidgetId: Int? = null,
             useCachedOnly: Boolean = false,
             forceThemeSync: Boolean = false,
+            providedOptions: Bundle? = null,
         ) {
             val manager = AppWidgetManager.getInstance(context)
             val allIds = manager.getAppWidgetIds(ComponentName(context, StopArrivalsWidgetProvider::class.java))
@@ -211,7 +245,6 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 return
             }
 
-            // Map each placed widget to its configured stop (pinned or cycling) and line filter
             data class ResolvedStopWidgetTarget(
                 val favIndex: Int,
                 val stop: FavoriteStop,
@@ -249,15 +282,9 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     val fav = target.stop
                     val loading = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
                     if (isExpressive) {
-                        WidgetExpressiveTheme.applyTextColor(context, loading, R.id.stop_widget_star, R.color.widget_exp_primary)
-                        WidgetExpressiveTheme.applyTextColor(context, loading, R.id.stop_widget_title, R.color.widget_exp_on_surface)
-                        WidgetExpressiveTheme.applyTextColor(context, loading, R.id.stop_widget_subtitle, R.color.widget_exp_on_surface_variant)
-                        WidgetExpressiveTheme.applyTextColor(context, loading, R.id.stop_widget_switch_btn, R.color.widget_exp_on_secondary_container)
+                        WidgetExpressiveTheme.applyStopWidgetChrome(context, loading)
                     } else {
-                        loading.setTextColor(R.id.stop_widget_star, palette.primaryArgb)
-                        loading.setTextColor(R.id.stop_widget_title, 0xFFFFFFFF.toInt())
-                        loading.setTextColor(R.id.stop_widget_subtitle, 0x99FFFFFF.toInt())
-                        loading.setTextColor(R.id.stop_widget_switch_btn, 0xF0FFFFFF.toInt())
+                        WidgetExpressiveTheme.restoreLiquidGlassStopChrome(context, loading, palette)
                     }
                     loading.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
                     loading.setTextViewText(
@@ -274,7 +301,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            // Load matching per-widget cached rows for instant zero-network theme sync when requested.
+            // Load matching per-widget cached rows for instant zero-network theme/resize sync.
             val cachedRowsByWidgetId = if (useCachedOnly) {
                 targetIds.associateWith { id ->
                     val target = targetByWidgetId[id]
@@ -295,8 +322,6 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             }
             val netReady = BusMapWidgetProvider.isNetworkReadyForWidget(context)
 
-            // On silent background ticks during standby/Doze offline, preserve the existing board
-            // and let JobScheduler retry the instant connectivity returns.
             if (!showLoading && !useCachedOnly && !forceThemeSync && !netReady) {
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.WIDGET,
@@ -334,8 +359,6 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     cached
                 }
 
-                // Fetch ALL lines arriving at each active widget's stop in parallel, distinguishing
-                // network/timeout failures (null) from genuine 0-bus responses (emptyList)
                 val anyStopTimedOut = AtomicBoolean(false)
                 arrivalsByStopId = coroutineScope {
                     stopsNeedingNetwork.map { fav ->
@@ -360,8 +383,6 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     }.awaitAll().toMap()
                 }
 
-                // On silent background ticks, if the network/stop fetch timed out (even when an older in-memory
-                // vehicle snapshot still existed), keep previous cached rows intact instead of blanking the widget.
                 val allEmpty = arrivalsByStopId.values.all { it.isEmpty() }
                 val snapStale = snap == null || (fetchNow - snap.fetchedAtMillis > 5 * 60_000L)
                 val timedOut = anyStopTimedOut.get()
@@ -394,11 +415,21 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
 
             val nowMillis = System.currentTimeMillis()
             val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALY)
+            val densityPx = context.resources.displayMetrics.density
 
             for (id in targetIds) {
                 val target = targetByWidgetId[id] ?: continue
                 val favIdx = target.favIndex
                 val fav = target.stop
+                val options = if (providedOptions != null && id == onlyWidgetId) {
+                    providedOptions
+                } else {
+                    manager.getAppWidgetOptions(id)
+                }
+                val widthDp = resolveWidgetWidthDp(context, options)
+                val widgetDensity = resolveDensity(widthDp)
+                StopWidgetRowCache.saveDensity(context, id, widgetDensity)
+
                 val cachedWidgetSnap = cachedRowsByWidgetId[id]
                 val groupedRows = if (cachedWidgetSnap != null) {
                     cachedWidgetSnap.rows
@@ -419,12 +450,16 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 val timeStr = timeFormat.format(Date(widgetTimestampMillis))
 
                 val views = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
+                val padPx = ((if (widgetDensity == StopWidgetRowCache.DensityMode.NARROW) 10f else 12f) * densityPx).toInt()
+                views.setViewPadding(R.id.stop_widget_root, padPx, padPx, padPx, padPx)
+
                 if (isExpressive) {
                     WidgetExpressiveTheme.applyStopWidgetChrome(context, views)
                 } else {
                     WidgetExpressiveTheme.restoreLiquidGlassStopChrome(
+                        context = context,
                         views = views,
-                        starColorArgb = settings.routeColorPalette.primaryArgb,
+                        palette = settings.routeColorPalette,
                     )
                 }
                 views.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
@@ -434,23 +469,33 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 } else {
                     emptyList()
                 }
-                val lineInfoPart = if (sortedFilterLines.isNotEmpty()) {
-                    val preview = sortedFilterLines.take(3).joinToString(",")
-                    val extra = if (sortedFilterLines.size > 3) "+${sortedFilterLines.size - 3}" else ""
-                    "L.$preview$extra"
+                val subtitleText = if (widgetDensity == StopWidgetRowCache.DensityMode.NARROW) {
+                    "#${fav.stopCode} · $timeStr"
                 } else {
-                    when (groupedRows.size) {
-                        0 -> tr("nessun arrivo", "no arrivals")
-                        1 -> tr("1 linea", "1 line")
-                        else -> "${groupedRows.size} ${tr("linee", "lines")}"
+                    val lineInfoPart = if (sortedFilterLines.isNotEmpty()) {
+                        val preview = sortedFilterLines.take(3).joinToString(",")
+                        val extra = if (sortedFilterLines.size > 3) "+${sortedFilterLines.size - 3}" else ""
+                        "L.$preview$extra"
+                    } else {
+                        when (groupedRows.size) {
+                            0 -> tr("nessun arrivo", "no arrivals")
+                            1 -> tr("1 linea", "1 line")
+                            else -> "${groupedRows.size} ${tr("linee", "lines")}"
+                        }
                     }
+                    "#${fav.stopCode} · $lineInfoPart · $timeStr"
                 }
-                views.setTextViewText(R.id.stop_widget_subtitle, "#${fav.stopCode} · $lineInfoPart · $timeStr")
+                views.setTextViewText(R.id.stop_widget_subtitle, subtitleText)
 
                 // Switcher button between saved favorite stops (1/N ›) — hidden when pinned to a single stop
                 if (!target.isPinnedStop && favorites.size > 1) {
                     views.setViewVisibility(R.id.stop_widget_switch_btn, View.VISIBLE)
-                    views.setTextViewText(R.id.stop_widget_switch_btn, "${favIdx + 1}/${favorites.size} ›")
+                    val switchLabel = if (widgetDensity == StopWidgetRowCache.DensityMode.NARROW) {
+                        "${favIdx + 1}/${favorites.size}"
+                    } else {
+                        "${favIdx + 1}/${favorites.size} ›"
+                    }
+                    views.setTextViewText(R.id.stop_widget_switch_btn, switchLabel)
                     val nextIntent = Intent(context, WidgetInternalActionReceiver::class.java).apply {
                         action = ACTION_STOP_WIDGET_NEXT_FAV
                         putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
@@ -488,15 +533,6 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 }
                 views.setTextViewText(R.id.stop_widget_empty_text, emptyMessage)
 
-                val options = manager.getAppWidgetOptions(id)
-                val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160)
-                val visibleCapacity = ((minHeightDp - 66) / 64).coerceAtLeast(1)
-                val hasOverflowLines = groupedRows.size > visibleCapacity
-                views.setViewVisibility(
-                    R.id.stop_widget_scroll_hint,
-                    if (hasOverflowLines) View.VISIBLE else View.GONE,
-                )
-
                 // PendingIntent template for tapping any line row inside the ListView -> opens stop in ToBus
                 val rowClickTemplateIntent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -528,7 +564,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 views.setOnClickPendingIntent(R.id.stop_widget_header, openHeaderPending)
                 views.setOnClickPendingIntent(R.id.stop_widget_empty_text, openHeaderPending)
 
-                // Refresh circle button
+                // Refresh button
                 val refreshIntent = Intent(context, WidgetInternalActionReceiver::class.java).apply {
                     action = ACTION_STOP_WIDGET_REFRESH
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
@@ -605,13 +641,12 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             if (WidgetExpressiveTheme.isExpressive(settings)) {
                 WidgetExpressiveTheme.applyStopWidgetChrome(context, views)
             } else {
-                WidgetExpressiveTheme.restoreLiquidGlassStopChrome(views, palette.primaryArgb)
+                WidgetExpressiveTheme.restoreLiquidGlassStopChrome(context, views, palette)
             }
             views.setTextViewText(R.id.stop_widget_title, tr("Fermate Live", "Live Stops"))
             views.setTextViewText(R.id.stop_widget_subtitle, tr("Nessuna fermata preferita", "No favorite stops"))
             views.setViewVisibility(R.id.stop_widget_switch_btn, View.GONE)
             views.setViewVisibility(R.id.stop_widget_list, View.GONE)
-            views.setViewVisibility(R.id.stop_widget_scroll_hint, View.GONE)
             views.setViewVisibility(R.id.stop_widget_empty_text, View.VISIBLE)
             views.setTextViewText(
                 R.id.stop_widget_empty_text,

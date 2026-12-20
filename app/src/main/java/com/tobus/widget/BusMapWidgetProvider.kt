@@ -402,9 +402,11 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                     )
                 } else {
                     WidgetExpressiveTheme.restoreLiquidGlassMapChrome(
+                        context = appContext,
                         views = this,
                         palette = palette,
                         useSecondaryBadge = useSecondaryBadge,
+                        themeMode = config?.themeMode ?: WidgetThemeMode.AUTO,
                     )
                 }
                 setTextViewText(R.id.widget_status_text, if (isSquare) "…" else tr("Aggiorno…", "Updating…"))

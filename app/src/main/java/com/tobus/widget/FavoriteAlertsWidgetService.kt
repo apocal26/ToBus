@@ -11,7 +11,6 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.notifications.FavoriteAlertNotifier
-import com.tobus.ui.theme.visualStyle
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,8 +27,7 @@ internal data class WidgetFavoriteAlertRow(
 
 /**
  * Lightweight synchronized persistence for rendered Favorite Alerts widget rows and per-widget
- * density flags so [FavoriteAlertsWidgetService] loads items in <2ms without network I/O on
- * launcher binder threads.
+ * layout metrics so [FavoriteAlertsWidgetService] loads items in <2ms without network I/O.
  */
 internal object FavoriteAlertsWidgetCache {
     private const val PREFS_NAME = "tobus_alerts_widget_rows_v1"
@@ -43,6 +41,12 @@ internal object FavoriteAlertsWidgetCache {
             fun fromId(id: Int): DensityMode = entries.firstOrNull { it.id == id } ?: STANDARD
         }
     }
+
+    data class LayoutProfile(
+        val density: DensityMode = DensityMode.STANDARD,
+        val isShortStrip: Boolean = false,
+        val isNarrowWidth: Boolean = false,
+    )
 
     fun saveRows(
         context: Context,
@@ -120,19 +124,24 @@ internal object FavoriteAlertsWidgetCache {
         }.getOrDefault(emptyList())
     }
 
-    fun saveDensity(context: Context, appWidgetId: Int, mode: DensityMode) {
+    fun saveLayoutProfile(context: Context, appWidgetId: Int, profile: LayoutProfile) {
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putInt(densityKey(appWidgetId), mode.id)
+            .putInt(densityKey(appWidgetId), profile.density.id)
+            .putBoolean(shortKey(appWidgetId), profile.isShortStrip)
+            .putBoolean(narrowKey(appWidgetId), profile.isNarrowWidth)
             .apply()
     }
 
-    fun loadDensity(context: Context, appWidgetId: Int): DensityMode {
-        val id = context.applicationContext
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt(densityKey(appWidgetId), DensityMode.STANDARD.id)
-        return DensityMode.fromId(id)
+    fun loadLayoutProfile(context: Context, appWidgetId: Int): LayoutProfile {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val id = prefs.getInt(densityKey(appWidgetId), DensityMode.STANDARD.id)
+        return LayoutProfile(
+            density = DensityMode.fromId(id),
+            isShortStrip = prefs.getBoolean(shortKey(appWidgetId), false),
+            isNarrowWidth = prefs.getBoolean(narrowKey(appWidgetId), false),
+        )
     }
 
     fun clearWidget(context: Context, appWidgetId: Int) {
@@ -140,17 +149,21 @@ internal object FavoriteAlertsWidgetCache {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(densityKey(appWidgetId))
+            .remove(shortKey(appWidgetId))
+            .remove(narrowKey(appWidgetId))
             .apply()
     }
 
     private const val KEY_ROWS = "shared_alert_rows_v1"
     private const val KEY_ROWS_UPDATED_AT = "shared_alert_rows_ts_v1"
     private fun densityKey(appWidgetId: Int): String = "density_$appWidgetId"
+    private fun shortKey(appWidgetId: Int): String = "short_$appWidgetId"
+    private fun narrowKey(appWidgetId: Int): String = "narrow_$appWidgetId"
 }
 
 /**
- * Scrollable [RemoteViewsService] backing [FavoriteAlertsWidgetProvider]'s ListView so multiple
- * active GTT alerts on favorite lines stay scannable and scalable across every widget size.
+ * Scrollable [RemoteViewsService] backing [FavoriteAlertsWidgetProvider]'s ListView so active
+ * GTT alerts on favorite lines stay crisp, scannable, and well-proportioned across every size.
  */
 class FavoriteAlertsWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
@@ -171,7 +184,7 @@ private class FavoriteAlertsRemoteViewsFactory(
     private var rows: List<WidgetFavoriteAlertRow> = emptyList()
 
     @Volatile
-    private var density: FavoriteAlertsWidgetCache.DensityMode = FavoriteAlertsWidgetCache.DensityMode.STANDARD
+    private var profile: FavoriteAlertsWidgetCache.LayoutProfile = FavoriteAlertsWidgetCache.LayoutProfile()
 
     @Volatile
     private var palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD
@@ -180,16 +193,16 @@ private class FavoriteAlertsRemoteViewsFactory(
     private var isExpressive: Boolean = false
 
     override fun onCreate() {
-        rows = FavoriteAlertsWidgetCache.loadRows(context)
-        density = FavoriteAlertsWidgetCache.loadDensity(context, appWidgetId)
-        val settings = ToBusPreferences.getInstance(context).currentSettings()
-        palette = settings.routeColorPalette
-        isExpressive = WidgetExpressiveTheme.isExpressive(settings)
+        reloadState()
     }
 
     override fun onDataSetChanged() {
+        reloadState()
+    }
+
+    private fun reloadState() {
         rows = FavoriteAlertsWidgetCache.loadRows(context)
-        density = FavoriteAlertsWidgetCache.loadDensity(context, appWidgetId)
+        profile = FavoriteAlertsWidgetCache.loadLayoutProfile(context, appWidgetId)
         val settings = ToBusPreferences.getInstance(context).currentSettings()
         palette = settings.routeColorPalette
         isExpressive = WidgetExpressiveTheme.isExpressive(settings)
@@ -207,9 +220,11 @@ private class FavoriteAlertsRemoteViewsFactory(
         val views = RemoteViews(context.packageName, R.layout.widget_favorite_alert_item)
         val activePalette = palette
         val expressive = isExpressive
+        val activeProfile = profile
+        val isSingleAlert = rows.size == 1
 
-        // Show up to 2 line pills in compact width, or up to 3 pills + "+N" badge in standard/expanded
-        val maxPills = if (density == FavoriteAlertsWidgetCache.DensityMode.COMPACT) 2 else 3
+        // Show up to 2 line pills in narrow widths, or up to 3 pills + "+N" badge in wider widgets
+        val maxPills = if (activeProfile.isNarrowWidth) 2 else 3
         val pillIds = intArrayOf(R.id.widget_alert_line1, R.id.widget_alert_line2, R.id.widget_alert_line3)
         val visiblePillIds = ArrayList<Int>(3)
         for (i in pillIds.indices) {
@@ -230,7 +245,13 @@ private class FavoriteAlertsRemoteViewsFactory(
             views.setViewVisibility(R.id.widget_alert_line_more, View.GONE)
         }
 
-        views.setTextViewText(R.id.widget_alert_status, row.statusLabel)
+        val effectiveStatus = if (activeProfile.isNarrowWidth) {
+            val dot = if (row.isActiveNow) "●" else "○"
+            "$dot ${row.category.label}"
+        } else {
+            row.statusLabel
+        }
+        views.setTextViewText(R.id.widget_alert_status, effectiveStatus)
 
         if (expressive) {
             WidgetExpressiveTheme.applyAlertRowChrome(
@@ -243,6 +264,7 @@ private class FavoriteAlertsRemoteViewsFactory(
             )
         } else {
             WidgetExpressiveTheme.restoreLiquidGlassAlertRowChrome(
+                context = context,
                 views = views,
                 palette = activePalette,
                 category = row.category,
@@ -252,24 +274,18 @@ private class FavoriteAlertsRemoteViewsFactory(
             )
         }
 
-        views.setTextViewText(R.id.widget_alert_title, row.title)
-        views.setInt(
-            R.id.widget_alert_title,
-            "setMaxLines",
-            if (density == FavoriteAlertsWidgetCache.DensityMode.COMPACT) 2 else 2,
+        val (titleMaxLines, bodyMaxLines) = resolveAlertLineLimits(
+            profile = activeProfile,
+            isSingleAlert = isSingleAlert,
         )
+        views.setTextViewText(R.id.widget_alert_title, row.title)
+        views.setInt(R.id.widget_alert_title, "setMaxLines", titleMaxLines)
 
-        val showBody = row.body.isNotBlank() &&
-            !row.body.equals(row.title, ignoreCase = true) &&
-            density != FavoriteAlertsWidgetCache.DensityMode.COMPACT
-        if (showBody) {
+        val hasDistinctBody = row.body.isNotBlank() && !row.body.equals(row.title, ignoreCase = true)
+        if (hasDistinctBody && bodyMaxLines > 0) {
             views.setViewVisibility(R.id.widget_alert_body, View.VISIBLE)
             views.setTextViewText(R.id.widget_alert_body, row.body)
-            views.setInt(
-                R.id.widget_alert_body,
-                "setMaxLines",
-                if (density == FavoriteAlertsWidgetCache.DensityMode.EXPANDED) 3 else 2,
-            )
+            views.setInt(R.id.widget_alert_body, "setMaxLines", bodyMaxLines)
         } else {
             views.setViewVisibility(R.id.widget_alert_body, View.GONE)
         }
@@ -294,4 +310,24 @@ private class FavoriteAlertsRemoteViewsFactory(
     }
 
     override fun hasStableIds(): Boolean = true
+}
+
+internal fun resolveAlertLineLimits(
+    profile: FavoriteAlertsWidgetCache.LayoutProfile,
+    isSingleAlert: Boolean,
+): Pair<Int, Int> {
+    if (profile.isShortStrip) {
+        return if (isSingleAlert) 1 to 1 else 1 to 0
+    }
+    return when (profile.density) {
+        FavoriteAlertsWidgetCache.DensityMode.COMPACT -> {
+            if (isSingleAlert) 2 to 2 else 2 to 1
+        }
+        FavoriteAlertsWidgetCache.DensityMode.STANDARD -> {
+            if (isSingleAlert) 2 to 4 else 2 to 2
+        }
+        FavoriteAlertsWidgetCache.DensityMode.EXPANDED -> {
+            if (isSingleAlert) 3 to 6 else 2 to 3
+        }
+    }
 }

@@ -693,20 +693,37 @@ internal object BusMapWidgetUpdater {
             )
         } else {
             WidgetExpressiveTheme.restoreLiquidGlassMapChrome(
+                context = context,
                 views = views,
                 palette = palette,
                 useSecondaryBadge = useSecondaryBadge,
+                themeMode = effectiveWidgetConfig.themeMode,
             )
         }
 
         val isNonLiveLine = GtfsRtProtobufParser.isNonLiveTrackedLine(lineCode)
         val isTramLine = isTurinTramLine(lineCode)
-        val filteredTerminusShort = effectiveDirection.directionId?.let { dirId ->
-            patterns.firstOrNull { it.directionId == dirId }
-                ?.terminusName()
-                ?.let(::shortTurinPlaceName)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { name -> if (name.length > 16) name.take(15).trimEnd() + "…" else name }
+        val terminusCharBudget = when {
+            compactVisual || targetDpW < 235 -> 0
+            targetDpW < 330 -> 15
+            else -> 26
+        }
+        val filteredTerminusShort = if (terminusCharBudget > 0) {
+            effectiveDirection.directionId?.let { dirId ->
+                patterns.firstOrNull { it.directionId == dirId }
+                    ?.terminusName()
+                    ?.let(::shortTurinPlaceName)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { name ->
+                        if (name.length > terminusCharBudget) {
+                            name.take(terminusCharBudget - 1).trimEnd() + "…"
+                        } else {
+                            name
+                        }
+                    }
+            }
+        } else {
+            null
         }
         val baseStatusLabel = when {
             lineCode.isEmpty() -> if (compactVisual) "—" else tr("Scegli linea", "Choose line")
@@ -728,10 +745,15 @@ internal object BusMapWidgetUpdater {
         views.setTextViewText(R.id.widget_status_text, statusLabel)
 
         val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALY)
-        val timestampText = if (effectiveTimestampMillis != null) {
+        val formattedClock = if (effectiveTimestampMillis != null) {
             timeFormat.format(Date(effectiveTimestampMillis))
         } else {
             "--:--"
+        }
+        val timestampText = if (usedDiskCacheFallback && !compactVisual && formattedClock != "--:--") {
+            "Cache · $formattedClock"
+        } else {
+            formattedClock
         }
         views.setTextViewText(R.id.widget_time_pill, timestampText)
 

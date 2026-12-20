@@ -1126,6 +1126,115 @@ object ToBusIcons {
         }
     }
 
+    val Accessible: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("Accessible") {
+            path(fill = SolidColor(Color.Black)) {
+                // Head dot
+                moveTo(11.5f, 2.6f)
+                curveToRelative(1.05f, 0f, 1.9f, 0.85f, 1.9f, 1.9f)
+                reflectiveCurveToRelative(-0.85f, 1.9f, -1.9f, 1.9f)
+                reflectiveCurveToRelative(-1.9f, -0.85f, -1.9f, -1.9f)
+                reflectiveCurveToRelative(0.85f, -1.9f, 1.9f, -1.9f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // Spine -> seat -> lower leg
+                moveTo(10.5f, 8.2f)
+                lineTo(10.5f, 13.5f)
+                lineTo(15.6f, 13.5f)
+                lineTo(17.6f, 18.2f)
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                // Arm
+                moveTo(10.5f, 10.2f)
+                lineTo(14.2f, 10.2f)
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.95f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                // Wheel arc centered at (9.6, 16.2), radius 4.2
+                moveTo(7.08f, 12.84f)
+                arcTo(
+                    horizontalEllipseRadius = 4.2f,
+                    verticalEllipseRadius = 4.2f,
+                    theta = 0f,
+                    isMoreThanHalf = true,
+                    isPositiveArc = false,
+                    x1 = 13.55f,
+                    y1 = 17.64f,
+                )
+            }
+        }
+    }
+
+    val NotAccessible: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        icon("NotAccessible") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(11.5f, 2.6f)
+                curveToRelative(1.05f, 0f, 1.9f, 0.85f, 1.9f, 1.9f)
+                reflectiveCurveToRelative(-0.85f, 1.9f, -1.9f, 1.9f)
+                reflectiveCurveToRelative(-1.9f, -0.85f, -1.9f, -1.9f)
+                reflectiveCurveToRelative(0.85f, -1.9f, 1.9f, -1.9f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(10.5f, 8.2f)
+                lineTo(10.5f, 13.5f)
+                lineTo(15.6f, 13.5f)
+                lineTo(17.6f, 18.2f)
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(10.5f, 10.2f)
+                lineTo(14.2f, 10.2f)
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.95f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(7.08f, 12.84f)
+                arcTo(
+                    horizontalEllipseRadius = 4.2f,
+                    verticalEllipseRadius = 4.2f,
+                    theta = 0f,
+                    isMoreThanHalf = true,
+                    isPositiveArc = false,
+                    x1 = 13.55f,
+                    y1 = 17.64f,
+                )
+            }
+            // Diagonal slash across the wheelchair
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.15f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(3.8f, 3.8f)
+                lineTo(20.2f, 20.2f)
+            }
+        }
+    }
+
     private inline fun icon(
         name: String,
         block: ImageVector.Builder.() -> Unit,

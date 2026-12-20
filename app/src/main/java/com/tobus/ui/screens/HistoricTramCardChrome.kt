@@ -73,18 +73,18 @@ internal object HistoricTramPalette {
     val AntiqueGoldBright = Color(0xFFFFE399)
     val WarmIvory = Color(0xFFFBF0D9)
     val WarmCream = Color(0xFFF3E4C0)
-    val AgedParchmentTop = Color(0xFFF7EBCE)
-    val AgedParchmentBottom = Color(0xFFE8D09B)
-    val TicketInk = Color(0xFF491018)
-    val TicketInkMuted = Color(0xFF7D453B)
-    val TicketGoldBorder = Color(0xFFB58932)
-    val StampCrimson = Color(0xFF9B2430)
+    val AgedParchmentTop = Color(0xFFF4EEE0)
+    val AgedParchmentBottom = Color(0xFFE8DEC8)
+    val TicketInk = Color(0xFF47161C)
+    val TicketInkMuted = Color(0xFF7B564D)
+    val TicketGoldBorder = Color(0xFF9E8458)
+    val StampCrimson = Color(0xFF8F2933)
 
     // Light Expressive parchment saloon
-    val LightParchmentTop = Color(0xFFFBF2DE)
-    val LightParchmentBottom = Color(0xFFF0DCBA)
-    val LightBorderGold = Color(0xFF9E7120)
-    val LightBurgundyInk = Color(0xFF6D1722)
+    val LightParchmentTop = Color(0xFFFAF5EA)
+    val LightParchmentBottom = Color(0xFFEDE3CE)
+    val LightBorderGold = Color(0xFF967844)
+    val LightBurgundyInk = Color(0xFF661822)
 }
 
 /**
@@ -119,30 +119,19 @@ private class VintageTicketShape(
 }
 
 /**
- * Delicate inset antique-gold frame with small Liberty / Art-Deco corner flourishes drawn behind
- * the historic tram inspector card content.
+ * Restrained warm gallery glow behind the top-left vintage tram miniature — keeps a single clean
+ * outer frame on the card itself instead of stacked nested borders.
  */
 internal fun Modifier.historicTramCardOrnament(
     isLightExpressive: Boolean,
     cornerRadius: Dp = 20.dp,
 ): Modifier = this.drawBehind {
-    val lineColor = if (isLightExpressive) {
-        HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.22f)
-    } else {
-        HistoricTramPalette.AntiqueGold.copy(alpha = 0.28f)
-    }
-    val flourishColor = if (isLightExpressive) {
-        HistoricTramPalette.LightBorderGold.copy(alpha = 0.60f)
-    } else {
-        HistoricTramPalette.AntiqueGold.copy(alpha = 0.68f)
-    }
     val glowColor = if (isLightExpressive) {
-        HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.06f)
+        HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.05f)
     } else {
-        HistoricTramPalette.BurgundyChassisLight.copy(alpha = 0.34f)
+        HistoricTramPalette.BurgundyChassisLight.copy(alpha = 0.28f)
     }
 
-    // Warm jewel glow behind the top-left vintage tram miniature
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(glowColor, Color.Transparent),
@@ -152,39 +141,6 @@ internal fun Modifier.historicTramCardOrnament(
         radius = 96.dp.toPx(),
         center = Offset(44.dp.toPx(), 42.dp.toPx()),
     )
-
-    // Delicate inset double hairline border
-    val inset = 6.dp.toPx()
-    val strokeW = 0.75.dp.toPx()
-    val innerW = (size.width - inset * 2f).coerceAtLeast(1f)
-    val innerH = (size.height - inset * 2f).coerceAtLeast(1f)
-    val innerR = (cornerRadius.toPx() - inset * 0.6f).coerceAtLeast(8.dp.toPx())
-    drawRoundRect(
-        color = lineColor,
-        topLeft = Offset(inset, inset),
-        size = Size(innerW, innerH),
-        cornerRadius = CornerRadius(innerR, innerR),
-        style = Stroke(width = strokeW),
-    )
-
-    // Subtle Art-Deco corner diamonds tucked cleanly inside the bottom corners away from footer copy
-    val d = 2.8.dp.toPx()
-    val offX = inset + 9.5.dp.toPx()
-    val offY = size.height - inset - 9.5.dp.toPx()
-    val corners = listOf(
-        Offset(offX, offY),
-        Offset(size.width - offX, offY),
-    )
-    for (c in corners) {
-        val diamond = Path().apply {
-            moveTo(c.x, c.y - d)
-            lineTo(c.x + d, c.y)
-            lineTo(c.x, c.y + d)
-            lineTo(c.x - d, c.y)
-            close()
-        }
-        drawPath(diamond, color = flourishColor)
-    }
 }
 
 /**
@@ -196,19 +152,19 @@ internal fun HistoricGoldDivider(
     modifier: Modifier = Modifier,
 ) {
     val color = if (isLightExpressive) {
-        HistoricTramPalette.LightBorderGold.copy(alpha = 0.55f)
+        HistoricTramPalette.LightBorderGold.copy(alpha = 0.34f)
     } else {
-        HistoricTramPalette.AntiqueGold.copy(alpha = 0.62f)
+        HistoricTramPalette.AntiqueGold.copy(alpha = 0.34f)
     }
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(9.dp),
+            .height(6.dp),
     ) {
         val midY = size.height * 0.5f
         val midX = size.width * 0.5f
-        val gap = 9.dp.toPx()
-        val strokeW = 0.9.dp.toPx()
+        val gap = 7.dp.toPx()
+        val strokeW = 0.75.dp.toPx()
         if (midX > gap) {
             drawLine(
                 brush = Brush.horizontalGradient(
@@ -233,7 +189,7 @@ internal fun HistoricGoldDivider(
                 cap = StrokeCap.Round,
             )
         }
-        val d = 3.2.dp.toPx()
+        val d = 2.2.dp.toPx()
         val diamond = Path().apply {
             moveTo(midX, midY - d)
             lineTo(midX + d, midY)
@@ -241,10 +197,7 @@ internal fun HistoricGoldDivider(
             lineTo(midX - d, midY)
             close()
         }
-        drawPath(diamond, color = color)
-        val dotOff = 6.2.dp.toPx()
-        drawCircle(color = color.copy(alpha = color.alpha * 0.75f), radius = 1.15.dp.toPx(), center = Offset(midX - dotOff, midY))
-        drawCircle(color = color.copy(alpha = color.alpha * 0.75f), radius = 1.15.dp.toPx(), center = Offset(midX + dotOff, midY))
+        drawPath(diamond, color = color.copy(alpha = color.alpha * 1.25f))
     }
 }
 
@@ -289,22 +242,22 @@ internal fun VintageTramTicketStub(
                 .height(IntrinsicSize.Min)
                 .clip(ticketShape)
                 .background(parchmentBrush)
-                .border(1.1.dp, HistoricTramPalette.TicketGoldBorder, ticketShape)
+                .border(0.85.dp, HistoricTramPalette.TicketGoldBorder.copy(alpha = 0.62f), ticketShape)
                 .drawWithContent {
                     drawContent()
-                    // Subtle warm aged paper ruling lines
-                    val ruleColor = HistoricTramPalette.TicketInkMuted.copy(alpha = 0.08f)
+                    // Subtle matte archival paper ruling lines
+                    val ruleColor = HistoricTramPalette.TicketInkMuted.copy(alpha = 0.055f)
                     drawLine(
                         color = ruleColor,
                         start = Offset(10.dp.toPx(), 4.dp.toPx()),
                         end = Offset(size.width - 10.dp.toPx(), 4.dp.toPx()),
-                        strokeWidth = 0.75.dp.toPx(),
+                        strokeWidth = 0.7.dp.toPx(),
                     )
                     drawLine(
                         color = ruleColor,
                         start = Offset(10.dp.toPx(), size.height - 4.dp.toPx()),
                         end = Offset(size.width - 10.dp.toPx(), size.height - 4.dp.toPx()),
-                        strokeWidth = 0.75.dp.toPx(),
+                        strokeWidth = 0.7.dp.toPx(),
                     )
                 },
         ) {
@@ -317,7 +270,7 @@ internal fun VintageTramTicketStub(
                     modifier = Modifier
                         .width(66.dp)
                         .fillMaxHeight()
-                        .background(HistoricTramPalette.StampCrimson.copy(alpha = 0.11f))
+                        .background(HistoricTramPalette.StampCrimson.copy(alpha = 0.08f))
                         .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -421,16 +374,16 @@ internal fun VintageTramTicketStub(
                                 val outerRadius = size.minDimension * 0.5f - 0.8.dp.toPx()
                                 val center = Offset(size.width * 0.5f, size.height * 0.5f)
                                 drawCircle(
-                                    color = HistoricTramPalette.StampCrimson.copy(alpha = 0.42f),
+                                    color = HistoricTramPalette.StampCrimson.copy(alpha = 0.36f),
                                     radius = outerRadius,
                                     center = center,
-                                    style = Stroke(width = 1.25.dp.toPx()),
+                                    style = Stroke(width = 1.15.dp.toPx()),
                                 )
                                 drawCircle(
-                                    color = HistoricTramPalette.StampCrimson.copy(alpha = 0.28f),
-                                    radius = outerRadius - 2.6.dp.toPx(),
+                                    color = HistoricTramPalette.StampCrimson.copy(alpha = 0.22f),
+                                    radius = outerRadius - 2.5.dp.toPx(),
                                     center = center,
-                                    style = Stroke(width = 0.75.dp.toPx()),
+                                    style = Stroke(width = 0.7.dp.toPx()),
                                 )
                             },
                         contentAlignment = Alignment.Center,

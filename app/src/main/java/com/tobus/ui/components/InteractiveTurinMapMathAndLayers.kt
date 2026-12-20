@@ -496,6 +496,21 @@ internal fun MapLayerAndBusMotionEffects(
         }
     }
 
+    // Automatically quiet decorative landmarks while inspecting a line or vehicle
+    val hasActiveFocus = (showRouteLine && routePatterns.isNotEmpty()) ||
+        selectedVehicleId != null ||
+        hasExternalRouteFocus
+    LaunchedEffect(activeStyle, styleReadyTick, hasActiveFocus) {
+        val style = activeStyle ?: return@LaunchedEffect
+        if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        runCatching {
+            setMapDecorationsFocusMode(
+                style = style,
+                isFocused = hasActiveFocus,
+            )
+        }
+    }
+
     // Live route & bus color palette update (zero-flicker, no style reload needed)
     LaunchedEffect(activeStyle, styleReadyTick, routeColorPalette, isDarkBasemap) {
         val style = activeStyle ?: return@LaunchedEffect

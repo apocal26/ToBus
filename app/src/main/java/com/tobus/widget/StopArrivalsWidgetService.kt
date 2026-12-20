@@ -37,12 +37,21 @@ internal data class StopWidgetCachedSnapshot(
 )
 
 /**
- * Lightweight synchronized persistence for rendered stop widget lines so the
- * [StopArrivalsWidgetService] RemoteViewsFactory reads fresh rows in <2ms without
- * ever blocking the launcher binder thread on network I/O.
+ * Lightweight synchronized persistence for rendered stop widget lines and per-widget responsive
+ * width tiers so [StopArrivalsWidgetService] renders rows in <2ms without blocking binder threads.
  */
 internal object StopWidgetRowCache {
     private const val PREFS_NAME = "tobus_stop_widget_rows_v1"
+
+    enum class DensityMode(val id: Int) {
+        NARROW(0),
+        STANDARD(1),
+        WIDE(2);
+
+        companion object {
+            fun fromId(id: Int): DensityMode = entries.firstOrNull { it.id == id } ?: STANDARD
+        }
+    }
 
     fun saveRows(
         context: Context,
@@ -81,6 +90,21 @@ internal object StopWidgetRowCache {
             .edit()
             .putString(keyForWidget(appWidgetId), payload)
             .apply()
+    }
+
+    fun saveDensity(context: Context, appWidgetId: Int, mode: DensityMode) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(densityKey(appWidgetId), mode.id)
+            .apply()
+    }
+
+    fun loadDensity(context: Context, appWidgetId: Int): DensityMode {
+        val id = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(densityKey(appWidgetId), DensityMode.STANDARD.id)
+        return DensityMode.fromId(id)
     }
 
     fun loadRows(context: Context, appWidgetId: Int): List<WidgetStopLineRow> =
@@ -132,15 +156,17 @@ internal object StopWidgetRowCache {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .remove(keyForWidget(appWidgetId))
+            .remove(densityKey(appWidgetId))
             .apply()
     }
 
     private fun keyForWidget(appWidgetId: Int): String = "w_$appWidgetId"
+    private fun densityKey(appWidgetId: Int): String = "d_$appWidgetId"
 }
 
 /**
  * Scrollable RemoteViewsService backing [StopArrivalsWidgetProvider]'s ListView so a single
- * favorite stop widget clearly displays ALL incoming lines and their real-time/scheduled arrivals.
+ * favorite stop widget clearly displays incoming lines and arrivals across every widget size.
  */
 class StopArrivalsWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
@@ -160,20 +186,24 @@ private class StopArrivalsRemoteViewsFactory(
     @Volatile
     private var rows: List<WidgetStopLineRow> = emptyList()
     @Volatile
+    private var density: StopWidgetRowCache.DensityMode = StopWidgetRowCache.DensityMode.STANDARD
+    @Volatile
     private var palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD
     @Volatile
     private var isExpressive: Boolean = false
     private val clockFormat = SimpleDateFormat("HH:mm", Locale.ITALY)
 
     override fun onCreate() {
-        rows = StopWidgetRowCache.loadRows(context, appWidgetId)
-        val settings = ToBusPreferences.getInstance(context).currentSettings()
-        palette = settings.routeColorPalette
-        isExpressive = WidgetExpressiveTheme.isExpressive(settings)
+        reloadState()
     }
 
     override fun onDataSetChanged() {
+        reloadState()
+    }
+
+    private fun reloadState() {
         rows = StopWidgetRowCache.loadRows(context, appWidgetId)
+        density = StopWidgetRowCache.loadDensity(context, appWidgetId)
         val settings = ToBusPreferences.getInstance(context).currentSettings()
         palette = settings.routeColorPalette
         isExpressive = WidgetExpressiveTheme.isExpressive(settings)
@@ -191,6 +221,7 @@ private class StopArrivalsRemoteViewsFactory(
         val views = RemoteViews(context.packageName, R.layout.widget_stop_line_item)
         val activePalette = palette
         val expressive = isExpressive
+        val activeDensity = density
 
         views.setTextViewText(R.id.widget_line_badge, row.lineCode)
 
@@ -202,10 +233,15 @@ private class StopArrivalsRemoteViewsFactory(
         views.setTextViewText(R.id.widget_line_headsign, headsignLabel)
 
         val hasAnyLive = row.arrivals.any { it.isRealtime }
-        views.setTextViewText(
-            R.id.widget_line_status,
-            if (hasAnyLive) "● Live" else tr("○ Orario", "○ Sched."),
-        )
+        if (activeDensity == StopWidgetRowCache.DensityMode.NARROW) {
+            views.setViewVisibility(R.id.widget_line_status, View.GONE)
+        } else {
+            views.setViewVisibility(R.id.widget_line_status, View.VISIBLE)
+            views.setTextViewText(
+                R.id.widget_line_status,
+                if (hasAnyLive) "● Live" else tr("○ Orario", "○ Sched."),
+            )
+        }
 
         if (expressive) {
             WidgetExpressiveTheme.applyStopRowChrome(
@@ -217,6 +253,7 @@ private class StopArrivalsRemoteViewsFactory(
             )
         } else {
             WidgetExpressiveTheme.restoreLiquidGlassStopRowChrome(
+                context = context,
                 views = views,
                 palette = activePalette,
                 isPrimaryLine = row.isPrimaryLine,
@@ -227,10 +264,12 @@ private class StopArrivalsRemoteViewsFactory(
 
         val nowMillis = System.currentTimeMillis()
         val etaIds = intArrayOf(R.id.widget_line_eta1, R.id.widget_line_eta2, R.id.widget_line_eta3)
+        val maxChips = if (activeDensity == StopWidgetRowCache.DensityMode.NARROW) 2 else 3
+        val visibleArrivalCount = row.arrivals.size.coerceAtMost(maxChips)
         val nowWord = tr("Ora", "Now")
         for (idx in etaIds.indices) {
             val viewId = etaIds[idx]
-            val item = row.arrivals.getOrNull(idx)
+            val item = if (idx < maxChips) row.arrivals.getOrNull(idx) else null
             if (item == null) {
                 views.setViewVisibility(viewId, View.GONE)
             } else {
@@ -240,21 +279,15 @@ private class StopArrivalsRemoteViewsFactory(
                 val clock = synchronized(clockFormat) {
                     clockFormat.format(Date(item.arrivalEpochSeconds * 1000L))
                 }
-                val dot = if (item.isRealtime) "● " else "○ "
-                val label = when (idx) {
-                    0 -> {
-                        val minText = if (mins <= 0) nowWord else "$mins min"
-                        "$dot$minText · $clock"
-                    }
-                    1 -> {
-                        val minText = if (mins <= 0) nowWord else "${mins}'"
-                        "$dot$minText · $clock"
-                    }
-                    else -> {
-                        val minText = if (mins <= 0) nowWord else "${mins}'"
-                        "$dot$minText"
-                    }
-                }
+                val label = formatEtaChipLabel(
+                    mins = mins,
+                    clock = clock,
+                    isRealtime = item.isRealtime,
+                    index = idx,
+                    visibleArrivalCount = visibleArrivalCount,
+                    density = activeDensity,
+                    nowWord = nowWord,
+                )
                 views.setTextViewText(viewId, label)
                 if (expressive) {
                     WidgetExpressiveTheme.applyStopEtaChip(
@@ -266,6 +299,7 @@ private class StopArrivalsRemoteViewsFactory(
                     )
                 } else {
                     WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(
+                        context = context,
                         views = views,
                         viewId = viewId,
                         isRealtime = item.isRealtime,
@@ -294,4 +328,58 @@ private class StopArrivalsRemoteViewsFactory(
     }
 
     override fun hasStableIds(): Boolean = true
+}
+
+internal fun formatEtaChipLabel(
+    mins: Int,
+    clock: String,
+    isRealtime: Boolean,
+    index: Int,
+    visibleArrivalCount: Int,
+    density: StopWidgetRowCache.DensityMode,
+    nowWord: String,
+): String {
+    val dot = if (isRealtime) "● " else "○ "
+    return when (density) {
+        StopWidgetRowCache.DensityMode.NARROW -> {
+            when (index) {
+                0 -> {
+                    val minText = if (mins <= 0) nowWord else "$mins min"
+                    "$dot$minText"
+                }
+                else -> {
+                    val minText = if (mins <= 0) nowWord else "${mins}'"
+                    "$dot$minText"
+                }
+            }
+        }
+        StopWidgetRowCache.DensityMode.STANDARD -> {
+            when (index) {
+                0 -> {
+                    val minText = if (mins <= 0) nowWord else "$mins min"
+                    "$dot$minText · $clock"
+                }
+                1 -> {
+                    val minText = if (mins <= 0) nowWord else "${mins}'"
+                    if (visibleArrivalCount <= 2) "$dot$minText · $clock" else "$dot$minText"
+                }
+                else -> {
+                    val minText = if (mins <= 0) nowWord else "${mins}'"
+                    "$dot$minText"
+                }
+            }
+        }
+        StopWidgetRowCache.DensityMode.WIDE -> {
+            when (index) {
+                0 -> {
+                    val minText = if (mins <= 0) nowWord else "$mins min"
+                    "$dot$minText · $clock"
+                }
+                else -> {
+                    val minText = if (mins <= 0) nowWord else "${mins}'"
+                    "$dot$minText · $clock"
+                }
+            }
+        }
+    }
 }

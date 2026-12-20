@@ -328,8 +328,9 @@ internal fun installMajorLandmarksLayer(
     }
 
     val curatedIconExpr = Expression.match(
-        Expression.get("kind"),
+        Expression.coalesce(Expression.get("icon"), Expression.get("kind")),
         Expression.literal(MapLibreTransitIds.LM_DEFAULT),
+        Expression.stop("mole", Expression.literal(MapLibreTransitIds.LM_MOLE)),
         Expression.stop("rail", Expression.literal(MapLibreTransitIds.LM_RAIL)),
         Expression.stop("park", Expression.literal(MapLibreTransitIds.LM_PARK)),
         Expression.stop("piazza", Expression.literal(MapLibreTransitIds.LM_PIAZZA)),
@@ -337,6 +338,18 @@ internal fun installMajorLandmarksLayer(
         Expression.stop("university", Expression.literal(MapLibreTransitIds.LM_CULTURE)),
         Expression.stop("hospital", Expression.literal(MapLibreTransitIds.LM_HOSPITAL)),
         Expression.stop("stadium", Expression.literal(MapLibreTransitIds.LM_STADIUM)),
+    )
+    val secondaryIconSizeExpr = Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(12.5, 0.80f),
+        Expression.stop(15.0, 0.96f),
+    )
+    val primaryIconSizeExpr = Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(11.2, 0.84f),
+        Expression.stop(14.2, 1.02f),
     )
     val curatedTextColorExpr = if (isDark) {
         Expression.match(
@@ -372,14 +385,7 @@ internal fun installMajorLandmarksLayer(
             .withFilter(Expression.eq(Expression.get("tier"), Expression.literal(2)))
             .withProperties(
                 PropertyFactory.iconImage(curatedIconExpr),
-                PropertyFactory.iconSize(
-                    Expression.interpolate(
-                        Expression.linear(),
-                        Expression.zoom(),
-                        Expression.stop(12.5, 0.80f),
-                        Expression.stop(15.0, 0.96f),
-                    ),
-                ),
+                PropertyFactory.iconSize(secondaryIconSizeExpr),
                 PropertyFactory.iconPadding(5f),
                 PropertyFactory.iconAllowOverlap(false),
                 PropertyFactory.textField(Expression.get("name")),
@@ -423,14 +429,7 @@ internal fun installMajorLandmarksLayer(
             .withFilter(Expression.eq(Expression.get("tier"), Expression.literal(1)))
             .withProperties(
                 PropertyFactory.iconImage(curatedIconExpr),
-                PropertyFactory.iconSize(
-                    Expression.interpolate(
-                        Expression.linear(),
-                        Expression.zoom(),
-                        Expression.stop(11.2, 0.84f),
-                        Expression.stop(14.2, 1.02f),
-                    ),
-                ),
+                PropertyFactory.iconSize(primaryIconSizeExpr),
                 PropertyFactory.iconPadding(4f),
                 PropertyFactory.iconAllowOverlap(false),
                 PropertyFactory.textField(Expression.get("name")),
@@ -467,6 +466,39 @@ internal fun installMajorLandmarksLayer(
     }
 }
 
+/**
+ * Quietly recedes decorative landmarks when a route or vehicle is actively focused so live
+ * streets, transit lines, and buses always dominate without visual clutter.
+ */
+internal fun setMapDecorationsFocusMode(
+    style: Style,
+    isFocused: Boolean,
+) {
+    val primaryIconOp = if (isFocused) 0.78f else 1.0f
+    val primaryTextOp = if (isFocused) 0.74f else 1.0f
+    val secondaryIconOp = if (isFocused) 0.52f else 1.0f
+    val secondaryTextOp = if (isFocused) 0.48f else 1.0f
+    val vectorIconOp = if (isFocused) 0.44f else 1.0f
+    val vectorTextOp = if (isFocused) 0.40f else 1.0f
+
+    style.getLayer(MapLibreTransitIds.CURATED_LANDMARKS_PRIMARY_LAYER)?.setProperties(
+        PropertyFactory.iconOpacity(primaryIconOp),
+        PropertyFactory.textOpacity(primaryTextOp),
+    )
+    style.getLayer(MapLibreTransitIds.CURATED_LANDMARKS_SECONDARY_LAYER)?.setProperties(
+        PropertyFactory.iconOpacity(secondaryIconOp),
+        PropertyFactory.textOpacity(secondaryTextOp),
+    )
+    style.getLayer(MapLibreTransitIds.MAJOR_LANDMARKS_LAYER)?.setProperties(
+        PropertyFactory.iconOpacity(vectorIconOp),
+        PropertyFactory.textOpacity(vectorTextOp),
+    )
+    style.getLayer(MapLibreTransitIds.MINOR_LANDMARKS_LAYER)?.setProperties(
+        PropertyFactory.iconOpacity(vectorIconOp),
+        PropertyFactory.textOpacity(vectorTextOp),
+    )
+}
+
 private data class CuratedTurinLandmark(
     val name: String,
     val lat: Double,
@@ -474,12 +506,13 @@ private data class CuratedTurinLandmark(
     val kind: String,
     val tier: Int,
     val priority: Int,
+    val icon: String? = null,
 )
 
 private val CURATED_TURIN_LANDMARKS = listOf(
     CuratedTurinLandmark("Porta Nuova", 45.0625, 7.6789, "rail", tier = 1, priority = 1),
     CuratedTurinLandmark("Porta Susa", 45.0725, 7.6658, "rail", tier = 1, priority = 1),
-    CuratedTurinLandmark("Mole Antonelliana", 45.0690, 7.6930, "culture", tier = 1, priority = 2),
+    CuratedTurinLandmark("Mole Antonelliana", 45.0690, 7.6930, "culture", tier = 1, priority = 2, icon = "mole"),
     CuratedTurinLandmark("Palazzo Reale", 45.0727, 7.6860, "culture", tier = 1, priority = 4),
     CuratedTurinLandmark("Lingotto", 45.0310, 7.6661, "culture", tier = 1, priority = 4),
     CuratedTurinLandmark("Basilica di Superga", 45.0808, 7.7675, "culture", tier = 1, priority = 5),
@@ -537,6 +570,9 @@ internal fun buildCuratedTurinLandmarksFeatureCollection(): FeatureCollection {
         val f = Feature.fromGeometry(Point.fromLngLat(lm.lon, lm.lat))
         f.addStringProperty("name", lm.name)
         f.addStringProperty("kind", lm.kind)
+        if (lm.icon != null) {
+            f.addStringProperty("icon", lm.icon)
+        }
         f.addNumberProperty("tier", lm.tier)
         f.addNumberProperty("priority", lm.priority)
         f

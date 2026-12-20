@@ -13,19 +13,19 @@
         android:orientation="horizontal">
 
         <TextView
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:background="@drawable/widget_alert_count_pill"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_glass_alert_disruption_pill"
             android:gravity="center"
             android:text="!"
-            android:textColor="#FFFBBF24"
-            android:textSize="13sp"
+            android:textColor="@color/widget_glass_alert_disruption_ink"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="9dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -35,29 +35,30 @@
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:text="@string/widget_alerts_title"
-                android:textColor="#FFFFFFFF"
-                android:textSize="14sp"
+                android:textColor="@color/widget_glass_on_surface"
+                android:textSize="14.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
                 android:maxLines="1"
                 android:text="@string/widget_preview_alerts_subtitle"
-                android:textColor="#99FFFFFF"
-                android:textSize="10.5sp" />
+                android:textColor="@color/widget_glass_on_surface_variant"
+                android:textSize="11sp" />
         </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
-            android:layout_height="24dp"
-            android:background="@drawable/widget_alert_count_pill"
+            android:layout_height="26dp"
+            android:background="@drawable/widget_pill_dark"
             android:gravity="center"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:paddingStart="9dp"
+            android:paddingEnd="9dp"
             android:text="@string/widget_preview_alerts_count"
-            android:textColor="#FFFBBF24"
-            android:textSize="10sp"
+            android:textColor="@color/widget_glass_on_surface"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -65,10 +66,13 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/widget_alert_row_bg"
+        android:layout_marginTop="9dp"
+        android:background="@drawable/widget_alert_row_disruption"
         android:orientation="vertical"
-        android:padding="9dp">
+        android:paddingStart="11dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="11dp"
+        android:paddingBottom="9dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -80,10 +84,12 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/widget_badge_amber"
+                android:gravity="center"
+                android:minWidth="28dp"
                 android:paddingStart="7dp"
-                android:paddingTop="1dp"
+                android:paddingTop="2dp"
                 android:paddingEnd="7dp"
-                android:paddingBottom="1dp"
+                android:paddingBottom="2dp"
                 android:text="4"
                 android:textColor="#FF0D0D12"
                 android:textSize="11sp"
@@ -94,10 +100,12 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:background="@drawable/widget_badge_amber"
+                android:gravity="center"
+                android:minWidth="28dp"
                 android:paddingStart="7dp"
-                android:paddingTop="1dp"
+                android:paddingTop="2dp"
                 android:paddingEnd="7dp"
-                android:paddingBottom="1dp"
+                android:paddingBottom="2dp"
                 android:text="15"
                 android:textColor="#FF0D0D12"
                 android:textSize="11sp"
@@ -109,30 +117,30 @@
                 android:layout_weight="1"
                 android:gravity="end"
                 android:text="@string/widget_preview_alert_active"
-                android:textColor="#FFFBBF24"
-                android:textSize="10sp"
+                android:textColor="@color/widget_glass_alert_disruption_ink"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="@string/widget_preview_alert1_title"
-            android:textColor="#FFFFFFFF"
-            android:textSize="12sp"
+            android:textColor="@color/widget_glass_on_surface"
+            android:textSize="12.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:maxLines="2"
             android:text="@string/widget_preview_alert1_body"
-            android:textColor="#CCFFFFFF"
-            android:textSize="10.5sp" />
+            android:textColor="@color/widget_glass_on_surface_secondary"
+            android:textSize="11.5sp" />
     </LinearLayout>
 
     <!-- Sample Alert 2 -->
@@ -142,7 +150,10 @@
         android:layout_marginTop="6dp"
         android:background="@drawable/widget_stop_row_bg"
         android:orientation="vertical"
-        android:padding="9dp">
+        android:paddingStart="11dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="11dp"
+        android:paddingBottom="9dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -154,10 +165,12 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/widget_badge_amber"
+                android:gravity="center"
+                android:minWidth="28dp"
                 android:paddingStart="7dp"
-                android:paddingTop="1dp"
+                android:paddingTop="2dp"
                 android:paddingEnd="7dp"
-                android:paddingBottom="1dp"
+                android:paddingBottom="2dp"
                 android:text="13"
                 android:textColor="#FF0D0D12"
                 android:textSize="11sp"
@@ -169,20 +182,20 @@
                 android:layout_weight="1"
                 android:gravity="end"
                 android:text="@string/widget_preview_alert_upcoming"
-                android:textColor="#FF38BDF8"
-                android:textSize="10sp"
+                android:textColor="@color/widget_glass_alert_info_ink"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
             android:text="@string/widget_preview_alert2_title"
-            android:textColor="#FFFFFFFF"
-            android:textSize="12sp"
+            android:textColor="@color/widget_glass_on_surface"
+            android:textSize="12.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

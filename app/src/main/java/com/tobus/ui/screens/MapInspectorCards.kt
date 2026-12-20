@@ -159,6 +159,9 @@ internal fun SelectedBusInspectorCard(
     val historicTramInfo = remember(bus.lineCode, bus.label, isItalian) {
         GttFleetAnalyzer.resolveHistoricTramInfo(bus.lineCode, bus.label)
     }
+    val wheelchairAccess = remember(bus.lineCode, bus.label) {
+        GttFleetAnalyzer.resolveWheelchairAccessibility(bus.lineCode, bus.label)
+    }
     val isHistoricCard = historicTramInfo != null
     val isLightHistoric = isHistoricCard && isExpressive && !isDarkSurface
     val historicAccent = if (isLightHistoric) HistoricTramPalette.LightBorderGold else HistoricTramPalette.AntiqueGold
@@ -166,35 +169,27 @@ internal fun SelectedBusInspectorCard(
     val historicBodyInk = if (isLightHistoric) HistoricTramPalette.TicketInk else HistoricTramPalette.WarmCream
     val historicSubtitleInk = if (isLightHistoric) HistoricTramPalette.TicketInkMuted else HistoricTramPalette.AntiqueGoldSoft.copy(alpha = 0.88f)
     val historicPillBg = if (isLightHistoric) {
-        HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.08f)
+        HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.07f)
     } else {
-        HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.70f)
+        HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.56f)
     }
-    val historicPillBorder = if (isLightHistoric) {
-        HistoricTramPalette.LightBorderGold.copy(alpha = 0.34f)
-    } else {
-        HistoricTramPalette.AntiqueGold.copy(alpha = 0.32f)
-    }
+    val historicPillBorder = Color.Transparent
     val historicActionFillActive = if (isLightHistoric) {
         HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.14f)
     } else {
-        HistoricTramPalette.BurgundyChassisLight.copy(alpha = 0.56f)
+        HistoricTramPalette.BurgundyChassisLight.copy(alpha = 0.48f)
     }
     val historicActionBorderActive = if (isLightHistoric) {
-        HistoricTramPalette.LightBorderGold.copy(alpha = 0.68f)
+        HistoricTramPalette.LightBorderGold.copy(alpha = 0.50f)
     } else {
-        HistoricTramPalette.AntiqueGold.copy(alpha = 0.72f)
+        HistoricTramPalette.AntiqueGold.copy(alpha = 0.48f)
     }
     val historicActionFillIdle = if (isLightHistoric) {
         HistoricTramPalette.LightBurgundyInk.copy(alpha = 0.06f)
     } else {
-        HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.62f)
+        HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.52f)
     }
-    val historicActionBorderIdle = if (isLightHistoric) {
-        HistoricTramPalette.LightBorderGold.copy(alpha = 0.30f)
-    } else {
-        HistoricTramPalette.AntiqueGold.copy(alpha = 0.30f)
-    }
+    val historicActionBorderIdle = Color.Transparent
     val effectiveCardAccent = if (isHistoricCard) historicAccent else badgeAccent
     val effectiveTitleColor = if (isHistoricCard) historicTitleInk else TextPrimary
 
@@ -698,7 +693,9 @@ internal fun SelectedBusInspectorCard(
                     )
                 }
             } else if (health.isAtTerminus) {
-                val terminusLabel = if (shortTerminusStop != null) {
+                val showStopInTerminusLabel = shortTerminusStop != null &&
+                    (!isHistoricCard || !shortTerminusStop.equals(shortTerminus, ignoreCase = true))
+                val terminusLabel = if (showStopInTerminusLabel) {
                     tr("Al capolinea · $shortTerminusStop", "At terminus · $shortTerminusStop")
                 } else {
                     tr("Al capolinea", "At terminus")
@@ -706,7 +703,7 @@ internal fun SelectedBusInspectorCard(
                 val departureHint = remember(terminusDeparture, nowMillis / 15_000L) {
                     terminusDeparture?.let { formatTerminusDepartureHint(it, nowMillis) }
                 }
-                val terminusShape = RoundedCornerShape(if (isExpressive) 18.dp else 11.dp)
+                val terminusShape = RoundedCornerShape(if (isExpressive) 16.dp else 11.dp)
                 val terminusGlassRim = remember(badgeAccent) {
                     liquidGlassTintedRimBrush(
                         accent = badgeAccent,
@@ -720,10 +717,10 @@ internal fun SelectedBusInspectorCard(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .then(
-                            if (isExpressive) {
-                                Modifier.background(color = colorScheme.secondaryContainer, shape = terminusShape)
-                            } else {
-                                Modifier
+                            when {
+                                isHistoricCard -> Modifier.background(color = historicPillBg, shape = terminusShape)
+                                isExpressive -> Modifier.background(color = colorScheme.secondaryContainer, shape = terminusShape)
+                                else -> Modifier
                                     .background(color = badgeAccent.copy(alpha = 0.12f), shape = terminusShape)
                                     .background(LiquidGlassBrushes.CardTopSheenBrush, terminusShape)
                                     .border(0.8.dp, terminusGlassRim, terminusShape)
@@ -737,7 +734,11 @@ internal fun SelectedBusInspectorCard(
                     Icon(
                         imageVector = Icons.Rounded.Place,
                         contentDescription = null,
-                        tint = if (isExpressive) colorScheme.onSecondaryContainer else badgeAccent,
+                        tint = when {
+                            isHistoricCard -> historicAccent.copy(alpha = 0.84f)
+                            isExpressive -> colorScheme.onSecondaryContainer
+                            else -> badgeAccent
+                        },
                         modifier = Modifier.size(17.dp),
                     )
                     Column(
@@ -747,7 +748,11 @@ internal fun SelectedBusInspectorCard(
                         Text(
                             text = terminusLabel,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
+                            color = when {
+                                isHistoricCard -> historicTitleInk
+                                isExpressive -> colorScheme.onSecondaryContainer
+                                else -> TextPrimary
+                            },
                             maxLines = if (isExpressive) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -755,7 +760,11 @@ internal fun SelectedBusInspectorCard(
                             Text(
                                 text = departureHint,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isExpressive) colorScheme.onSecondaryContainer.copy(alpha = 0.80f) else TextSubtitle,
+                                color = when {
+                                    isHistoricCard -> historicSubtitleInk
+                                    isExpressive -> colorScheme.onSecondaryContainer.copy(alpha = 0.80f)
+                                    else -> TextSubtitle
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("bus_terminus_departure_hint"),
@@ -773,14 +782,7 @@ internal fun SelectedBusInspectorCard(
                                 Modifier
                                     .background(
                                         if (isHistoricCard) historicPillBg else colorScheme.surfaceContainerHigh,
-                                        RoundedCornerShape(18.dp),
-                                    )
-                                    .then(
-                                        if (isHistoricCard) {
-                                            Modifier.border(0.75.dp, historicPillBorder, RoundedCornerShape(18.dp))
-                                        } else {
-                                            Modifier
-                                        },
+                                        RoundedCornerShape(16.dp),
                                     )
                                     .padding(horizontal = 12.dp, vertical = 9.dp)
                             } else {
@@ -1045,6 +1047,79 @@ internal fun SelectedBusInspectorCard(
                     }
                 }
 
+                // Discreet icon-only wheelchair indicator for verified Turin tram & GTT low-floor bus series
+                if (wheelchairAccess != null) {
+                    val isAccessible = wheelchairAccess == GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE
+                    val isTramVehicle = bus.isTram()
+                    val accessCd = if (isAccessible) {
+                        if (isTramVehicle) {
+                            tr(
+                                "Tram a pianale ribassato, accessibile in sedia a rotelle (soggetto a funzionalità pedana)",
+                                "Low-floor tram, wheelchair accessible (subject to ramp availability)",
+                            )
+                        } else {
+                            tr(
+                                "Bus a pianale ribassato, accessibile in sedia a rotelle (soggetto a funzionalità pedana)",
+                                "Low-floor bus, wheelchair accessible (subject to ramp availability)",
+                            )
+                        }
+                    } else {
+                        tr(
+                            "Tram a pianale alto con gradini, non accessibile in sedia a rotelle",
+                            "High-floor tram with steps, not wheelchair accessible",
+                        )
+                    }
+                    val accessTint = when {
+                        isHistoricCard && !isAccessible -> if (isLightHistoric) {
+                            HistoricTramPalette.LightBurgundyInk
+                        } else {
+                            HistoricTramPalette.WarmCream.copy(alpha = 0.90f)
+                        }
+                        isHistoricCard -> if (isLightHistoric) HistoricTramPalette.TicketInk else HistoricTramPalette.WarmIvory
+                        isAccessible && isExpressive -> colorScheme.onSurfaceVariant
+                        isAccessible -> TextBody
+                        isExpressive -> redInk
+                        else -> redInk.copy(alpha = 0.92f)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .then(
+                                when {
+                                    isHistoricCard -> Modifier
+                                        .background(historicPillBg, RoundedCornerShape(999.dp))
+                                        .then(
+                                            if (!isExpressive) {
+                                                Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .border(0.8.dp, historicPillBorder, RoundedCornerShape(999.dp))
+                                    isExpressive -> Modifier
+                                        .background(colorScheme.surfaceContainerHighest, RoundedCornerShape(999.dp))
+                                    else -> Modifier
+                                        .background(Color(0x14FFFFFF), RoundedCornerShape(999.dp))
+                                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
+                                        .border(0.8.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(999.dp))
+                                },
+                            )
+                            .padding(
+                                horizontal = if (isExpressive) 8.dp else 7.dp,
+                                vertical = if (isExpressive) 5.dp else 4.dp,
+                            )
+                            .testTag("bus_wheelchair_badge"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isAccessible) ToBusIcons.Accessible else ToBusIcons.NotAccessible,
+                            contentDescription = accessCd,
+                            tint = accessTint,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+
                 // Compact single-line crowding pill when GTT reports active capacity saturation or FULL occupancy
                 if (isCrowded) {
                     val crowdLabel = tr("Mezzo pieno · posti non garantiti", "Crowded · seats not guaranteed")
@@ -1156,7 +1231,7 @@ internal fun SelectedBusInspectorCard(
                         lineHeight = 13.sp,
                     ),
                     color = when {
-                        isHistoricCard -> historicSubtitleInk.copy(alpha = 0.72f)
+                        isHistoricCard -> historicSubtitleInk.copy(alpha = 0.52f)
                         isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                         else -> TextSubtitle.copy(alpha = 0.68f)
                     },
@@ -1165,7 +1240,7 @@ internal fun SelectedBusInspectorCard(
                     textAlign = if (isHistoricCard) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = if (isHistoricCard) 30.dp else 16.dp)
+                        .padding(horizontal = 16.dp)
                         .testTag("bus_sources_footer"),
                 )
             }
@@ -1186,11 +1261,11 @@ internal fun SelectedBusInspectorCard(
                     .clip(cardShape)
                     .background(cardBrush, cardShape)
                     .border(
-                        width = 1.25.dp,
+                        width = 0.95.dp,
                         color = if (isLightHistoric) {
-                            HistoricTramPalette.LightBorderGold.copy(alpha = 0.72f)
+                            HistoricTramPalette.LightBorderGold.copy(alpha = 0.42f)
                         } else {
-                            HistoricTramPalette.AntiqueGold.copy(alpha = 0.80f)
+                            HistoricTramPalette.AntiqueGold.copy(alpha = 0.46f)
                         },
                         shape = cardShape,
                     )

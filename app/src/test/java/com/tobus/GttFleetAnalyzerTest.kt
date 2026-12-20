@@ -883,6 +883,121 @@ class GttFleetAnalyzerTest {
         assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("4", "6021"))
         assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("15", "8040"))
         assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("12", "2415"))
+
+        // Verified wheelchair accessibility: active low-floor vs high-floor trams, null for buses/unknowns
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.NOT_ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("7", "2848"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.NOT_ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("15", "2815"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.NOT_ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("3", "2902"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.NOT_ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("7", "116"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.NOT_ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("7", "3203"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("3", "5012"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("4", "6021"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("10", "8040"),
+        )
+        // Verified GTT low-floor / low-entry urban & suburban buses
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("12", "9065"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("58", "9000"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("19", "42E"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("STAR1", "53E"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("18", "9210"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("8", "9325"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("2", "9415"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("2", "9610"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("2", "9712"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("68", "1370"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("55", "3410"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("14", "3320"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("61", "3015"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("18", "820"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("30", "380"),
+        )
+        // Collision check: 2592 is a 1933 high-floor tram on line 7, but a low-floor CityClass on bus line 12
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.NOT_ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("7", "2592"),
+        )
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("12", "2592"),
+        )
+        assertNull(GttFleetAnalyzer.resolveWheelchairAccessibility(null, "2592"))
+
+        // Strict guards: unverified IDs, plain digits without 'E', Classe II interurban coaches, & bus-line tram IDs
+        assertNull(GttFleetAnalyzer.resolveWheelchairAccessibility("12", "2415"))
+        assertNull(GttFleetAnalyzer.resolveWheelchairAccessibility("19", "42"))
+        assertNull(GttFleetAnalyzer.resolveWheelchairAccessibility("58", "116"))
+        assertNull(GttFleetAnalyzer.resolveWheelchairAccessibility("18", "3203"))
+        assertNull(GttFleetAnalyzer.resolveWheelchairAccessibility("10N", "6021"))
+        assertNull(GttFleetAnalyzer.resolveWheelchairAccessibility("4", "9999"))
+        assertNull(GttFleetAnalyzer.resolveWheelchairAccessibility("265", "4012"))
+        assertNull(GttFleetAnalyzer.resolveWheelchairAccessibility("265", "765"))
     }
 
     @Test

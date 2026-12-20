@@ -9,7 +9,7 @@
     android:orientation="vertical"
     android:padding="12dp">
 
-    <!-- Header: Star + Stop Name + #Code & Update Time + Optional Favorite Switcher + Refresh -->
+    <!-- Header: Tonal Star Badge + Stop Name & Metadata + Optional Favorite Switcher + Refresh -->
     <LinearLayout
         android:id="@+id/stop_widget_header"
         android:layout_width="match_parent"
@@ -17,18 +17,21 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
+        <ImageView
             android:id="@+id/stop_widget_star"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="★"
-            android:textColor="#FFFBBF24"
-            android:textSize="16sp" />
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/widget_alert_count_pill"
+            android:contentDescription="@null"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_star"
+            android:tint="@color/widget_glass_accent_gold_ink" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="7dp"
+            android:layout_marginStart="9dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -40,19 +43,20 @@
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:text="@string/widget_stop_live_title"
-                android:textColor="#FFFFFFFF"
-                android:textSize="14sp"
+                android:textColor="@color/widget_glass_on_surface"
+                android:textSize="14.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/stop_widget_subtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="@string/widget_updating_long"
-                android:textColor="#99FFFFFF"
-                android:textSize="10.5sp" />
+                android:textColor="@color/widget_glass_on_surface_variant"
+                android:textSize="11sp" />
         </LinearLayout>
 
         <TextView
@@ -61,15 +65,16 @@
             android:layout_height="34dp"
             android:layout_marginStart="6dp"
             android:background="@drawable/widget_pill_dark"
+            android:fontFamily="sans-serif-medium"
             android:gravity="center"
-            android:minWidth="44dp"
+            android:minWidth="42dp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            tools:text="1/2 ›"
-            android:textColor="#F0FFFFFF"
-            android:textSize="10.5sp"
+            android:textColor="@color/widget_glass_on_surface"
+            android:textSize="11sp"
             android:textStyle="bold"
-            android:visibility="gone" />
+            android:visibility="gone"
+            tools:text="1/2 ›" />
 
         <ImageButton
             android:id="@+id/stop_widget_refresh_btn"
@@ -80,14 +85,15 @@
             android:contentDescription="@string/widget_tap_to_refresh"
             android:padding="10dp"
             android:scaleType="centerInside"
-            android:src="@drawable/ic_widget_refresh_light" />
+            android:src="@drawable/ic_widget_refresh_light"
+            android:tint="@color/widget_glass_refresh_tint" />
     </LinearLayout>
 
-    <!-- Scrollable list of ALL incoming lines grouped cleanly like the in-app Stop popup -->
+    <!-- Scrollable list of incoming lines with clean fading edge (zero overlapping controls) -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="9dp"
         android:layout_weight="1">
 
         <ListView
@@ -97,39 +103,15 @@
             android:clipToPadding="false"
             android:divider="@android:color/transparent"
             android:dividerHeight="0dp"
-            android:fadeScrollbars="false"
-            android:fadingEdgeLength="22dp"
-            android:paddingBottom="18dp"
-            android:paddingEnd="5dp"
+            android:fadeScrollbars="true"
+            android:fadingEdgeLength="16dp"
+            android:paddingBottom="2dp"
+            android:paddingEnd="3dp"
             android:requiresFadingEdge="vertical"
-            android:scrollbarSize="2.5dp"
+            android:scrollbarSize="2dp"
             android:scrollbarStyle="outsideOverlay"
             android:scrollbarThumbVertical="@drawable/widget_scrollbar_thumb"
             android:scrollbars="vertical" />
-
-        <!-- Subtle non-interactive bottom fade + minimal chevron hinting more lines below -->
-        <FrameLayout
-            android:id="@+id/stop_widget_scroll_hint"
-            android:layout_width="match_parent"
-            android:layout_height="26dp"
-            android:layout_gravity="bottom"
-            android:background="@drawable/widget_bottom_scroll_fade"
-            android:clickable="false"
-            android:focusable="false"
-            android:visibility="gone">
-
-            <ImageView
-                android:id="@+id/stop_widget_scroll_chevron"
-                android:layout_width="28dp"
-                android:layout_height="15dp"
-                android:layout_gravity="bottom|center_horizontal"
-                android:layout_marginBottom="1dp"
-                android:background="@drawable/widget_scroll_chevron_pill"
-                android:contentDescription="@null"
-                android:padding="1dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_widget_chevron_down" />
-        </FrameLayout>
 
         <TextView
             android:id="@+id/stop_widget_empty_text"
@@ -137,9 +119,10 @@
             android:layout_height="match_parent"
             android:background="@drawable/widget_stop_row_bg"
             android:gravity="center"
+            android:lineSpacingExtra="2dp"
             android:padding="14dp"
             android:text="@string/widget_stop_empty_prompt"
-            android:textColor="#B8FFFFFF"
+            android:textColor="@color/widget_glass_on_surface_secondary"
             android:textSize="12sp"
             android:visibility="gone" />
     </FrameLayout>

@@ -6,10 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
@@ -36,13 +38,11 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Scalable Dark-Glass Home Screen Widget ("ToBus · Avvisi Preferite"):
+ * Scalable Home Screen Widget ("ToBus · Avvisi Preferite"):
  * - Shows active & upcoming GTT service alerts strictly filtered to the user's favorite lines (★).
- * - Adapts automatically across small (2×2 / 4×1), standard (4×2), and tall/tablet (4×3 / 4×4+)
- *   sizes via [onAppWidgetOptionsChanged] so typography and pills stay crisp without clipping.
- * - Ultra-lightweight: fetches only the small GTFS-RT alerts feed and syncs at zero network cost
- *   whenever the app or background notification job already downloaded fresh alerts.
- * - Tapping any alert row or the header opens ToBus directly on the Alerts sheet.
+ * - Adapts automatically across 4×1 strips, 2×2 squares, standard 4×2, and tall/tablet 4×3+ sizes
+ *   via [onAppWidgetOptionsChanged] — expanding single-alert details naturally so no dead space remains.
+ * - Supports both Material 3 Expressive (Material You) and Light/Dark Liquid Glass seamlessly.
  */
 class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
 
@@ -84,13 +84,14 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
         widgetScope.launch {
             try {
                 withTimeoutOrNull(WidgetInternalActionReceiver.RECEIVER_GO_ASYNC_TIMEOUT_MS) {
-                    // Re-render layout immediately from cached alerts for instant resize responsiveness
                     val cachedAlerts = GttRealtimeRepository.getInstance(appContext).getLastCachedSnapshot()?.alerts
                     refreshAllAlertWidgets(
                         context = appContext,
                         showLoading = false,
                         onlyWidgetId = appWidgetId,
                         preloadedAlerts = cachedAlerts,
+                        useCachedOnly = cachedAlerts == null,
+                        providedOptions = newOptions,
                     )
                 }
             } catch (ce: CancellationException) {
@@ -148,10 +149,6 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /**
-         * Zero-network fast widget sync invoked whenever the foreground app or background
-         * notification job already downloaded fresh GTT alerts or favorite lines changed.
-         */
         fun syncWithAlerts(context: Context, alerts: List<ServiceAlertInfo>?) {
             val appContext = context.applicationContext
             if (!hasInstalledWidgets(appContext)) return
@@ -164,11 +161,41 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /**
-         * Pure selection & formatting helper that filters [alerts] to current/upcoming notices
-         * affecting [favoriteLines], deduplicates repeated feed entities, and orders active-now
-         * notices before upcoming scheduled notices.
-         */
+        internal fun formatConciseValidity(rawValidity: String?, isActiveNow: Boolean): String {
+            val cleaned = rawValidity
+                ?.trim()
+                ?.replace(Regex("^(Attivo|Active)\\s*·\\s*", RegexOption.IGNORE_CASE), "")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            return when {
+                isActiveNow && cleaned != null &&
+                    !cleaned.equals("Attivo ora", ignoreCase = true) &&
+                    !cleaned.equals("Active now", ignoreCase = true) &&
+                    !cleaned.equals("Attivo", ignoreCase = true) &&
+                    !cleaned.equals("Active", ignoreCase = true) -> cleaned
+                isActiveNow -> tr("In corso", "Active")
+                cleaned != null -> cleaned
+                else -> tr("In programma", "Scheduled")
+            }
+        }
+
+        internal fun formatMonitoredLinesSubtitle(
+            favorites: List<String>,
+            timeStr: String,
+            isNarrow: Boolean,
+        ): String {
+            if (favorites.isEmpty()) return timeStr
+            val maxLines = if (isNarrow) 2 else 4
+            val preview = favorites.take(maxLines).joinToString(", ") +
+                if (favorites.size > maxLines) "…" else ""
+            val prefix = when {
+                isNarrow -> "L. "
+                favorites.size == 1 -> tr("Linea ", "Line ")
+                else -> tr("Linee ", "Lines ")
+            }
+            return "$prefix$preview · $timeStr"
+        }
+
         internal fun buildAlertRows(
             alerts: List<ServiceAlertInfo>,
             favoriteLines: List<String>,
@@ -206,15 +233,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
 
                 val isActiveNow = alert.isActiveNow(nowEpochSeconds)
                 val category = alert.classifyCategory()
-                val validity = alert.validityLabel(nowEpochSeconds)?.takeIf { it.isNotBlank() }
-                val timePart = when {
-                    isActiveNow && validity != null &&
-                        !validity.equals("Attivo ora", ignoreCase = true) &&
-                        !validity.equals("Active now", ignoreCase = true) -> validity
-                    isActiveNow -> tr("In corso", "Active")
-                    validity != null -> validity
-                    else -> tr("In programma", "Scheduled")
-                }
+                val timePart = formatConciseValidity(alert.validityLabel(nowEpochSeconds), isActiveNow)
                 val dot = if (isActiveNow) "●" else "○"
                 val statusLabel = "$dot ${category.label} · $timePart"
 
@@ -244,6 +263,43 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             )
         }
 
+        private fun resolveWidgetDimensionsDp(context: Context, options: Bundle): Pair<Int, Int> {
+            val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).coerceAtLeast(110)
+            val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW).coerceAtLeast(minW)
+            val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130).coerceAtLeast(65)
+            val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH).coerceAtLeast(minH)
+            var widthDp = if (isLandscape) maxW else minW
+            var heightDp = if (isLandscape) minH else maxH
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                @Suppress("DEPRECATION")
+                val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                if (!sizes.isNullOrEmpty()) {
+                    val chosen = if (isLandscape) sizes.maxByOrNull { it.width } else sizes.minByOrNull { it.width }
+                    if (chosen != null && chosen.width >= 90f && chosen.height >= 50f) {
+                        widthDp = chosen.width.toInt()
+                        heightDp = chosen.height.toInt()
+                    }
+                }
+            }
+            return widthDp to heightDp
+        }
+
+        internal fun resolveLayoutProfile(widthDp: Int, heightDp: Int): FavoriteAlertsWidgetCache.LayoutProfile {
+            val isShortStrip = heightDp < 105
+            val isNarrowWidth = widthDp < 215
+            val density = when {
+                isShortStrip || isNarrowWidth -> FavoriteAlertsWidgetCache.DensityMode.COMPACT
+                heightDp >= 216 -> FavoriteAlertsWidgetCache.DensityMode.EXPANDED
+                else -> FavoriteAlertsWidgetCache.DensityMode.STANDARD
+            }
+            return FavoriteAlertsWidgetCache.LayoutProfile(
+                density = density,
+                isShortStrip = isShortStrip,
+                isNarrowWidth = isNarrowWidth,
+            )
+        }
+
         suspend fun refreshAllAlertWidgets(
             context: Context,
             showLoading: Boolean,
@@ -251,6 +307,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             preloadedAlerts: List<ServiceAlertInfo>? = null,
             useCachedOnly: Boolean = false,
             forceThemeSync: Boolean = false,
+            providedOptions: Bundle? = null,
         ) {
             val manager = AppWidgetManager.getInstance(context)
             val allIds = manager.getAppWidgetIds(ComponentName(context, FavoriteAlertsWidgetProvider::class.java))
@@ -262,11 +319,19 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             }
 
             val prefs = ToBusPreferences.getInstance(context)
+            val settings = prefs.currentSettings()
             val favorites = prefs.currentFavoriteLines()
+            val isExpressive = WidgetExpressiveTheme.isExpressive(settings)
 
             if (showLoading) {
                 for (id in targetIds) {
                     val loading = RemoteViews(context.packageName, R.layout.widget_favorite_alerts)
+                    WidgetExpressiveTheme.applyTextColor(
+                        context = context,
+                        views = loading,
+                        viewId = R.id.alerts_widget_subtitle,
+                        colorRes = if (isExpressive) R.color.widget_exp_on_surface_variant else R.color.widget_glass_on_surface_variant,
+                    )
                     loading.setTextViewText(R.id.alerts_widget_subtitle, tr("Aggiorno avvisi GTT…", "Updating GTT alerts…"))
                     manager.partiallyUpdateAppWidget(id, loading)
                 }
@@ -311,7 +376,6 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     } ?: ramCachedAlerts
                 }
 
-                // If a silent background refresh had no network AND no cache, leave existing rows intact
                 if (!showLoading && !forceThemeSync && fetchedAlerts == null && favorites.isNotEmpty()) {
                     ToBusDiagnosticsLog.record(
                         category = DiagCategory.WIDGET,
@@ -323,7 +387,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 }
 
                 nowMillis = System.currentTimeMillis()
-                if (preloadedAlerts == null && !useCachedOnly && fetchedAlerts != null && prefs.currentSettings().notifyFavoriteLineAlerts) {
+                if (preloadedAlerts == null && !useCachedOnly && fetchedAlerts != null && settings.notifyFavoriteLineAlerts) {
                     prefs.setLastFavoriteAlertCheckMillis(nowMillis)
                     FavoriteAlertNotifier.processFetchedAlerts(
                         context = context,
@@ -357,27 +421,27 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             val timeStr = SimpleDateFormat("HH:mm", Locale.ITALY).apply {
                 timeZone = TimeZone.getTimeZone("Europe/Rome")
             }.format(Date(nowMillis))
-            val favPreview = favorites.take(4).joinToString(", ") + if (favorites.size > 4) "…" else ""
             val primaryOpenLine = rows.firstOrNull()?.primaryLine ?: favorites.firstOrNull().orEmpty()
 
             for (id in targetIds) {
-                val options = manager.getAppWidgetOptions(id)
-                val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-                val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130)
-                val density = resolveDensity(minWidthDp, minHeightDp)
-                FavoriteAlertsWidgetCache.saveDensity(context, id, density)
+                val options = if (providedOptions != null && id == onlyWidgetId) {
+                    providedOptions
+                } else {
+                    manager.getAppWidgetOptions(id)
+                }
+                val (widthDp, heightDp) = resolveWidgetDimensionsDp(context, options)
+                val profile = resolveLayoutProfile(widthDp, heightDp)
+                FavoriteAlertsWidgetCache.saveLayoutProfile(context, id, profile)
 
                 val views = buildWidgetRemoteViews(
                     context = context,
                     appWidgetId = id,
                     favorites = favorites,
-                    favPreview = favPreview,
                     rows = rows,
                     primaryOpenLine = primaryOpenLine,
                     timeStr = timeStr,
-                    minWidthDp = minWidthDp,
-                    minHeightDp = minHeightDp,
-                    density = density,
+                    widthDp = widthDp,
+                    profile = profile,
                     isOfflineError = isOfflineError,
                 )
                 try {
@@ -389,40 +453,39 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun resolveDensity(minWidthDp: Int, minHeightDp: Int): FavoriteAlertsWidgetCache.DensityMode {
-            return when {
-                minWidthDp < 205 || minHeightDp < 115 -> FavoriteAlertsWidgetCache.DensityMode.COMPACT
-                minHeightDp >= 220 -> FavoriteAlertsWidgetCache.DensityMode.EXPANDED
-                else -> FavoriteAlertsWidgetCache.DensityMode.STANDARD
-            }
-        }
-
         private fun buildWidgetRemoteViews(
             context: Context,
             appWidgetId: Int,
             favorites: List<String>,
-            favPreview: String,
             rows: List<WidgetFavoriteAlertRow>,
             primaryOpenLine: String,
             timeStr: String,
-            minWidthDp: Int,
-            minHeightDp: Int,
-            density: FavoriteAlertsWidgetCache.DensityMode,
+            widthDp: Int,
+            profile: FavoriteAlertsWidgetCache.LayoutProfile,
             isOfflineError: Boolean,
         ): RemoteViews {
             val settings = ToBusPreferences.getInstance(context).currentSettings()
             val palette = settings.routeColorPalette
             val isExpressive = WidgetExpressiveTheme.isExpressive(settings)
             val views = RemoteViews(context.packageName, R.layout.widget_favorite_alerts)
-            val isNarrow = minWidthDp < 215
-            views.setViewVisibility(R.id.alerts_widget_scroll_hint, View.GONE)
+            val densityPx = context.resources.displayMetrics.density
+            val padPx = ((if (profile.isNarrowWidth || profile.isShortStrip) 10f else 12f) * densityPx).toInt()
+            views.setViewPadding(R.id.alerts_widget_root, padPx, padPx, padPx, padPx)
 
             views.setTextViewText(
                 R.id.alerts_widget_title,
-                if (isNarrow) tr("Avvisi ★", "Alerts ★") else tr("Avvisi Preferite", "Favorite Alerts"),
+                if (profile.isNarrowWidth) tr("Avvisi", "Alerts") else tr("Avvisi Preferite", "Favorite Alerts"),
             )
 
+            val subtitleLines = formatMonitoredLinesSubtitle(
+                favorites = favorites,
+                timeStr = timeStr,
+                isNarrow = profile.isNarrowWidth,
+            )
+            val favFullList = favorites.take(4).joinToString(", ") + if (favorites.size > 4) "…" else ""
+
             val hasAlerts = rows.isNotEmpty()
+            val topCategory = rows.maxByOrNull { it.category.priority }?.category
             val headerState: WidgetExpressiveTheme.AlertsHeaderState
             when {
                 favorites.isEmpty() -> {
@@ -434,7 +497,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
                     views.setTextViewText(
                         R.id.alerts_widget_empty_title,
-                        tr("★ Aggiungi le tue linee", "★ Add your lines"),
+                        tr("Aggiungi le tue linee ★", "Add your lines ★"),
                     )
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
@@ -467,29 +530,25 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
 
                 hasAlerts -> {
                     headerState = WidgetExpressiveTheme.AlertsHeaderState.HAS_ALERTS
-                    views.setTextViewText(R.id.alerts_widget_icon, "!")
-                    views.setTextViewText(R.id.alerts_widget_subtitle, "$favPreview · $timeStr")
-                    if (!isNarrow) {
+                    val iconGlyph = when (topCategory) {
+                        com.tobus.data.model.ServiceAlertCategory.POSITIVE -> "✓"
+                        com.tobus.data.model.ServiceAlertCategory.INFO -> "i"
+                        else -> "!"
+                    }
+                    views.setTextViewText(R.id.alerts_widget_icon, iconGlyph)
+                    views.setTextViewText(R.id.alerts_widget_subtitle, subtitleLines)
+                    if (widthDp >= 185) {
                         views.setViewVisibility(R.id.alerts_widget_count_pill, View.VISIBLE)
-                        views.setTextViewText(
-                            R.id.alerts_widget_count_pill,
-                            if (rows.size == 1) tr("1 attivo", "1 active") else "${rows.size} ${tr("attivi", "active")}",
-                        )
+                        val countLabel = when {
+                            widthDp >= 280 -> if (rows.size == 1) tr("1 avviso", "1 alert") else "${rows.size} ${tr("avvisi", "alerts")}"
+                            else -> "${rows.size}"
+                        }
+                        views.setTextViewText(R.id.alerts_widget_count_pill, countLabel)
                     } else {
                         views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     }
                     views.setViewVisibility(R.id.alerts_widget_list, View.VISIBLE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.GONE)
-                    val rowHeightDp = when (density) {
-                        FavoriteAlertsWidgetCache.DensityMode.COMPACT -> 58
-                        FavoriteAlertsWidgetCache.DensityMode.STANDARD -> 72
-                        FavoriteAlertsWidgetCache.DensityMode.EXPANDED -> 86
-                    }
-                    val visibleCapacity = ((minHeightDp - 66) / rowHeightDp).coerceAtLeast(1)
-                    views.setViewVisibility(
-                        R.id.alerts_widget_scroll_hint,
-                        if (rows.size > visibleCapacity) View.VISIBLE else View.GONE,
-                    )
 
                     val serviceIntent = Intent(context, FavoriteAlertsWidgetService::class.java).apply {
                         putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -519,20 +578,27 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 else -> {
                     headerState = WidgetExpressiveTheme.AlertsHeaderState.ALL_CLEAR
                     views.setTextViewText(R.id.alerts_widget_icon, "✓")
-                    views.setTextViewText(R.id.alerts_widget_subtitle, "$favPreview · $timeStr")
+                    views.setTextViewText(R.id.alerts_widget_subtitle, subtitleLines)
                     views.setViewVisibility(R.id.alerts_widget_count_pill, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_list, View.GONE)
                     views.setViewVisibility(R.id.alerts_widget_empty_container, View.VISIBLE)
                     views.setTextViewText(
                         R.id.alerts_widget_empty_title,
-                        tr("✓ Servizio regolare", "✓ Regular service"),
+                        tr("Servizio regolare", "Regular service"),
                     )
                     views.setTextViewText(
                         R.id.alerts_widget_empty_body,
-                        tr(
-                            "Nessun avviso o deviazione attiva sulle linee $favPreview.",
-                            "No active alerts or detours on lines $favPreview.",
-                        ),
+                        if (favorites.size == 1) {
+                            tr(
+                                "Nessun avviso o deviazione attiva sulla linea $favFullList.",
+                                "No active alerts or detours on line $favFullList.",
+                            )
+                        } else {
+                            tr(
+                                "Nessun avviso o deviazione attiva sulle linee $favFullList.",
+                                "No active alerts or detours on lines $favFullList.",
+                            )
+                        },
                     )
                 }
             }
@@ -542,13 +608,16 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     context = context,
                     views = views,
                     state = headerState,
-                    hasCriticalAlert = rows.any { it.category == com.tobus.data.model.ServiceAlertCategory.CRITICAL },
+                    hasCriticalAlert = topCategory == com.tobus.data.model.ServiceAlertCategory.CRITICAL,
+                    topAlertCategory = topCategory,
                 )
             } else {
                 WidgetExpressiveTheme.restoreLiquidGlassAlertsChrome(
+                    context = context,
                     views = views,
                     state = headerState,
                     palette = palette,
+                    topAlertCategory = topCategory,
                 )
             }
 
@@ -571,7 +640,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.alerts_widget_header, openPending)
             views.setOnClickPendingIntent(R.id.alerts_widget_empty_container, openPending)
 
-            // Refresh circle button
+            // Refresh button
             val refreshIntent = Intent(context, WidgetInternalActionReceiver::class.java).apply {
                 action = ACTION_ALERTS_WIDGET_REFRESH
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)

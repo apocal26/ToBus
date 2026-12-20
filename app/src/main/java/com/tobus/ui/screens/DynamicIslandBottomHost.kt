@@ -329,8 +329,8 @@ fun CompactDynamicIslandDockAndInspector(
         },
         expandedBorderOverride = when {
             !isHistoricBusSelected -> null
-            isLightHistoricExpressive -> HistoricTramPalette.LightBorderGold.copy(alpha = 0.72f)
-            else -> HistoricTramPalette.AntiqueGold.copy(alpha = 0.80f)
+            isLightHistoricExpressive -> HistoricTramPalette.LightBorderGold.copy(alpha = 0.42f)
+            else -> HistoricTramPalette.AntiqueGold.copy(alpha = 0.46f)
         },
         onCollapseSettled = {
             if (!isExpanded) {

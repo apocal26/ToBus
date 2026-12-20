@@ -111,6 +111,75 @@ internal fun getOrCreateLandmarkDotSprites(isDark: Boolean, density: Float): Map
     addDot(MapLibreTransitIds.LM_STADIUM, if (isDark) "#9AAEF8" else "#5056B8")
     addDot(MapLibreTransitIds.LM_DEFAULT, if (isDark) "#BFD0E4" else "#475569")
 
+    // Single iconic Turin signature mark: refined monochrome Mole Antonelliana silhouette
+    val haloArgb = if (isDark) AndroidColor.parseColor("#D40A0E16") else AndroidColor.parseColor("#E0F6F8FC")
+    val moleInk = if (isDark) AndroidColor.parseColor("#EED69A") else AndroidColor.parseColor("#7F5B1E")
+
+    run {
+        val sizePx = (24f * density).roundToInt().coerceAtLeast(36)
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        bmp.density = dpi
+        val canvas = Canvas(bmp)
+        val scale = sizePx / 24f
+        canvas.save()
+        canvas.scale(scale, scale)
+
+        val molePath = AndroidPath().apply {
+            // Solid neoclassical square base & stepped cornice shoulder
+            moveTo(6.2f, 21.2f)
+            lineTo(17.8f, 21.2f)
+            lineTo(17.8f, 17.6f)
+            lineTo(18.2f, 17.6f)
+            lineTo(18.2f, 16.9f)
+            lineTo(17.1f, 16.9f)
+            // Sweeping quadrangular dome (cupola a padiglione)
+            cubicTo(16.6f, 13.6f, 14.5f, 11.6f, 13.4f, 10.4f)
+            // Panoramic balcony cornice & two-tier tempietto lantern
+            lineTo(13.8f, 10.4f)
+            lineTo(13.8f, 9.7f)
+            lineTo(13.15f, 9.7f)
+            lineTo(13.15f, 7.7f)
+            lineTo(13.5f, 7.7f)
+            lineTo(13.5f, 7.2f)
+            lineTo(12.5f, 7.2f)
+            // Slender needle spire tapering to the tip
+            lineTo(12.0f, 2.0f)
+            lineTo(11.5f, 7.2f)
+            lineTo(10.5f, 7.2f)
+            lineTo(10.5f, 7.7f)
+            lineTo(10.85f, 7.7f)
+            lineTo(10.85f, 9.7f)
+            lineTo(10.2f, 9.7f)
+            lineTo(10.2f, 10.4f)
+            lineTo(10.6f, 10.4f)
+            // Left dome curve back to shoulder & base
+            cubicTo(9.5f, 11.6f, 7.4f, 13.6f, 6.9f, 16.9f)
+            lineTo(5.8f, 16.9f)
+            lineTo(5.8f, 17.6f)
+            lineTo(6.2f, 17.6f)
+            close()
+        }
+
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.0f
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
+            color = haloArgb
+        }
+        canvas.drawPath(molePath, haloPaint)
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = moleInk
+            alpha = if (isDark) 236 else 228
+        }
+        canvas.drawPath(molePath, fillPaint)
+
+        canvas.restore()
+        out[MapLibreTransitIds.LM_MOLE] = bmp
+    }
+
     synchronized(spriteCacheLock) {
         landmarkSpriteCache[cacheKey] = out
     }

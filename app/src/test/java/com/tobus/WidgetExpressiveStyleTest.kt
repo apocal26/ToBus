@@ -28,7 +28,13 @@ import com.tobus.ui.screens.FavoriteAlertsWidgetPreviewCard
 import com.tobus.ui.screens.StopsLiveWidgetPreviewCard
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.widget.FavoriteAlertsWidgetCache
+import com.tobus.widget.FavoriteAlertsWidgetProvider
+import com.tobus.widget.StopWidgetRowCache
 import com.tobus.widget.WidgetExpressiveTheme
+import com.tobus.widget.formatEtaChipLabel
+import com.tobus.widget.resolveAlertLineLimits
+import com.tobus.widget.widgetGlassAccentInkColorRes
 import com.tobus.widget.widgetPrimaryBadgeRes
 import com.tobus.widget.widgetSecondaryBadgeRes
 import com.tobus.widget.widgetStopHighlightBgRes
@@ -59,15 +65,20 @@ class WidgetExpressiveStyleTest {
         return base.createConfigurationContext(cfg)
     }
 
+    private fun compositeOnOpaque(color: Int, backdrop: Int): Int {
+        val opaqueBackdrop = Color.rgb(Color.red(backdrop), Color.green(backdrop), Color.blue(backdrop))
+        return ColorUtils.compositeColors(color, opaqueBackdrop)
+    }
+
     private fun assertContrastAtLeast(
         label: String,
         fg: Int,
         bg: Int,
         minRatio: Double = 4.5,
     ) {
-        val opaqueFg = Color.rgb(Color.red(fg), Color.green(fg), Color.blue(fg))
         val opaqueBg = Color.rgb(Color.red(bg), Color.green(bg), Color.blue(bg))
-        val ratio = ColorUtils.calculateContrast(opaqueFg, opaqueBg)
+        val effectiveFg = if (Color.alpha(fg) < 255) ColorUtils.compositeColors(fg, opaqueBg) else fg
+        val ratio = ColorUtils.calculateContrast(effectiveFg, opaqueBg)
         assertTrue(
             "$label contrast ${"%.2f".format(ratio)}:1 is below $minRatio:1 (fg=#${Integer.toHexString(fg)}, bg=#${Integer.toHexString(bg)})",
             ratio >= minRatio,
@@ -132,6 +143,60 @@ class WidgetExpressiveStyleTest {
     }
 
     @Test
+    fun liquidGlassWidgetColorTokens_meetWcagAA_inBothLightAndDark() {
+        for (isDark in listOf(false, true)) {
+            val mode = if (isDark) "DarkGlass" else "LightGlass"
+            val ctx = themedContext(nightMode = isDark)
+            val wallpaperBackdrop = if (isDark) Color.BLACK else Color.WHITE
+
+            val surface = compositeOnOpaque(ContextCompat.getColor(ctx, R.color.widget_glass_surface), wallpaperBackdrop)
+            val card = compositeOnOpaque(ContextCompat.getColor(ctx, R.color.widget_glass_card), surface)
+            val pill = compositeOnOpaque(ContextCompat.getColor(ctx, R.color.widget_glass_pill), wallpaperBackdrop)
+            val onSurface = ContextCompat.getColor(ctx, R.color.widget_glass_on_surface)
+            val onSurfaceSec = ContextCompat.getColor(ctx, R.color.widget_glass_on_surface_secondary)
+            val onSurfaceVar = ContextCompat.getColor(ctx, R.color.widget_glass_on_surface_variant)
+            val liveBg = compositeOnOpaque(ContextCompat.getColor(ctx, R.color.widget_glass_eta_live_bg), card)
+            val liveInk = ContextCompat.getColor(ctx, R.color.widget_glass_eta_live_ink)
+            val schedBg = compositeOnOpaque(ContextCompat.getColor(ctx, R.color.widget_glass_eta_sched_bg), card)
+            val schedInkRt = ContextCompat.getColor(ctx, R.color.widget_glass_eta_sched_ink_rt)
+            val schedInk = ContextCompat.getColor(ctx, R.color.widget_glass_eta_sched_ink)
+            val refreshBg = compositeOnOpaque(ContextCompat.getColor(ctx, R.color.widget_glass_refresh_bg), wallpaperBackdrop)
+            val refreshTint = ContextCompat.getColor(ctx, R.color.widget_glass_refresh_tint)
+
+            assertContrastAtLeast("$mode onSurface on surface", onSurface, surface)
+            assertContrastAtLeast("$mode onSurfaceVariant on surface", onSurfaceVar, surface)
+            assertContrastAtLeast("$mode onSurface on card", onSurface, card)
+            assertContrastAtLeast("$mode onSurfaceSec on card", onSurfaceSec, card)
+            assertContrastAtLeast("$mode onSurface on pill", onSurface, pill)
+            assertContrastAtLeast("$mode onSurfaceVariant on pill", onSurfaceVar, pill)
+            assertContrastAtLeast("$mode refreshTint on refreshBg", refreshTint, refreshBg)
+            assertContrastAtLeast("$mode liveInk on liveBg", liveInk, liveBg)
+            assertContrastAtLeast("$mode schedInkRt on schedBg", schedInkRt, schedBg)
+            assertContrastAtLeast("$mode schedInk on schedBg", schedInk, schedBg)
+
+            for (palette in RouteColorPalette.entries) {
+                val accentInk = ContextCompat.getColor(ctx, palette.widgetGlassAccentInkColorRes)
+                assertContrastAtLeast("$mode ${palette.id} accent on surface", accentInk, surface)
+            }
+
+            val alertPairs = listOf(
+                "CRITICAL" to (R.color.widget_glass_alert_critical_ink to R.color.widget_glass_alert_critical_bg),
+                "DISRUPTION" to (R.color.widget_glass_alert_disruption_ink to R.color.widget_glass_alert_disruption_bg),
+                "NOTICE" to (R.color.widget_glass_alert_notice_ink to R.color.widget_glass_alert_notice_bg),
+                "POSITIVE" to (R.color.widget_glass_alert_positive_ink to R.color.widget_glass_alert_positive_bg),
+                "INFO" to (R.color.widget_glass_alert_info_ink to R.color.widget_glass_alert_info_bg),
+            )
+            for ((cat, pair) in alertPairs) {
+                val ink = ContextCompat.getColor(ctx, pair.first)
+                val bg = compositeOnOpaque(ContextCompat.getColor(ctx, pair.second), surface)
+                assertContrastAtLeast("$mode $cat status ink on alert card", ink, bg)
+                assertContrastAtLeast("$mode $cat title on alert card", onSurface, bg)
+                assertContrastAtLeast("$mode $cat body on alert card", onSurfaceSec, bg)
+            }
+        }
+    }
+
+    @Test
     fun expressiveRemoteViews_applyCleanlyAcrossAllWidgetFamiliesAndModes() {
         for (isDark in listOf(false, true)) {
             val ctx = themedContext(nightMode = isDark)
@@ -156,7 +221,7 @@ class WidgetExpressiveStyleTest {
             val stopRv = RemoteViews(ctx.packageName, R.layout.widget_stop_arrivals)
             WidgetExpressiveTheme.applyStopWidgetChrome(ctx, stopRv)
             val stopView = stopRv.apply(ctx, parent)
-            assertNotNull(stopView.findViewById<ImageView>(R.id.stop_widget_scroll_chevron))
+            assertNotNull(stopView.findViewById<ImageView>(R.id.stop_widget_star))
             assertNotNull(stopView.findViewById<TextView>(R.id.stop_widget_title))
 
             for (isPrimary in listOf(true, false)) {
@@ -185,7 +250,7 @@ class WidgetExpressiveStyleTest {
                     hasCriticalAlert = state == WidgetExpressiveTheme.AlertsHeaderState.HAS_ALERTS,
                 )
                 val alertsView = alertsRv.apply(ctx, parent)
-                assertNotNull(alertsView.findViewById<ImageView>(R.id.alerts_widget_scroll_chevron))
+                assertNotNull(alertsView.findViewById<TextView>(R.id.alerts_widget_title))
             }
 
             for (cat in ServiceAlertCategory.entries) {
@@ -217,18 +282,20 @@ class WidgetExpressiveStyleTest {
     }
 
     @Test
-    fun liquidGlassWidgetDefaults_remainUnchanged() {
-        val ctx = themedContext(nightMode = false)
-        val parent = FrameLayout(ctx)
-        val mapRv = RemoteViews(ctx.packageName, R.layout.widget_bus_map)
-        val mapView = mapRv.apply(ctx, parent)
-        val statusText = mapView.findViewById<TextView>(R.id.widget_status_text)
-        assertEquals(0xF2FFFFFF.toInt(), statusText.currentTextColor)
+    fun liquidGlassWidgetDefaults_adaptAutomaticallyToLightAndDark() {
+        for (isDark in listOf(false, true)) {
+            val ctx = themedContext(nightMode = isDark)
+            val parent = FrameLayout(ctx)
+            val expectedOnSurface = ContextCompat.getColor(ctx, R.color.widget_glass_on_surface)
 
-        val stopRv = RemoteViews(ctx.packageName, R.layout.widget_stop_arrivals)
-        val stopView = stopRv.apply(ctx, parent)
-        val stopTitle = stopView.findViewById<TextView>(R.id.stop_widget_title)
-        assertEquals(0xFFFFFFFF.toInt(), stopTitle.currentTextColor)
+            val mapRv = RemoteViews(ctx.packageName, R.layout.widget_bus_map)
+            val mapView = mapRv.apply(ctx, parent)
+            assertEquals(expectedOnSurface, mapView.findViewById<TextView>(R.id.widget_status_text).currentTextColor)
+
+            val stopRv = RemoteViews(ctx.packageName, R.layout.widget_stop_arrivals)
+            val stopView = stopRv.apply(ctx, parent)
+            assertEquals(expectedOnSurface, stopView.findViewById<TextView>(R.id.stop_widget_title).currentTextColor)
+        }
     }
 
     @Test
@@ -307,8 +374,11 @@ class WidgetExpressiveStyleTest {
         for (isDark in listOf(false, true)) {
             val ctx = themedContext(nightMode = isDark)
             val parent = FrameLayout(ctx)
+            val glassOnSurface = ContextCompat.getColor(ctx, R.color.widget_glass_on_surface)
+            val glassOnSurfaceSec = ContextCompat.getColor(ctx, R.color.widget_glass_on_surface_secondary)
+            val glassOnSurfaceVar = ContextCompat.getColor(ctx, R.color.widget_glass_on_surface_variant)
             val refreshGlassTint = ContextCompat.getColor(ctx, R.color.widget_glass_refresh_tint)
-            val chevronGlassTint = ContextCompat.getColor(ctx, R.color.widget_glass_chevron_tint)
+            val glassLiveInk = ContextCompat.getColor(ctx, R.color.widget_glass_eta_live_ink)
 
             // 1. Wide & Square Map Widgets
             for (layoutRes in listOf(R.layout.widget_bus_map, R.layout.widget_bus_map_square)) {
@@ -316,7 +386,6 @@ class WidgetExpressiveStyleTest {
                 WidgetExpressiveTheme.applyMapWidgetChrome(ctx, expRv, useSecondaryBadge = true)
                 val mapView = expRv.apply(ctx, parent)
 
-                // Verify Material Expressive state applied first
                 val refreshBtn = mapView.findViewById<ImageButton>(R.id.widget_refresh_btn)
                 assertEquals(R.drawable.widget_exp_refresh_btn, Shadows.shadowOf(refreshBtn.background).createdFromResId)
                 assertEquals(
@@ -324,9 +393,9 @@ class WidgetExpressiveStyleTest {
                     refreshBtn.imageTintList?.defaultColor,
                 )
 
-                // Reapply Liquid Glass on the EXACT SAME View hierarchy (as AppWidgetHostView does)
+                // Reapply Liquid Glass on the EXACT SAME View hierarchy
                 val glassRv = RemoteViews(ctx.packageName, layoutRes)
-                WidgetExpressiveTheme.restoreLiquidGlassMapChrome(glassRv, palette, useSecondaryBadge = true)
+                WidgetExpressiveTheme.restoreLiquidGlassMapChrome(ctx, glassRv, palette, useSecondaryBadge = true)
                 glassRv.reapply(ctx, mapView)
 
                 assertEquals(R.drawable.widget_bg_rounded, Shadows.shadowOf(mapView.findViewById<View>(R.id.widget_root).background).createdFromResId)
@@ -334,12 +403,12 @@ class WidgetExpressiveStyleTest {
                 assertEquals(palette.widgetSecondaryBadgeRes, Shadows.shadowOf(mapView.findViewById<View>(R.id.widget_line_badge).background).createdFromResId)
                 assertEquals(palette.onSecondaryArgb, mapView.findViewById<TextView>(R.id.widget_line_badge).currentTextColor)
                 assertEquals(R.drawable.widget_live_dot, Shadows.shadowOf(mapView.findViewById<ImageView>(R.id.widget_live_dot).drawable).createdFromResId)
-                assertEquals(0xF2FFFFFF.toInt(), mapView.findViewById<TextView>(R.id.widget_status_text).currentTextColor)
+                assertEquals(glassOnSurface, mapView.findViewById<TextView>(R.id.widget_status_text).currentTextColor)
                 assertEquals(R.drawable.widget_refresh_btn_dark, Shadows.shadowOf(refreshBtn.background).createdFromResId)
                 assertEquals(refreshGlassTint, refreshBtn.imageTintList?.defaultColor)
                 val timePill = mapView.findViewById<TextView>(R.id.widget_time_pill)
                 assertEquals(R.drawable.widget_pill_dark, Shadows.shadowOf(timePill.background).createdFromResId)
-                assertEquals(0xB3FFFFFF.toInt(), timePill.currentTextColor)
+                assertEquals(glassOnSurfaceVar, timePill.currentTextColor)
             }
 
             // 2. Stop Arrivals Widget & Row Item
@@ -348,26 +417,26 @@ class WidgetExpressiveStyleTest {
             val stopView = stopExpRv.apply(ctx, parent)
 
             val stopGlassRv = RemoteViews(ctx.packageName, R.layout.widget_stop_arrivals)
-            WidgetExpressiveTheme.restoreLiquidGlassStopChrome(stopGlassRv, palette.primaryArgb)
+            WidgetExpressiveTheme.restoreLiquidGlassStopChrome(ctx, stopGlassRv, palette)
             stopGlassRv.reapply(ctx, stopView)
 
             assertEquals(R.drawable.widget_bg_rounded, Shadows.shadowOf(stopView.findViewById<View>(R.id.stop_widget_root).background).createdFromResId)
-            assertEquals(palette.primaryArgb, stopView.findViewById<TextView>(R.id.stop_widget_star).currentTextColor)
-            assertEquals(0xFFFFFFFF.toInt(), stopView.findViewById<TextView>(R.id.stop_widget_title).currentTextColor)
-            assertEquals(0x99FFFFFF.toInt(), stopView.findViewById<TextView>(R.id.stop_widget_subtitle).currentTextColor)
+            val starIcon = stopView.findViewById<ImageView>(R.id.stop_widget_star)
+            assertEquals(
+                ContextCompat.getColor(ctx, palette.widgetGlassAccentInkColorRes),
+                starIcon.imageTintList?.defaultColor,
+            )
+            assertEquals(glassOnSurface, stopView.findViewById<TextView>(R.id.stop_widget_title).currentTextColor)
+            assertEquals(glassOnSurfaceVar, stopView.findViewById<TextView>(R.id.stop_widget_subtitle).currentTextColor)
             val switchBtn = stopView.findViewById<TextView>(R.id.stop_widget_switch_btn)
             assertEquals(R.drawable.widget_pill_dark, Shadows.shadowOf(switchBtn.background).createdFromResId)
-            assertEquals(0xF0FFFFFF.toInt(), switchBtn.currentTextColor)
+            assertEquals(glassOnSurface, switchBtn.currentTextColor)
             val stopRefresh = stopView.findViewById<ImageButton>(R.id.stop_widget_refresh_btn)
             assertEquals(R.drawable.widget_refresh_btn_dark, Shadows.shadowOf(stopRefresh.background).createdFromResId)
             assertEquals(refreshGlassTint, stopRefresh.imageTintList?.defaultColor)
-            assertEquals(R.drawable.widget_bottom_scroll_fade, Shadows.shadowOf(stopView.findViewById<View>(R.id.stop_widget_scroll_hint).background).createdFromResId)
-            val stopChevron = stopView.findViewById<ImageView>(R.id.stop_widget_scroll_chevron)
-            assertEquals(R.drawable.widget_scroll_chevron_pill, Shadows.shadowOf(stopChevron.background).createdFromResId)
-            assertEquals(chevronGlassTint, stopChevron.imageTintList?.defaultColor)
             val stopEmpty = stopView.findViewById<TextView>(R.id.stop_widget_empty_text)
             assertEquals(R.drawable.widget_stop_row_bg, Shadows.shadowOf(stopEmpty.background).createdFromResId)
-            assertEquals(0xB8FFFFFF.toInt(), stopEmpty.currentTextColor)
+            assertEquals(glassOnSurfaceSec, stopEmpty.currentTextColor)
 
             // Stop row item (converted view recycling via reapply)
             val stopRowExpRv = RemoteViews(ctx.packageName, R.layout.widget_stop_line_item)
@@ -378,22 +447,22 @@ class WidgetExpressiveStyleTest {
             val stopRowView = stopRowExpRv.apply(ctx, parent)
 
             val stopRowGlassRv = RemoteViews(ctx.packageName, R.layout.widget_stop_line_item)
-            WidgetExpressiveTheme.restoreLiquidGlassStopRowChrome(stopRowGlassRv, palette, isPrimaryLine = true, useSecondaryBadge = false, hasAnyLive = true)
-            WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(stopRowGlassRv, R.id.widget_line_eta1, isRealtime = true, isFirst = true)
-            WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(stopRowGlassRv, R.id.widget_line_eta2, isRealtime = true, isFirst = false)
-            WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(stopRowGlassRv, R.id.widget_line_eta3, isRealtime = false, isFirst = false)
+            WidgetExpressiveTheme.restoreLiquidGlassStopRowChrome(ctx, stopRowGlassRv, palette, isPrimaryLine = true, useSecondaryBadge = false, hasAnyLive = true)
+            WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(ctx, stopRowGlassRv, R.id.widget_line_eta1, isRealtime = true, isFirst = true)
+            WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(ctx, stopRowGlassRv, R.id.widget_line_eta2, isRealtime = true, isFirst = false)
+            WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(ctx, stopRowGlassRv, R.id.widget_line_eta3, isRealtime = false, isFirst = false)
             stopRowGlassRv.reapply(ctx, stopRowView)
 
             assertEquals(palette.widgetStopHighlightBgRes, Shadows.shadowOf(stopRowView.findViewById<View>(R.id.widget_line_card).background).createdFromResId)
             assertEquals(palette.widgetPrimaryBadgeRes, Shadows.shadowOf(stopRowView.findViewById<View>(R.id.widget_line_badge).background).createdFromResId)
             assertEquals(palette.onPrimaryArgb, stopRowView.findViewById<TextView>(R.id.widget_line_badge).currentTextColor)
-            assertEquals(0xE6FFFFFF.toInt(), stopRowView.findViewById<TextView>(R.id.widget_line_headsign).currentTextColor)
-            assertEquals(0xFF34D399.toInt(), stopRowView.findViewById<TextView>(R.id.widget_line_status).currentTextColor)
+            assertEquals(glassOnSurface, stopRowView.findViewById<TextView>(R.id.widget_line_headsign).currentTextColor)
+            assertEquals(glassLiveInk, stopRowView.findViewById<TextView>(R.id.widget_line_status).currentTextColor)
             assertEquals(R.drawable.widget_eta_chip_live, Shadows.shadowOf(stopRowView.findViewById<View>(R.id.widget_line_eta1).background).createdFromResId)
-            assertEquals(0xFF34D399.toInt(), stopRowView.findViewById<TextView>(R.id.widget_line_eta1).currentTextColor)
+            assertEquals(glassLiveInk, stopRowView.findViewById<TextView>(R.id.widget_line_eta1).currentTextColor)
             assertEquals(R.drawable.widget_eta_chip_sched, Shadows.shadowOf(stopRowView.findViewById<View>(R.id.widget_line_eta2).background).createdFromResId)
-            assertEquals(0xFFFFFFFF.toInt(), stopRowView.findViewById<TextView>(R.id.widget_line_eta2).currentTextColor)
-            assertEquals(0xB8FFFFFF.toInt(), stopRowView.findViewById<TextView>(R.id.widget_line_eta3).currentTextColor)
+            assertEquals(ContextCompat.getColor(ctx, R.color.widget_glass_eta_sched_ink_rt), stopRowView.findViewById<TextView>(R.id.widget_line_eta2).currentTextColor)
+            assertEquals(ContextCompat.getColor(ctx, R.color.widget_glass_eta_sched_ink), stopRowView.findViewById<TextView>(R.id.widget_line_eta3).currentTextColor)
 
             // 3. Favorite Alerts Widget (all 4 states) & Alert Row Item
             for (state in WidgetExpressiveTheme.AlertsHeaderState.entries) {
@@ -402,20 +471,21 @@ class WidgetExpressiveStyleTest {
                 val alertsView = alertsExpRv.apply(ctx, parent)
 
                 val alertsGlassRv = RemoteViews(ctx.packageName, R.layout.widget_favorite_alerts)
-                WidgetExpressiveTheme.restoreLiquidGlassAlertsChrome(alertsGlassRv, state, palette)
+                WidgetExpressiveTheme.restoreLiquidGlassAlertsChrome(
+                    context = ctx,
+                    views = alertsGlassRv,
+                    state = state,
+                    palette = palette,
+                    topAlertCategory = ServiceAlertCategory.DISRUPTION,
+                )
                 alertsGlassRv.reapply(ctx, alertsView)
 
                 assertEquals(R.drawable.widget_bg_rounded, Shadows.shadowOf(alertsView.findViewById<View>(R.id.alerts_widget_root).background).createdFromResId)
-                assertEquals(0xFFFFFFFF.toInt(), alertsView.findViewById<TextView>(R.id.alerts_widget_title).currentTextColor)
-                assertEquals(0x99FFFFFF.toInt(), alertsView.findViewById<TextView>(R.id.alerts_widget_subtitle).currentTextColor)
+                assertEquals(glassOnSurface, alertsView.findViewById<TextView>(R.id.alerts_widget_title).currentTextColor)
+                assertEquals(glassOnSurfaceVar, alertsView.findViewById<TextView>(R.id.alerts_widget_subtitle).currentTextColor)
                 val alertsRefresh = alertsView.findViewById<ImageButton>(R.id.alerts_widget_refresh_btn)
                 assertEquals(R.drawable.widget_refresh_btn_dark, Shadows.shadowOf(alertsRefresh.background).createdFromResId)
                 assertEquals(refreshGlassTint, alertsRefresh.imageTintList?.defaultColor)
-                assertEquals(R.drawable.widget_bottom_scroll_fade, Shadows.shadowOf(alertsView.findViewById<View>(R.id.alerts_widget_scroll_hint).background).createdFromResId)
-                val alertsChevron = alertsView.findViewById<ImageView>(R.id.alerts_widget_scroll_chevron)
-                assertEquals(R.drawable.widget_scroll_chevron_pill, Shadows.shadowOf(alertsChevron.background).createdFromResId)
-                assertEquals(chevronGlassTint, alertsChevron.imageTintList?.defaultColor)
-                assertEquals(0xC8FFFFFF.toInt(), alertsView.findViewById<TextView>(R.id.alerts_widget_empty_body).currentTextColor)
             }
 
             val alertRowExpRv = RemoteViews(ctx.packageName, R.layout.widget_favorite_alert_item)
@@ -431,6 +501,7 @@ class WidgetExpressiveStyleTest {
 
             val alertRowGlassRv = RemoteViews(ctx.packageName, R.layout.widget_favorite_alert_item)
             WidgetExpressiveTheme.restoreLiquidGlassAlertRowChrome(
+                context = ctx,
                 views = alertRowGlassRv,
                 palette = palette,
                 category = ServiceAlertCategory.DISRUPTION,
@@ -445,82 +516,113 @@ class WidgetExpressiveStyleTest {
             assertEquals(palette.onPrimaryArgb, alertRowView.findViewById<TextView>(R.id.widget_alert_line1).currentTextColor)
             val morePill = alertRowView.findViewById<TextView>(R.id.widget_alert_line_more)
             assertEquals(R.drawable.widget_badge_neutral, Shadows.shadowOf(morePill.background).createdFromResId)
-            assertEquals(0xFFFFFFFF.toInt(), morePill.currentTextColor)
-            assertEquals(0xFFFFFFFF.toInt(), alertRowView.findViewById<TextView>(R.id.widget_alert_title).currentTextColor)
-            assertEquals(0xCCFFFFFF.toInt(), alertRowView.findViewById<TextView>(R.id.widget_alert_body).currentTextColor)
+            assertEquals(ContextCompat.getColor(ctx, R.color.widget_glass_badge_neutral_ink), morePill.currentTextColor)
+            assertEquals(glassOnSurface, alertRowView.findViewById<TextView>(R.id.widget_alert_title).currentTextColor)
+            assertEquals(glassOnSurfaceSec, alertRowView.findViewById<TextView>(R.id.widget_alert_body).currentTextColor)
         }
     }
 
     @Test
-    fun perWidgetThemeOverrides_enforceLightOrDarkRegardlessOfDeviceNightMode() {
+    fun perWidgetThemeOverrides_enforceLightOrDarkInBothExpressiveAndLiquidGlass() {
         for (deviceDark in listOf(false, true)) {
             val ctx = themedContext(nightMode = deviceDark)
             val parent = FrameLayout(ctx)
 
             // Fixed light/dark token pairs must retain WCAG contrast even under opposite device night mode
             assertContrastAtLeast(
-                "Fixed light onSurface on surface (deviceDark=$deviceDark)",
+                "Fixed Exp light onSurface on surface (deviceDark=$deviceDark)",
                 ContextCompat.getColor(ctx, R.color.widget_exp_light_on_surface),
                 ContextCompat.getColor(ctx, R.color.widget_exp_light_surface),
             )
             assertContrastAtLeast(
-                "Fixed dark onSurface on surface (deviceDark=$deviceDark)",
+                "Fixed Exp dark onSurface on surface (deviceDark=$deviceDark)",
                 ContextCompat.getColor(ctx, R.color.widget_exp_dark_on_surface),
                 ContextCompat.getColor(ctx, R.color.widget_exp_dark_surface),
             )
+            assertContrastAtLeast(
+                "Fixed Glass light onSurface on pill (deviceDark=$deviceDark)",
+                ContextCompat.getColor(ctx, R.color.widget_glass_light_on_surface),
+                compositeOnOpaque(ContextCompat.getColor(ctx, R.color.widget_glass_light_map_pill), Color.WHITE),
+            )
+            assertContrastAtLeast(
+                "Fixed Glass dark onSurface on pill (deviceDark=$deviceDark)",
+                ContextCompat.getColor(ctx, R.color.widget_glass_dark_on_surface),
+                compositeOnOpaque(ContextCompat.getColor(ctx, R.color.widget_glass_dark_map_pill), Color.BLACK),
+            )
 
-            // Explicit Light & Classic force light RemoteViews chrome even in night mode
+            // Explicit Light & Classic force light chrome in BOTH Expressive and Liquid Glass
             for (lightTheme in listOf(WidgetThemeMode.LIGHT, WidgetThemeMode.CLASSIC)) {
-                val rv = RemoteViews(ctx.packageName, R.layout.widget_bus_map)
-                WidgetExpressiveTheme.applyMapWidgetChrome(
-                    context = ctx,
-                    views = rv,
-                    useSecondaryBadge = false,
-                    themeMode = lightTheme,
-                )
-                val view = rv.apply(ctx, parent)
-                assertEquals(
-                    R.drawable.widget_exp_light_bg_rounded,
-                    Shadows.shadowOf(view.findViewById<View>(R.id.widget_root).background).createdFromResId,
-                )
-                assertEquals(
-                    R.drawable.widget_exp_light_map_pill,
-                    Shadows.shadowOf(view.findViewById<View>(R.id.widget_header_pill).background).createdFromResId,
-                )
-                assertEquals(
-                    ContextCompat.getColor(ctx, R.color.widget_exp_light_on_surface),
-                    view.findViewById<TextView>(R.id.widget_status_text).currentTextColor,
-                )
+                val expRv = RemoteViews(ctx.packageName, R.layout.widget_bus_map)
+                WidgetExpressiveTheme.applyMapWidgetChrome(ctx, expRv, useSecondaryBadge = false, themeMode = lightTheme)
+                val expView = expRv.apply(ctx, parent)
+                assertEquals(R.drawable.widget_exp_light_bg_rounded, Shadows.shadowOf(expView.findViewById<View>(R.id.widget_root).background).createdFromResId)
+                assertEquals(R.drawable.widget_exp_light_map_pill, Shadows.shadowOf(expView.findViewById<View>(R.id.widget_header_pill).background).createdFromResId)
+
+                val glassRv = RemoteViews(ctx.packageName, R.layout.widget_bus_map)
+                WidgetExpressiveTheme.restoreLiquidGlassMapChrome(ctx, glassRv, RouteColorPalette.TURIN_GOLD, useSecondaryBadge = false, themeMode = lightTheme)
+                val glassView = glassRv.apply(ctx, parent)
+                assertEquals(R.drawable.widget_glass_light_bg_rounded, Shadows.shadowOf(glassView.findViewById<View>(R.id.widget_root).background).createdFromResId)
+                assertEquals(R.drawable.widget_glass_light_map_pill, Shadows.shadowOf(glassView.findViewById<View>(R.id.widget_header_pill).background).createdFromResId)
+                assertEquals(ContextCompat.getColor(ctx, R.color.widget_glass_light_on_surface), glassView.findViewById<TextView>(R.id.widget_status_text).currentTextColor)
             }
 
-            // Explicit Dark & Satellite force dark RemoteViews chrome even in day mode
+            // Explicit Dark & Satellite force dark chrome in BOTH Expressive and Liquid Glass
             for (darkTheme in listOf(WidgetThemeMode.DARK, WidgetThemeMode.SATELLITE)) {
-                val rv = RemoteViews(ctx.packageName, R.layout.widget_bus_map_square)
-                WidgetExpressiveTheme.applyMapWidgetChrome(
-                    context = ctx,
-                    views = rv,
-                    useSecondaryBadge = true,
-                    themeMode = darkTheme,
-                )
-                val view = rv.apply(ctx, parent)
-                assertEquals(
-                    R.drawable.widget_exp_dark_bg_rounded,
-                    Shadows.shadowOf(view.findViewById<View>(R.id.widget_root).background).createdFromResId,
-                )
-                assertEquals(
-                    R.drawable.widget_exp_dark_map_pill,
-                    Shadows.shadowOf(view.findViewById<View>(R.id.widget_header_pill).background).createdFromResId,
-                )
-                assertEquals(
-                    R.drawable.widget_exp_dark_line_badge_dir1,
-                    Shadows.shadowOf(view.findViewById<View>(R.id.widget_line_badge).background).createdFromResId,
-                )
-                assertEquals(
-                    ContextCompat.getColor(ctx, R.color.widget_exp_dark_on_surface),
-                    view.findViewById<TextView>(R.id.widget_status_text).currentTextColor,
-                )
+                val expRv = RemoteViews(ctx.packageName, R.layout.widget_bus_map_square)
+                WidgetExpressiveTheme.applyMapWidgetChrome(ctx, expRv, useSecondaryBadge = true, themeMode = darkTheme)
+                val expView = expRv.apply(ctx, parent)
+                assertEquals(R.drawable.widget_exp_dark_bg_rounded, Shadows.shadowOf(expView.findViewById<View>(R.id.widget_root).background).createdFromResId)
+                assertEquals(R.drawable.widget_exp_dark_map_pill, Shadows.shadowOf(expView.findViewById<View>(R.id.widget_header_pill).background).createdFromResId)
+
+                val glassRv = RemoteViews(ctx.packageName, R.layout.widget_bus_map_square)
+                WidgetExpressiveTheme.restoreLiquidGlassMapChrome(ctx, glassRv, RouteColorPalette.TURIN_GOLD, useSecondaryBadge = true, themeMode = darkTheme)
+                val glassView = glassRv.apply(ctx, parent)
+                assertEquals(R.drawable.widget_glass_dark_bg_rounded, Shadows.shadowOf(glassView.findViewById<View>(R.id.widget_root).background).createdFromResId)
+                assertEquals(R.drawable.widget_glass_dark_map_pill, Shadows.shadowOf(glassView.findViewById<View>(R.id.widget_header_pill).background).createdFromResId)
+                assertEquals(ContextCompat.getColor(ctx, R.color.widget_glass_dark_on_surface), glassView.findViewById<TextView>(R.id.widget_status_text).currentTextColor)
             }
         }
     }
-}
 
+    @Test
+    fun responsiveStopAndAlertHelpers_scaleWithoutClippingOrDeadSpace() {
+        // Narrow Stop ETA chips omit clocks so 2 chips fit cleanly on 2x2 / 3x2
+        assertEquals(
+            "● 3 min",
+            formatEtaChipLabel(3, "09:00", isRealtime = true, index = 0, visibleArrivalCount = 2, density = StopWidgetRowCache.DensityMode.NARROW, nowWord = "Ora"),
+        )
+        assertEquals(
+            "○ 14'",
+            formatEtaChipLabel(14, "09:11", isRealtime = false, index = 1, visibleArrivalCount = 2, density = StopWidgetRowCache.DensityMode.NARROW, nowWord = "Ora"),
+        )
+        // Standard Stop ETA chips keep chip 2 compact when 3 arrivals exist so all 3 fit cleanly
+        assertEquals(
+            "● 14'",
+            formatEtaChipLabel(14, "09:11", isRealtime = true, index = 1, visibleArrivalCount = 3, density = StopWidgetRowCache.DensityMode.STANDARD, nowWord = "Ora"),
+        )
+        // Standard Stop ETA chip 2 includes clock when only 2 arrivals exist
+        assertEquals(
+            "● 14' · 09:11",
+            formatEtaChipLabel(14, "09:11", isRealtime = true, index = 1, visibleArrivalCount = 2, density = StopWidgetRowCache.DensityMode.STANDARD, nowWord = "Ora"),
+        )
+
+        // Favorite Alerts concise validity removes duplicate "Attivo ·" prefix
+        assertEquals("fino al 20/12", FavoriteAlertsWidgetProvider.formatConciseValidity("Attivo · fino al 20/12", isActiveNow = true))
+        assertEquals("until 20/12", FavoriteAlertsWidgetProvider.formatConciseValidity("Active · until 20/12", isActiveNow = true))
+
+        // Readable monitored lines subtitle
+        val singleSub = FavoriteAlertsWidgetProvider.formatMonitoredLinesSubtitle(listOf("4"), "08:57", isNarrow = false)
+        assertTrue(singleSub == "Linea 4 · 08:57" || singleSub == "Line 4 · 08:57")
+        assertEquals("L. 4, 15 · 08:57", FavoriteAlertsWidgetProvider.formatMonitoredLinesSubtitle(listOf("4", "15"), "08:57", isNarrow = true))
+
+        // Single-alert card expands body lines on 4x2 & 4x3 to eliminate empty space
+        val standardProfile = FavoriteAlertsWidgetProvider.resolveLayoutProfile(widthDp = 300, heightDp = 150)
+        assertEquals(2 to 4, resolveAlertLineLimits(standardProfile, isSingleAlert = true))
+        assertEquals(2 to 2, resolveAlertLineLimits(standardProfile, isSingleAlert = false))
+
+        // Short 4x1 strip keeps headline concise without clipping
+        val stripProfile = FavoriteAlertsWidgetProvider.resolveLayoutProfile(widthDp = 300, heightDp = 80)
+        assertEquals(1 to 1, resolveAlertLineLimits(stripProfile, isSingleAlert = true))
+        assertEquals(1 to 0, resolveAlertLineLimits(stripProfile, isSingleAlert = false))
+    }
+}

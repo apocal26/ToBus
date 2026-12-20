@@ -567,8 +567,8 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
         },
         expandedBorderOverride = when {
             !isWideHistoricBus -> null
-            isWideLightHistoric -> HistoricTramPalette.LightBorderGold.copy(alpha = 0.72f)
-            else -> HistoricTramPalette.AntiqueGold.copy(alpha = 0.80f)
+            isWideLightHistoric -> HistoricTramPalette.LightBorderGold.copy(alpha = 0.42f)
+            else -> HistoricTramPalette.AntiqueGold.copy(alpha = 0.46f)
         },
         onCollapseSettled = {
             if (wideInspectorTarget is MapInspectorTarget.None) {

@@ -1,5 +1,6 @@
 package com.tobus.widget
 
+import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import com.tobus.R
 import com.tobus.data.model.RouteColorPalette
@@ -38,4 +39,13 @@ internal val RouteColorPalette.widgetAlertCountPillRes: Int
         RouteColorPalette.EMERALD_VIOLET -> R.drawable.widget_alert_count_pill_emerald
         RouteColorPalette.CORAL_TEAL -> R.drawable.widget_alert_count_pill_coral
         RouteColorPalette.COBALT_MAGENTA -> R.drawable.widget_alert_count_pill_cobalt
+    }
+
+@get:ColorRes
+internal val RouteColorPalette.widgetGlassAccentInkColorRes: Int
+    get() = when (this) {
+        RouteColorPalette.TURIN_GOLD -> R.color.widget_glass_accent_gold_ink
+        RouteColorPalette.EMERALD_VIOLET -> R.color.widget_glass_accent_emerald_ink
+        RouteColorPalette.CORAL_TEAL -> R.color.widget_glass_accent_coral_ink
+        RouteColorPalette.COBALT_MAGENTA -> R.color.widget_glass_accent_cobalt_ink
     }

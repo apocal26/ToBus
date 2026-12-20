@@ -4,7 +4,8 @@
     <color name="widget_exp_surface">#FF181A22</color>
     <color name="widget_exp_scroll_fade_start">#00181A22</color>
     <color name="widget_exp_card">#FF242733</color>
-    <color name="widget_exp_map_pill">#FF242733</color>
+    <color name="widget_exp_outline_variant">#FF3B3F52</color>
+    <color name="widget_exp_map_pill">#F0242733</color>
     <color name="widget_exp_map_pill_stroke">#FF3F4354</color>
 
     <color name="widget_exp_primary">#FFFCD162</color>
@@ -22,6 +23,7 @@
     <color name="widget_exp_on_surface">#FFECEAF2</color>
     <color name="widget_exp_on_surface_variant">#FFC5C4D2</color>
     <color name="widget_exp_eta_sched_bg">#FF343848</color>
+    <color name="widget_exp_scrollbar_thumb">#66C5C4D2</color>
 
     <!-- Calibrated semantic transit & alert tokens (WCAG AA >= 4.5:1 on Dark) -->
     <color name="widget_exp_live_bg">#FF0E3B2B</color>

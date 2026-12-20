@@ -11,14 +11,14 @@
         android:id="@+id/widget_alert_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/widget_alert_row_bg"
+        android:background="@drawable/widget_alert_row_notice"
         android:orientation="vertical"
-        android:paddingStart="10dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="8dp">
+        android:paddingStart="11dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="11dp"
+        android:paddingBottom="9dp">
 
-        <!-- Top row: Up to 3 affected favorite line pills + optional +N badge + status tag -->
+        <!-- Top row: Up to 3 affected favorite line pills + optional +N badge + concise status tag -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -30,16 +30,17 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:background="@drawable/widget_badge_amber"
+                android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:minWidth="26dp"
+                android:minWidth="28dp"
                 android:paddingStart="7dp"
-                android:paddingTop="1.5dp"
+                android:paddingTop="2dp"
                 android:paddingEnd="7dp"
-                android:paddingBottom="1.5dp"
-                tools:text="4"
+                android:paddingBottom="2dp"
                 android:textColor="#FF0D0D12"
                 android:textSize="11sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                tools:text="4" />
 
             <TextView
                 android:id="@+id/widget_alert_line2"
@@ -47,17 +48,18 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:background="@drawable/widget_badge_amber"
+                android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:minWidth="26dp"
+                android:minWidth="28dp"
                 android:paddingStart="7dp"
-                android:paddingTop="1.5dp"
+                android:paddingTop="2dp"
                 android:paddingEnd="7dp"
-                android:paddingBottom="1.5dp"
-                tools:text="15"
+                android:paddingBottom="2dp"
                 android:textColor="#FF0D0D12"
                 android:textSize="11sp"
                 android:textStyle="bold"
-                android:visibility="gone" />
+                android:visibility="gone"
+                tools:text="15" />
 
             <TextView
                 android:id="@+id/widget_alert_line3"
@@ -65,17 +67,18 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:background="@drawable/widget_badge_amber"
+                android:fontFamily="sans-serif-medium"
                 android:gravity="center"
-                android:minWidth="26dp"
+                android:minWidth="28dp"
                 android:paddingStart="7dp"
-                android:paddingTop="1.5dp"
+                android:paddingTop="2dp"
                 android:paddingEnd="7dp"
-                android:paddingBottom="1.5dp"
-                tools:text="13"
+                android:paddingBottom="2dp"
                 android:textColor="#FF0D0D12"
                 android:textSize="11sp"
                 android:textStyle="bold"
-                android:visibility="gone" />
+                android:visibility="gone"
+                tools:text="13" />
 
             <TextView
                 android:id="@+id/widget_alert_line_more"
@@ -83,16 +86,17 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:background="@drawable/widget_badge_neutral"
+                android:fontFamily="sans-serif-medium"
                 android:gravity="center"
                 android:paddingStart="6dp"
-                android:paddingTop="1.5dp"
+                android:paddingTop="2dp"
                 android:paddingEnd="6dp"
-                android:paddingBottom="1.5dp"
-                tools:text="+2"
-                android:textColor="#FFFFFFFF"
+                android:paddingBottom="2dp"
+                android:textColor="@color/widget_glass_badge_neutral_ink"
                 android:textSize="10.5sp"
                 android:textStyle="bold"
-                android:visibility="gone" />
+                android:visibility="gone"
+                tools:text="+2" />
 
             <TextView
                 android:id="@+id/widget_alert_status"
@@ -101,12 +105,13 @@
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:gravity="end"
                 android:maxLines="1"
-                tools:text="● In corso"
-                android:textColor="#FFFBBF24"
+                android:textColor="@color/widget_glass_alert_notice_ink"
                 android:textSize="10.5sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                tools:text="● Deviazione · fino al 20/12" />
         </LinearLayout>
 
         <!-- Alert headline -->
@@ -114,27 +119,27 @@
             android:id="@+id/widget_alert_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="5dp"
+            android:layout_marginTop="6dp"
             android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
-            android:lineSpacingExtra="1dp"
+            android:lineSpacingExtra="1.5dp"
             android:maxLines="2"
-            tools:text="Deviazione in Corso Vittorio Emanuele II"
-            android:textColor="#FFFFFFFF"
+            android:textColor="@color/widget_glass_on_surface"
             android:textSize="12.5sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            tools:text="Deviazione in Corso Vittorio Emanuele II" />
 
-        <!-- Alert detail snippet (dynamically toggled/resized for compact vs tall widgets) -->
+        <!-- Alert detail snippet (dynamically sized for single-alert vs multi-alert and widget height) -->
         <TextView
             android:id="@+id/widget_alert_body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
             android:ellipsize="end"
-            android:lineSpacingExtra="1dp"
-            android:maxLines="2"
-            tools:text="Cantiere stradale: deviazione da via Nizza a piazza Carlo Felice."
-            android:textColor="#CCFFFFFF"
-            android:textSize="11sp" />
+            android:lineSpacingExtra="1.5dp"
+            android:maxLines="3"
+            android:textColor="@color/widget_glass_on_surface_secondary"
+            android:textSize="11.5sp"
+            tools:text="Cantiere stradale: deviazione da via Nizza a piazza Carlo Felice." />
     </LinearLayout>
 </LinearLayout>
