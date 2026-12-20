@@ -414,9 +414,6 @@ object AppUpdateChecker {
         val tagName = obj.optString("tag_name", "").trim()
         val htmlUrl = obj.optString("html_url", "").trim()
         if (tagName.isEmpty() || !isTrustedGithubUrl(htmlUrl)) return null
-        if (!includePrereleases && parseVersion(tagName).hasSuffix) {
-            return null
-        }
 
         val title = obj.optString("name", "").trim().ifBlank { "ToBus $tagName" }
         val rawNotes = obj.optString("body", "").trim()

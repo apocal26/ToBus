@@ -71,9 +71,6 @@ internal class WidgetPreviewCoordinator(
             pendingAlertsUpdate.set(false)
             widgetUpdateJob?.cancel()
             widgetUpdateJob = scope.launch(Dispatchers.IO) {
-                if (rescheduleInterval != null) {
-                    BusMapWidgetProvider.schedulePeriodicUpdates(appContext, rescheduleInterval)
-                }
                 BusMapWidgetProvider.syncAllWidgetsThemeFromCache(appContext)
             }
             return
