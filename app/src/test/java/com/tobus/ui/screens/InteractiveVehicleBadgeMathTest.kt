@@ -472,4 +472,107 @@ class InteractiveVehicleBadgeMathTest {
             assertTrue("isTram=$isTram shutter must frame doorway upper opening", metrics.shutterRestBotZ > zBase)
         }
     }
+
+    @Test
+    fun historicTramPalette_appliesSubtleVintageLiveryOnlyOutsideDepotAndWarning() {
+        val goldAccent = Color(0xFFFFD166)
+        val darkScheme = darkColorScheme()
+        val darkDir = expressiveDirectionColors(goldAccent, darkScheme.surfaceContainerLow, isDarkSurface = true)
+        val lightScheme = lightColorScheme()
+        val lightDir = expressiveDirectionColors(goldAccent, lightScheme.surfaceContainerLow, isDarkSurface = false)
+
+        val modernGlass = resolveIsoVehiclePalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = null,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.MOVING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFBBF24),
+            orangeInk = Color(0xFFFB923C),
+            redInk = Color(0xFFF87171),
+            isInDepot = false,
+            isHistoricTram = false,
+        )
+        val vintageGlass = resolveIsoVehiclePalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = null,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.MOVING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFBBF24),
+            orangeInk = Color(0xFFFB923C),
+            redInk = Color(0xFFF87171),
+            isInDepot = false,
+            isHistoricTram = true,
+        )
+        assertTrue(vintageGlass.roofFront != modernGlass.roofFront)
+        assertTrue(vintageGlass.flankBottom != modernGlass.flankBottom)
+        assertTrue(vintageGlass.bellWaveColor != modernGlass.bellWaveColor)
+
+        val vintageDark = resolveIsoVehiclePalette(
+            isExpressive = true,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = darkDir,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.MOVING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFBBF24),
+            orangeInk = Color(0xFFFB923C),
+            redInk = Color(0xFFF87171),
+            isInDepot = false,
+            isHistoricTram = true,
+        )
+        assertTrue(vintageDark.roofFront.luminance() > vintageDark.flankBottom.luminance())
+
+        val vintageLight = resolveIsoVehiclePalette(
+            isExpressive = true,
+            isDarkSurface = false,
+            badgeAccent = goldAccent,
+            dirColors = lightDir,
+            colorScheme = lightScheme,
+            motionState = VehicleBadgeMotionState.MOVING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFD97706),
+            orangeInk = Color(0xFFEA580C),
+            redInk = Color(0xFFDC2626),
+            isInDepot = false,
+            isHistoricTram = true,
+        )
+        assertTrue(vintageLight.roofFront.luminance() > vintageLight.flankBottom.luminance())
+
+        val vintageDepot = resolveIsoVehiclePalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = null,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.IN_DEPOT,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFBBF24),
+            orangeInk = Color(0xFFFB923C),
+            redInk = Color(0xFFF87171),
+            isInDepot = true,
+            isHistoricTram = true,
+        )
+        val regularDepot = resolveIsoVehiclePalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = null,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.IN_DEPOT,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFBBF24),
+            orangeInk = Color(0xFFFB923C),
+            redInk = Color(0xFFF87171),
+            isInDepot = true,
+            isHistoricTram = false,
+        )
+        assertEquals(regularDepot.roofFront, vintageDepot.roofFront)
+    }
 }

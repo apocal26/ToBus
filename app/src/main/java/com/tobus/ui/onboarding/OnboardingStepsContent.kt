@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -89,6 +90,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -1098,10 +1101,17 @@ internal class OnboardingValidatorController(
     val maxDownStretchPx: Float,
     val slideOffsetState: androidx.compose.runtime.MutableFloatState,
     val housingRecoilY: Animatable<Float, *>,
+    val housingShakeX: Animatable<Float, *>,
+    val housingTiltDeg: Animatable<Float, *>,
     val housingScale: Animatable<Float, *>,
     val burstProgress: Animatable<Float, *>,
+    val smokeBurstProgress: Animatable<Float, *>,
     val showStampState: androidx.compose.runtime.State<Boolean>,
     val validationTriggeredState: androidx.compose.runtime.State<Boolean>,
+    val abuseCountState: androidx.compose.runtime.State<Int>,
+    val isBrokenState: androidx.compose.runtime.State<Boolean>,
+    val slotAnchorInRootState: androidx.compose.runtime.MutableState<androidx.compose.ui.geometry.Rect?>,
+    val onHousingPoke: () -> Unit,
     val dragModifier: Modifier,
 ) {
     val showStamp: Boolean get() = showStampState.value
@@ -1110,6 +1120,10 @@ internal class OnboardingValidatorController(
     val progress: Float get() = ((-slideOffsetState.floatValue) / maxTravelPx).coerceIn(0f, 1f)
     val resistanceTension: Float get() = (slideOffsetState.floatValue / maxDownStretchPx).coerceIn(0f, 1f)
     val isArmed: Boolean get() = progress >= 0.55f && !validationTriggered && !isValidated
+    val abuseCount: Int get() = abuseCountState.value
+    val isBroken: Boolean get() = isBrokenState.value
+    val isStressed: Boolean get() = !isBroken && abuseCount >= VALIDATOR_STRESS_WARN_THRESHOLD
+    val slotAnchorInRoot: androidx.compose.ui.geometry.Rect? get() = slotAnchorInRootState.value
 }
 
 @Composable
@@ -1130,14 +1144,141 @@ internal fun rememberOnboardingValidatorController(
     val slideOffsetState = remember { mutableFloatStateOf(0f) }
     val slideJobHolder = remember { object { var job: Job? = null } }
     val housingRecoilY = remember { Animatable(0f) }
+    val housingShakeX = remember { Animatable(0f) }
+    val housingTiltDeg = remember { Animatable(0f) }
     val housingScale = remember { Animatable(1f) }
     val burstProgress = remember { Animatable(0f) }
+    val smokeBurstProgress = remember { Animatable(0f) }
     var lastDetentIndex by remember { mutableIntStateOf(-1) }
     var lastResistanceBucket by remember { mutableIntStateOf(0) }
     var rawDownPullPx by remember { mutableFloatStateOf(0f) }
+    var dragPeakProgress by remember { mutableFloatStateOf(0f) }
     var thresholdLocked by remember { mutableStateOf(false) }
     val validationTriggered = remember { mutableStateOf(isValidated) }
     val showStamp = remember { mutableStateOf(false) }
+    val abuseCount = remember { mutableIntStateOf(0) }
+    val isBroken = remember { mutableStateOf(false) }
+    val slotAnchorInRoot = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+
+    fun triggerScaredShudder(tension: Float) {
+        if (isReducedMotion) return
+        val strength = tension.coerceIn(0.2f, 1f)
+        val restingTilt = if (isBroken.value) -3.8f else 0f
+        scope.launch {
+            val amp = 3.5f + strength * 6.5f
+            val xSeq = floatArrayOf(amp, -amp * 0.85f, amp * 0.6f, -amp * 0.35f, 0f)
+            xSeq.forEach { housingShakeX.animateTo(it, tween(34, easing = LinearEasing)) }
+        }
+        scope.launch {
+            val tiltKick = (if (isBroken.value) -1f else 1f) * (1.2f + strength * 2.4f)
+            housingTiltDeg.animateTo(restingTilt + tiltKick, tween(45, easing = FastOutSlowInEasing))
+            housingTiltDeg.animateTo(
+                targetValue = restingTilt,
+                animationSpec = spring(dampingRatio = 0.42f, stiffness = 420f),
+            )
+        }
+    }
+
+    fun triggerSmokeBurst(durationMillis: Int = 1_250) {
+        if (isReducedMotion) return
+        scope.launch {
+            smokeBurstProgress.snapTo(0.01f)
+            smokeBurstProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = durationMillis, easing = FastOutSlowInEasing),
+            )
+            smokeBurstProgress.snapTo(0f)
+        }
+    }
+
+    fun triggerBreakdownTheatrics() {
+        haptics.playValidatorBreakdown()
+        triggerSmokeBurst(durationMillis = 1_350)
+        if (!isReducedMotion) {
+            scope.launch {
+                // Violent chaotic mechanical shake before settling crooked like a loose screw
+                val xKeyframes = floatArrayOf(14f, -15f, 12f, -11f, 8f, -6f, 4f, -2f, 0f)
+                xKeyframes.forEach { target ->
+                    housingShakeX.animateTo(target, tween(durationMillis = 38, easing = LinearEasing))
+                }
+            }
+            scope.launch {
+                housingRecoilY.snapTo(18f)
+                housingRecoilY.animateTo(-7f, tween(durationMillis = 65, easing = FastOutSlowInEasing))
+                housingRecoilY.animateTo(11f, tween(durationMillis = 65, easing = FastOutSlowInEasing))
+                housingRecoilY.animateTo(
+                    targetValue = 4.5f,
+                    animationSpec = spring(dampingRatio = 0.36f, stiffness = 340f),
+                )
+            }
+            scope.launch {
+                housingTiltDeg.snapTo(6.5f)
+                housingTiltDeg.animateTo(-7.8f, tween(durationMillis = 70, easing = FastOutSlowInEasing))
+                housingTiltDeg.animateTo(3.2f, tween(durationMillis = 70, easing = FastOutSlowInEasing))
+                housingTiltDeg.animateTo(
+                    targetValue = -3.8f,
+                    animationSpec = spring(dampingRatio = 0.34f, stiffness = 260f),
+                )
+            }
+            scope.launch {
+                housingScale.snapTo(1.075f)
+                housingScale.animateTo(0.95f, tween(durationMillis = 80, easing = FastOutSlowInEasing))
+                housingScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 380f),
+                )
+            }
+        } else {
+            scope.launch {
+                housingTiltDeg.snapTo(-3.8f)
+                housingRecoilY.snapTo(4.5f)
+            }
+        }
+    }
+
+    fun registerAbuse(delta: Int = 1, playPokeHaptic: Boolean = false) {
+        if (validationTriggered.value || isValidated) return
+        val (nextAbuse, justBroke) = computeValidatorStressStep(abuseCount.intValue, delta)
+        abuseCount.intValue = nextAbuse
+        if (justBroke) {
+            isBroken.value = true
+            triggerBreakdownTheatrics()
+        } else if (isBroken.value) {
+            // Extra poking after breakage still rattles it with a cheeky puff of smoke!
+            haptics.playValidatorPoke(1f)
+            triggerSmokeBurst(durationMillis = 820)
+            if (!isReducedMotion) {
+                scope.launch {
+                    val xSeq = floatArrayOf(8f, -7f, 4f, 0f)
+                    xSeq.forEach { housingShakeX.animateTo(it, tween(36, easing = LinearEasing)) }
+                }
+                scope.launch {
+                    housingTiltDeg.snapTo(-6.2f)
+                    housingTiltDeg.animateTo(-3.8f, spring(dampingRatio = 0.36f, stiffness = 320f))
+                }
+            }
+        } else {
+            val stressRatio = (nextAbuse.toFloat() / VALIDATOR_ABUSE_BREAK_THRESHOLD.toFloat()).coerceIn(0f, 1f)
+            if (playPokeHaptic) {
+                haptics.playValidatorPoke(stressRatio)
+            }
+            if (!isReducedMotion) {
+                val kick = 3.5f + stressRatio * 6.5f
+                scope.launch {
+                    housingShakeX.snapTo(if (nextAbuse % 2 == 0) -kick else kick)
+                    housingShakeX.animateTo(0f, spring(dampingRatio = 0.34f, stiffness = 560f))
+                }
+                scope.launch {
+                    housingTiltDeg.snapTo(if (nextAbuse % 2 == 0) -1.4f - stressRatio * 2.1f else 1.4f + stressRatio * 2.1f)
+                    housingTiltDeg.animateTo(0f, spring(dampingRatio = 0.38f, stiffness = 460f))
+                }
+                scope.launch {
+                    housingRecoilY.snapTo(4f + stressRatio * 4f)
+                    housingRecoilY.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 520f))
+                }
+            }
+        }
+    }
 
     fun animateSlideTo(target: Float, spec: androidx.compose.animation.core.AnimationSpec<Float>, onDone: (suspend () -> Unit)? = null) {
         slideJobHolder.job?.cancel()
@@ -1168,6 +1309,7 @@ internal fun rememberOnboardingValidatorController(
     LaunchedEffect(isActive, isValidated) {
         if (!isActive && !isValidated) {
             rawDownPullPx = 0f
+            dragPeakProgress = 0f
             lastResistanceBucket = 0
             lastDetentIndex = -1
             thresholdLocked = false
@@ -1190,29 +1332,52 @@ internal fun rememberOnboardingValidatorController(
     }
 
     fun fireStampImpactTheatrics() {
-        haptics.playValidatorStamp()
+        val ruined = isBroken.value
+        if (ruined) {
+            haptics.playBrokenValidatorStamp()
+            triggerSmokeBurst(durationMillis = 1_100)
+        } else {
+            haptics.playValidatorStamp()
+        }
         showStamp.value = true
         if (!isReducedMotion) {
+            val restingY = if (ruined) 4.5f else 0f
+            val restingTilt = if (ruined) -3.8f else 0f
             scope.launch {
-                housingRecoilY.snapTo(13f)
+                housingRecoilY.snapTo(if (ruined) 19f else 13f)
                 housingRecoilY.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f),
+                    targetValue = restingY,
+                    animationSpec = spring(dampingRatio = if (ruined) 0.34f else 0.42f, stiffness = 520f),
                 )
             }
+            if (ruined) {
+                scope.launch {
+                    val seq = floatArrayOf(10f, -9f, 5f, 0f)
+                    seq.forEach { housingShakeX.animateTo(it, tween(34, easing = LinearEasing)) }
+                }
+                scope.launch {
+                    housingTiltDeg.snapTo(-8.5f)
+                    housingTiltDeg.animateTo(
+                        targetValue = restingTilt,
+                        animationSpec = spring(dampingRatio = 0.34f, stiffness = 360f),
+                    )
+                }
+            }
             scope.launch {
-                housingScale.snapTo(1.045f)
+                housingScale.snapTo(if (ruined) 1.06f else 1.045f)
                 housingScale.animateTo(
                     targetValue = 1f,
                     animationSpec = spring(dampingRatio = 0.46f, stiffness = 480f),
                 )
             }
-            scope.launch {
-                burstProgress.snapTo(0.01f)
-                burstProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing),
-                )
+            if (!ruined) {
+                scope.launch {
+                    burstProgress.snapTo(0.01f)
+                    burstProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing),
+                    )
+                }
             }
         }
     }
@@ -1253,6 +1418,7 @@ internal fun rememberOnboardingValidatorController(
                     lastDetentIndex = -1
                     lastResistanceBucket = 0
                     rawDownPullPx = 0f
+                    dragPeakProgress = 0f
                     thresholdLocked = false
                     haptics.playTicketPickup()
                 },
@@ -1289,6 +1455,13 @@ internal fun rememberOnboardingValidatorController(
                     )
 
                     val nextProgress = ((-next) / maxTravelPx).coerceIn(0f, 1f)
+                    if (nextProgress > dragPeakProgress) {
+                        dragPeakProgress = nextProgress
+                    } else if (dragPeakProgress >= 0.30f && nextProgress <= 0.10f) {
+                        // Sawing the ticket aggressively in and out of the slot counts as abuse!
+                        dragPeakProgress = 0f
+                        registerAbuse(delta = 1, playPokeHaptic = true)
+                    }
                     val detentBucket = (nextProgress * 12f).toInt()
                     if (detentBucket != lastDetentIndex && nextProgress > 0.06f) {
                         if (detentBucket > lastDetentIndex) {
@@ -1338,8 +1511,11 @@ internal fun rememberOnboardingValidatorController(
                             }
                         }
                     } else if (currentOffset > 4f) {
+                        // Pulling down away from the slot only scares the validator (shudders nervously) without breaking it
                         val tension = (currentOffset / maxDownStretchPx).coerceIn(0f, 1f)
                         thresholdLocked = false
+                        dragPeakProgress = 0f
+                        triggerScaredShudder(tension)
                         haptics.playRubberSnapBack(tension)
                         animateSlideTo(
                             target = 0f,
@@ -1347,7 +1523,14 @@ internal fun rememberOnboardingValidatorController(
                         )
                     } else {
                         thresholdLocked = false
-                        if (currentProgress > 0.10f) {
+                        dragPeakProgress = 0f
+                        if (currentProgress > 0.12f) {
+                            val prevBroken = isBroken.value
+                            registerAbuse(delta = 1, playPokeHaptic = false)
+                            if (prevBroken || !isBroken.value) {
+                                haptics.playSnapBack()
+                            }
+                        } else if (currentProgress > 0.10f) {
                             haptics.playSnapBack()
                         }
                         animateSlideTo(
@@ -1360,6 +1543,7 @@ internal fun rememberOnboardingValidatorController(
                     if (validationTriggered.value) return@detectVerticalDragGestures
                     val wasDown = slideOffsetState.floatValue > 4f
                     rawDownPullPx = 0f
+                    dragPeakProgress = 0f
                     lastResistanceBucket = 0
                     thresholdLocked = false
                     animateSlideTo(
@@ -1387,10 +1571,17 @@ internal fun rememberOnboardingValidatorController(
         maxDownStretchPx = maxDownStretchPx,
         slideOffsetState = slideOffsetState,
         housingRecoilY = housingRecoilY,
+        housingShakeX = housingShakeX,
+        housingTiltDeg = housingTiltDeg,
         housingScale = housingScale,
         burstProgress = burstProgress,
+        smokeBurstProgress = smokeBurstProgress,
         showStampState = showStamp,
         validationTriggeredState = validationTriggered,
+        abuseCountState = abuseCount,
+        isBrokenState = isBroken,
+        slotAnchorInRootState = slotAnchorInRoot,
+        onHousingPoke = { registerAbuse(delta = 1, playPokeHaptic = true) },
         dragModifier = dragModifier,
     )
 }
@@ -1416,6 +1607,8 @@ internal fun OnboardingValidatorSlotBackplate(
                 val progress = controller.progress
                 val done = controller.isValidated || controller.validationTriggered
                 val ledColor = when {
+                    controller.isBroken -> ValidatorBreakdownPalette.FaultCrimson
+                    controller.isStressed && !done -> ValidatorBreakdownPalette.WarnAmber
                     done || progress >= 0.55f -> liveEmerald
                     progress > 0.08f -> lerp(primaryAccent, liveEmerald, ((progress - 0.08f) / 0.47f).coerceIn(0f, 1f))
                     else -> primaryAccent.copy(alpha = 0.78f)
@@ -1465,10 +1658,13 @@ internal fun OnboardingValidatorHousingBlock(
 
     val validationTriggered = controller.validationTriggered
     val isValidated = controller.isValidated
+    val isBroken = controller.isBroken
+    val isStressed = controller.isStressed
 
     val isTremorActive by remember(controller) {
         derivedStateOf {
-            !controller.validationTriggered && !controller.isValidated && controller.progress > 0.20f
+            !controller.validationTriggered && !controller.isValidated &&
+                (controller.progress > 0.20f || controller.isStressed || controller.resistanceTension > 0.14f)
         }
     }
     val tensionJitterState: State<Float> = if (!isReducedMotion && isTremorActive) {
@@ -1486,15 +1682,35 @@ internal fun OnboardingValidatorHousingBlock(
         remember { mutableFloatStateOf(0f) }
     }
 
+    // Subtle sputtering flicker for broken/faulty LED and laser bar
+    val faultFlickerState: State<Float> = if (!isReducedMotion && isBroken) {
+        val infinite = rememberInfiniteTransition(label = "validator_fault_flicker")
+        infinite.animateFloat(
+            initialValue = 0.22f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 190, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "validator_flicker_alpha",
+        )
+    } else {
+        remember { mutableFloatStateOf(1f) }
+    }
+
     val pillStage by remember(controller) {
         derivedStateOf {
             val p = controller.progress
             val t = controller.resistanceTension
+            val done = controller.isValidated || controller.validationTriggered
             when {
-                controller.isValidated || controller.validationTriggered -> 3
+                controller.isBroken && done -> 5
+                controller.isBroken -> 4
+                done -> 3
                 p >= 0.55f -> 2
                 p >= 0.10f -> 1
                 t >= 0.22f -> -1
+                controller.isStressed -> -2
                 else -> 0
             }
         }
@@ -1515,29 +1731,22 @@ internal fun OnboardingValidatorHousingBlock(
     val baseGlassBorder = Color.White.copy(alpha = 0.18f)
 
     fun resolveLedColor(p: Float, done: Boolean): Color = when {
+        controller.isBroken -> ValidatorBreakdownPalette.FaultCrimson
+        controller.isStressed && !done -> ValidatorBreakdownPalette.WarnAmber
         done || p >= 0.55f -> liveEmerald
         p > 0.08f -> lerp(primaryAccent, liveEmerald, ((p - 0.08f) / 0.47f).coerceIn(0f, 1f))
         else -> primaryAccent.copy(alpha = 0.78f)
     }
 
     fun resolveHousingBorderColor(p: Float, done: Boolean, led: Color): Color = when {
+        controller.isBroken -> ValidatorBreakdownPalette.FaultCrimson.copy(alpha = 0.88f)
+        controller.isStressed && !done -> ValidatorBreakdownPalette.WarnAmber.copy(alpha = 0.82f)
         done -> liveEmerald.copy(alpha = 0.92f)
         p >= 0.55f -> liveEmerald.copy(alpha = 0.88f)
         p > 0.08f -> led.copy(alpha = 0.45f + p * 0.48f)
         isExpressive -> baseExpressiveBorder
         else -> baseGlassBorder
     }
-
-    val discreteBorderColor by animateColorAsState(
-        targetValue = when (pillStage) {
-            3 -> liveEmerald.copy(alpha = 0.92f)
-            2 -> liveEmerald.copy(alpha = 0.88f)
-            1 -> lerp(primaryAccent, liveEmerald, (chargeBucketPct / 100f).coerceIn(0f, 1f)).copy(alpha = 0.65f)
-            else -> if (isExpressive) baseExpressiveBorder else baseGlassBorder
-        },
-        animationSpec = if (isReducedMotion) snap() else tween(110),
-        label = "validator_jaw_border",
-    )
 
     Column(
         modifier = modifier
@@ -1546,7 +1755,9 @@ internal fun OnboardingValidatorHousingBlock(
                 val p = controller.progress
                 val done = controller.validationTriggered || controller.isValidated
                 val chargeTremorFactor = if (!done && !isReducedMotion) {
-                    ((p - 0.22f) / 0.36f).coerceIn(0f, 1f)
+                    val base = ((p - 0.22f) / 0.36f).coerceIn(0f, 1f)
+                    val scaredFactor = ((controller.resistanceTension - 0.14f) / 0.86f).coerceIn(0f, 1f) * 1.15f
+                    maxOf(base, scaredFactor, if (controller.isStressed) 0.45f else 0f)
                 } else {
                     0f
                 }
@@ -1556,10 +1767,16 @@ internal fun OnboardingValidatorHousingBlock(
                 } else {
                     1f
                 }
-                translationX = jitterPx
+                translationX = jitterPx + controller.housingShakeX.value.dp.toPx()
                 translationY = controller.housingRecoilY.value.dp.toPx()
+                rotationZ = controller.housingTiltDeg.value
                 scaleX = controller.housingScale.value * magneticSwell
                 scaleY = controller.housingScale.value * magneticSwell
+            }
+            .pointerInput(controller.isActive, controller.isValidated, controller.validationTriggered) {
+                if (controller.isActive && !controller.isValidated && !controller.validationTriggered) {
+                    detectTapGestures(onTap = { controller.onHousingPoke() })
+                }
             },
     ) {
         val upperShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
@@ -1568,6 +1785,9 @@ internal fun OnboardingValidatorHousingBlock(
             modifier = Modifier
                 .fillMaxWidth()
                 .onSizeChanged { onUpperCasingHeightChanged(it.height) }
+                .onGloballyPositioned { coords ->
+                    controller.slotAnchorInRootState.value = coords.boundsInRoot()
+                }
                 .clip(upperShape)
                 .background(housingBg)
                 .drawWithCache {
@@ -1596,6 +1816,12 @@ internal fun OnboardingValidatorHousingBlock(
                     )
                     onDrawWithContent {
                         drawContent()
+                        if (controller.isBroken) {
+                            drawValidatorCrackAndScorch(
+                                isDarkSurface = isDarkSurface,
+                                isExpressive = isExpressive,
+                            )
+                        }
                         val p = controller.progress
                         val done = controller.validationTriggered || controller.isValidated
                         val led = resolveLedColor(p, done)
@@ -1603,7 +1829,7 @@ internal fun OnboardingValidatorHousingBlock(
                         drawPath(
                             path = borderPath,
                             brush = borderBrush,
-                            style = if (done || p >= 0.55f) activeStroke else restingStroke,
+                            style = if (done || p >= 0.55f || controller.isBroken) activeStroke else restingStroke,
                             colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
                                 color = borderCol,
                                 blendMode = androidx.compose.ui.graphics.BlendMode.Modulate,
@@ -1634,26 +1860,31 @@ internal fun OnboardingValidatorHousingBlock(
                                     val p = controller.progress
                                     val done = controller.validationTriggered || controller.isValidated
                                     val led = resolveLedColor(p, done)
+                                    val flicker = if (controller.isBroken) faultFlickerState.value else 1f
                                     val haloRadius = (12f + p * 3f).dp.toPx() * 0.5f
                                     val innerRadius = (haloRadius - 2.dp.toPx()).coerceAtLeast(2.dp.toPx())
                                     drawCircle(
-                                        color = led.copy(alpha = (0.26f + p * 0.34f).coerceIn(0f, 1f)),
+                                        color = led.copy(alpha = ((0.26f + p * 0.34f) * flicker).coerceIn(0f, 1f)),
                                         radius = haloRadius,
                                     )
                                     drawCircle(
-                                        color = led,
+                                        color = led.copy(alpha = flicker.coerceIn(0.25f, 1f)),
                                         radius = innerRadius,
                                     )
                                 },
                         )
                         Text(
-                            text = tr("OBLITERATRICE", "VALIDATOR"),
+                            text = if (isBroken) {
+                                tr("OBLIT3R@TRICE", "V@L1DAT0R")
+                            } else {
+                                tr("OBLITERATRICE", "VALIDATOR")
+                            },
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.1.sp,
                             ),
-                            color = TextSubtitle,
+                            color = if (isBroken) ValidatorBreakdownPalette.FaultCrimson else TextSubtitle,
                         )
                     }
 
@@ -1663,9 +1894,10 @@ internal fun OnboardingValidatorHousingBlock(
                         label = "validator_status_pill",
                     ) { stage ->
                         val activeColor = when (stage) {
+                            5, 4 -> ValidatorBreakdownPalette.FaultCrimson
                             3, 2 -> liveEmerald
                             1 -> lerp(primaryAccent, liveEmerald, (chargeBucketPct / 100f).coerceIn(0f, 1f))
-                            -1 -> Color(0xFFF5A524)
+                            -1, -2 -> ValidatorBreakdownPalette.WarnAmber
                             else -> primaryAccent
                         }
                         Box(
@@ -1678,9 +1910,12 @@ internal fun OnboardingValidatorHousingBlock(
                         ) {
                             Text(
                                 text = when (stage) {
+                                    5 -> tr("TIMBRO ROTTO", "JAMMED STAMP")
+                                    4 -> tr("GUASTA! X_X", "BROKEN! X_X")
                                     3 -> tr("BUON VIAGGIO", "HAVE A GOOD RIDE")
                                     2 -> tr("RILASCIA ORA!", "RELEASE NOW!")
                                     1 -> tr("CARICA $chargeBucketPct%", "CHARGING $chargeBucketPct%")
+                                    -2 -> tr("EHI! CALMA!", "EASY THERE!")
                                     -1 -> tr("VERSO L'ALTO ↑", "SLIDE UP ↑")
                                     else -> tr("IN ATTESA", "READY")
                                 },
@@ -1716,26 +1951,41 @@ internal fun OnboardingValidatorHousingBlock(
                                 val p = controller.progress
                                 val done = controller.validationTriggered || controller.isValidated
                                 val led = resolveLedColor(p, done)
-                                val fraction = if (done) 1f else (0.22f + p * 0.78f).coerceIn(0.22f, 1f)
-                                val beamW = size.width * fraction
                                 val beamH = (2.5f + p * 2f).dp.toPx().coerceAtMost(size.height)
-                                val left = (size.width - beamW) * 0.5f
                                 val top = (size.height - beamH) * 0.5f
                                 val cornerR = beamH * 0.5f
-                                withTransform({
-                                    translate(left = left, top = top)
-                                    scale(scaleX = fraction, scaleY = 1f, pivot = Offset.Zero)
-                                }) {
-                                    drawRoundRect(
-                                        brush = beamBrush,
-                                        topLeft = Offset.Zero,
-                                        size = androidx.compose.ui.geometry.Size(size.width, beamH),
-                                        cornerRadius = CornerRadius(cornerR, cornerR),
-                                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                                            color = lerp(led, Color.White, p * 0.25f),
-                                            blendMode = androidx.compose.ui.graphics.BlendMode.Modulate,
-                                        ),
-                                    )
+                                if (controller.isBroken) {
+                                    // Broken sputtering short-circuit segments instead of a smooth solid laser
+                                    val flicker = faultFlickerState.value
+                                    val segs = arrayOf(0.06f to 0.22f, 0.34f to 0.14f, 0.58f to 0.28f)
+                                    segs.forEachIndexed { idx, (startF, lenF) ->
+                                        val segAlpha = if (idx == 1) (1.2f - flicker).coerceIn(0.15f, 0.9f) else flicker
+                                        drawRoundRect(
+                                            color = led.copy(alpha = segAlpha * 0.85f),
+                                            topLeft = Offset(size.width * startF, top),
+                                            size = androidx.compose.ui.geometry.Size(size.width * lenF, beamH),
+                                            cornerRadius = CornerRadius(cornerR, cornerR),
+                                        )
+                                    }
+                                } else {
+                                    val fraction = if (done) 1f else (0.22f + p * 0.78f).coerceIn(0.22f, 1f)
+                                    val beamW = size.width * fraction
+                                    val left = (size.width - beamW) * 0.5f
+                                    withTransform({
+                                        translate(left = left, top = top)
+                                        scale(scaleX = fraction, scaleY = 1f, pivot = Offset.Zero)
+                                    }) {
+                                        drawRoundRect(
+                                            brush = beamBrush,
+                                            topLeft = Offset.Zero,
+                                            size = androidx.compose.ui.geometry.Size(size.width, beamH),
+                                            cornerRadius = CornerRadius(cornerR, cornerR),
+                                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                                                color = lerp(led, Color.White, p * 0.25f),
+                                                blendMode = androidx.compose.ui.graphics.BlendMode.Modulate,
+                                            ),
+                                        )
+                                    }
                                 }
                             }
                         },
@@ -1826,22 +2076,37 @@ internal fun OnboardingValidatorDragHint(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            val hintColor = when {
+                controller.isBroken -> ValidatorBreakdownPalette.FaultCrimson
+                controller.isStressed -> ValidatorBreakdownPalette.WarnAmber
+                else -> primaryAccent
+            }
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowUp,
                 contentDescription = null,
-                tint = primaryAccent,
+                tint = hintColor,
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                text = tr("Trascina il biglietto nella fessura", "Slide ticket up into the slot"),
+                text = when {
+                    controller.isBroken -> tr(
+                        "Ops, l'hai rotta! Trascina piano, timbra lo stesso",
+                        "Oops, you broke it! Slide gently, it still stamps",
+                    )
+                    controller.isStressed -> tr(
+                        "Attento, così la rompi… trascinalo su!",
+                        "Careful, you'll break it… slide it up!",
+                    )
+                    else -> tr("Trascina il biglietto nella fessura", "Slide ticket up into the slot")
+                },
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = primaryAccent,
+                color = hintColor,
                 textAlign = TextAlign.Center,
             )
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowUp,
                 contentDescription = null,
-                tint = primaryAccent,
+                tint = hintColor,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -1986,6 +2251,7 @@ internal fun OnboardingValidatorStage(
                     isCompact = false,
                     showInsertCue = true,
                     isValidated = controller.showStamp,
+                    isStampRuined = controller.isBroken,
                     enableTouchTilt = false,
                     insertProgressProvider = { controller.progress },
                     haptics = haptics,
@@ -2016,6 +2282,11 @@ internal fun OnboardingValidatorStage(
             controller = controller,
             isReducedMotion = isReducedMotion,
             modifier = Modifier.zIndex(4f),
+        )
+        OnboardingValidatorSmokeOverlay(
+            controller = controller,
+            isReducedMotion = isReducedMotion,
+            modifier = Modifier.zIndex(5f),
         )
     }
 }

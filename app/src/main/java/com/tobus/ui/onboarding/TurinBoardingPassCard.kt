@@ -385,6 +385,7 @@ internal fun TurinBoardingPassCard(
     isCompact: Boolean = false,
     showInsertCue: Boolean = false,
     isValidated: Boolean = false,
+    isStampRuined: Boolean = false,
     enableTouchTilt: Boolean = true,
     isTucked: Boolean = false,
     insertProgressProvider: () -> Float = { 0f },
@@ -651,23 +652,26 @@ internal fun TurinBoardingPassCard(
             if (isReducedMotion) {
                 stampProgress.snapTo(1f)
             } else {
-                shockwaveColor = liveEmerald
+                shockwaveColor = if (isStampRuined) ValidatorBreakdownPalette.RuinedInkDark else liveEmerald
                 stampProgress.snapTo(0f)
                 launch {
                     stampProgress.animateTo(
                         targetValue = 1f,
                         animationSpec = spring(
-                            dampingRatio = 0.40f,
-                            stiffness = 420f,
+                            dampingRatio = if (isStampRuined) 0.30f else 0.40f,
+                            stiffness = if (isStampRuined) 360f else 420f,
                         ),
                     )
                 }
                 launch {
-                    kickRotZ.snapTo(-4.8f)
-                    kickRotZ.animateTo(0f, spring(dampingRatio = 0.38f, stiffness = 360f))
+                    kickRotZ.snapTo(if (isStampRuined) -9.5f else -4.8f)
+                    kickRotZ.animateTo(
+                        targetValue = if (isStampRuined) -2.4f else 0f,
+                        animationSpec = spring(dampingRatio = if (isStampRuined) 0.30f else 0.38f, stiffness = 360f),
+                    )
                 }
                 launch {
-                    kickScale.snapTo(0.93f)
+                    kickScale.snapTo(if (isStampRuined) 0.89f else 0.93f)
                     kickScale.animateTo(1.045f, tween(90, easing = FastOutSlowInEasing))
                     kickScale.animateTo(1f, spring(dampingRatio = 0.46f, stiffness = 340f))
                 }
@@ -926,8 +930,16 @@ internal fun TurinBoardingPassCard(
             .shadow(
                 elevation = if (isExpressive && !isDarkSurface) 12.dp else 22.dp,
                 shape = ticketShape,
-                ambientColor = if (isValidated) liveEmerald.copy(alpha = 0.48f) else primaryAccent.copy(alpha = 0.36f),
-                spotColor = if (isValidated) liveEmerald.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.65f),
+                ambientColor = when {
+                    isValidated && isStampRuined -> ValidatorBreakdownPalette.RuinedInkDark.copy(alpha = 0.46f)
+                    isValidated -> liveEmerald.copy(alpha = 0.48f)
+                    else -> primaryAccent.copy(alpha = 0.36f)
+                },
+                spotColor = when {
+                    isValidated && isStampRuined -> ValidatorBreakdownPalette.FaultCrimson.copy(alpha = 0.50f)
+                    isValidated -> liveEmerald.copy(alpha = 0.55f)
+                    else -> Color.Black.copy(alpha = 0.65f)
+                },
             )
             .clip(ticketShape)
             .background(brush = ticketBgBrush)
@@ -937,7 +949,11 @@ internal fun TurinBoardingPassCard(
                 val glow1Radius = w * 0.68f
                 val glow2Radius = w * 0.56f
                 val glareRadius = w * 0.34f
-                val glowPrimary = if (isValidated) liveEmerald else primaryAccent
+                val glowPrimary = when {
+                    isValidated && isStampRuined -> ValidatorBreakdownPalette.RuinedInkDark
+                    isValidated -> liveEmerald
+                    else -> primaryAccent
+                }
                 val glow1Brush = Brush.radialGradient(
                     colors = listOf(glowPrimary, Color.Transparent),
                     center = Offset.Zero,
@@ -1024,11 +1040,12 @@ internal fun TurinBoardingPassCard(
                     width = if (isValidated) 1.85.dp.toPx() else 1.25.dp.toPx(),
                 )
                 val activeStroke = Stroke(width = 1.85.dp.toPx())
+                val stampRimAccent = if (isStampRuined) ValidatorBreakdownPalette.RuinedInkDark else liveEmerald
                 val validatedRimBrush = Brush.linearGradient(
                     colors = listOf(
-                        liveEmerald.copy(alpha = 0.95f),
-                        Color.White.copy(alpha = 0.72f),
-                        liveEmerald.copy(alpha = 0.82f),
+                        stampRimAccent.copy(alpha = 0.95f),
+                        Color.White.copy(alpha = if (isStampRuined) 0.48f else 0.72f),
+                        stampRimAccent.copy(alpha = 0.82f),
                     ),
                     start = Offset(-size.width * 0.35f, 0f),
                     end = Offset(size.width * 1.35f, size.height),
@@ -1105,6 +1122,7 @@ internal fun TurinBoardingPassCard(
                 isExpressive = isExpressive,
                 isDarkSurface = isDarkSurface,
                 isValidated = isValidated,
+                isStampRuined = isStampRuined,
                 isCompact = isCompact,
                 showInsertCue = showInsertCue,
                 isReducedMotion = isReducedMotion,
@@ -1161,6 +1179,7 @@ private fun BoxScope.TurinTicketFrontFace(
     isExpressive: Boolean,
     isDarkSurface: Boolean,
     isValidated: Boolean,
+    isStampRuined: Boolean,
     isCompact: Boolean,
     showInsertCue: Boolean,
     isReducedMotion: Boolean,
@@ -1484,6 +1503,7 @@ private fun BoxScope.TurinTicketFrontFace(
             }
 
             val cueActive = showInsertCue && !isValidated && !isReducedMotion
+            val stubValidatedAccent = if (isStampRuined) ValidatorBreakdownPalette.RuinedInkDark else liveEmerald
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1491,7 +1511,7 @@ private fun BoxScope.TurinTicketFrontFace(
                     .graphicsLayer { alpha = if (cueActive) insertPulseState.value else 1f }
                     .background(
                         color = when {
-                            isValidated -> liveEmerald.copy(alpha = 0.18f)
+                            isValidated -> stubValidatedAccent.copy(alpha = 0.18f)
                             showInsertCue -> primaryAccent.copy(alpha = 0.20f)
                             isExpressive -> colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
                             else -> Color.White.copy(alpha = 0.07f)
@@ -1501,7 +1521,7 @@ private fun BoxScope.TurinTicketFrontFace(
                     .border(
                         width = 1.dp,
                         color = when {
-                            isValidated -> liveEmerald.copy(alpha = 0.58f)
+                            isValidated -> stubValidatedAccent.copy(alpha = 0.58f)
                             showInsertCue -> primaryAccent.copy(alpha = 0.54f)
                             else -> Color.Transparent
                         },
@@ -1511,6 +1531,7 @@ private fun BoxScope.TurinTicketFrontFace(
             ) {
                 Text(
                     text = when {
+                        isValidated && isStampRuined -> tr("TIMBRATO?", "STAMPED?")
                         isValidated -> tr("TIMBRATO", "STAMPED")
                         showInsertCue -> tr("▲ INSERISCI", "▲ INSERT")
                         else -> "ToBus v${BuildConfig.VERSION_NAME}"
@@ -1521,7 +1542,7 @@ private fun BoxScope.TurinTicketFrontFace(
                         letterSpacing = 0.7.sp,
                     ),
                     color = when {
-                        isValidated -> liveEmerald
+                        isValidated -> stubValidatedAccent
                         showInsertCue -> primaryAccent
                         else -> ticketTextSecondary
                     },
@@ -1534,67 +1555,78 @@ private fun BoxScope.TurinTicketFrontFace(
 
     // ── ANIMATED HIGH-IMPACT INK VALIDATION STAMP SEAL ──
     if (showStampOverlay) {
-        val sealBg = when {
-            isExpressive && !isDarkSurface -> Color(0xF0EAFBF3)
-            else -> Color(0xE60B1D17)
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = if (isCompact) 48.dp else 54.dp)
-                .graphicsLayer {
-                    val p = stampProgressProvider()
-                    val stampScale = (2.35f - (1.35f * p)).coerceAtLeast(0.88f)
-                    alpha = (p * 1.4f).coerceIn(0f, 1f)
-                    scaleX = stampScale
-                    scaleY = stampScale
-                    rotationZ = -7f + (1f - p) * 12f
+        if (isStampRuined) {
+            RuinedValidationStampSeal(
+                isExpressive = isExpressive,
+                isDarkSurface = isDarkSurface,
+                isCompact = isCompact,
+                formattedTime = formattedTime,
+                stampProgressProvider = stampProgressProvider,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        } else {
+            val sealBg = when {
+                isExpressive && !isDarkSurface -> Color(0xF0EAFBF3)
+                else -> Color(0xE60B1D17)
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isCompact) 48.dp else 54.dp)
+                    .graphicsLayer {
+                        val p = stampProgressProvider()
+                        val stampScale = (2.35f - (1.35f * p)).coerceAtLeast(0.88f)
+                        alpha = (p * 1.4f).coerceIn(0f, 1f)
+                        scaleX = stampScale
+                        scaleY = stampScale
+                        rotationZ = -7f + (1f - p) * 12f
+                    }
+                    .background(
+                        color = sealBg,
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .background(
+                        color = liveEmerald.copy(alpha = if (isExpressive && !isDarkSurface) 0.16f else 0.18f),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .border(
+                        width = 2.2.dp,
+                        color = liveEmerald.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    .padding(3.dp)
+                    .border(
+                        width = 1.dp,
+                        color = liveEmerald.copy(alpha = 0.62f),
+                        shape = RoundedCornerShape(9.dp),
+                    )
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = tr("★ CONVALIDATO ★", "★ VALIDATED ★"),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.1.sp,
+                            fontSize = 10.sp,
+                        ),
+                        color = liveEmerald,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "TORINO · $formattedTime",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.8.sp,
+                        ),
+                        color = liveEmerald.copy(alpha = 0.94f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                .background(
-                    color = sealBg,
-                    shape = RoundedCornerShape(12.dp),
-                )
-                .background(
-                    color = liveEmerald.copy(alpha = if (isExpressive && !isDarkSurface) 0.16f else 0.18f),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                .border(
-                    width = 2.2.dp,
-                    color = liveEmerald.copy(alpha = 0.96f),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                .padding(3.dp)
-                .border(
-                    width = 1.dp,
-                    color = liveEmerald.copy(alpha = 0.62f),
-                    shape = RoundedCornerShape(9.dp),
-                )
-                .padding(horizontal = 12.dp, vertical = 5.dp),
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = tr("★ CONVALIDATO ★", "★ VALIDATED ★"),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.1.sp,
-                        fontSize = 10.sp,
-                    ),
-                    color = liveEmerald,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "TORINO · $formattedTime",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
-                        letterSpacing = 0.8.sp,
-                    ),
-                    color = liveEmerald.copy(alpha = 0.94f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

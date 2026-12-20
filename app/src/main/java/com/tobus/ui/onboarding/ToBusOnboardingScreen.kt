@@ -83,6 +83,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -203,7 +206,12 @@ internal fun ToBusOnboardingScreen(
     LaunchedEffect(isValidated, isReducedMotion) {
         if (isValidated) {
             onMarkOnboardingCompleted()
-            delay(if (isReducedMotion) 240L else 950L)
+            val delayMs = when {
+                isReducedMotion -> 240L
+                validatorController.isBroken -> 2_100L
+                else -> 1_250L
+            }
+            delay(delayMs)
             dispatchFinish()
         }
     }
@@ -219,9 +227,14 @@ internal fun ToBusOnboardingScreen(
         }
     }
 
+    var rootOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                rootOriginInWindow = coords.positionInRoot()
+            }
             .background(rootBackground),
     ) {
         // Touch blocker behind onboarding so stray taps/drags never bleed into MapView underneath
@@ -347,6 +360,7 @@ internal fun ToBusOnboardingScreen(
                                     effectiveMapIsDark = effectiveMapIsDark,
                                     showInlineStopDemo = false,
                                     isValidated = isValidated,
+                                    isValidatorBroken = validatorController.isBroken,
                                     haptics = haptics,
                                     isReducedMotion = isReducedMotion,
                                     onFeatureCardPulse = { accent ->
@@ -367,6 +381,7 @@ internal fun ToBusOnboardingScreen(
                             OnboardingPrimaryCtaBar(
                                 currentStep = currentStep,
                                 isValidated = isValidated,
+                                isValidatorBroken = validatorController.isBroken,
                                 hasFavorites = uiState.favoriteLines.isNotEmpty(),
                                 onPrimaryClick = {
                                     if (currentStep < TOTAL_ONBOARDING_STEPS - 1) {
@@ -470,6 +485,7 @@ internal fun ToBusOnboardingScreen(
                                 effectiveMapIsDark = effectiveMapIsDark,
                                 showInlineStopDemo = false,
                                 isValidated = isValidated,
+                                isValidatorBroken = validatorController.isBroken,
                                 haptics = haptics,
                                 isReducedMotion = isReducedMotion,
                                 onFeatureCardPulse = { accent ->
@@ -492,6 +508,7 @@ internal fun ToBusOnboardingScreen(
                             OnboardingPrimaryCtaBar(
                                 currentStep = currentStep,
                                 isValidated = isValidated,
+                                isValidatorBroken = validatorController.isBroken,
                                 hasFavorites = uiState.favoriteLines.isNotEmpty(),
                                 onPrimaryClick = {
                                     if (currentStep < TOTAL_ONBOARDING_STEPS - 1) {
@@ -559,6 +576,15 @@ internal fun ToBusOnboardingScreen(
                 }
             }
         }
+
+        // Unclipped root-level smoke & electrical spark layer so plumes rise cleanly past the scroll edge
+        OnboardingValidatorSmokeOverlay(
+            controller = validatorController,
+            isReducedMotion = isReducedMotion,
+            isValidatorStep = currentStep == 5,
+            rootOriginProvider = { rootOriginInWindow },
+            modifier = Modifier.zIndex(10f),
+        )
     }
 }
 
@@ -571,6 +597,7 @@ private fun OnboardingStepAnimatedBody(
     effectiveMapIsDark: Boolean,
     showInlineStopDemo: Boolean,
     isValidated: Boolean,
+    isValidatorBroken: Boolean = false,
     haptics: OnboardingHaptics,
     isReducedMotion: Boolean,
     onFeatureCardPulse: (Color) -> Unit,
@@ -656,10 +683,17 @@ private fun OnboardingStepAnimatedBody(
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = if (isValidated) {
-                                tr("Biglietto convalidato!", "Pass validated!")
-                            } else {
-                                tr("Tutto pronto per partire", "Ready to depart")
+                            text = when {
+                                isValidated && isValidatorBroken -> tr(
+                                    "Convalidato… più o meno!",
+                                    "Validated… sort of!",
+                                )
+                                isValidated -> tr("Biglietto convalidato!", "Pass validated!")
+                                isValidatorBroken -> tr(
+                                    "Ops, l'obliteratrice fuma!",
+                                    "Oops, the validator is smoking!",
+                                )
+                                else -> tr("Tutto pronto per partire", "Ready to depart")
                             },
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontWeight = FontWeight.Black,
@@ -668,13 +702,20 @@ private fun OnboardingStepAnimatedBody(
                             color = TextHero,
                         )
                         Text(
-                            text = if (isValidated) {
-                                tr(
+                            text = when {
+                                isValidated && isValidatorBroken -> tr(
+                                    "Un po' storto ma vale lo stesso! Ti portiamo subito sulla mappa live di Torino…",
+                                    "A bit crooked, still counts! Taking you straight to the live Turin map…",
+                                )
+                                isValidated -> tr(
                                     "Benvenuto a bordo. Ti portiamo subito sulla mappa live di Torino…",
                                     "Welcome aboard. Taking you straight to the live Turin map…",
                                 )
-                            } else {
-                                tr(
+                                isValidatorBroken -> tr(
+                                    "Tranquillo, funziona comunque (solo un po' storta). Trascina il pass o tocca il pulsante.",
+                                    "No worries, it still works (just a bit crooked). Slide the pass or tap the button.",
+                                )
+                                else -> tr(
                                     "Trascina il pass nella fessura oppure tocca il pulsante per aprire subito la mappa.",
                                     "Slide your pass into the slot or tap the button to open the map right away.",
                                 )
@@ -903,6 +944,7 @@ private fun OnboardingTopBar(
 private fun OnboardingPrimaryCtaBar(
     currentStep: Int,
     isValidated: Boolean,
+    isValidatorBroken: Boolean = false,
     hasFavorites: Boolean,
     onPrimaryClick: () -> Unit,
 ) {
@@ -915,6 +957,7 @@ private fun OnboardingPrimaryCtaBar(
     val pressed by interaction.collectIsPressedAsState()
 
     val label = when {
+        isValidated && isValidatorBroken -> tr("Convalidato? · Si parte!", "Validated? · Let's ride!")
         isValidated -> tr("Convalidato · Buon viaggio!", "Validated · Enjoy your ride!")
         currentStep == 0 -> tr("Prendi il biglietto", "Take your pass")
         currentStep in 1..3 -> tr("Continua", "Continue")
@@ -938,12 +981,13 @@ private fun OnboardingPrimaryCtaBar(
         label = "onboarding_cta_corner",
     )
     val shape = RoundedCornerShape(if (isExpressive) expressiveCorner else 999.dp)
-    val activeFill = if (isValidated) liveEmerald else primaryAccent
+    val validatedFill = if (isValidatorBroken) ValidatorBreakdownPalette.RuinedInkDark else liveEmerald
+    val activeFill = if (isValidated) validatedFill else primaryAccent
 
     val surfaceModifier = if (isExpressive) {
         Modifier
             .clip(shape)
-            .background(if (isValidated) liveEmerald else colorScheme.primary, shape)
+            .background(if (isValidated) validatedFill else colorScheme.primary, shape)
     } else {
         Modifier
             .clip(shape)
@@ -1215,6 +1259,7 @@ private fun OnboardingContinuousHeroStage(
                         isCompact = false,
                         showInsertCue = isValidatorStep,
                         isValidated = validatorController.showStamp || isValidated,
+                        isStampRuined = validatorController.isBroken,
                         enableTouchTilt = isPassFocused,
                         isTucked = !isCenteredCard,
                         insertProgressProvider = { if (isValidatorStep) validatorController.progress else 0f },

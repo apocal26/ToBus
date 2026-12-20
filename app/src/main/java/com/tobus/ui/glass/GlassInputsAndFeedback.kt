@@ -723,6 +723,8 @@ enum class LightHapticKind {
     SHEET_OPEN,
     /** Soft settle click when collapsing a popup or snapping a sheet closed. */
     SHEET_CLOSE,
+    /** Crisp, understated two-note brass lever pulse when tapping a tram miniature. */
+    TRAM_BELL,
     /** Distinct double-pulse feedback when an action reports unavailable GPS or an alert notice. */
     ALERT_NOTICE,
 }
@@ -930,6 +932,10 @@ private object ToBusHapticSynthesizer {
             }
             LightHapticKind.SHEET_OPEN -> comp.addPrimitive(lowTick, 0.44f)
             LightHapticKind.SHEET_CLOSE -> comp.addPrimitive(lowTick, 0.28f)
+            LightHapticKind.TRAM_BELL -> {
+                comp.addPrimitive(tick, 0.46f)
+                comp.addPrimitive(tick, 0.32f, 74)
+            }
             LightHapticKind.ALERT_NOTICE -> {
                 comp.addPrimitive(click, 0.74f)
                 comp.addPrimitive(click, 0.54f, 48)
@@ -961,6 +967,7 @@ private object ToBusHapticSynthesizer {
             LightHapticKind.SUCCESS -> wave(longArrayOf(0L, 8L, 24L, 14L), intArrayOf(0, 70, 0, 138))
             LightHapticKind.SHEET_OPEN -> oneShot(9L, 58)
             LightHapticKind.SHEET_CLOSE -> oneShot(6L, 36)
+            LightHapticKind.TRAM_BELL -> wave(longArrayOf(0L, 6L, 74L, 5L), intArrayOf(0, 74, 0, 50))
             LightHapticKind.ALERT_NOTICE -> wave(longArrayOf(0L, 14L, 46L, 12L), intArrayOf(0, 138, 0, 96))
         }
     }
@@ -998,6 +1005,11 @@ private object ToBusHapticSynthesizer {
             HapticFeedbackConstants.GESTURE_START
         } else {
             HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        LightHapticKind.TRAM_BELL -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.SEGMENT_TICK
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
         }
         LightHapticKind.ALERT_NOTICE -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             HapticFeedbackConstants.REJECT

@@ -148,6 +148,9 @@ fun DynamicIslandMorphContainer(
     hideShellWhenCollapsed: Boolean = false,
     animateInitialExpand: Boolean = false,
     allowEndEdgeDismiss: Boolean = false,
+    expandedSurfaceTopOverride: Color? = null,
+    expandedSurfaceBottomOverride: Color? = null,
+    expandedBorderOverride: Color? = null,
     onSwipeDismiss: (() -> Unit)? = null,
     dockContent: (@Composable (isInteractive: Boolean) -> Unit)? = null,
     expandedContent: @Composable () -> Unit,
@@ -476,6 +479,7 @@ fun DynamicIslandMorphContainer(
 
         val surfaceTopColorState = animateColorAsState(
             targetValue = when {
+                useInspectorChrome && expandedSurfaceTopOverride != null -> expandedSurfaceTopOverride
                 isExpressive && useInspectorChrome -> expressiveInspectorChrome.containerColor
                 isExpressive -> expressiveDockChrome.containerColor
                 useInspectorChrome && isLightBasemap -> OverlayCardLightTop
@@ -488,6 +492,7 @@ fun DynamicIslandMorphContainer(
         )
         val surfaceBottomColorState = animateColorAsState(
             targetValue = when {
+                useInspectorChrome && expandedSurfaceBottomOverride != null -> expandedSurfaceBottomOverride
                 isExpressive && useInspectorChrome -> expressiveInspectorChrome.containerColor
                 isExpressive -> expressiveDockChrome.containerColor
                 isExpanded && isLightBasemap -> OverlayCardLightBottom
@@ -499,10 +504,10 @@ fun DynamicIslandMorphContainer(
             label = "island_surface_bottom",
         )
         val expressiveBorderColorState = animateColorAsState(
-            targetValue = if (useInspectorChrome) {
-                expressiveInspectorChrome.borderColor
-            } else {
-                expressiveDockChrome.borderColor
+            targetValue = when {
+                useInspectorChrome && expandedBorderOverride != null -> expandedBorderOverride
+                useInspectorChrome -> expressiveInspectorChrome.borderColor
+                else -> expressiveDockChrome.borderColor
             },
             animationSpec = colorAnimSpec,
             label = "island_expressive_border",
@@ -530,14 +535,18 @@ fun DynamicIslandMorphContainer(
             label = "island_sheen_alpha",
         )
         val rimTopColorState = animateColorAsState(
-            targetValue = Color.White.copy(
-                alpha = if (isExpanded) (if (isLightBasemap) 0.66f else 0.56f) else 0.45f,
-            ),
+            targetValue = when {
+                useInspectorChrome && expandedBorderOverride != null -> expandedBorderOverride
+                else -> Color.White.copy(
+                    alpha = if (isExpanded) (if (isLightBasemap) 0.66f else 0.56f) else 0.45f,
+                )
+            },
             animationSpec = colorAnimSpec,
             label = "island_rim_top",
         )
         val rimMidColorState = animateColorAsState(
             targetValue = when {
+                isExpanded && expandedBorderOverride != null -> expandedBorderOverride.copy(alpha = 0.72f)
                 isExpanded && accentTint != null -> accentTint.copy(alpha = 0.44f)
                 else -> Color.White.copy(alpha = if (isExpanded) 0.18f else 0.16f)
             },
@@ -545,9 +554,12 @@ fun DynamicIslandMorphContainer(
             label = "island_rim_mid",
         )
         val rimBottomColorState = animateColorAsState(
-            targetValue = Color.White.copy(
-                alpha = if (isExpanded) (if (isLightBasemap) 0.24f else 0.28f) else 0.25f,
-            ),
+            targetValue = when {
+                isExpanded && expandedBorderOverride != null -> expandedBorderOverride.copy(alpha = 0.55f)
+                else -> Color.White.copy(
+                    alpha = if (isExpanded) (if (isLightBasemap) 0.24f else 0.28f) else 0.25f,
+                )
+            },
             animationSpec = colorAnimSpec,
             label = "island_rim_bottom",
         )
@@ -1073,14 +1085,15 @@ fun DynamicIslandMorphContainer(
                                                 label = "island_expressive_handle_width",
                                             )
                                             val expressiveHandleColor by animateColorAsState(
-                                                targetValue = if (accentTint != null) {
-                                                    lerp(
+                                                targetValue = when {
+                                                    expandedBorderOverride != null && isExpanded ->
+                                                        expandedBorderOverride.copy(alpha = if (isDraggingHandle) 0.92f else 0.56f)
+                                                    accentTint != null -> lerp(
                                                         colorScheme.onSurfaceVariant,
                                                         sheenTintColorState.value,
                                                         if (isDraggingHandle) 0.72f else 0.58f,
                                                     ).copy(alpha = if (isDraggingHandle) 0.92f else 0.72f)
-                                                } else {
-                                                    colorScheme.onSurfaceVariant.copy(
+                                                    else -> colorScheme.onSurfaceVariant.copy(
                                                         alpha = if (isDraggingHandle) 0.66f else 0.42f,
                                                     )
                                                 },
@@ -1097,6 +1110,8 @@ fun DynamicIslandMorphContainer(
                                             )
                                             val glassHandleColor by animateColorAsState(
                                                 targetValue = when {
+                                                    expandedBorderOverride != null && isExpanded ->
+                                                        expandedBorderOverride.copy(alpha = if (isDraggingHandle) 0.90f else 0.56f)
                                                     isDraggingHandle -> Color.White.copy(alpha = 0.78f)
                                                     isLightBasemap -> Color.White.copy(alpha = 0.46f)
                                                     else -> Color.White.copy(alpha = 0.34f)

@@ -827,6 +827,7 @@ class GttFleetAnalyzerTest {
         assertEquals(ToBusIcons.Subway, ToBusIcons.vehicleForLine("METRO"))
 
         assertTrue(GttFleetAnalyzer.isTramFleetNumber("2815"))
+        assertTrue(GttFleetAnalyzer.isTramFleetNumber("2902"))
         assertTrue(GttFleetAnalyzer.isTramFleetNumber("5012"))
         assertTrue(GttFleetAnalyzer.isTramFleetNumber("6033"))
         assertTrue(GttFleetAnalyzer.isTramFleetNumber("8040"))
@@ -840,6 +841,48 @@ class GttFleetAnalyzerTest {
         val busOnLine12 = sampleBus("2415", 45.063, 7.677, 1_700_000_000L).copy(lineCode = "12")
         assertFalse(busOnLine12.isTram())
         assertEquals(ToBusIcons.DirectionsBus, ToBusIcons.forVehicle(busOnLine12))
+
+        // 2800 1st subseries (1958-1960)
+        val historic2815 = GttFleetAnalyzer.resolveHistoricTramInfo("13", "2815")
+        assertNotNull(historic2815)
+        assertEquals("58-60", historic2815!!.stampText)
+        assertTrue(historic2815.detailText.contains("1958–1960"))
+
+        // Specific restored cars 2847 and 2848
+        val historic2847 = GttFleetAnalyzer.resolveHistoricTramInfo("7", "2847")
+        assertEquals("1960", historic2847?.stampText)
+        assertTrue(historic2847!!.detailText.contains("2847"))
+
+        val historic2848 = GttFleetAnalyzer.resolveHistoricTramInfo("7", "2848")
+        assertEquals("1959", historic2848?.stampText)
+        assertTrue(historic2848!!.detailText.contains("Moncenisio"))
+
+        // 2800 2nd subseries (1982-1983, NOT 1958!) up to 2902
+        val historic2875 = GttFleetAnalyzer.resolveHistoricTramInfo("15", "2875")
+        assertEquals("82-83", historic2875?.stampText)
+        assertFalse(historic2875!!.detailText.contains("1958"))
+        val historic2902 = GttFleetAnalyzer.resolveHistoricTramInfo("3", "2902")
+        assertEquals("82-83", historic2902?.stampText)
+
+        // Generic Line 7 uses 2011 launch year (not 1958)
+        val historicLine7 = GttFleetAnalyzer.resolveHistoricTramInfo("7", "5012")
+        assertNotNull(historicLine7)
+        assertEquals("2011", historicLine7!!.stampText)
+        assertTrue(historicLine7.detailText.contains("2011"))
+
+        // Verified ATTS/GTT single cars on tramway lines vs bus-line collision guards
+        assertEquals("1911", GttFleetAnalyzer.resolveHistoricTramInfo("7", "116")?.stampText)
+        assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("58", "116"))
+        assertEquals("1933", GttFleetAnalyzer.resolveHistoricTramInfo("7", "2592")?.stampText)
+        assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("12", "2592"))
+        assertEquals("1949", GttFleetAnalyzer.resolveHistoricTramInfo("7", "3104")?.stampText)
+        assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("18", "3104"))
+        assertEquals("1950s", GttFleetAnalyzer.resolveHistoricTramInfo("7", "3203")?.stampText)
+        assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("18", "3203"))
+
+        assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("4", "6021"))
+        assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("15", "8040"))
+        assertNull(GttFleetAnalyzer.resolveHistoricTramInfo("12", "2415"))
     }
 
     @Test

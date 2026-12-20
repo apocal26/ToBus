@@ -345,6 +345,7 @@ internal fun DebugTestsTab(
     onReconnectMqtt: () -> Unit,
     onToggleSimulatedOutage: () -> Unit,
     onToggleSimulatedCrowding: () -> Unit = {},
+    onPreviewHistoricTram: () -> Unit = {},
     onResetTrackers: () -> Unit,
     onDiagnoseRouteFetch: () -> Unit,
     onRunLineNormalizationAudit: () -> Unit,
@@ -474,6 +475,15 @@ internal fun DebugTestsTab(
             enabled = !isRunningAction,
             testTag = "debug_toggle_simulated_crowding",
             onClick = onToggleSimulatedCrowding,
+        )
+        DebugActionButton(
+            title = "Anteprima tram storico (vintage)",
+            subtitle = "Apre una scheda di prova per serie 2800 e Linea 7 con campanello e livrea retrò",
+            icon = ToBusIcons.Tram,
+            accent = amberInk,
+            enabled = !isRunningAction,
+            testTag = "debug_preview_historic_tram",
+            onClick = onPreviewHistoricTram,
         )
         DebugActionButton(
             title = "Azzera impronte avvisi già visti",

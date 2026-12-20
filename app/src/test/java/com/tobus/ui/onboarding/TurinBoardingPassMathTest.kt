@@ -35,4 +35,40 @@ class TurinBoardingPassMathTest {
         assertTrue(abs(computeTicketParallaxX(179.9f, isBackFace = true)) < 0.05f)
         assertTrue(abs(computeTicketParallaxX(180.1f, isBackFace = true)) < 0.05f)
     }
+
+    @Test
+    fun computeValidatorStressStep_breaksOnceAtThresholdAndClamps() {
+        var abuse = 0
+        var brokenEvents = 0
+        repeat(4) {
+            val (next, justBroke) = computeValidatorStressStep(abuse, 1)
+            abuse = next
+            if (justBroke) brokenEvents += 1
+        }
+        assertEquals(4, abuse)
+        assertEquals(0, brokenEvents)
+
+        val (atBreak, brokeNow) = computeValidatorStressStep(abuse, 1)
+        assertEquals(VALIDATOR_ABUSE_BREAK_THRESHOLD, atBreak)
+        assertTrue(brokeNow)
+
+        val (afterBreak, brokeAgain) = computeValidatorStressStep(atBreak, 2)
+        assertEquals(VALIDATOR_ABUSE_BREAK_THRESHOLD, afterBreak)
+        assertTrue(!brokeAgain)
+    }
+
+    @Test
+    fun computeValidatorStressStep_hardYankBreaksFasterAndIgnoresNegativeDelta() {
+        val (clampedZero, brokeNeg) = computeValidatorStressStep(0, -3)
+        assertEquals(0, clampedZero)
+        assertTrue(!brokeNeg)
+
+        val (step1, broke1) = computeValidatorStressStep(0, 2)
+        val (step2, broke2) = computeValidatorStressStep(step1, 2)
+        val (step3, broke3) = computeValidatorStressStep(step2, 2)
+        assertEquals(4, step2)
+        assertTrue(!broke1 && !broke2)
+        assertEquals(VALIDATOR_ABUSE_BREAK_THRESHOLD, step3)
+        assertTrue(broke3)
+    }
 }

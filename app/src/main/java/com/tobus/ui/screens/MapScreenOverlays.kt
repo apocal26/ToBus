@@ -533,12 +533,43 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
     val wideTimetableHeight = (maxViewportHeight - 208.dp).coerceIn(300.dp, 540.dp)
     val wideExpandedMaxWidth = if (wideRenderedTarget is MapInspectorTarget.StopTimetable) 440.dp else 408.dp
 
+    val isWideHistoricBus = remember(wideRenderedTarget) {
+        val busTarget = wideRenderedTarget as? MapInspectorTarget.Bus ?: return@remember false
+        com.tobus.data.model.GttFleetAnalyzer.resolveHistoricTramInfo(
+            busTarget.vehicle.lineCode,
+            busTarget.vehicle.label,
+        ) != null
+    }
+    val isWideLightHistoric = isWideHistoricBus &&
+        ToBusThemeTokens.isExpressive &&
+        !ToBusThemeTokens.isDarkSurface
+    val effectiveWideAccent = if (isWideHistoricBus) {
+        if (isWideLightHistoric) HistoricTramPalette.LightBorderGold else HistoricTramPalette.AntiqueGold
+    } else {
+        wideAccent
+    }
+
     DynamicIslandMorphContainer(
         isExpanded = isWideExpanded,
         keepExpandedContentMounted = true,
-        accentTint = wideAccent,
+        accentTint = effectiveWideAccent,
         isLightBasemap = isLightBasemap,
         maxAvailableHeight = maxViewportHeight,
+        expandedSurfaceTopOverride = when {
+            !isWideHistoricBus -> null
+            isWideLightHistoric -> HistoricTramPalette.LightParchmentTop
+            else -> HistoricTramPalette.BurgundyTop
+        },
+        expandedSurfaceBottomOverride = when {
+            !isWideHistoricBus -> null
+            isWideLightHistoric -> HistoricTramPalette.LightParchmentBottom
+            else -> HistoricTramPalette.BurgundyBottom
+        },
+        expandedBorderOverride = when {
+            !isWideHistoricBus -> null
+            isWideLightHistoric -> HistoricTramPalette.LightBorderGold.copy(alpha = 0.72f)
+            else -> HistoricTramPalette.AntiqueGold.copy(alpha = 0.80f)
+        },
         onCollapseSettled = {
             if (wideInspectorTarget is MapInspectorTarget.None) {
                 wideRenderedTarget = MapInspectorTarget.None

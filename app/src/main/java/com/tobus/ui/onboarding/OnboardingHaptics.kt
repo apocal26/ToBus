@@ -780,6 +780,165 @@ internal class OnboardingHaptics(
         }
     }
 
+    /**
+     * Annoyed mechanical rattle when the user pokes or repeatedly teases the obliteratrice casing.
+     * Escalates in grit and weight as [stressRatio] climbs toward breaking point.
+     */
+    fun playValidatorPoke(stressRatio: Float) {
+        val s = stressRatio.coerceIn(0f, 1f)
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.REJECT
+        } else {
+            HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        val amp = (125 + s * 115f).toInt().coerceIn(125, 245)
+        playPattern(
+            fallbackViewConstant = fallbackConst,
+            fallbackTimings = longArrayOf(0L, 14L, 18L, 16L + (s * 12f).toLong()),
+            fallbackAmplitudes = intArrayOf(0, (amp * 0.75f).toInt(), 0, amp),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+            val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_THUD)
+            if (!hasPrimitive(vib, lowTick) && !hasPrimitive(vib, tick) && !hasPrimitive(vib, click)) {
+                return@playPattern null
+            }
+            val comp = VibrationEffect.startComposition()
+            val lead = when {
+                hasPrimitive(vib, click) -> click
+                hasPrimitive(vib, tick) -> tick
+                else -> lowTick
+            }
+            comp.addPrimitive(lead, (0.55f + s * 0.35f).coerceIn(0.55f, 0.90f))
+            val tail = when {
+                s >= 0.55f && hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                    VibrationEffect.Composition.PRIMITIVE_THUD
+                hasPrimitive(vib, lowTick) -> lowTick
+                else -> lead
+            }
+            comp.addPrimitive(tail, (0.62f + s * 0.38f).coerceIn(0.62f, 1.0f), 18)
+            comp.compose()
+        }
+    }
+
+    /**
+     * Dramatic, unmistakable mechanical breakdown sequence when the user abuses the obliteratrice:
+     * 1. Rapid gear-jam grinding stutter
+     * 2. Double full-power solenoid misfire THUD
+     * 3. Erratic electrical short-circuit crackle
+     * 4. Dying power-down spring recoil groan
+     */
+    fun playValidatorBreakdown() {
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.REJECT
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+        playPattern(
+            fallbackViewConstant = fallbackConst,
+            fallbackTimings = longArrayOf(
+                0L, 18L, 14L, 22L, 14L, 28L, 18L,
+                88L, 38L, 96L, 24L,
+                22L, 18L, 26L, 22L, 18L, 28L, 16L, 38L, 48L, 52L,
+            ),
+            fallbackAmplitudes = intArrayOf(
+                0, 210, 0, 240, 0, 255, 0,
+                255, 0, 255, 0,
+                220, 0, 195, 0, 240, 0, 155, 0, 120, 80,
+            ),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val hasClick = hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_CLICK)
+            val hasTick = hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_TICK)
+            val hasLowTick = hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+            val hasQuickFall = hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_QUICK_FALL)
+            val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_THUD)
+            if (!hasClick && !hasTick && !hasLowTick && !hasThud) return@playPattern null
+
+            val c = if (hasClick) VibrationEffect.Composition.PRIMITIVE_CLICK else VibrationEffect.Composition.PRIMITIVE_TICK
+            val t = if (hasTick) VibrationEffect.Composition.PRIMITIVE_TICK else c
+            val lt = if (hasLowTick) VibrationEffect.Composition.PRIMITIVE_LOW_TICK else t
+            val heavy = if (hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibrationEffect.Composition.PRIMITIVE_THUD
+            } else {
+                c
+            }
+
+            val comp = VibrationEffect.startComposition()
+            // 1. Gear jam crunch stutter
+            comp.addPrimitive(c, 0.85f)
+            comp.addPrimitive(lt, 0.92f, 16)
+            comp.addPrimitive(c, 1.0f, 16)
+            // 2. Massive double solenoid failure slam
+            comp.addPrimitive(heavy, 1.0f, 24)
+            comp.addPrimitive(heavy, 1.0f, 52)
+            // 3. Electrical short-circuit sparks & loose rattling screw
+            comp.addPrimitive(t, 0.90f, 28)
+            comp.addPrimitive(c, 0.96f, 18)
+            comp.addPrimitive(t, 0.72f, 26)
+            comp.addPrimitive(lt, 0.78f, 22)
+            // 4. Power-down spring groan & settle clunk
+            if (hasQuickFall) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.92f, 44)
+            } else {
+                comp.addPrimitive(heavy, 0.65f, 44)
+            }
+            comp.addPrimitive(lt, 0.42f, 64)
+            comp.compose()
+        }
+    }
+
+    /**
+     * Botched mechanical punch when validating on an already-broken obliteratrice:
+     * heavy crooked slam, brief spark sputter, dull dying thud.
+     */
+    fun playBrokenValidatorStamp() {
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.REJECT
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+        playPattern(
+            fallbackViewConstant = fallbackConst,
+            fallbackTimings = longArrayOf(0L, 26L, 24L, 64L, 26L, 20L, 22L, 36L, 40L, 24L),
+            fallbackAmplitudes = intArrayOf(0, 210, 0, 255, 0, 170, 0, 220, 0, 125),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val hasClick = hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_CLICK)
+            val hasTick = hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_TICK)
+            val hasLowTick = hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
+            val hasQuickFall = hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_QUICK_FALL)
+            val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_THUD)
+            if (!hasClick && !hasTick && !hasLowTick && !hasThud) return@playPattern null
+
+            val c = if (hasClick) VibrationEffect.Composition.PRIMITIVE_CLICK else VibrationEffect.Composition.PRIMITIVE_TICK
+            val t = if (hasTick) VibrationEffect.Composition.PRIMITIVE_TICK else c
+            val lt = if (hasLowTick) VibrationEffect.Composition.PRIMITIVE_LOW_TICK else t
+            val heavy = if (hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibrationEffect.Composition.PRIMITIVE_THUD
+            } else {
+                c
+            }
+
+            val comp = VibrationEffect.startComposition()
+            comp.addPrimitive(lt, 0.80f)
+            comp.addPrimitive(heavy, 1.0f, 26)
+            comp.addPrimitive(t, 0.68f, 34)
+            comp.addPrimitive(c, 0.90f, 22)
+            if (hasQuickFall) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.72f, 38)
+            } else {
+                comp.addPrimitive(lt, 0.56f, 38)
+            }
+            comp.compose()
+        }
+    }
+
     private companion object {
         private val capabilityCacheLock = Any()
         private val capabilityCache = WeakHashMap<Vibrator, VibratorCapabilities>()

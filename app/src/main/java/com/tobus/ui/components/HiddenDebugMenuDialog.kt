@@ -101,6 +101,7 @@ fun HiddenDebugMenuDialog(
     var logEntries by remember { mutableStateOf<List<DiagnosticLogEntry>>(emptyList()) }
     var isRunningAction by remember { mutableStateOf(false) }
     var showGithubRepoDialog by remember { mutableStateOf(false) }
+    var showHistoricPreview by remember { mutableStateOf(false) }
     val crashRecords by CrashDiagnosticsStore.recordsFlow.collectAsStateWithLifecycle()
     val realCrashCount = remember(crashRecords) { crashRecords.count { it.kind.isRealCrash } }
     var lastActionOutput by remember {
@@ -172,6 +173,14 @@ fun HiddenDebugMenuDialog(
                 refreshTick++
             },
             onDismiss = { showGithubRepoDialog = false },
+        )
+    }
+
+    if (showHistoricPreview) {
+        HistoricTramDebugPreviewDialog(
+            routeColorPalette = uiState.settings.routeColorPalette,
+            colorByDirection = uiState.settings.colorByDirection,
+            onDismiss = { showHistoricPreview = false },
         )
     }
 
@@ -376,6 +385,10 @@ fun HiddenDebugMenuDialog(
                                 },
                             )
                             refreshTick++
+                        },
+                        onPreviewHistoricTram = {
+                            showHistoricPreview = true
+                            recordConsoleOutput("Anteprima tram storico aperta (2800 / Linea 7).")
                         },
                         onResetTrackers = {
                             GttRealtimeRepository.getInstance(context).resetHealthAndOutageTrackers()

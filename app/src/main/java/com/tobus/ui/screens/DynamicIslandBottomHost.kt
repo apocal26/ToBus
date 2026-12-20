@@ -262,9 +262,24 @@ fun CompactDynamicIslandDockAndInspector(
 
     val palette = uiState.settings.routeColorPalette
     val colorByDir = uiState.settings.colorByDirection
+    val isHistoricBusSelected = remember(renderedTarget) {
+        val busTarget = renderedTarget as? MapInspectorTarget.Bus ?: return@remember false
+        com.tobus.data.model.GttFleetAnalyzer.resolveHistoricTramInfo(
+            busTarget.vehicle.lineCode,
+            busTarget.vehicle.label,
+        ) != null
+    }
+    val isLightHistoricExpressive = isHistoricBusSelected &&
+        ToBusThemeTokens.isExpressive &&
+        !ToBusThemeTokens.isDarkSurface
     val activeAccent: Color? = when (val t = renderedTarget) {
         MapInspectorTarget.None -> null
         is MapInspectorTarget.Bus -> when {
+            isHistoricBusSelected -> if (isLightHistoricExpressive) {
+                HistoricTramPalette.LightBorderGold
+            } else {
+                HistoricTramPalette.AntiqueGold
+            }
             t.isExternal -> AccentEmerald
             colorByDir && t.resolvedDirectionId == 1 -> Color(palette.secondaryArgb)
             else -> Color(palette.primaryArgb)
@@ -302,6 +317,21 @@ fun CompactDynamicIslandDockAndInspector(
         isLightBasemap = isLightBasemap,
         dockWidth = dockWidth,
         maxAvailableHeight = maxAvailableHeight,
+        expandedSurfaceTopOverride = when {
+            !isHistoricBusSelected -> null
+            isLightHistoricExpressive -> HistoricTramPalette.LightParchmentTop
+            else -> HistoricTramPalette.BurgundyTop
+        },
+        expandedSurfaceBottomOverride = when {
+            !isHistoricBusSelected -> null
+            isLightHistoricExpressive -> HistoricTramPalette.LightParchmentBottom
+            else -> HistoricTramPalette.BurgundyBottom
+        },
+        expandedBorderOverride = when {
+            !isHistoricBusSelected -> null
+            isLightHistoricExpressive -> HistoricTramPalette.LightBorderGold.copy(alpha = 0.72f)
+            else -> HistoricTramPalette.AntiqueGold.copy(alpha = 0.80f)
+        },
         onCollapseSettled = {
             if (!isExpanded) {
                 renderedTarget = MapInspectorTarget.None

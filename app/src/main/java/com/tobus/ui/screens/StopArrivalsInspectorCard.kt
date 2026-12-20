@@ -1089,6 +1089,9 @@ internal fun StopHeaderGhostActionButton(
     discSize: Dp = 30.dp,
     showSubtleBackdrop: Boolean = false,
     activeHaloColor: Color = Color.Unspecified,
+    forceCircleShape: Boolean = false,
+    backdropFillOverride: Color = Color.Unspecified,
+    backdropBorderOverride: Color = Color.Unspecified,
     spinning: Boolean = false,
     hapticKind: com.tobus.ui.glass.LightHapticKind? = com.tobus.ui.glass.LightHapticKind.TAP_SOFT,
     iconScaleProvider: () -> Float = { 1f },
@@ -1115,8 +1118,10 @@ internal fun StopHeaderGhostActionButton(
     }
 
     val hasActiveHalo = activeHaloColor != Color.Unspecified
+    val hasFillOverride = backdropFillOverride != Color.Unspecified
+    val hasBorderOverride = backdropBorderOverride != Color.Unspecified
     val activeScaleState = animateFloatAsState(
-        targetValue = if (hasActiveHalo && !isExpressive) 1.07f else 1f,
+        targetValue = if (hasActiveHalo && !isExpressive) 1.05f else 1f,
         animationSpec = when {
             isReducedMotion -> snap()
             isExpressive -> ExpressiveMotion.fastSpatial()
@@ -1124,7 +1129,7 @@ internal fun StopHeaderGhostActionButton(
         },
         label = "stop_header_active_scale",
     )
-    val discShape = if (isExpressive) {
+    val discShape = if (isExpressive && !forceCircleShape) {
         val expressiveCorner by animateDpAsState(
             targetValue = if (pressed || hasActiveHalo) 9.dp else 15.dp,
             animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
@@ -1140,6 +1145,8 @@ internal fun StopHeaderGhostActionButton(
         label = "stop_header_tint",
     )
     val targetBackdropFill = when {
+        hasFillOverride && pressed -> androidx.compose.ui.graphics.lerp(backdropFillOverride, tint, 0.18f)
+        hasFillOverride -> backdropFillOverride
         isExpressive && pressed -> colorScheme.primaryContainer
         isExpressive && hasActiveHalo -> activeHaloColor.copy(alpha = 0.16f)
         isExpressive && showSubtleBackdrop -> colorScheme.surfaceContainerHighest
@@ -1160,6 +1167,8 @@ internal fun StopHeaderGhostActionButton(
         label = "stop_header_backdrop",
     )
     val backdropBorder = when {
+        hasBorderOverride && pressed -> backdropBorderOverride.copy(alpha = (backdropBorderOverride.alpha + 0.22f).coerceAtMost(1f))
+        hasBorderOverride -> backdropBorderOverride
         isExpressive && pressed -> colorScheme.primary.copy(alpha = 0.34f)
         isExpressive && showSubtleBackdrop -> colorScheme.outlineVariant.copy(alpha = 0.38f)
         isExpressive -> Color.Transparent
@@ -1204,10 +1213,10 @@ internal fun StopHeaderGhostActionButton(
                         Modifier
                             .background(backdropFill, discShape)
                             .then(
-                                if (backdropBorder == Color.Transparent) Modifier else Modifier.border(0.75.dp, backdropBorder, discShape),
+                                if (backdropBorder == Color.Transparent) Modifier else Modifier.border(0.85.dp, backdropBorder, discShape),
                             )
                     } else {
-                        val showGlassChrome = pressed || hasActiveHalo || showSubtleBackdrop
+                        val showGlassChrome = pressed || hasActiveHalo || showSubtleBackdrop || hasFillOverride || hasBorderOverride
                         Modifier
                             .clip(discShape)
                             .background(backdropFill, discShape)
@@ -1224,6 +1233,8 @@ internal fun StopHeaderGhostActionButton(
                             )
                             .then(
                                 when {
+                                    hasBorderOverride ->
+                                        Modifier.border(0.85.dp, backdropBorder, discShape)
                                     hasActiveHalo && glassActiveHaloRim != null ->
                                         Modifier.border(0.85.dp, glassActiveHaloRim, discShape)
                                     pressed ->

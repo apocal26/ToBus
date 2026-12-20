@@ -90,6 +90,7 @@ internal fun InteractiveVehicleBadge(
     hasWarning: Boolean,
     isCrowded: Boolean,
     vehicleKey: String,
+    isHistoricTram: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -141,7 +142,9 @@ internal fun InteractiveVehicleBadge(
     val tapRotX = remember { Animatable(0f) }
     val tapRotY = remember { Animatable(0f) }
     val popScale = remember { Animatable(1f) }
-    val arrivalSlide = remember { Animatable(0f) } // +1 = emerging from inside upper-right portal, 0 = docked
+    val arrivalSlide = remember {
+        Animatable(if (!isReducedMotion && !isDepotMode) 1f else 0f)
+    } // +1 = emerging from inside upper-right portal, 0 = docked
     val brakePitchDeg = remember { Animatable(0f) }
     val suspensionYDp = remember { Animatable(0f) }
     val rollDeg = remember { Animatable(0f) }
@@ -161,8 +164,10 @@ internal fun InteractiveVehicleBadge(
         Animatable(if (isDepotMode && isReducedMotion) 1f else if (isDepotMode) 0.2f else 0f)
     }
 
-    // Vehicle-switch arrival on road: emerges smoothly out of the upper-right portal + lively braking nose-dive
-    var lastVehicleKey by remember { mutableStateOf(vehicleKey) }
+    // Vehicle open / switch arrival on road: starts tucked inside the upper-right portal
+    // (including when AnimatedContent recreates the badge per vehicleId) and surges forward
+    // with a crisp braking nose-dive + suspension settle.
+    var lastVehicleKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(vehicleKey, isReducedMotion, isTram, isDepotMode) {
         if (isReducedMotion) {
             lastVehicleKey = vehicleKey
@@ -177,25 +182,36 @@ internal fun InteractiveVehicleBadge(
             lastVehicleKey = vehicleKey
             return@LaunchedEffect
         }
+        val isFirstMount = lastVehicleKey == null
         if (vehicleKey != lastVehicleKey) {
             lastVehicleKey = vehicleKey
             arrivalSlide.snapTo(1f)
-            popScale.snapTo(0.94f)
+            popScale.snapTo(0.92f)
+            if (isFirstMount) {
+                // Wait a beat for the popup/island container to bloom in so the surge forward is clearly seen.
+                delay(75L)
+            }
+            if (!hasWarning) {
+                launch {
+                    headlightFlash.snapTo(0.84f)
+                    headlightFlash.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+                }
+            }
             launch {
                 arrivalSlide.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(270, easing = FastOutSlowInEasing),
+                    animationSpec = tween(340, easing = FastOutSlowInEasing),
                 )
                 // Tactile nose-dive braking settle once front nose clears the portal lip
                 launch {
-                    brakePitchDeg.animateTo(-4.8f, tween(95, easing = FastOutSlowInEasing))
+                    brakePitchDeg.animateTo(-5.4f, tween(95, easing = FastOutSlowInEasing))
                     brakePitchDeg.animateTo(
                         0f,
                         spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium),
                     )
                 }
                 launch {
-                    suspensionYDp.animateTo(2.3f, tween(95, easing = FastOutSlowInEasing))
+                    suspensionYDp.animateTo(2.5f, tween(95, easing = FastOutSlowInEasing))
                     suspensionYDp.animateTo(
                         0f,
                         spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
@@ -203,7 +219,7 @@ internal fun InteractiveVehicleBadge(
                 }
                 if (isTram) {
                     launch {
-                        pantographLift.animateTo(0.75f, tween(90, easing = FastOutSlowInEasing))
+                        pantographLift.animateTo(0.8f, tween(90, easing = FastOutSlowInEasing))
                         pantographLift.animateTo(
                             0f,
                             spring(dampingRatio = 0.44f, stiffness = Spring.StiffnessMedium),
@@ -494,6 +510,7 @@ internal fun InteractiveVehicleBadge(
         orangeInk,
         redInk,
         isInDepot,
+        isHistoricTram,
     ) {
         resolveIsoVehiclePalette(
             isExpressive = isExpressive,
@@ -507,13 +524,19 @@ internal fun InteractiveVehicleBadge(
             orangeInk = orangeInk,
             redInk = redInk,
             isInDepot = isInDepot,
+            isHistoricTram = isHistoricTram,
         )
     }
 
     val pedestalShape = if (isExpressive) ExpressiveCookie7Shape else RoundedCornerShape(13.dp)
-    val glassFillBrush = remember(isExpressive) {
+    val useVintageGlassPedestal = isHistoricTram && !isDepotMode && !hasWarning
+    val glassFillBrush = remember(isExpressive, useVintageGlassPedestal) {
         if (isExpressive) {
             null
+        } else if (useVintageGlassPedestal) {
+            Brush.verticalGradient(
+                colors = listOf(HistoricTramPalette.BurgundyTop, HistoricTramPalette.BurgundyBottom),
+            )
         } else {
             Brush.verticalGradient(
                 colors = listOf(Color(0xFF101726), Color(0xFF080C16)),
@@ -577,7 +600,12 @@ internal fun InteractiveVehicleBadge(
                     }
                 }
             } else {
-                performLightHaptic(view, LightHapticKind.SELECT_BUS)
+                val tapHaptic = if (isTram && !isDepotMode && !hasWarning) {
+                    LightHapticKind.TRAM_BELL
+                } else {
+                    LightHapticKind.SELECT_BUS
+                }
+                performLightHaptic(view, tapHaptic)
                 if (!isReducedMotion) {
                     if (isDepotMode) {
                         // Depot tap: shutter peek upward + warm lamp boost + double position-light check
@@ -1260,8 +1288,8 @@ internal fun InteractiveVehicleBadge(
                     val rail2End = iso(len + 0.32f, wid * 0.78f, 0f)
 
                     // Arrival slide vector along isometric track (+x direction = emerging out of upper-right portal)
-                    val arrivalVecX = ISO_COS * isoScale * 0.68f
-                    val arrivalVecY = -ISO_SIN * isoScale * 0.68f
+                    val arrivalVecX = ISO_COS * isoScale * 0.94f
+                    val arrivalVecY = -ISO_SIN * isoScale * 0.94f
 
                     // True 3/4 isometric open cantilevered GTT depot canopy sharing the exact 29° frame
                     // (ZERO per-frame Path/Brush/Stroke allocations inside onDrawBehind!)
