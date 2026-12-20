@@ -24,6 +24,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,8 +63,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -81,6 +88,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.StopArrival
@@ -88,6 +96,7 @@ import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.tr
 import com.tobus.map.TransitMapBitmapRenderer
+import com.tobus.map.WebMercator
 import com.tobus.notifications.StopArrivalAlertScheduler
 import com.tobus.notifications.StopArrivalLiveNotifier
 import com.tobus.notifications.StopArrivalLiveTrackingService
@@ -111,6 +120,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.WeakHashMap
+import kotlin.math.cos
+import kotlin.math.sin
 
 // ═══════════════════════════════════════════════════════════════════════════
 // STEP 2: REAL TURIN MAP THEME & LIVE ROUTE PALETTE PREVIEW
@@ -118,7 +129,6 @@ import java.util.WeakHashMap
 
 internal data class OnboardingMapPreviewKey(
     val style: MapStyle,
-    val palette: RouteColorPalette,
     val widthBucket: Int,
     val heightBucket: Int,
 )
@@ -229,7 +239,6 @@ internal suspend fun warmOnboardingMapPreviewCache(
     val hBucket = bucketDimension(heightPx)
     val activeKey = OnboardingMapPreviewKey(
         style = activeStyle,
-        palette = routePalette,
         widthBucket = wBucket,
         heightBucket = hBucket,
     )
@@ -243,6 +252,7 @@ internal suspend fun warmOnboardingMapPreviewCache(
                     density = density,
                     mapStyle = activeStyle,
                     routePalette = routePalette,
+                    includeRouteOverlays = false,
                 )
             }.getOrNull()
         }
@@ -251,7 +261,6 @@ internal suspend fun warmOnboardingMapPreviewCache(
         if (otherStyle == activeStyle) continue
         val key = OnboardingMapPreviewKey(
             style = otherStyle,
-            palette = routePalette,
             widthBucket = wBucket,
             heightBucket = hBucket,
         )
@@ -265,11 +274,85 @@ internal suspend fun warmOnboardingMapPreviewCache(
                         density = density,
                         mapStyle = otherStyle,
                         routePalette = routePalette,
+                        includeRouteOverlays = false,
                     )
                 }.getOrNull()
             }
         }
     }
+}
+
+private fun DrawScope.drawOnboardingPreviewRoutePath(
+    points: List<GeoPoint>,
+    lineColor: Color,
+    isMapDark: Boolean,
+) {
+    if (points.size < 2) return
+    val camera = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_CAMERA
+    val path = Path()
+    points.forEachIndexed { idx, gp ->
+        val (sx, sy) = WebMercator.latLonToScreenOffset(gp.lat, gp.lon, camera, size.width, size.height)
+        if (idx == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
+    }
+    val glowStroke = Stroke(width = 11.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val casingStroke = Stroke(width = 6.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val mainStroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawPath(path, color = lineColor.copy(alpha = if (isMapDark) 0.24f else 0.14f), style = glowStroke)
+    drawPath(path, color = if (isMapDark) Color(0xD914161F) else Color(0xE6FFFFFF), style = casingStroke)
+    drawPath(path, color = lineColor, style = mainStroke)
+}
+
+private fun DrawScope.drawOnboardingPreviewMarker(
+    lat: Double,
+    lon: Double,
+    bearingDeg: Float,
+    fillColor: Color,
+    isMapDark: Boolean,
+) {
+    val camera = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_CAMERA
+    val (sx, sy) = WebMercator.latLonToScreenOffset(lat, lon, camera, size.width, size.height)
+    val center = Offset(sx, sy)
+    val radius = 7.4.dp.toPx()
+    val ringRadius = radius + 2.0.dp.toPx()
+    val haloRadius = radius * 1.95f
+
+    drawCircle(
+        color = fillColor.copy(alpha = if (isMapDark) 0.26f else 0.19f),
+        radius = haloRadius,
+        center = center,
+    )
+    drawCircle(
+        color = if (isMapDark) Color(0xFF14161F) else Color.White,
+        radius = ringRadius,
+        center = center,
+    )
+    drawCircle(
+        color = fillColor,
+        radius = radius,
+        center = center,
+    )
+
+    val rad = Math.toRadians((bearingDeg - 90f).toDouble())
+    val cosA = cos(rad).toFloat()
+    val sinA = sin(rad).toFloat()
+    val arrowLen = radius * 0.62f
+    fun rot(lx: Float, ly: Float): Offset = Offset(
+        x = sx + lx * cosA - ly * sinA,
+        y = sy + lx * sinA + ly * cosA,
+    )
+    val chevron = Path().apply {
+        val tip = rot(arrowLen, 0f)
+        val left = rot(-arrowLen * 0.72f, -arrowLen * 0.68f)
+        val notch = rot(-arrowLen * 0.28f, 0f)
+        val right = rot(-arrowLen * 0.72f, arrowLen * 0.68f)
+        moveTo(tip.x, tip.y)
+        lineTo(left.x, left.y)
+        lineTo(notch.x, notch.y)
+        lineTo(right.x, right.y)
+        close()
+    }
+    // Always use dark ink arrow on map markers to match MapLibreSprites.kt
+    drawPath(path = chevron, color = Color(0xFF0B0F17))
 }
 
 @Composable
@@ -288,6 +371,18 @@ internal fun OnboardingRealMapPreviewCard(
     val cardShape = RoundedCornerShape(if (isExpressive) 26.dp else 22.dp)
 
     val bitmapCache = sharedBitmapCache ?: remember { mutableStateMapOf<OnboardingMapPreviewKey, Bitmap>() }
+    var lastReadyBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    val primaryRouteColor by animateColorAsState(
+        targetValue = Color(routePalette.primaryArgb),
+        animationSpec = if (isReducedMotion) snap() else tween(180),
+        label = "onboarding_preview_primary_route",
+    )
+    val secondaryRouteColor by animateColorAsState(
+        targetValue = Color(routePalette.secondaryArgb),
+        animationSpec = if (isReducedMotion) snap() else tween(180),
+        label = "onboarding_preview_secondary_route",
+    )
 
     val cardPop = remember { Animatable(1f) }
     var prevCombo by remember { mutableStateOf(mapStyle to routePalette) }
@@ -324,8 +419,20 @@ internal fun OnboardingRealMapPreviewCard(
         val heightPx = with(density) { maxHeight.toPx().toInt() }.coerceIn(220, 640)
         val widthBucket = bucketDimension(widthPx)
         val heightBucket = bucketDimension(heightPx)
+        val activeKey = OnboardingMapPreviewKey(
+            style = mapStyle,
+            widthBucket = widthBucket,
+            heightBucket = heightBucket,
+        )
+        val activeBitmap = bitmapCache[activeKey]?.takeIf { !it.isRecycled }
+        LaunchedEffect(activeBitmap) {
+            if (activeBitmap != null) {
+                lastReadyBitmap = activeBitmap
+            }
+        }
 
-        LaunchedEffect(mapStyle, routePalette, widthPx, heightPx) {
+        // Only depends on mapStyle & dimensions — changing routePalette is instant with zero re-render!
+        LaunchedEffect(mapStyle, widthPx, heightPx) {
             warmOnboardingMapPreviewCache(
                 context = context,
                 widthPx = widthPx,
@@ -338,7 +445,7 @@ internal fun OnboardingRealMapPreviewCard(
         }
 
         AnimatedContent(
-            targetState = mapStyle to routePalette,
+            targetState = mapStyle,
             transitionSpec = {
                 if (isReducedMotion) {
                     fadeIn(tween(100)) togetherWith fadeOut(tween(80))
@@ -348,29 +455,27 @@ internal fun OnboardingRealMapPreviewCard(
             },
             label = "onboarding_real_map_preview",
             modifier = Modifier.fillMaxSize(),
-        ) { (targetStyle, targetPalette) ->
+        ) { targetStyle ->
             val previewKey = OnboardingMapPreviewKey(
                 style = targetStyle,
-                palette = targetPalette,
                 widthBucket = widthBucket,
                 heightBucket = heightBucket,
             )
-            val bmp = bitmapCache[previewKey]
+            val bmp = bitmapCache[previewKey]?.takeIf { !it.isRecycled }
+            val fallbackBmp = lastReadyBitmap?.takeIf { !it.isRecycled }
             val targetBaseColor = when (targetStyle) {
                 MapStyle.DARK -> Color(0xFF22252A)
                 MapStyle.POSITRON -> Color(0xFFECEFF3)
                 MapStyle.VOYAGER -> Color(0xFFF2EFE9)
                 MapStyle.SATELLITE -> Color(0xFF0B1218)
             }
-            val badgeBg = if (targetStyle.isDark) Color(0xCC0D1320) else Color(0xE0FFFFFF)
-            val badgeFg = if (targetStyle.isDark) Color(0xFFF3F6FC) else Color(0xFF141B29)
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(targetBaseColor),
             ) {
-                if (bmp != null && !bmp.isRecycled) {
+                if (bmp != null) {
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = tr(
@@ -380,99 +485,94 @@ internal fun OnboardingRealMapPreviewCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                } else {
-                    // Instant crisp Turin route vector preview while tile bitmap hydrates
-                    val fallbackPrimary = Color(targetPalette.primaryArgb)
-                    val fallbackSecondary = Color(targetPalette.secondaryArgb)
-                    val gridLineColor = when (targetStyle) {
-                        MapStyle.DARK -> Color(0xFF323744)
-                        MapStyle.POSITRON -> Color(0xFFD5DCE7)
-                        MapStyle.VOYAGER -> Color(0xFFE1DBD0)
-                        MapStyle.SATELLITE -> Color(0xFF172733)
-                    }
-                    val riverColor = if (targetStyle.isDark) Color(0xFF162739) else Color(0xFFBDD7EE)
-                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                        val w = size.width
-                        val h = size.height
-                        drawLine(
-                            color = riverColor,
-                            start = androidx.compose.ui.geometry.Offset(w * 0.80f, h),
-                            end = androidx.compose.ui.geometry.Offset(w * 0.96f, 0f),
-                            strokeWidth = w * 0.06f,
-                        )
-                        for (i in 1..5) {
-                            val f = i / 6f
-                            drawLine(
-                                color = gridLineColor,
-                                start = androidx.compose.ui.geometry.Offset(0f, h * f),
-                                end = androidx.compose.ui.geometry.Offset(w, h * (f - 0.10f)),
-                                strokeWidth = 2f,
-                            )
-                            drawLine(
-                                color = gridLineColor,
-                                start = androidx.compose.ui.geometry.Offset(w * f, 0f),
-                                end = androidx.compose.ui.geometry.Offset(w * (f + 0.08f), h),
-                                strokeWidth = 2f,
-                            )
-                        }
-                        val sw = 4.5.dp.toPx()
-                        drawLine(
-                            color = fallbackSecondary,
-                            start = androidx.compose.ui.geometry.Offset(w * 0.10f, h * 0.78f),
-                            end = androidx.compose.ui.geometry.Offset(w * 0.86f, h * 0.44f),
-                            strokeWidth = sw,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        )
-                        drawLine(
-                            color = fallbackPrimary,
-                            start = androidx.compose.ui.geometry.Offset(w * 0.28f, h * 0.90f),
-                            end = androidx.compose.ui.geometry.Offset(w * 0.62f, h * 0.20f),
-                            strokeWidth = sw,
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        )
-                        drawCircle(
-                            color = fallbackPrimary,
-                            radius = 7.dp.toPx(),
-                            center = androidx.compose.ui.geometry.Offset(w * 0.48f, h * 0.48f),
-                        )
-                        drawCircle(
-                            color = fallbackSecondary,
-                            radius = 7.dp.toPx(),
-                            center = androidx.compose.ui.geometry.Offset(w * 0.34f, h * 0.68f),
-                        )
-                    }
-                }
-
-                // Active map style pill locked 1:1 to targetStyle inside AnimatedContent
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                        .background(badgeBg, RoundedCornerShape(999.dp))
-                        .border(0.75.dp, badgeFg.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+                } else if (fallbackBmp != null) {
+                    Image(
+                        bitmap = fallbackBmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
-                            .background(Color(targetPalette.primaryArgb), CircleShape),
+                            .fillMaxSize()
+                            .background(targetBaseColor.copy(alpha = 0.28f)),
                     )
-                    Text(
-                        text = buildString {
-                            append(targetStyle.labelIt)
-                            if (autoMapStyle) append(" · ").append(tr("Sistema", "System"))
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                        ),
-                        color = badgeFg,
-                        maxLines = 1,
-                    )
+                } else {
+                    val shimmerBrush = rememberGlassShimmerBrush()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(targetBaseColor),
+                    ) {
+                        GlassShimmerBox(
+                            modifier = Modifier.fillMaxSize(),
+                            brush = shimmerBrush,
+                            shape = cardShape,
+                        )
+                    }
                 }
             }
+        }
+
+        // Instant live route & bus marker overlay (zero bitmap re-render, zero flicker on palette change)
+        val isMapDark = mapStyle.isDark
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawOnboardingPreviewRoutePath(
+                points = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_SECONDARY_AXIS,
+                lineColor = secondaryRouteColor,
+                isMapDark = isMapDark,
+            )
+            drawOnboardingPreviewRoutePath(
+                points = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_PRIMARY_AXIS,
+                lineColor = primaryRouteColor,
+                isMapDark = isMapDark,
+            )
+            drawOnboardingPreviewMarker(
+                lat = 45.0689,
+                lon = 7.6891,
+                bearingDeg = 128f,
+                fillColor = primaryRouteColor,
+                isMapDark = isMapDark,
+            )
+            drawOnboardingPreviewMarker(
+                lat = 45.0644,
+                lon = 7.6747,
+                bearingDeg = 122f,
+                fillColor = secondaryRouteColor,
+                isMapDark = isMapDark,
+            )
+        }
+
+        // Active map style pill pinned above live overlay
+        val badgeBg = if (mapStyle.isDark) Color(0xCC0D1320) else Color(0xE0FFFFFF)
+        val badgeFg = if (mapStyle.isDark) Color(0xFFF3F6FC) else Color(0xFF141B29)
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(10.dp)
+                .background(badgeBg, RoundedCornerShape(999.dp))
+                .border(0.75.dp, badgeFg.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(primaryRouteColor, CircleShape),
+            )
+            Text(
+                text = buildString {
+                    append(mapStyle.labelIt)
+                    if (autoMapStyle) append(" · ").append(tr("Sistema", "System"))
+                },
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                ),
+                color = badgeFg,
+                maxLines = 1,
+            )
         }
     }
 }

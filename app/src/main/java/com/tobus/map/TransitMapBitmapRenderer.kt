@@ -289,6 +289,31 @@ object TransitMapBitmapRenderer {
         return bitmap
     }
 
+    internal val ONBOARDING_PREVIEW_CAMERA = CameraState(
+        centerLat = 45.0676,
+        centerLon = 7.6864,
+        zoom = 14.25,
+    )
+
+    internal val ONBOARDING_PREVIEW_PRIMARY_AXIS = listOf(
+        GeoPoint(45.0627, 7.6791),
+        GeoPoint(45.0655, 7.6809),
+        GeoPoint(45.0680, 7.6825),
+        GeoPoint(45.0706, 7.6844),
+        GeoPoint(45.0710, 7.6857),
+        GeoPoint(45.0701, 7.6873),
+        GeoPoint(45.0678, 7.6908),
+        GeoPoint(45.0652, 7.6952),
+    )
+
+    internal val ONBOARDING_PREVIEW_SECONDARY_AXIS = listOf(
+        GeoPoint(45.0660, 7.6708),
+        GeoPoint(45.0642, 7.6752),
+        GeoPoint(45.0627, 7.6791),
+        GeoPoint(45.0605, 7.6844),
+        GeoPoint(45.0585, 7.6894),
+    )
+
     /**
      * Renders a crisp, real-tile Turin city-center map preview (Porta Nuova · Piazza Castello · Via Po)
      * in the requested [mapStyle] with a real central transit axis colored by [routePalette] and
@@ -301,49 +326,25 @@ object TransitMapBitmapRenderer {
         density: Float,
         mapStyle: MapStyle,
         routePalette: RouteColorPalette,
+        includeRouteOverlays: Boolean = true,
     ): Bitmap {
         val safeW = widthPx.coerceIn(320, 1080)
         val safeH = heightPx.coerceIn(220, 720)
         val scale = density.coerceIn(1.5f, 3.0f)
-        val camera = CameraState(
-            centerLat = 45.0676,
-            centerLon = 7.6864,
-            zoom = 14.25,
-        )
+        val camera = ONBOARDING_PREVIEW_CAMERA
 
         val previewPatterns = listOf(
-            // Real Turin central axis: Porta Nuova -> Via Roma -> Piazza Castello -> Via Po -> Piazza Vittorio
             RoutePattern(
                 id = "onboarding_axis_primary",
                 name = "Via Roma - Via Po",
                 directionId = 0,
-                segments = listOf(
-                    listOf(
-                        GeoPoint(45.0616, 7.6776),
-                        GeoPoint(45.0627, 7.6791),
-                        GeoPoint(45.0655, 7.6809),
-                        GeoPoint(45.0679, 7.6824),
-                        GeoPoint(45.0709, 7.6857),
-                        GeoPoint(45.0695, 7.6881),
-                        GeoPoint(45.0678, 7.6908),
-                        GeoPoint(45.0652, 7.6952),
-                    ),
-                ),
+                segments = listOf(ONBOARDING_PREVIEW_PRIMARY_AXIS),
             ),
-            // Real Turin cross axis: Corso Vittorio Emanuele II
             RoutePattern(
                 id = "onboarding_axis_secondary",
                 name = "Corso Vittorio Emanuele II",
                 directionId = 1,
-                segments = listOf(
-                    listOf(
-                        GeoPoint(45.0660, 7.6708),
-                        GeoPoint(45.0642, 7.6752),
-                        GeoPoint(45.0627, 7.6791),
-                        GeoPoint(45.0605, 7.6844),
-                        GeoPoint(45.0585, 7.6894),
-                    ),
-                ),
+                segments = listOf(ONBOARDING_PREVIEW_SECONDARY_AXIS),
             ),
         )
 
@@ -365,6 +366,10 @@ object TransitMapBitmapRenderer {
             drawTurinUnderlayLayers(canvas, safeW, safeH, mapStyle)
         }
 
+        if (!includeRouteOverlays) {
+            return bitmap
+        }
+
         // 2. Real Turin transit polylines in user's selected route palette
         drawRoutePolylines(
             canvas = canvas,
@@ -380,17 +385,17 @@ object TransitMapBitmapRenderer {
             scale = scale,
         )
 
-        // 3. Crisp directional bus markers on Piazza Castello & Corso Vittorio
+        // 3. Crisp directional bus markers matching MapLibreSprites (dark ink arrow on all palettes)
         drawOnboardingPreviewBusMarker(
             canvas = canvas,
             widthPx = safeW,
             heightPx = safeH,
             camera = camera,
-            lat = 45.0695,
-            lon = 7.6881,
+            lat = 45.0689,
+            lon = 7.6891,
             bearingDeg = 128f,
             accentArgb = routePalette.primaryArgb,
-            onAccentArgb = routePalette.onPrimaryArgb,
+            onAccentArgb = 0xFF0B0F17.toInt(),
             isMapDark = mapStyle.isDark,
             scale = scale,
         )
@@ -399,11 +404,11 @@ object TransitMapBitmapRenderer {
             widthPx = safeW,
             heightPx = safeH,
             camera = camera,
-            lat = 45.0627,
-            lon = 7.6791,
-            bearingDeg = 32f,
+            lat = 45.0644,
+            lon = 7.6747,
+            bearingDeg = 122f,
             accentArgb = routePalette.secondaryArgb,
-            onAccentArgb = routePalette.onSecondaryArgb,
+            onAccentArgb = 0xFF0B0F17.toInt(),
             isMapDark = mapStyle.isDark,
             scale = scale,
         )
