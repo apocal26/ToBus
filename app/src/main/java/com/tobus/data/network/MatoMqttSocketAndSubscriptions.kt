@@ -522,12 +522,13 @@ internal fun MatoMqttLiveClient.scheduleSilentTopicFallbackImpl(
             if (lastParsedVehicleAtMillis.get() >= onlyIfNoParsedSince) return@launch
 
             sendBroadFallbackSubscriptionsImpl(webSocket)
-        ToBusDiagnosticsLog.record(
-            category = DiagCategory.MQTT,
-            message = "Escalation topic L.$lineCode: fallback ampio /ALL (+4s silenzio)",
-            detail = "raw=${rawPublishCount.get()} parsed=${parsedVehicleCount.get()}",
-            severity = DiagSeverity.INFO,
-        )
+            ToBusDiagnosticsLog.record(
+                category = DiagCategory.MQTT,
+                message = "Escalation topic L.$lineCode: fallback ampio /ALL (+4s silenzio)",
+                detail = "raw=${rawPublishCount.get()} parsed=${parsedVehicleCount.get()}",
+                severity = DiagSeverity.INFO,
+            )
+        }
     }
 }
 
