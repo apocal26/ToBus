@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -105,7 +106,7 @@ private val ExpressiveIslandResizeSpring = ExpressiveMotion.defaultSpatial<Float
 private val ElasticReboundSpring = spring<Float>(dampingRatio = 0.42f, stiffness = 420f)
 private val DismissSettleSpring = spring<Float>(dampingRatio = 0.90f, stiffness = 360f)
 private val SoftSettleSpring = spring<Float>(dampingRatio = 0.78f, stiffness = 430f)
-private val TabletDismissGlideEasing = CubicBezierEasing(0.18f, 0.90f, 0.28f, 1.0f)
+private val TabletDismissFadeEasing = CubicBezierEasing(0.35f, 0.0f, 0.65f, 1.0f)
 
 private class DragSettleJobs {
     var x: Job? = null
@@ -214,6 +215,7 @@ fun DynamicIslandMorphContainer(
         var isDraggingHandle by remember { mutableStateOf(false) }
         var swipeDismissInProgress by remember { mutableStateOf(false) }
         var exitGlideRunning by remember { mutableStateOf(false) }
+        var tabletCollapseReady by remember { mutableStateOf(false) }
 
         val isReducedMotion = LocalToBusReducedMotion.current
         val latestIsReducedMotion by rememberUpdatedState(isReducedMotion)
@@ -226,17 +228,36 @@ fun DynamicIslandMorphContainer(
         val rightDismissThresholdPx = remember(density) { with(density) { 64.dp.toPx() } }
         val flingVelocityThresholdPx = remember(density) { with(density) { 920.dp.toPx() } }
         val minFlingDragPx = remember(density) { with(density) { 24.dp.toPx() } }
+        val tabletDismissThresholdPx = remember(density) { with(density) { 112.dp.toPx() } }
+        val tabletModerateFlingVelPx = remember(density) { with(density) { 380.dp.toPx() } }
+        val tabletModerateFlingDragPx = remember(density) { with(density) { 64.dp.toPx() } }
+        val tabletFastFlingVelPx = remember(density) { with(density) { 1350.dp.toPx() } }
+        val tabletFastFlingDragPx = remember(density) { with(density) { 48.dp.toPx() } }
+        val tabletMaxExitVelPx = remember(density) { with(density) { 1050.dp.toPx() } }
+        val tabletMaxCrossVelPx = remember(density) { with(density) { 360.dp.toPx() } }
+        val tabletMinRemainingGlidePx = remember(density) { with(density) { 160.dp.toPx() } }
+        val tabletMaxDownGlidePx = remember(density) { with(density) { 380.dp.toPx() } }
+        val tabletExitSpringThresholdPx = remember(density) { with(density) { 10.dp.toPx() } }
+        val tabletCloseDriftPx = remember(density) { with(density) { 18.dp.toPx() } }
         val maxUpStretchPx = remember(density) { with(density) { 42.dp.toPx() } }
         val maxSideStretchPx = remember(density) { with(density) { 34.dp.toPx() } }
-        val extraDismissGlidePx = remember(density) { with(density) { 56.dp.toPx() } }
-        val offscreenPadPx = remember(density) { with(density) { 64.dp.toPx() } }
+        val offscreenPadPx = remember(density) { with(density) { 40.dp.toPx() } }
         val latestDismissThresholdPx by rememberUpdatedState(dismissThresholdPx)
         val latestRightDismissThresholdPx by rememberUpdatedState(rightDismissThresholdPx)
         val latestFlingVelocityPx by rememberUpdatedState(flingVelocityThresholdPx)
         val latestMinFlingDragPx by rememberUpdatedState(minFlingDragPx)
+        val latestTabletDismissThresholdPx by rememberUpdatedState(tabletDismissThresholdPx)
+        val latestTabletModerateFlingVelPx by rememberUpdatedState(tabletModerateFlingVelPx)
+        val latestTabletModerateFlingDragPx by rememberUpdatedState(tabletModerateFlingDragPx)
+        val latestTabletFastFlingVelPx by rememberUpdatedState(tabletFastFlingVelPx)
+        val latestTabletFastFlingDragPx by rememberUpdatedState(tabletFastFlingDragPx)
+        val latestTabletMaxExitVelPx by rememberUpdatedState(tabletMaxExitVelPx)
+        val latestTabletMaxCrossVelPx by rememberUpdatedState(tabletMaxCrossVelPx)
+        val latestTabletMinRemainingGlidePx by rememberUpdatedState(tabletMinRemainingGlidePx)
+        val latestTabletMaxDownGlidePx by rememberUpdatedState(tabletMaxDownGlidePx)
+        val latestTabletExitSpringThresholdPx by rememberUpdatedState(tabletExitSpringThresholdPx)
         val latestMaxUpStretchPx by rememberUpdatedState(maxUpStretchPx)
         val latestMaxSideStretchPx by rememberUpdatedState(maxSideStretchPx)
-        val latestExtraDismissGlidePx by rememberUpdatedState(extraDismissGlidePx)
         val latestOffscreenPadPx by rememberUpdatedState(offscreenPadPx)
 
         val targetSizeFlow = remember { MutableStateFlow<DynamicIslandTargetSize?>(null) }
@@ -276,6 +297,7 @@ fun DynamicIslandMorphContainer(
             } else if (isExpanded) {
                 swipeDismissInProgress = false
                 exitGlideRunning = false
+                tabletCollapseReady = false
                 if (!isDraggingHandle && (dragYState.floatValue != 0f || dragXState.floatValue != 0f)) {
                     dragSettleJobs.cancelAll()
                     dragXState.floatValue = 0f
@@ -286,9 +308,9 @@ fun DynamicIslandMorphContainer(
         }
 
         // Collapse target is known immediately without waiting for an extra layout pass.
-        // On tablet swipe-dismiss, keep the card at full size while it glides off-screen.
-        LaunchedEffect(isExpanded, dockWidthPx, dockHeightPx, hideShellWhenCollapsed, swipeDismissInProgress) {
-            if (!isExpanded && !(hideShellWhenCollapsed && swipeDismissInProgress)) {
+        // On tablet floating cards (hideShellWhenCollapsed), keep full size until fade/glide finishes.
+        LaunchedEffect(isExpanded, dockWidthPx, dockHeightPx, hideShellWhenCollapsed) {
+            if (!isExpanded && !hideShellWhenCollapsed) {
                 val target = DynamicIslandTargetSize(
                     widthPx = dockWidthPx,
                     heightPx = dockHeightPx,
@@ -387,12 +409,12 @@ fun DynamicIslandMorphContainer(
                     } else if (swipeDismissInProgress) {
                         shellAlphaAnim.animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 185, delayMillis = 75, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = 250, delayMillis = 90, easing = TabletDismissFadeEasing),
                         )
                     } else {
                         shellAlphaAnim.animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                         )
                     }
                 }
@@ -430,12 +452,12 @@ fun DynamicIslandMorphContainer(
                     } else if (hideShellWhenCollapsed && swipeDismissInProgress) {
                         inspectorAlphaAnim.animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 185, delayMillis = 75, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = 250, delayMillis = 90, easing = TabletDismissFadeEasing),
                         )
                     } else if (hideShellWhenCollapsed) {
                         inspectorAlphaAnim.animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 125, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                         )
                     } else {
                         inspectorAlphaAnim.animateTo(
@@ -464,26 +486,50 @@ fun DynamicIslandMorphContainer(
             hideShellWhenCollapsed,
             swipeDismissInProgress,
             exitGlideRunning,
+            tabletCollapseReady,
             shellAlphaAnim.isRunning,
             inspectorAlphaAnim.isRunning,
             widthAnim.isRunning,
             heightAnim.isRunning,
             sizeSettledTick,
         ) {
-            val shellCleared = !hideShellWhenCollapsed ||
-                (shellAlphaAnim.value <= 0.005f && !shellAlphaAnim.isRunning)
-            val sizeSettledForClose = (hideShellWhenCollapsed && swipeDismissInProgress) ||
-                (abs(widthAnim.value - dockWidthPx) <= 2f && abs(heightAnim.value - dockHeightPx) <= 2f)
-            if (!isExpanded &&
-                shellCleared &&
-                sizeSettledForClose &&
-                !exitGlideRunning &&
-                inspectorAlphaAnim.value <= 0.005f &&
-                !inspectorAlphaAnim.isRunning &&
-                !widthAnim.isRunning &&
-                !heightAnim.isRunning
-            ) {
-                latestOnCollapseSettled()
+            if (isExpanded) return@LaunchedEffect
+            val inspectorCleared = inspectorAlphaAnim.value <= 0.005f && !inspectorAlphaAnim.isRunning
+            if (hideShellWhenCollapsed) {
+                val shellCleared = shellAlphaAnim.value <= 0.005f && !shellAlphaAnim.isRunning
+                if (shellCleared &&
+                    inspectorCleared &&
+                    !exitGlideRunning &&
+                    !widthAnim.isRunning &&
+                    !heightAnim.isRunning &&
+                    !tabletCollapseReady
+                ) {
+                    widthAnim.snapTo(dockWidthPx.toFloat())
+                    heightAnim.snapTo(dockHeightPx.toFloat())
+                    val dockTarget = DynamicIslandTargetSize(
+                        widthPx = dockWidthPx,
+                        heightPx = dockHeightPx,
+                        isExpanded = false,
+                    )
+                    lastTargetHolder.target = dockTarget
+                    targetSizeFlow.value = dockTarget
+                    tabletCollapseReady = true
+                    dragXState.floatValue = 0f
+                    dragYState.floatValue = 0f
+                    dragTensionState.floatValue = 0f
+                    swipeDismissInProgress = false
+                    latestOnCollapseSettled()
+                }
+            } else {
+                val sizeSettledForClose = abs(widthAnim.value - dockWidthPx) <= 2f &&
+                    abs(heightAnim.value - dockHeightPx) <= 2f
+                if (sizeSettledForClose &&
+                    inspectorCleared &&
+                    !widthAnim.isRunning &&
+                    !heightAnim.isRunning
+                ) {
+                    latestOnCollapseSettled()
+                }
             }
         }
 
@@ -645,8 +691,16 @@ fun DynamicIslandMorphContainer(
                                     dragAmount
                                 }
 
-                                val dismissThresh = latestDismissThresholdPx
-                                val rightDismissThresh = latestRightDismissThresholdPx
+                                val dismissThresh = if (latestHideShellWhenCollapsed) {
+                                    latestTabletDismissThresholdPx
+                                } else {
+                                    latestDismissThresholdPx
+                                }
+                                val rightDismissThresh = if (latestHideShellWhenCollapsed) {
+                                    latestTabletDismissThresholdPx
+                                } else {
+                                    latestRightDismissThresholdPx
+                                }
                                 val maxUpPx = latestMaxUpStretchPx
                                 val maxSidePx = latestMaxSideStretchPx
                                 val allowEndDismiss = latestAllowEndEdgeDismiss
@@ -659,9 +713,9 @@ fun DynamicIslandMorphContainer(
                                     upNorm = 0f
                                     nextY = if (latestHideShellWhenCollapsed) {
                                         if (rawY <= dismissThresh) {
-                                            rawY * 0.94f
+                                            rawY * 0.90f
                                         } else {
-                                            dismissThresh * 0.94f + (rawY - dismissThresh) * 0.78f
+                                            dismissThresh * 0.90f + (rawY - dismissThresh) * 0.72f
                                         }
                                     } else {
                                         if (rawY <= dismissThresh) {
@@ -690,9 +744,9 @@ fun DynamicIslandMorphContainer(
                                     sideNorm = 0f
                                     nextX = if (latestHideShellWhenCollapsed) {
                                         if (rawX <= rightDismissThresh) {
-                                            rawX * 0.94f
+                                            rawX * 0.90f
                                         } else {
-                                            rightDismissThresh * 0.94f + (rawX - rightDismissThresh) * 0.78f
+                                            rightDismissThresh * 0.90f + (rawX - rightDismissThresh) * 0.72f
                                         }
                                     } else {
                                         if (rawX <= rightDismissThresh) {
@@ -754,19 +808,39 @@ fun DynamicIslandMorphContainer(
                             val draggedY = dragYState.floatValue
                             val draggedX = dragXState.floatValue
                             val tension = dragTensionState.floatValue
-                            val dismissThresh = latestDismissThresholdPx
-                            val rightDismissThresh = latestRightDismissThresholdPx
+                            val dismissThresh = if (latestHideShellWhenCollapsed) {
+                                latestTabletDismissThresholdPx
+                            } else {
+                                latestDismissThresholdPx
+                            }
+                            val rightDismissThresh = if (latestHideShellWhenCollapsed) {
+                                latestTabletDismissThresholdPx
+                            } else {
+                                latestRightDismissThresholdPx
+                            }
                             val allowEndDismiss = latestAllowEndEdgeDismiss
                             val reduced = latestIsReducedMotion
 
-                            val shouldDismissDown = draggedRawY >= dismissThresh ||
-                                draggedY >= dismissThresh ||
-                                (vy >= latestFlingVelocityPx && (draggedRawY >= latestMinFlingDragPx || draggedY >= latestMinFlingDragPx))
-                            val shouldDismissRight = allowEndDismiss && (
+                            val shouldDismissDown = if (latestHideShellWhenCollapsed) {
+                                draggedRawY >= dismissThresh ||
+                                    draggedY >= dismissThresh ||
+                                    (vy >= latestTabletModerateFlingVelPx && draggedRawY >= latestTabletModerateFlingDragPx) ||
+                                    (vy >= latestTabletFastFlingVelPx && draggedRawY >= latestTabletFastFlingDragPx)
+                            } else {
+                                draggedRawY >= dismissThresh ||
+                                    draggedY >= dismissThresh ||
+                                    (vy >= latestFlingVelocityPx && (draggedRawY >= latestMinFlingDragPx || draggedY >= latestMinFlingDragPx))
+                            }
+                            val shouldDismissRight = allowEndDismiss && if (latestHideShellWhenCollapsed) {
+                                draggedRawX >= rightDismissThresh ||
+                                    draggedX >= rightDismissThresh ||
+                                    (vx >= latestTabletModerateFlingVelPx && draggedRawX >= latestTabletModerateFlingDragPx) ||
+                                    (vx >= latestTabletFastFlingVelPx && draggedRawX >= latestTabletFastFlingDragPx)
+                            } else {
                                 draggedRawX >= rightDismissThresh ||
                                     draggedX >= rightDismissThresh ||
                                     (vx >= latestFlingVelocityPx && (draggedRawX >= latestMinFlingDragPx || draggedX >= latestMinFlingDragPx))
-                                )
+                            }
                             val shouldDismiss = shouldDismissDown || shouldDismissRight
 
                             dragSettleJobs.cancelAll()
@@ -776,30 +850,43 @@ fun DynamicIslandMorphContainer(
                                     swipeDismissInProgress = true
                                     exitGlideRunning = true
                                     latestOnSwipeDismiss?.invoke()
-                                    val extraGlide = latestExtraDismissGlidePx
+                                    val rightScore = (draggedRawX / rightDismissThresh.coerceAtLeast(1f)) +
+                                        (vx / latestTabletMaxExitVelPx.coerceAtLeast(1f))
+                                    val downScore = (draggedRawY / dismissThresh.coerceAtLeast(1f)) +
+                                        (vy / latestTabletMaxExitVelPx.coerceAtLeast(1f))
+                                    val primaryRight = shouldDismissRight && (!shouldDismissDown || rightScore >= downScore)
                                     val offscreenPad = latestOffscreenPadPx
-                                    val exitTargetX = when {
-                                        shouldDismissRight -> maxOf(
-                                            draggedX + extraGlide * 2.5f,
+                                    val minGlide = latestTabletMinRemainingGlidePx
+                                    val exitTargetX = if (primaryRight) {
+                                        maxOf(
+                                            draggedX + minGlide,
                                             latestExpandedWidthPx.toFloat() + offscreenPad,
                                         )
-                                        allowEndDismiss && draggedX > 0f -> draggedX + (vx * 0.06f).coerceIn(0f, 120f)
-                                        else -> draggedX + (vx * 0.04f).coerceIn(-40f, 40f)
+                                    } else {
+                                        draggedX + (vx * 0.10f).coerceIn(-offscreenPad, offscreenPad * 2.4f)
                                     }
-                                    val exitTargetY = when {
-                                        shouldDismissDown -> maxOf(
-                                            draggedY + extraGlide * 2.5f,
-                                            heightAnim.value.coerceAtLeast(latestDockHeightPx.toFloat()) + offscreenPad,
-                                        )
-                                        shouldDismissRight -> draggedY + (vy * 0.085f).coerceIn(-56f, 110f)
-                                        else -> 0f
+                                    val exitTargetY = if (!primaryRight) {
+                                        val cardClearY = heightAnim.value
+                                            .coerceIn(latestDockHeightPx.toFloat(), latestTabletMaxDownGlidePx) + offscreenPad
+                                        maxOf(draggedY + minGlide, cardClearY)
+                                    } else {
+                                        draggedY + (vy * 0.10f).coerceIn(-offscreenPad, offscreenPad * 2.4f)
                                     }
-                                    val primaryVel = if (shouldDismissRight) vx.coerceAtLeast(0f) else vy.coerceAtLeast(0f)
-                                    val glideDurationMs = (270 - (primaryVel / 22f).roundToInt()).coerceIn(195, 270)
-                                    val glideSpec = tween<Float>(
-                                        durationMillis = glideDurationMs,
-                                        easing = TabletDismissGlideEasing,
+                                    val exitSpring = spring<Float>(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = 135f,
+                                        visibilityThreshold = latestTabletExitSpringThresholdPx,
                                     )
+                                    val initVx = if (primaryRight) {
+                                        vx.coerceIn(0f, latestTabletMaxExitVelPx)
+                                    } else {
+                                        vx.coerceIn(-latestTabletMaxCrossVelPx, latestTabletMaxCrossVelPx)
+                                    }
+                                    val initVy = if (!primaryRight) {
+                                        vy.coerceIn(0f, latestTabletMaxExitVelPx)
+                                    } else {
+                                        vy.coerceIn(-latestTabletMaxCrossVelPx, latestTabletMaxCrossVelPx)
+                                    }
                                     dragSettleJobs.exitGlide = scope.launch {
                                         try {
                                             if (reduced) {
@@ -807,12 +894,22 @@ fun DynamicIslandMorphContainer(
                                                 dragYState.floatValue = exitTargetY
                                             } else {
                                                 val xJob = launch {
-                                                    animate(draggedX, exitTargetX, animationSpec = glideSpec) { v, _ ->
+                                                    animate(
+                                                        initialValue = draggedX,
+                                                        targetValue = exitTargetX,
+                                                        initialVelocity = initVx,
+                                                        animationSpec = exitSpring,
+                                                    ) { v, _ ->
                                                         dragXState.floatValue = v
                                                     }
                                                 }
                                                 val yJob = launch {
-                                                    animate(draggedY, exitTargetY, animationSpec = glideSpec) { v, _ ->
+                                                    animate(
+                                                        initialValue = draggedY,
+                                                        targetValue = exitTargetY,
+                                                        initialVelocity = initVy,
+                                                        animationSpec = exitSpring,
+                                                    ) { v, _ ->
                                                         dragYState.floatValue = v
                                                     }
                                                 }
@@ -956,22 +1053,25 @@ fun DynamicIslandMorphContainer(
                     val tx = dragXState.floatValue
                     val ty = dragYState.floatValue
                     val tension = dragTensionState.floatValue
-                    val downFrac = (ty / dismissThresholdPx).coerceIn(0f, 1f)
+                    val activeDismissThresholdPx = if (hideShellWhenCollapsed) {
+                        tabletDismissThresholdPx
+                    } else {
+                        dismissThresholdPx
+                    }
+                    val activeRightDismissThresholdPx = if (hideShellWhenCollapsed) {
+                        tabletDismissThresholdPx
+                    } else {
+                        rightDismissThresholdPx
+                    }
+                    val downFrac = (ty / activeDismissThresholdPx).coerceIn(0f, 1f)
                     val rightFrac = if (allowEndEdgeDismiss) {
-                        (tx / rightDismissThresholdPx).coerceIn(0f, 1f)
+                        (tx / activeRightDismissThresholdPx).coerceIn(0f, 1f)
                     } else {
                         0f
                     }
                     val dismissFrac = maxOf(downFrac, rightFrac)
 
-                    alpha = (
-                        shellAlphaAnim.value *
-                            if (hideShellWhenCollapsed && !swipeDismissInProgress && dismissFrac > 0.01f) {
-                                (1f - 0.08f * dismissFrac)
-                            } else {
-                                1f
-                            }
-                        ).coerceIn(0f, 1f)
+                    alpha = shellAlphaAnim.value.coerceIn(0f, 1f)
                     shadowElevation = if (isExpressive) expressiveShadowPx else glassShadowPx
                     shape = shellShape
                     clip = true
@@ -985,13 +1085,13 @@ fun DynamicIslandMorphContainer(
                             else -> TransformOrigin(0.5f, 1f)
                         }
                         if (dismissFrac > 0.01f) {
-                            val dragScale = 1f - 0.04f * dismissFrac
+                            val dragScale = 1f - 0.035f * dismissFrac
                             scaleX = dragScale
                             scaleY = dragScale
                             if (!isReducedMotion && allowEndEdgeDismiss && tx > 0.01f) {
                                 val rightNorm = (tx / expandedWidthPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-                                rotationZ = rightNorm * 4.2f
-                                rotationY = rightNorm * 2.8f
+                                rotationZ = rightNorm * 2.8f
+                                rotationY = rightNorm * 2.0f
                                 cameraDistance = 18f * density.density
                             }
                         } else if (!isReducedMotion && tension > 0.005f) {
@@ -1002,6 +1102,17 @@ fun DynamicIslandMorphContainer(
                             rotationX = upNorm * 3.8f
                             rotationY = sideNorm * 3.4f
                             cameraDistance = 18f * density.density
+                        }
+                    } else if (hideShellWhenCollapsed && !isExpanded && !swipeDismissInProgress && !isReducedMotion) {
+                        val closeProgress = (1f - shellAlphaAnim.value).coerceIn(0f, 1f)
+                        translationY = closeProgress * tabletCloseDriftPx
+                        val closeScale = 1f - 0.055f * closeProgress
+                        scaleX = closeScale
+                        scaleY = closeScale
+                        transformOrigin = when (horizontalAnchor) {
+                            Alignment.End -> TransformOrigin(0.84f, 0.88f)
+                            Alignment.Start -> TransformOrigin(0.16f, 0.88f)
+                            else -> TransformOrigin(0.5f, 1f)
                         }
                     }
                 }
@@ -1148,15 +1259,21 @@ fun DynamicIslandMorphContainer(
                                         Alignment.Start -> 0f
                                         else -> (curW - expandedWidthPx) * 0.5f
                                     }
-                                    val inspectorAlpha = inspectorAlphaAnim.value.coerceIn(0f, 1f)
-                                    val inspectorScale = if (isExpanded) {
-                                        0.93f + 0.07f * inspectorAlpha
+                                    if (hideShellWhenCollapsed && !isExpanded) {
+                                        alpha = 1f
+                                        scaleX = 1f
+                                        scaleY = 1f
                                     } else {
-                                        0.88f + 0.12f * inspectorAlpha
+                                        val inspectorAlpha = inspectorAlphaAnim.value.coerceIn(0f, 1f)
+                                        val inspectorScale = if (isExpanded) {
+                                            0.93f + 0.07f * inspectorAlpha
+                                        } else {
+                                            0.88f + 0.12f * inspectorAlpha
+                                        }
+                                        alpha = inspectorAlpha
+                                        scaleX = inspectorScale
+                                        scaleY = inspectorScale
                                     }
-                                    alpha = inspectorAlpha
-                                    scaleX = inspectorScale
-                                    scaleY = inspectorScale
                                     transformOrigin = TransformOrigin(originX, originY)
                                 },
                         ) {
@@ -1259,9 +1376,9 @@ fun DynamicIslandMorphContainer(
                     ),
                 )
 
-                val keepFullSizeForSwipeExit = !isExpanded && hideShellWhenCollapsed && swipeDismissInProgress
-                val desiredW = if (isExpanded || keepFullSizeForSwipeExit) expandedWidthPx else dockWidthPx
-                val desiredH = if ((isExpanded || keepFullSizeForSwipeExit) && expandedPlaceable != null) {
+                val keepFullSizeForTabletExit = !isExpanded && hideShellWhenCollapsed && !tabletCollapseReady
+                val desiredW = if (isExpanded || keepFullSizeForTabletExit) expandedWidthPx else dockWidthPx
+                val desiredH = if ((isExpanded || keepFullSizeForTabletExit) && expandedPlaceable != null) {
                     expandedPlaceable.height.coerceAtLeast(dockHeightPx)
                 } else {
                     dockHeightPx

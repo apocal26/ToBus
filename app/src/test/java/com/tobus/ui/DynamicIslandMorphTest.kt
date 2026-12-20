@@ -357,6 +357,29 @@ class DynamicIslandMorphTest {
         assertEquals("Leftward pull on tablet card must not dismiss", 0, dismissCount)
         assertTrue("Tablet card must stay expanded after leftward pull", isExpanded)
 
+        // 2b. Light short nudges rightward and downward (36dp) must NOT dismiss on tablet
+        composeRule.onNodeWithTag("tablet_morph_shell").performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, 18f),
+                end = Offset(width * 0.5f + 108f, 18f),
+                durationMillis = 120L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Light rightward nudge on tablet card must not dismiss", 0, dismissCount)
+        assertTrue("Tablet card must stay expanded after light rightward nudge", isExpanded)
+
+        composeRule.onNodeWithTag("tablet_morph_shell").performTouchInput {
+            swipe(
+                start = Offset(width * 0.5f, 18f),
+                end = Offset(width * 0.5f, 126f),
+                durationMillis = 120L,
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals("Light downward nudge on tablet card must not dismiss", 0, dismissCount)
+        assertTrue("Tablet card must stay expanded after light downward nudge", isExpanded)
+
         // 3. Rightward flick toward right edge must dismiss cleanly
         composeRule.onNodeWithTag("tablet_morph_shell").performTouchInput {
             swipe(
