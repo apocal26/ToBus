@@ -324,14 +324,32 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             val isExpressive = WidgetExpressiveTheme.isExpressive(settings)
 
             if (showLoading) {
+                val cachedLoadingRows = FavoriteAlertsWidgetCache.loadRows(context)
+                val loadingTopCategory = cachedLoadingRows.maxByOrNull { it.category.priority }?.category
+                val loadingHeaderState = when {
+                    favorites.isEmpty() -> WidgetExpressiveTheme.AlertsHeaderState.EMPTY_FAVORITES
+                    cachedLoadingRows.isNotEmpty() -> WidgetExpressiveTheme.AlertsHeaderState.HAS_ALERTS
+                    else -> WidgetExpressiveTheme.AlertsHeaderState.ALL_CLEAR
+                }
                 for (id in targetIds) {
                     val loading = RemoteViews(context.packageName, R.layout.widget_favorite_alerts)
-                    WidgetExpressiveTheme.applyTextColor(
-                        context = context,
-                        views = loading,
-                        viewId = R.id.alerts_widget_subtitle,
-                        colorRes = if (isExpressive) R.color.widget_exp_on_surface_variant else R.color.widget_glass_on_surface_variant,
-                    )
+                    if (isExpressive) {
+                        WidgetExpressiveTheme.applyAlertsWidgetChrome(
+                            context = context,
+                            views = loading,
+                            state = loadingHeaderState,
+                            hasCriticalAlert = loadingTopCategory == com.tobus.data.model.ServiceAlertCategory.CRITICAL,
+                            topAlertCategory = loadingTopCategory,
+                        )
+                    } else {
+                        WidgetExpressiveTheme.restoreLiquidGlassAlertsChrome(
+                            context = context,
+                            views = loading,
+                            state = loadingHeaderState,
+                            palette = settings.routeColorPalette,
+                            topAlertCategory = loadingTopCategory,
+                        )
+                    }
                     loading.setTextViewText(R.id.alerts_widget_subtitle, tr("Aggiorno avvisi GTT…", "Updating GTT alerts…"))
                     manager.partiallyUpdateAppWidget(id, loading)
                 }
@@ -352,8 +370,8 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             val repo = GttRealtimeRepository.getInstance(context)
             val ramCachedAlerts = repo.getLastCachedSnapshot()?.alerts
             val hasDiskRowsCache = useCachedOnly &&
-                preloadedAlerts == null &&
-                ramCachedAlerts == null &&
+                preloadedAlerts.isNullOrEmpty() &&
+                ramCachedAlerts.isNullOrEmpty() &&
                 favorites.isNotEmpty() &&
                 FavoriteAlertsWidgetCache.hasSavedRows(context)
 
@@ -371,7 +389,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     preloadedAlerts != null -> preloadedAlerts
                     useCachedOnly && ramCachedAlerts != null -> ramCachedAlerts
                     useCachedOnly && !netReady -> null
-                    else -> withTimeoutOrNull(6_000L) {
+                    else -> withTimeoutOrNull(4_500L) {
                         runSuspendCatching { repo.fetchServiceAlertsNow() }.getOrNull()
                     } ?: ramCachedAlerts
                 }
@@ -386,36 +404,50 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     return
                 }
 
-                nowMillis = System.currentTimeMillis()
-                if (preloadedAlerts == null && !useCachedOnly && fetchedAlerts != null && settings.notifyFavoriteLineAlerts) {
-                    prefs.setLastFavoriteAlertCheckMillis(nowMillis)
-                    FavoriteAlertNotifier.processFetchedAlerts(
-                        context = context,
-                        alerts = fetchedAlerts,
-                        postNotifications = true,
-                        nowMillis = nowMillis,
+                if (fetchedAlerts == null && favorites.isNotEmpty() && FavoriteAlertsWidgetCache.hasSavedRows(context)) {
+                    rows = FavoriteAlertsWidgetCache.loadRows(context)
+                    nowMillis = FavoriteAlertsWidgetCache.loadUpdatedAtMillis(context).takeIf { it > 0L }
+                        ?: System.currentTimeMillis()
+                    isOfflineError = false
+                    ToBusDiagnosticsLog.record(
+                        category = DiagCategory.WIDGET,
+                        message = "Alerts widget riusa cache disco (${targetIds.size}w) → ${rows.size} avvisi preferite",
+                        detail = "favs=${favorites.size} src=disk_fallback",
+                        severity = DiagSeverity.INFO,
+                        timestampMillis = nowMillis,
                     )
-                }
-                rows = if (favorites.isEmpty()) {
-                    emptyList()
                 } else {
-                    buildAlertRows(
-                        alerts = fetchedAlerts.orEmpty(),
-                        favoriteLines = favorites,
-                        nowEpochSeconds = nowMillis / 1000L,
+                    nowMillis = System.currentTimeMillis()
+                    if (preloadedAlerts == null && !useCachedOnly && fetchedAlerts != null && settings.notifyFavoriteLineAlerts) {
+                        prefs.setLastFavoriteAlertCheckMillis(nowMillis)
+                        FavoriteAlertNotifier.processFetchedAlerts(
+                            context = context,
+                            alerts = fetchedAlerts,
+                            postNotifications = true,
+                            nowMillis = nowMillis,
+                        )
+                    }
+                    rows = if (favorites.isEmpty()) {
+                        emptyList()
+                    } else {
+                        buildAlertRows(
+                            alerts = fetchedAlerts.orEmpty(),
+                            favoriteLines = favorites,
+                            nowEpochSeconds = nowMillis / 1000L,
+                        )
+                    }
+                    isOfflineError = fetchedAlerts == null && favorites.isNotEmpty()
+
+                    ToBusDiagnosticsLog.record(
+                        category = DiagCategory.WIDGET,
+                        message = "Alerts widget aggiornato (${targetIds.size}w) → ${rows.size} avvisi preferite",
+                        detail = "favs=${favorites.size} rawAlerts=${fetchedAlerts?.size ?: -1} src=${if (preloadedAlerts != null || useCachedOnly) "sync" else "net/cache"}",
+                        severity = if (isOfflineError) DiagSeverity.WARN else DiagSeverity.OK,
+                        timestampMillis = nowMillis,
                     )
+
+                    FavoriteAlertsWidgetCache.saveRows(context, rows, updatedAtMillis = nowMillis)
                 }
-                isOfflineError = fetchedAlerts == null && favorites.isNotEmpty()
-
-                ToBusDiagnosticsLog.record(
-                    category = DiagCategory.WIDGET,
-                    message = "Alerts widget aggiornato (${targetIds.size}w) → ${rows.size} avvisi preferite",
-                    detail = "favs=${favorites.size} rawAlerts=${fetchedAlerts?.size ?: -1} src=${if (preloadedAlerts != null || useCachedOnly) "sync" else "net/cache"}",
-                    severity = if (isOfflineError) DiagSeverity.WARN else DiagSeverity.OK,
-                    timestampMillis = nowMillis,
-                )
-
-                FavoriteAlertsWidgetCache.saveRows(context, rows, updatedAtMillis = nowMillis)
             }
 
             val timeStr = SimpleDateFormat("HH:mm", Locale.ITALY).apply {
@@ -470,7 +502,6 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_favorite_alerts)
             val densityPx = context.resources.displayMetrics.density
             val padPx = ((if (profile.isNarrowWidth || profile.isShortStrip) 10f else 12f) * densityPx).toInt()
-            views.setViewPadding(R.id.alerts_widget_root, padPx, padPx, padPx, padPx)
 
             views.setTextViewText(
                 R.id.alerts_widget_title,
@@ -620,6 +651,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     topAlertCategory = topCategory,
                 )
             }
+            views.setViewPadding(R.id.alerts_widget_root, padPx, padPx, padPx, padPx)
 
             // Header & empty container open ToBus directly on the Alerts dialog
             val openAlertsIntent = Intent(context, MainActivity::class.java).apply {

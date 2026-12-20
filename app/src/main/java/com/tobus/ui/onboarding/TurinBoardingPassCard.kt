@@ -1279,7 +1279,7 @@ private fun BoxScope.TurinTicketFrontFace(
                                 color = ticketTextPrimary,
                             )
                             val headerPillAccent = when {
-                                isValidated && isStampRuined -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.RuinedInkDark
+                                isValidated && isStampRuined -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
                                 isValidated -> liveEmerald
                                 else -> primaryAccent
                             }
@@ -1516,7 +1516,7 @@ private fun BoxScope.TurinTicketFrontFace(
 
             val cueActive = showInsertCue && !isValidated && !isReducedMotion
             val stubValidatedAccent = if (isStampRuined) {
-                if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.RuinedInkDark
+                if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
             } else {
                 liveEmerald
             }
@@ -1713,7 +1713,7 @@ private fun TurinTicketBackFace(
                         color = ticketTextPrimary,
                     )
                     val compactPillAccent = when {
-                        isValidated && isStampRuined -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.RuinedInkDark
+                        isValidated && isStampRuined -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
                         isValidated -> liveEmerald
                         else -> primaryAccent
                     }

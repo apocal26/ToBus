@@ -1942,7 +1942,7 @@ internal fun OnboardingValidatorHousingBlock(
                         ) {
                             Text(
                                 text = when (stage) {
-                                    5 -> tr("TIMBRO ROTTO", "JAMMED STAMP")
+                                    5 -> tr("BUON VIAGGIO?", "GOOD RIDE?")
                                     4 -> tr("GUASTA! X_X", "BROKEN! X_X")
                                     3 -> tr("BUON VIAGGIO", "HAVE A GOOD RIDE")
                                     2 -> tr("RILASCIA ORA!", "RELEASE NOW!")

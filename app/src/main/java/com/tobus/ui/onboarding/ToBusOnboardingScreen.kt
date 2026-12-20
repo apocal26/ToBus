@@ -905,42 +905,46 @@ private fun OnboardingTopBar(
             }
         }
 
-        val skipInteraction = remember { MutableInteractionSource() }
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .semantics(mergeDescendants = true) { role = Role.Button }
-                .glassInteractive(
-                    interactionSource = skipInteraction,
-                    enableHoverScale = false,
-                    hapticKind = LightHapticKind.TAP_SOFT,
-                    onClick = onSkip,
-                )
-                .testTag("onboarding_skip_button"),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
+        if (!isValidated) {
+            val skipInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .background(
-                        color = if (isExpressive) colorScheme.surfaceContainerHigh else GlassPillFill,
-                        shape = RoundedCornerShape(999.dp),
+                    .align(Alignment.CenterEnd)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) { role = Role.Button }
+                    .glassInteractive(
+                        interactionSource = skipInteraction,
+                        enableHoverScale = false,
+                        hapticKind = LightHapticKind.TAP_SOFT,
+                        onClick = onSkip,
                     )
-                    .then(
-                        if (isExpressive) {
-                            Modifier
-                        } else {
-                            Modifier.border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
-                        },
-                    )
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .testTag("onboarding_skip_button"),
+                contentAlignment = Alignment.CenterEnd,
             ) {
-                Text(
-                    text = tr("Salta", "Skip"),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextSubtitle,
-                )
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = if (isExpressive) colorScheme.surfaceContainerHigh else GlassPillFill,
+                            shape = RoundedCornerShape(999.dp),
+                        )
+                        .then(
+                            if (isExpressive) {
+                                Modifier
+                            } else {
+                                Modifier.border(1.dp, GlassPillBorder, RoundedCornerShape(999.dp))
+                            },
+                        )
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = tr("Salta", "Skip"),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextSubtitle,
+                    )
+                }
             }
+        } else {
+            Spacer(modifier = Modifier.align(Alignment.CenterEnd).width(48.dp))
         }
     }
 }

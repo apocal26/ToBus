@@ -852,10 +852,14 @@ internal fun StopHubAccordionCard(
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = tr(
-                                "Mostra altre $hiddenPolesCount paline",
-                                "Show $hiddenPolesCount more poles",
-                            ),
+                            text = if (hiddenPolesCount == 1) {
+                                tr("Mostra un'altra palina", "Show 1 more pole")
+                            } else {
+                                tr(
+                                    "Mostra altre $hiddenPolesCount paline",
+                                    "Show $hiddenPolesCount more poles",
+                                )
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = secondaryAccent,
                         )

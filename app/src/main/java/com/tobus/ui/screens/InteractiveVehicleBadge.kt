@@ -253,9 +253,12 @@ internal fun InteractiveVehicleBadge(
     var lastDepotStateKey by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     LaunchedEffect(vehicleKey, isDepotMode, isReducedMotion) {
         if (!isDepotMode) {
+            val exitedDepot = lastDepotStateKey?.first == vehicleKey && lastDepotStateKey?.second == true
             lastDepotStateKey = vehicleKey to false
-            arrivalSlide.snapTo(0f)
-            popScale.snapTo(1f)
+            if (exitedDepot) {
+                arrivalSlide.snapTo(0f)
+                popScale.snapTo(1f)
+            }
             depotShutterProgress.snapTo(0f)
             depotShutterPeek.snapTo(0f)
             depotLampGlow.snapTo(0f)

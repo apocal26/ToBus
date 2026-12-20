@@ -362,7 +362,7 @@ internal fun ToBusViewModel.setRouteColorPaletteImpl(palette: RouteColorPalette)
 
 internal fun ToBusViewModel.setAppVisualStyleImpl(
     style: AppVisualStyle,
-    showToast: Boolean = true,
+    showToast: Boolean = false,
 ) {
     val current = _uiState.value.settings
     if (current.appVisualStyle == style) return

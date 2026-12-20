@@ -6,12 +6,14 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +51,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +77,7 @@ import com.tobus.data.model.VehicleHealthAssessment
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveCookie7Shape
+import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveOrganicBadge
 import com.tobus.ui.expressive.ExpressiveStatusPill
 import androidx.compose.ui.draw.clip
@@ -1135,15 +1140,53 @@ internal fun SelectedBusInspectorCard(
                         isExpressive -> redInk
                         else -> effectiveWarningRedInk
                     }
+                    val wheelchairInteraction = remember { MutableInteractionSource() }
+                    val activeWheelchairBg by animateColorAsState(
+                        targetValue = when {
+                            showWheelchairNote && isHistoricCard -> historicActionFillActive
+                            isHistoricCard -> historicPillBg
+                            showWheelchairNote && isExpressive -> colorScheme.secondaryContainer
+                            isExpressive -> colorScheme.surfaceContainerHighest
+                            showWheelchairNote -> accessTint.copy(alpha = 0.22f)
+                            else -> Color(0x14FFFFFF)
+                        },
+                        animationSpec = tween(durationMillis = if (isReducedMotion) 80 else 180, easing = FastOutSlowInEasing),
+                        label = "wheelchair_badge_bg",
+                    )
+                    val activeWheelchairBorder by animateColorAsState(
+                        targetValue = when {
+                            showWheelchairNote && isHistoricCard -> historicActionBorderActive
+                            isHistoricCard -> historicPillBorder
+                            showWheelchairNote && isExpressive -> accessTint.copy(alpha = 0.42f)
+                            isExpressive -> Color.Transparent
+                            showWheelchairNote -> accessTint.copy(alpha = 0.56f)
+                            else -> Color.Transparent
+                        },
+                        animationSpec = tween(durationMillis = if (isReducedMotion) 80 else 180, easing = FastOutSlowInEasing),
+                        label = "wheelchair_badge_border",
+                    )
+                    val activeWheelchairTint by animateColorAsState(
+                        targetValue = when {
+                            showWheelchairNote && isExpressive && isAccessible && !isHistoricCard -> colorScheme.onSecondaryContainer
+                            else -> accessTint
+                        },
+                        animationSpec = tween(durationMillis = if (isReducedMotion) 80 else 180, easing = FastOutSlowInEasing),
+                        label = "wheelchair_badge_tint",
+                    )
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterVertically)
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable(role = Role.Button) { showWheelchairNote = !showWheelchairNote }
+                            .semantics { role = Role.Button }
+                            .glassInteractive(
+                                interactionSource = wheelchairInteraction,
+                                enableHoverScale = false,
+                                hapticKind = LightHapticKind.TAP_SOFT,
+                            ) { showWheelchairNote = !showWheelchairNote }
                             .then(
                                 when {
                                     isHistoricCard -> Modifier
-                                        .background(historicPillBg, RoundedCornerShape(999.dp))
+                                        .background(activeWheelchairBg, RoundedCornerShape(999.dp))
                                         .then(
                                             if (!isExpressive) {
                                                 Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
@@ -1151,13 +1194,24 @@ internal fun SelectedBusInspectorCard(
                                                 Modifier
                                             },
                                         )
-                                        .border(0.8.dp, historicPillBorder, RoundedCornerShape(999.dp))
+                                        .border(0.8.dp, activeWheelchairBorder, RoundedCornerShape(999.dp))
                                     isExpressive -> Modifier
-                                        .background(colorScheme.surfaceContainerHighest, RoundedCornerShape(999.dp))
+                                        .background(activeWheelchairBg, RoundedCornerShape(999.dp))
+                                        .then(
+                                            if (showWheelchairNote) {
+                                                Modifier.border(0.9.dp, activeWheelchairBorder, RoundedCornerShape(999.dp))
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                     else -> Modifier
-                                        .background(Color(0x14FFFFFF), RoundedCornerShape(999.dp))
+                                        .background(activeWheelchairBg, RoundedCornerShape(999.dp))
                                         .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                                        .border(0.8.dp, LiquidGlassBrushes.SubtleRowRimBrush, RoundedCornerShape(999.dp))
+                                        .border(
+                                            0.8.dp,
+                                            if (showWheelchairNote) activeWheelchairBorder else Color.White.copy(alpha = 0.22f),
+                                            RoundedCornerShape(999.dp),
+                                        )
                                 },
                             )
                             .padding(
@@ -1170,7 +1224,7 @@ internal fun SelectedBusInspectorCard(
                         Icon(
                             imageVector = if (isAccessible) ToBusIcons.Accessible else ToBusIcons.NotAccessible,
                             contentDescription = accessCd,
-                            tint = accessTint,
+                            tint = activeWheelchairTint,
                             modifier = Modifier.size(14.dp),
                         )
                     }
@@ -1260,20 +1314,67 @@ internal fun SelectedBusInspectorCard(
                         "High-floor tram with steps, not wheelchair accessible",
                     )
                 }
+                val noteCaptionBg = when {
+                    isHistoricCard -> historicPillBg
+                    isExpressive -> colorScheme.surfaceContainerHigh
+                    else -> Color(0x14FFFFFF)
+                }
+                val noteCaptionBorder = when {
+                    isHistoricCard -> historicActionBorderActive.copy(alpha = 0.42f)
+                    isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    else -> Color.White.copy(alpha = 0.14f)
+                }
+                val noteCaptionTextColor = when {
+                    isHistoricCard -> historicSubtitleInk
+                    isExpressive -> colorScheme.onSurfaceVariant
+                    else -> TextSubtitle
+                }
                 AnimatedVisibility(
                     visible = showWheelchairNote,
-                    enter = if (isReducedMotion) fadeIn(tween(80)) else fadeIn(tween(160)) + expandVertically(tween(180)),
-                    exit = if (isReducedMotion) fadeOut(tween(80)) else fadeOut(tween(120)) + shrinkVertically(tween(150)),
+                    enter = when {
+                        isReducedMotion -> fadeIn(tween(80))
+                        !drawContainerSurface -> fadeIn(tween(190, delayMillis = 55, easing = FastOutSlowInEasing)) +
+                            slideInVertically(
+                                animationSpec = if (isExpressive) {
+                                    ExpressiveMotion.fastSpatial()
+                                } else {
+                                    spring(dampingRatio = 0.84f, stiffness = 420f)
+                                },
+                                initialOffsetY = { -it / 4 },
+                            )
+                        else -> fadeIn(tween(180, delayMillis = 40, easing = FastOutSlowInEasing)) +
+                            expandVertically(
+                                animationSpec = if (isExpressive) {
+                                    ExpressiveMotion.fastSpatial()
+                                } else {
+                                    spring(dampingRatio = 0.84f, stiffness = 400f)
+                                },
+                            )
+                    },
+                    exit = when {
+                        isReducedMotion -> fadeOut(tween(80))
+                        !drawContainerSurface -> fadeOut(tween(95, easing = FastOutSlowInEasing))
+                        else -> fadeOut(tween(110, easing = FastOutSlowInEasing)) +
+                            shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing))
+                    },
                 ) {
-                    Text(
-                        text = accessExplanation,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isHistoricCard) historicSubtitleInk else TextSubtitle,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp)
-                            .testTag("bus_wheelchair_detail_text"),
-                    )
+                            .padding(horizontal = 16.dp)
+                            .background(noteCaptionBg, RoundedCornerShape(12.dp))
+                            .border(0.8.dp, noteCaptionBorder, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = accessExplanation,
+                            style = MaterialTheme.typography.labelSmall.copy(lineHeight = 15.sp),
+                            color = noteCaptionTextColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("bus_wheelchair_detail_text"),
+                        )
+                    }
                 }
             }
 
@@ -1298,8 +1399,32 @@ internal fun SelectedBusInspectorCard(
                     )
                     AnimatedVisibility(
                         visible = showHistoricNote,
-                        enter = if (isReducedMotion) fadeIn(tween(80)) else fadeIn(tween(160)) + expandVertically(tween(180)),
-                        exit = if (isReducedMotion) fadeOut(tween(80)) else fadeOut(tween(120)) + shrinkVertically(tween(150)),
+                        enter = when {
+                            isReducedMotion -> fadeIn(tween(80))
+                            !drawContainerSurface -> fadeIn(tween(190, delayMillis = 55, easing = FastOutSlowInEasing)) +
+                                slideInVertically(
+                                    animationSpec = if (isExpressive) {
+                                        ExpressiveMotion.fastSpatial()
+                                    } else {
+                                        spring(dampingRatio = 0.84f, stiffness = 420f)
+                                    },
+                                    initialOffsetY = { -it / 4 },
+                                )
+                            else -> fadeIn(tween(180, delayMillis = 40, easing = FastOutSlowInEasing)) +
+                                expandVertically(
+                                    animationSpec = if (isExpressive) {
+                                        ExpressiveMotion.fastSpatial()
+                                    } else {
+                                        spring(dampingRatio = 0.84f, stiffness = 400f)
+                                    },
+                                )
+                        },
+                        exit = when {
+                            isReducedMotion -> fadeOut(tween(80))
+                            !drawContainerSurface -> fadeOut(tween(95, easing = FastOutSlowInEasing))
+                            else -> fadeOut(tween(110, easing = FastOutSlowInEasing)) +
+                                shrinkVertically(animationSpec = tween(150, easing = FastOutSlowInEasing))
+                        },
                     ) {
                         Text(
                             text = historicTramInfo.detailText,

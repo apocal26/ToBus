@@ -589,7 +589,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoMapStyle(enabled: Boolean) = setAutoMapStyleImpl(enabled)
 
-    fun setAppVisualStyle(style: AppVisualStyle, showToast: Boolean = true) =
+    fun setAppVisualStyle(style: AppVisualStyle, showToast: Boolean = false) =
         setAppVisualStyleImpl(style, showToast = showToast)
 
     fun markOnboardingCompleted() = markOnboardingCompletedImpl()
