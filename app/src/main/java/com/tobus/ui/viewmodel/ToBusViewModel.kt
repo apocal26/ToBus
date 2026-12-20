@@ -173,6 +173,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         resolveMissingVehicleStopNames = ::resolveMissingVehicleStopNames,
         onSelectLine = ::selectLine,
         onRecordRecentStop = ::recordRecentSearchedStop,
+        onRecordStopView = { stop -> preferences.recordCommuterStopView(stop.stopId, stop.name) },
     )
     internal val alertCoordinator = AlertNotificationsCoordinator(
         appContext = appContext,
@@ -194,6 +195,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         // Hydrate active line list immediately from tiny disk cache or static GTFS routes.txt (~1.5 KB)
         // for instant Line Picker before the first live HTTP poll completes.
         viewModelScope.launch(Dispatchers.IO) {
+            preferences.recordCommuterAppOpen()
             val cachedLines = repository.getCachedActiveLinesFast()
             if (cachedLines.isNotEmpty()) {
                 _uiState.update { state ->

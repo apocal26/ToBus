@@ -8,9 +8,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -56,23 +58,33 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.R
@@ -102,7 +114,10 @@ import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.onboarding.SettingsPassEasterEggOverlay
 import com.tobus.ui.theme.AccentEmerald
+import kotlinx.coroutines.launch
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.GlassBandBorder
@@ -168,6 +183,7 @@ fun WidgetStudioScreen(
     var showHiddenDebugDialog by rememberSaveable { mutableStateOf(false) }
     var showBugReportDialog by rememberSaveable { mutableStateOf(false) }
     var showCreditsDialog by rememberSaveable { mutableStateOf(false) }
+    var showPassEasterEgg by rememberSaveable { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var pendingImportBackup by remember { mutableStateOf<ToBusConfigBackup?>(null) }
 
@@ -244,6 +260,13 @@ fun WidgetStudioScreen(
         CreditsAndLicensesDialog(
             githubRepoSlug = uiState.githubRepoSlug,
             onDismiss = { showCreditsDialog = false },
+        )
+    }
+
+    if (showPassEasterEgg) {
+        SettingsPassEasterEggOverlay(
+            uiState = uiState,
+            onDismiss = { showPassEasterEgg = false },
         )
     }
 
@@ -329,10 +352,85 @@ fun WidgetStudioScreen(
             .padding(start = leftRailClearance),
     ) {
         val isWideScreen = maxWidth >= 680.dp && maxHeight >= 480.dp
+        val density = LocalDensity.current
+        val view = LocalView.current
+        val pullScope = rememberCoroutineScope()
+        val isReducedMotion = LocalToBusReducedMotion.current
+        val pullThresholdPx = remember(density) { with(density) { 74.dp.toPx() } }
+        val maxPullPx = remember(density) { with(density) { 112.dp.toPx() } }
+        var bottomPullPx by remember { mutableFloatStateOf(0f) }
+        var pullArmed by remember { mutableStateOf(false) }
+
+        fun makeBottomPullConnection(canScrollForwardProvider: () -> Boolean): NestedScrollConnection =
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (source == NestedScrollSource.UserInput && available.y > 0f && bottomPullPx > 0f) {
+                        val consumed = available.y.coerceAtMost(bottomPullPx)
+                        bottomPullPx = (bottomPullPx - consumed).coerceAtLeast(0f)
+                        if (bottomPullPx < pullThresholdPx * 0.85f) pullArmed = false
+                        return Offset(0f, consumed)
+                    }
+                    return Offset.Zero
+                }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source == NestedScrollSource.UserInput &&
+                        available.y < 0f &&
+                        !canScrollForwardProvider()
+                    ) {
+                        val next = (bottomPullPx + (-available.y) * 0.42f).coerceIn(0f, maxPullPx)
+                        bottomPullPx = next
+                        val nowArmed = next >= pullThresholdPx
+                        if (nowArmed && !pullArmed) {
+                            pullArmed = true
+                            performLightHaptic(view, LightHapticKind.SWITCH_STOP)
+                        } else if (!nowArmed && next < pullThresholdPx * 0.82f) {
+                            pullArmed = false
+                        }
+                        return Offset(0f, available.y)
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    val currentPull = bottomPullPx
+                    if (currentPull > 0f) {
+                        val shouldTrigger = currentPull >= pullThresholdPx
+                        pullArmed = false
+                        if (shouldTrigger) {
+                            performLightHaptic(view, LightHapticKind.SHEET_OPEN)
+                            bottomPullPx = 0f
+                            showPassEasterEgg = true
+                        } else if (isReducedMotion) {
+                            bottomPullPx = 0f
+                        } else {
+                            pullScope.launch {
+                                val start = currentPull
+                                val anim = Animatable(start)
+                                anim.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                                ) {
+                                    bottomPullPx = value
+                                }
+                            }
+                        }
+                        return available
+                    }
+                    return Velocity.Zero
+                }
+            }
 
         if (isWideScreen) {
             val wideLeftState = rememberLazyListState()
             val wideRightState = rememberLazyListState()
+            val widePullConnection = remember(wideLeftState, pullThresholdPx, maxPullPx, isReducedMotion) {
+                makeBottomPullConnection { wideLeftState.canScrollForward }
+            }
             // Tablet / Landscape 2-pane Glass Settings: full-width header, Settings on left, Widget Preview on right
             Column(
                 modifier = Modifier
@@ -352,6 +450,10 @@ fun WidgetStudioScreen(
                         modifier = Modifier
                             .weight(1.04f)
                             .fillMaxHeight()
+                            .nestedScroll(widePullConnection)
+                            .graphicsLayer {
+                                translationY = -bottomPullPx * 0.45f
+                            }
                             .testTag("widget_studio_scroll_list"),
                         verticalArrangement = Arrangement.spacedBy(24.dp),
                         contentPadding = PaddingValues(bottom = bottomNavClearance + navBarBottom + 16.dp),
@@ -453,10 +555,17 @@ fun WidgetStudioScreen(
                     content()
                 }
             }
+            val compactPullConnection = remember(compactListState, pullThresholdPx, maxPullPx, isReducedMotion) {
+                makeBottomPullConnection { compactListState.canScrollForward }
+            }
             LazyColumn(
                 state = compactListState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .nestedScroll(compactPullConnection)
+                    .graphicsLayer {
+                        translationY = -bottomPullPx * 0.45f
+                    }
                     .testTag("widget_studio_scroll_list"),
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -527,6 +636,65 @@ fun WidgetStudioScreen(
                 .height(statusBarTop + 18.dp)
                 .background(topBarScrimBrush),
         )
+        if (bottomPullPx > 8f) {
+            val progress = (bottomPullPx / pullThresholdPx).coerceIn(0f, 1f)
+            val isExpressive = ToBusThemeTokens.isExpressive
+            val colorScheme = MaterialTheme.colorScheme
+            val primaryAccent = ToBusThemeTokens.primaryAccent
+            val peekLabel = when {
+                pullArmed -> tr("Rilascia per la tessera!", "Release for the pass!")
+                progress > 0.45f -> tr("…o forse sì?", "…or maybe there is?")
+                else -> tr("Qui non c'è altro…", "Nothing else down here…")
+            }
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomNavClearance + navBarBottom + 14.dp)
+                    .graphicsLayer {
+                        alpha = (progress * 1.15f).coerceIn(0f, 1f)
+                        translationY = (1f - progress) * 18f
+                        val scale = 0.92f + 0.08f * progress
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .background(
+                        color = if (isExpressive) {
+                            colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+                        } else {
+                            Color(0xE8101726)
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                    )
+                    .border(
+                        width = if (pullArmed) 1.5.dp else 1.dp,
+                        color = if (pullArmed) {
+                            primaryAccent
+                        } else if (isExpressive) {
+                            colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        } else {
+                            Color(0x33FFFFFF)
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                    )
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .testTag("settings_bottom_easter_egg_hint"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = ToBusIcons.ConfirmationNumber,
+                    contentDescription = null,
+                    tint = if (pullArmed) primaryAccent else TextSubtitle,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = peekLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (pullArmed) primaryAccent else TextPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

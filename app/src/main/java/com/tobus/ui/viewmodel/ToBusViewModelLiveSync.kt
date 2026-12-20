@@ -376,6 +376,7 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
     val cleaned = GtfsRtProtobufParser.normalizeGttLineCode(raw)
         .takeIf { it.isNotBlank() && it != "?" } ?: raw
     val updated = preferences.updateSettings { it.copy(selectedLine = cleaned) }
+    preferences.recordCommuterLineView(cleaned)
     stopFocusCoordinator.clearReturnOriginStop()
     repository.notifyFocusLineSwitched(cleaned)
     if (GttRealtimeRepository.shouldRunMatoStream(updated.dataSourceMode)) {

@@ -36,6 +36,7 @@ internal class StopFocusCoordinator(
     private val resolveMissingVehicleStopNames: (List<BusVehicle>) -> Unit,
     private val onSelectLine: (String) -> Unit,
     private val onRecordRecentStop: (StopSearchEntry) -> Unit = {},
+    private val onRecordStopView: (TransitStop) -> Unit = {},
 ) {
     private var stopArrivalsJob: Job? = null
     private var reconcileStopJob: Job? = null
@@ -92,6 +93,7 @@ internal class StopFocusCoordinator(
                 nowMillis = System.currentTimeMillis(),
             )
         }
+        onRecordStopView(stop)
         refreshSelectedStopArrivals(silent = false)
     }
 

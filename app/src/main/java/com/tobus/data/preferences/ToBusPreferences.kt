@@ -974,6 +974,119 @@ class ToBusPreferences private constructor(context: Context) {
             .apply()
     }
 
+    data class CommuterStats(
+        val firstSeenMillis: Long = 0L,
+        val appOpenCount: Int = 0,
+        val topLine: String? = null,
+        val topLineCount: Int = 0,
+        val topStopName: String? = null,
+        val topStopCount: Int = 0,
+    )
+
+    fun recordCommuterAppOpen(nowMillis: Long = System.currentTimeMillis()) {
+        runCatching {
+            val editor = deviceLocalPrefs.edit()
+            val existingFirst = deviceLocalPrefs.getLong(KEY_COMMUTER_FIRST_SEEN_MS, 0L)
+            if (existingFirst <= 0L) {
+                editor.putLong(KEY_COMMUTER_FIRST_SEEN_MS, nowMillis)
+            }
+            val opens = deviceLocalPrefs.getInt(KEY_COMMUTER_APP_OPENS, 0) + 1
+            editor.putInt(KEY_COMMUTER_APP_OPENS, opens).apply()
+        }
+    }
+
+    fun recordCommuterLineView(lineCode: String) {
+        val clean = lineCode.trim().uppercase()
+        if (clean.isEmpty()) return
+        synchronized(commuterStatsLock) {
+            runCatching {
+                val obj = readStatsJsonObject(KEY_COMMUTER_LINE_COUNTS)
+                obj.put(clean, obj.optInt(clean, 0) + 1)
+                trimJsonCountMap(obj, MAX_COMMUTER_STAT_ENTRIES)
+                deviceLocalPrefs.edit().putString(KEY_COMMUTER_LINE_COUNTS, obj.toString()).apply()
+            }
+        }
+    }
+
+    fun recordCommuterStopView(stopId: String, stopName: String) {
+        val cleanId = stopId.trim()
+        val cleanName = stopName.trim()
+        if (cleanId.isEmpty() || cleanName.isEmpty()) return
+        synchronized(commuterStatsLock) {
+            runCatching {
+                val counts = readStatsJsonObject(KEY_COMMUTER_STOP_COUNTS)
+                val names = readStatsJsonObject(KEY_COMMUTER_STOP_NAMES)
+                counts.put(cleanId, counts.optInt(cleanId, 0) + 1)
+                names.put(cleanId, cleanName)
+                val removed = trimJsonCountMap(counts, MAX_COMMUTER_STAT_ENTRIES)
+                removed.forEach { names.remove(it) }
+                deviceLocalPrefs.edit()
+                    .putString(KEY_COMMUTER_STOP_COUNTS, counts.toString())
+                    .putString(KEY_COMMUTER_STOP_NAMES, names.toString())
+                    .apply()
+            }
+        }
+    }
+
+    fun readCommuterStats(): CommuterStats = synchronized(commuterStatsLock) {
+        runCatching {
+            val firstSeen = deviceLocalPrefs.getLong(KEY_COMMUTER_FIRST_SEEN_MS, 0L)
+            val opens = deviceLocalPrefs.getInt(KEY_COMMUTER_APP_OPENS, 0)
+            val lineCounts = readStatsJsonObject(KEY_COMMUTER_LINE_COUNTS)
+            var topLine: String? = null
+            var topLineCount = 0
+            val lineKeys = lineCounts.keys()
+            while (lineKeys.hasNext()) {
+                val key = lineKeys.next()
+                val value = lineCounts.optInt(key, 0)
+                if (value > topLineCount) {
+                    topLineCount = value
+                    topLine = key
+                }
+            }
+            val stopCounts = readStatsJsonObject(KEY_COMMUTER_STOP_COUNTS)
+            val stopNames = readStatsJsonObject(KEY_COMMUTER_STOP_NAMES)
+            var topStopName: String? = null
+            var topStopCount = 0
+            val stopKeys = stopCounts.keys()
+            while (stopKeys.hasNext()) {
+                val key = stopKeys.next()
+                val value = stopCounts.optInt(key, 0)
+                val name = stopNames.optString(key, "").trim()
+                if (value > topStopCount && name.isNotEmpty()) {
+                    topStopCount = value
+                    topStopName = name
+                }
+            }
+            CommuterStats(
+                firstSeenMillis = firstSeen,
+                appOpenCount = opens,
+                topLine = topLine,
+                topLineCount = topLineCount,
+                topStopName = topStopName,
+                topStopCount = topStopCount,
+            )
+        }.getOrDefault(CommuterStats())
+    }
+
+    private fun readStatsJsonObject(key: String): JSONObject {
+        val raw = deviceLocalPrefs.getString(key, null) ?: return JSONObject()
+        return runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+    }
+
+    private fun trimJsonCountMap(obj: JSONObject, maxEntries: Int): List<String> {
+        if (obj.length() <= maxEntries) return emptyList()
+        val entries = mutableListOf<Pair<String, Int>>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            entries.add(k to obj.optInt(k, 0))
+        }
+        val toRemove = entries.sortedBy { it.second }.take(entries.size - maxEntries).map { it.first }
+        toRemove.forEach { obj.remove(it) }
+        return toRemove
+    }
+
     fun getLastKnownUserLocation(): Triple<Double, Double, Long>? {
         if (!deviceLocalPrefs.contains(KEY_LAST_USER_LOC_TS)) return null
         val ts = deviceLocalPrefs.getLong(KEY_LAST_USER_LOC_TS, 0L)
@@ -1103,6 +1216,13 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_LAST_USER_LAT = "last_user_lat"
         private const val KEY_LAST_USER_LON = "last_user_lon"
         private const val KEY_LAST_USER_LOC_TS = "last_user_loc_ts"
+        private const val KEY_COMMUTER_FIRST_SEEN_MS = "commuter_first_seen_ms"
+        private const val KEY_COMMUTER_APP_OPENS = "commuter_app_opens"
+        private const val KEY_COMMUTER_LINE_COUNTS = "commuter_line_counts_json"
+        private const val KEY_COMMUTER_STOP_COUNTS = "commuter_stop_counts_json"
+        private const val KEY_COMMUTER_STOP_NAMES = "commuter_stop_names_json"
+        private const val MAX_COMMUTER_STAT_ENTRIES = 60
+        private val commuterStatsLock = Any()
         private const val PENDING_PIN_LINE_TTL_MS = 30_000L
         private const val KEY_DISMISSED_UPDATE_TAG = "github_dismissed_update_tag"
         private const val KEY_INCLUDE_BETA_UPDATES = "debug_include_beta_updates_v1"
