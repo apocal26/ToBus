@@ -10,6 +10,10 @@ import com.tobus.data.model.GttDataOutageReport
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.GttOutageKind
 import com.tobus.data.model.tr
+import com.tobus.util.awaitResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.Locale
@@ -171,7 +175,7 @@ internal class GttServiceOutageDetector(
         return info
     }
 
-    fun probeNeutralInternet(
+    suspend fun probeNeutralInternet(
         force: Boolean = false,
         nowMillis: Long = System.currentTimeMillis(),
     ): NeutralInternetProbeResult {
@@ -205,7 +209,8 @@ internal class GttServiceOutageDetector(
                     .head()
                     .header("Cache-Control", "no-cache")
                     .build()
-                client.newCall(req).execute().use { resp ->
+                currentCoroutineContext().ensureActive()
+                client.newCall(req).awaitResponse().use { resp ->
                     val latency = (SystemClock.elapsedRealtime() - reqStart).coerceAtLeast(1L)
                     lastCode = resp.code
                     if (resp.code == 204 || resp.code == 200) {
@@ -229,6 +234,8 @@ internal class GttServiceOutageDetector(
                         lastError = "HTTP ${resp.code} (possibile captive portal)"
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 lastError = e.javaClass.simpleName + (e.message?.let { ": ${it.take(40)}" }.orEmpty())
             }
@@ -256,7 +263,7 @@ internal class GttServiceOutageDetector(
      * Performs device connectivity + independent neutral internet probe checks before calling it a
      * GTT upstream server outage.
      */
-    fun onTotalFeedFailure(
+    suspend fun onTotalFeedFailure(
         dataSourceMode: DataSourceMode,
         failureDetail: String?,
         nowMillis: Long = System.currentTimeMillis(),

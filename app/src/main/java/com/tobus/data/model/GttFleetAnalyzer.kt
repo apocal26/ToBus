@@ -50,10 +50,10 @@ object GttFleetAnalyzer {
      */
     val DEFAULT_TURIN_DEPOTS: List<GttDepot> = listOf(
         GttDepot("Deposito Gerbido", 45.0393, 7.5882, 200.0),    // Via Paolo Gorini 26
-        GttDepot("Deposito San Paolo", 45.0642, 7.6328, 105.0),  // Corso Trapani 154 / Via Monginevro
+        GttDepot("Deposito San Paolo", 45.063392, 7.634581, 105.0),  // Corso Trapani 154 / Via Monginevro
         GttDepot("Deposito Venaria", 45.116444, 7.651136, 181.0), // Via Gaetano Amati / Strada Venaria
-        GttDepot("Deposito Tortona", 45.0746, 7.7047, 105.0),    // Corso Tortona 53/55
-        GttDepot("Deposito Nizza", 45.0445, 7.6651, 95.0),       // Corso Bramante 68
+        GttDepot("Deposito Tortona", 45.073301, 7.704282, 105.0),    // Corso Tortona 53/55
+        GttDepot("Deposito Nizza", 45.042111, 7.669171, 95.0),       // Corso Bramante 68
         GttDepot("Deposito Novara", 45.0807, 7.6990, 95.0),      // Corso Novara 122
         GttDepot("Deposito Fiochetto", 45.0761, 7.6891, 70.0),   // Via Fiochetto 23
     )
@@ -659,9 +659,9 @@ object GttFleetAnalyzer {
             in 3000..3199 -> "Iveco Crossway / Citelis"
             in 3200..3499 -> "Mercedes Citaro"
             in 3500..3699 -> tr("Iveco E-Way Elettrico", "Iveco E-Way Electric")
-            in 5000..5054 -> tr("Tram serie 5000", "5000-series Tram")
+            in 5000..5053 -> tr("Tram serie 5000", "5000-series Tram")
             in 6000..6054 -> tr("Tram Alstom Cityway", "Alstom Cityway Tram")
-            in 8000..8099 -> tr("Tram Hitachi", "Hitachi Tram")
+            in 8001..8070 -> tr("Tram Hitachi", "Hitachi Tram")
             in 9000..9199 -> tr("Bus elettrico GTT", "GTT Electric Bus")
             else -> null
         }
@@ -669,14 +669,14 @@ object GttFleetAnalyzer {
 
     /**
      * Returns true when [rawLabel] falls into one of Turin GTT's active or historic tram series
-     * (2800-2902 motrici articolate, 5000, 6000 Alstom Cityway, 8000 Hitachi Rail).
+     * (2800-2902 motrici articolate, 5000-5053, 6000-6054 Alstom Cityway, 8001-8070 Hitachi Rail).
      */
     fun isTramFleetNumber(rawLabel: String): Boolean {
         val num = rawLabel.trim().filter { it.isDigit() }.toIntOrNull() ?: return false
         return num in 2800..2902 ||
-            num in 5000..5054 ||
+            num in 5000..5053 ||
             num in 6000..6054 ||
-            num in 8000..8099
+            num in 8001..8070
     }
 
     /** Verified wheelchair accessibility state from known GTT tram construction specs. */
@@ -717,16 +717,22 @@ object GttFleetAnalyzer {
             ?.let { com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(it) }
         val isOnTramLine = isTurinTramLine(normalizedLine)
 
-        // 1. Strict tram-line branch (handles tram series & ATTS heritage single cars)
+        // 1. Strict tram-line branch (handles tram series & ATTS heritage single cars;
+        //    falls through to verified low-floor bus series for tram-line replacement buses)
         if (isOnTramLine) {
-            if (num == null) return null
-            if (num in HISTORIC_SINGLE_CAR_IDS) return VehicleWheelchairAccess.NOT_ACCESSIBLE
-            return when (num) {
-                in 2800..2902 -> VehicleWheelchairAccess.NOT_ACCESSIBLE
-                in 5000..5053,
-                in 6000..6054,
-                in 8001..8070 -> VehicleWheelchairAccess.ACCESSIBLE
-                else -> null
+            if (num != null) {
+                if (num in HISTORIC_SINGLE_CAR_IDS || (normalizedLine == "7" && num in LINE_7_EXTRA_HERITAGE_IDS)) {
+                    return VehicleWheelchairAccess.NOT_ACCESSIBLE
+                }
+                when (num) {
+                    in 2800..2902 -> return VehicleWheelchairAccess.NOT_ACCESSIBLE
+                    in 5000..5053,
+                    in 6000..6054,
+                    in 8001..8070 -> return VehicleWheelchairAccess.ACCESSIBLE
+                }
+            }
+            if (normalizedLine == "7") {
+                return VehicleWheelchairAccess.NOT_ACCESSIBLE
             }
         }
 
@@ -778,6 +784,7 @@ object GttFleetAnalyzer {
 
     private val GTT_ELECTRIC_E_SERIES_REGEX = Regex("^(3[0-9]|4[0-9]|5[0-7])E$")
     private val HISTORIC_SINGLE_CAR_IDS = setOf(116, 502, 2592, 2595, 2598, 3104, 3203, 3279)
+    private val LINE_7_EXTRA_HERITAGE_IDS = setOf(201, 401, 2759, 3501)
 
     /** Verified metadata for Turin's historic trams and heritage Line 7. */
     data class HistoricTramInfo(
@@ -810,6 +817,8 @@ object GttFleetAnalyzer {
         }
         val line7PrefixIt = if (isLine7) "Linea 7 (dal 2011) · " else ""
         val line7PrefixEn = if (isLine7) "Line 7 (since 2011) · " else ""
+        fun capIfStandalone(text: String): String =
+            if (isLine7) text else text.replaceFirstChar { it.uppercaseChar() }
 
         // Verified ATTS/GTT heritage single cars — gated strictly to tramway lines to avoid bus ID collisions
         if (isOnTramLine && num != null) {
@@ -820,8 +829,8 @@ object GttFleetAnalyzer {
                     ticketSubtitle = tr("Diatto Due Assi · 1911", "Diatto Two-Axle · 1911"),
                     stampText = "1911",
                     detailText = tr(
-                        "${line7PrefixIt}vettura 116 del 1911, la più antica circolante a Torino",
-                        "${line7PrefixEn}car 116 from 1911, Turin's oldest operating tram",
+                        capIfStandalone("${line7PrefixIt}vettura 116 del 1911, la più antica circolante a Torino"),
+                        capIfStandalone("${line7PrefixEn}car 116 from 1911, Turin's oldest operating tram"),
                     ),
                 )
                 502 -> return HistoricTramInfo(
@@ -830,8 +839,8 @@ object GttFleetAnalyzer {
                     ticketSubtitle = tr("Storica Due Assi · 1924", "Historic Two-Axle · 1924"),
                     stampText = "1924",
                     detailText = tr(
-                        "${line7PrefixIt}motrice storica a due assi costruita nel 1924",
-                        "${line7PrefixEn}historic two-axle tram built in 1924",
+                        capIfStandalone("${line7PrefixIt}motrice storica a due assi costruita nel 1924"),
+                        capIfStandalone("${line7PrefixEn}historic two-axle tram built in 1924"),
                     ),
                 )
                 2592, 2595, 2598 -> return HistoricTramInfo(
@@ -840,8 +849,8 @@ object GttFleetAnalyzer {
                     ticketSubtitle = tr("Serie 2500 · 1933", "2500-Series · 1933"),
                     stampText = "1933",
                     detailText = tr(
-                        "${line7PrefixIt}motrice a carrelli serie 2500 del 1933",
-                        "${line7PrefixEn}2500-series bogie tram built in 1933",
+                        capIfStandalone("${line7PrefixIt}motrice a carrelli serie 2500 del 1933"),
+                        capIfStandalone("${line7PrefixEn}2500-series bogie tram built in 1933"),
                     ),
                 )
                 3104 -> return HistoricTramInfo(
@@ -850,8 +859,8 @@ object GttFleetAnalyzer {
                     ticketSubtitle = tr("Motrice 3104 · 1949", "Car 3104 · 1949"),
                     stampText = "1949",
                     detailText = tr(
-                        "${line7PrefixIt}motrice storica del 1949 restaurata da ATTS e GTT",
-                        "${line7PrefixEn}1949 historic tram restored by ATTS and GTT",
+                        capIfStandalone("${line7PrefixIt}motrice storica del 1949 restaurata da ATTS e GTT"),
+                        capIfStandalone("${line7PrefixEn}1949 historic tram restored by ATTS and GTT"),
                     ),
                 )
                 3203, 3279 -> return HistoricTramInfo(
@@ -860,8 +869,8 @@ object GttFleetAnalyzer {
                     ticketSubtitle = tr("Elettromotrice · Anni '50", "Bogie Tram · 1950s"),
                     stampText = "1950s",
                     detailText = tr(
-                        "${line7PrefixIt}elettromotrice storica a carrelli degli anni '50",
-                        "${line7PrefixEn}1950s historic bogie tramcar",
+                        capIfStandalone("${line7PrefixIt}elettromotrice storica a carrelli degli anni '50"),
+                        capIfStandalone("${line7PrefixEn}1950s historic bogie tramcar"),
                     ),
                 )
             }
@@ -876,8 +885,8 @@ object GttFleetAnalyzer {
                     ticketSubtitle = tr("Serie 2800 · Restauro ATTS", "2800-Series · ATTS Restored"),
                     stampText = "1960",
                     detailText = tr(
-                        "${line7PrefixIt}motrice 2847 (1960), restaurata allo stato d'origine del 1959",
-                        "${line7PrefixEn}car 2847 (1960), restored to 1959 original livery",
+                        capIfStandalone("${line7PrefixIt}motrice 2847 (1960), restaurata allo stato d'origine del 1959"),
+                        capIfStandalone("${line7PrefixEn}car 2847 (1960), restored to 1959 original livery"),
                     ),
                 )
                 num == 2848 -> HistoricTramInfo(
@@ -886,8 +895,16 @@ object GttFleetAnalyzer {
                     ticketSubtitle = tr("Serie 2800 · 1ª Sottoserie", "2800-Series · 1st Subseries"),
                     stampText = "1959",
                     detailText = tr(
-                        "${line7PrefixIt}motrice 2848 (1959–60, Off. Moncenisio) · livrea storica dal 2011",
-                        "${line7PrefixEn}car 2848 (1959–60, Off. Moncenisio) · heritage livery since 2011",
+                        if (isLine7) {
+                            "Linea 7 · motrice 2848 (1959–60, Off. Moncenisio) · livrea storica dal 2011"
+                        } else {
+                            "Motrice 2848 (1959–60, Off. Moncenisio) · livrea storica dal 2011"
+                        },
+                        if (isLine7) {
+                            "Line 7 · car 2848 (1959–60, Off. Moncenisio) · heritage livery since 2011"
+                        } else {
+                            "Car 2848 (1959–60, Off. Moncenisio) · heritage livery since 2011"
+                        },
                     ),
                 )
                 num in 2800..2857 -> HistoricTramInfo(
@@ -896,8 +913,8 @@ object GttFleetAnalyzer {
                     ticketSubtitle = tr("Serie 2800 · 1ª Sottoserie", "2800-Series · 1st Subseries"),
                     stampText = "58-60",
                     detailText = tr(
-                        "${line7PrefixIt}articolata serie 2800 (1ª sottoserie, 1958–1960)",
-                        "${line7PrefixEn}articulated 2800-series (1st subseries, 1958–1960)",
+                        capIfStandalone("${line7PrefixIt}articolata serie 2800 (1ª sottoserie, 1958–1960)"),
+                        capIfStandalone("${line7PrefixEn}articulated 2800-series (1st subseries, 1958–1960)"),
                     ),
                 )
                 else -> HistoricTramInfo(
@@ -906,8 +923,8 @@ object GttFleetAnalyzer {
                     ticketSubtitle = tr("Serie 2800 · 2ª Sottoserie", "2800-Series · 2nd Subseries"),
                     stampText = "82-83",
                     detailText = tr(
-                        "${line7PrefixIt}articolata serie 2800 (2ª sottoserie, 1982–1983)",
-                        "${line7PrefixEn}articulated 2800-series (2nd subseries, 1982–1983)",
+                        capIfStandalone("${line7PrefixIt}articolata serie 2800 (2ª sottoserie, 1982–1983)"),
+                        capIfStandalone("${line7PrefixEn}articulated 2800-series (2nd subseries, 1982–1983)"),
                     ),
                 )
             }
@@ -1127,6 +1144,7 @@ object GttFleetAnalyzer {
         val a = sin(dLat / 2.0) * sin(dLat / 2.0) +
             cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
             sin(dLon / 2.0) * sin(dLon / 2.0)
-        return r * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+        val clampedA = a.coerceIn(0.0, 1.0)
+        return r * 2.0 * atan2(sqrt(clampedA), sqrt(1.0 - clampedA))
     }
 }

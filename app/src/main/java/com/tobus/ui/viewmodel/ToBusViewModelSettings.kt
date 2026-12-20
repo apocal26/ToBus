@@ -16,6 +16,7 @@ import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusConfigBackup
 import com.tobus.data.preferences.ToBusConfigBackupCodec
 import com.tobus.notifications.FavoriteAlertsScheduler
+import com.tobus.notifications.StopArrivalAlertEngine
 import com.tobus.notifications.StopArrivalAlertScheduler
 import com.tobus.util.AppShortcutsManager
 import com.tobus.util.runSuspendCatching
@@ -535,16 +536,13 @@ internal fun ToBusViewModel.clearAppCachesImpl() {
         repository.clearLocalCaches()
         resetLiveRouteVerificationState()
         val currentLine = _uiState.value.settings.selectedLine.trim().uppercase()
-        val showDepots = _uiState.value.settings.showDepotsOnMap
         _uiState.update {
             it.copy(
                 depotZones = emptyList(),
                 statusToast = tr("Cache svuotata · percorsi ricaricati", "Cache cleared · routes reloaded"),
             )
         }
-        if (showDepots) {
-            ensureDepotsLoadedIfMissing(forceImmediate = true)
-        }
+        ensureDepotsLoadedIfMissing(forceImmediate = true)
         if (currentLine.isNotEmpty()) {
             loadRouteGeometry(currentLine, forceRefresh = true)
         }
@@ -639,6 +637,9 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
         val previousLine = previousState.settings.selectedLine.trim()
         val previousDataSourceMode = previousState.settings.dataSourceMode
         val previousShowAlerts = previousState.settings.showServiceAlerts
+        val previousActiveRuleIds = withContext(Dispatchers.IO) {
+            preferences.getActiveLiveTrackStates().keys.toSet()
+        }
 
         val applyResult = withContext(Dispatchers.IO) {
             runSuspendCatching {
@@ -733,6 +734,16 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
         }
 
         viewModelScope.launch(Dispatchers.IO) {
+            val enabledRuleIds = rules.asSequence().filter { it.enabled }.mapTo(HashSet()) { it.id }
+            for (ruleId in previousActiveRuleIds) {
+                if (ruleId !in enabledRuleIds) {
+                    StopArrivalAlertEngine.stopRuleTracking(
+                        context = appContext,
+                        ruleId = ruleId,
+                        markWindowCompleted = false,
+                    )
+                }
+            }
             FavoriteAlertsScheduler.syncSchedule(
                 context = appContext,
                 enabled = updated.notifyFavoriteLineAlerts,

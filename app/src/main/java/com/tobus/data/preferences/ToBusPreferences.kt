@@ -1023,7 +1023,9 @@ class ToBusPreferences private constructor(context: Context) {
             synchronized(arrivalAlertsLock) {
                 saveStopArrivalAlertRules(sanitizedRules)
                 _stopArrivalAlertRules.value = sanitizedRules
-                val validRuleIds = sanitizedRules.mapTo(HashSet(sanitizedRules.size)) { it.id }
+                val validRuleIds = sanitizedRules.asSequence()
+                    .filter { it.enabled }
+                    .mapTo(HashSet(sanitizedRules.size)) { it.id }
                 val currentTracks = readActiveLiveTrackStates()
                 val retainedTracks = currentTracks.filterKeys { it in validRuleIds }
                 if (retainedTracks.size != currentTracks.size) {

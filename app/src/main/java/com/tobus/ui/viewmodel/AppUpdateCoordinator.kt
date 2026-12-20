@@ -31,6 +31,7 @@ internal class AppUpdateCoordinator(
     private val suppressAutoPromptThisSession: Boolean = false,
 ) {
     private var updateDownloadJob: Job? = null
+    private var cancellingDownloadJob: Job? = null
     private var cleanupJob: Job? = null
     private val installLaunchSeq = AtomicLong(0L)
 
@@ -116,8 +117,9 @@ internal class AppUpdateCoordinator(
         if (update.apkDownloadUrl.isNullOrBlank()) return
         if (uiState.value.updateInstallState is UpdateInstallState.Downloading) return
 
-        val previousJob = updateDownloadJob
+        val previousJob = updateDownloadJob ?: cancellingDownloadJob
         val previousCleanup = cleanupJob
+        cancellingDownloadJob = null
         uiState.update {
             it.copy(updateInstallState = UpdateInstallState.Downloading(bytesDownloaded = 0L, totalBytes = -1L))
         }
@@ -181,6 +183,7 @@ internal class AppUpdateCoordinator(
     fun cancelUpdateDownload() {
         val cancelledJob = updateDownloadJob
         cancelledJob?.cancel()
+        cancellingDownloadJob = cancelledJob
         updateDownloadJob = null
         scheduleCleanup(awaitJob = cancelledJob)
         uiState.update { it.copy(updateInstallState = UpdateInstallState.Idle) }

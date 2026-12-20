@@ -8,9 +8,13 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
+import com.tobus.data.model.tr
+import com.tobus.util.awaitResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -276,7 +280,7 @@ object AppUpdateDownloader {
     ): Result<File> = withContext(Dispatchers.IO) {
         val apkUrl = update.apkDownloadUrl?.trim()
         if (apkUrl.isNullOrEmpty() || !AppUpdateChecker.isTrustedGithubUrl(apkUrl)) {
-            return@withContext Result.failure(IOException("Link APK GitHub non valido"))
+            return@withContext Result.failure(IOException(tr("Link APK GitHub non valido", "Invalid GitHub APK link")))
         }
 
         val dir = updatesDir(context).apply { mkdirs() }
@@ -284,8 +288,9 @@ object AppUpdateDownloader {
         cleanupOldUpdates(context)
 
         val finalFile = File(dir, sanitizeApkFileName(update.tagName))
-        val partFile = File(dir, "${finalFile.name}.part")
-        val stagingApkFile = File(dir, stagingApkFileName(finalFile.name))
+        val attemptToken = java.util.UUID.randomUUID().toString().take(8)
+        val partFile = File(dir, "${finalFile.name}-$attemptToken.part")
+        val stagingApkFile = File(dir, stagingApkFileName("${finalFile.name}-$attemptToken"))
 
         val request = Request.Builder()
             .url(apkUrl)
@@ -294,19 +299,26 @@ object AppUpdateDownloader {
             .build()
 
         val call = downloadClient.newCall(request)
+        val cancelHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                runCatching { call.cancel() }
+            }
+        }
         try {
-            call.execute().use { response ->
+            call.awaitResponse().use { response ->
                 currentCoroutineContext().ensureActive()
 
                 if (!isTrustedRedirectChain(response)) {
-                    return@withContext Result.failure(IOException("Host di download non autorizzato"))
+                    return@withContext Result.failure(IOException(tr("Host di download non autorizzato", "Unauthorized download host")))
                 }
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(IOException("Download non riuscito (HTTP ${response.code})"))
+                    return@withContext Result.failure(
+                        IOException(tr("Download non riuscito (HTTP ${response.code})", "Download failed (HTTP ${response.code})")),
+                    )
                 }
 
                 val body = response.body
-                    ?: return@withContext Result.failure(IOException("Risposta vuota dal server"))
+                    ?: return@withContext Result.failure(IOException(tr("Risposta vuota dal server", "Empty server response")))
                 val totalBytes = body.contentLength()
                 var downloaded = 0L
                 var lastEmitMillis = 0L
@@ -338,16 +350,18 @@ object AppUpdateDownloader {
 
                 if (totalBytes > 0L && downloaded != totalBytes) {
                     partFile.delete()
-                    return@withContext Result.failure(IOException("Download incompleto, riprova"))
+                    return@withContext Result.failure(IOException(tr("Download incompleto, riprova", "Incomplete download, please retry")))
                 }
                 val expectedSize = update.selectedApkSizeBytes
                 if (expectedSize != null && expectedSize > 0L && partFile.length() != expectedSize) {
                     partFile.delete()
-                    return@withContext Result.failure(IOException("Dimensione APK non corrispondente alla release"))
+                    return@withContext Result.failure(
+                        IOException(tr("Dimensione APK non corrispondente alla release", "APK size does not match release metadata")),
+                    )
                 }
                 if (partFile.length() < MIN_VALID_APK_BYTES || !hasValidApkHeader(partFile)) {
                     partFile.delete()
-                    return@withContext Result.failure(IOException("File APK non valido o danneggiato"))
+                    return@withContext Result.failure(IOException(tr("File APK non valido o danneggiato", "Invalid or corrupted APK file")))
                 }
 
                 // Android's PackageManager.getPackageArchiveInfo requires a `.apk` suffix
@@ -359,7 +373,9 @@ object AppUpdateDownloader {
                 }
                 if (!matchesExpectedPackageName(context, stagingApkFile)) {
                     stagingApkFile.delete()
-                    return@withContext Result.failure(IOException("L'APK scaricato non corrisponde a questa app"))
+                    return@withContext Result.failure(
+                        IOException(tr("L'APK scaricato non corrisponde a questa app", "Downloaded APK does not match this app")),
+                    )
                 }
 
                 if (finalFile.exists()) finalFile.delete()
@@ -370,7 +386,7 @@ object AppUpdateDownloader {
                 onProgress(finalFile.length(), finalFile.length())
                 Result.success(finalFile)
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             call.cancel()
             runCatching { partFile.delete() }
             runCatching { stagingApkFile.delete() }
@@ -379,7 +395,9 @@ object AppUpdateDownloader {
             Log.d(TAG, "APK download failed: ${e.message}")
             runCatching { partFile.delete() }
             runCatching { stagingApkFile.delete() }
-            Result.failure(IOException(e.message ?: "Errore durante il download"))
+            Result.failure(IOException(e.message ?: tr("Errore durante il download", "Download error")))
+        } finally {
+            cancelHandle.dispose()
         }
     }
 

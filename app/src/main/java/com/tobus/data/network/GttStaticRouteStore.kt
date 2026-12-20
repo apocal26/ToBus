@@ -17,8 +17,11 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
+import com.tobus.util.awaitResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -858,7 +861,8 @@ class GttStaticRouteStore(context: Context) {
                         .header("X-BusOne-Use", "nonprofit")
                 }
 
-                downloadClient.newCall(reqBuilder.build()).execute().use { resp ->
+                currentCoroutineContext().ensureActive()
+                downloadClient.newCall(reqBuilder.build()).awaitResponse().use { resp ->
                     if (resp.code == 304 && hasExistingValidZip) {
                         // Upstream GTFS zip is unchanged -> refresh check timestamp only, leaving
                         // zip mtime untouched so on-disk stop/line caches stay warm.

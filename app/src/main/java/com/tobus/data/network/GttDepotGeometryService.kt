@@ -87,15 +87,20 @@ internal class GttDepotGeometryService(
         if (inMem.isNotEmpty()) return inMem
         val bundled = loadBundledDepots()
         val parsedDisk = readCacheFromDisk(nowMillis, allowExpired = true)
-        val merged = mergeDepotsByCanonicalName(parsedDisk?.depots.orEmpty(), bundled)
+        val validDisk = parsedDisk?.takeIf { it.schemaVersion >= CACHE_SCHEMA_VERSION }
+        val merged = if (validDisk != null) {
+            mergeDepotsByCanonicalName(validDisk.depots, bundled)
+        } else {
+            mergeDepotsByCanonicalName(bundled, parsedDisk?.depots.orEmpty())
+        }
         if (merged.isNotEmpty()) {
-            val usedBundled = bundled.isNotEmpty() && (parsedDisk == null || merged.size > parsedDisk.depots.size)
+            val usedBundled = bundled.isNotEmpty() && (validDisk == null || merged.size > validDisk.depots.size)
             memoryCache = merged
-            memoryFetchedAtMillis = parsedDisk?.fetchedAtMillis ?: nowMillis
-            memoryCacheSchemaVersion = parsedDisk?.schemaVersion ?: CACHE_SCHEMA_VERSION
+            memoryFetchedAtMillis = validDisk?.fetchedAtMillis ?: nowMillis
+            memoryCacheSchemaVersion = validDisk?.schemaVersion ?: CACHE_SCHEMA_VERSION
             GttFleetAnalyzer.updateResolvedDepots(merged)
             lastDepotLoadSummary = formatDepotLoadSummary(
-                if (parsedDisk == null) "Poligoni integrati OSM" else if (usedBundled) "Cache + Integrati OSM" else "Cache locale",
+                if (validDisk == null) "Poligoni integrati OSM" else if (usedBundled) "Cache + Integrati OSM" else "Cache locale",
                 merged,
             )
             return merged
@@ -148,7 +153,8 @@ internal class GttDepotGeometryService(
                 }
                 if (bundled.isNotEmpty() && hasSufficientBundledDepots(bundled)) {
                     val staleDisk = readCacheFromDisk(now, allowExpired = true)
-                    val merged = mergeDepotsByCanonicalName(staleDisk?.depots.orEmpty(), bundled)
+                    val staleSameSchema = staleDisk?.takeIf { it.schemaVersion >= CACHE_SCHEMA_VERSION }?.depots.orEmpty()
+                    val merged = mergeDepotsByCanonicalName(bundled, staleSameSchema)
                     memoryCache = merged
                     memoryFetchedAtMillis = now
                     memoryCacheSchemaVersion = CACHE_SCHEMA_VERSION
@@ -250,13 +256,18 @@ internal class GttDepotGeometryService(
 
             // Fallback to expired/older-schema disk cache + bundled asset if all OSM endpoints are temporarily unreachable
             val staleDisk = readCacheFromDisk(now, allowExpired = true)
-            val fallbackMerged = mergeDepotsByCanonicalName(staleDisk?.depots.orEmpty(), bundled)
+            val validStaleDisk = staleDisk?.takeIf { it.schemaVersion >= CACHE_SCHEMA_VERSION }
+            val fallbackMerged = if (validStaleDisk != null) {
+                mergeDepotsByCanonicalName(validStaleDisk.depots, bundled)
+            } else {
+                mergeDepotsByCanonicalName(bundled, emptyList())
+            }
             if (fallbackMerged.isNotEmpty()) {
                 memoryCache = fallbackMerged
-                memoryFetchedAtMillis = staleDisk?.fetchedAtMillis ?: now
-                memoryCacheSchemaVersion = staleDisk?.schemaVersion ?: CACHE_SCHEMA_VERSION
+                memoryFetchedAtMillis = validStaleDisk?.fetchedAtMillis ?: now
+                memoryCacheSchemaVersion = validStaleDisk?.schemaVersion ?: CACHE_SCHEMA_VERSION
                 GttFleetAnalyzer.updateResolvedDepots(fallbackMerged)
-                lastDepotLoadSummary = if (staleDisk != null) {
+                lastDepotLoadSummary = if (validStaleDisk != null) {
                     "Cache prec. (${fallbackMerged.size}) · rete KO"
                 } else {
                     formatDepotLoadSummary("Poligoni integrati OSM", fallbackMerged)

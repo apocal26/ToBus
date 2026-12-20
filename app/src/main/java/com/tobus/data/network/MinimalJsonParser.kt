@@ -81,18 +81,19 @@ internal object MinimalJsonParser {
             return sb.toString()
         }
 
-        fun readValue(): Any? {
+        fun readValue(depth: Int = 0): Any? {
+            if (depth > 64) return null
             skipWs()
             if (pos >= len) return null
             return when (src[pos]) {
                 '"' -> readString()
-                '[' -> readArray()
-                '{' -> readObject()
+                '[' -> readArray(depth + 1)
+                '{' -> readObject(depth + 1)
                 else -> readLiteral()
             }
         }
 
-        private fun readArray(): List<Any?> {
+        private fun readArray(depth: Int): List<Any?> {
             pos++ // '['
             val list = ArrayList<Any?>()
             skipWs()
@@ -101,7 +102,7 @@ internal object MinimalJsonParser {
                 return list
             }
             while (pos < len) {
-                list.add(readValue())
+                list.add(readValue(depth))
                 skipWs()
                 if (pos < len && src[pos] == ',') {
                     pos++
@@ -113,7 +114,7 @@ internal object MinimalJsonParser {
             return list
         }
 
-        private fun readObject(): Map<String, Any?> {
+        private fun readObject(depth: Int): Map<String, Any?> {
             pos++ // '{'
             val map = LinkedHashMap<String, Any?>()
             skipWs()
@@ -127,7 +128,7 @@ internal object MinimalJsonParser {
                 val key = readString()
                 skipWs()
                 if (pos < len && src[pos] == ':') pos++
-                map[key] = readValue()
+                map[key] = readValue(depth)
                 skipWs()
                 if (pos < len && src[pos] == ',') {
                     pos++

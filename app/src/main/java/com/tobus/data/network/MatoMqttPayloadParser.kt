@@ -60,7 +60,20 @@ internal object MatoMqttPayloadParser {
             (payload[1].toInt() and 0xFF) == 0x8B
         ) {
             runCatching {
-                GZIPInputStream(ByteArrayInputStream(payload)).use { it.readBytes() }
+                GZIPInputStream(ByteArrayInputStream(payload)).use { gzip ->
+                    val maxBytes = 1_048_576
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val read = gzip.read(buf)
+                        if (read < 0) break
+                        total += read
+                        if (total > maxBytes) return emptyList()
+                        out.write(buf, 0, read)
+                    }
+                    out.toByteArray()
+                }
             }.getOrDefault(payload)
         } else {
             payload

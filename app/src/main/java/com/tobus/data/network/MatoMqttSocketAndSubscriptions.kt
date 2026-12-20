@@ -496,28 +496,32 @@ internal fun MatoMqttLiveClient.scheduleSilentTopicFallbackImpl(
     lineCode: String,
     onlyIfNoParsedSince: Long,
 ) {
-    silentFallbackJob?.cancel()
-    if (!MatoMqttLiveClient.shouldAllowBroadFallbackForLine(lineCode)) return
-    silentFallbackJob = scope.launch {
-        delay(2_000L)
-        if (!isActive || connectionGen.get() != myGen || !isMqttConnected.get()) return@launch
-        if (!focusedLine.equals(lineCode, ignoreCase = true)) return@launch
-        if (lastParsedVehicleAtMillis.get() >= onlyIfNoParsedSince) return@launch
+    synchronized(socketStateLock) {
+        silentFallbackJob?.cancel()
+        if (!MatoMqttLiveClient.shouldAllowBroadFallbackForLine(lineCode) || connectionGen.get() != myGen) {
+            silentFallbackJob = null
+            return
+        }
+        silentFallbackJob = scope.launch {
+            delay(2_000L)
+            if (!isActive || connectionGen.get() != myGen || !isMqttConnected.get()) return@launch
+            if (!focusedLine.equals(lineCode, ignoreCase = true)) return@launch
+            if (lastParsedVehicleAtMillis.get() >= onlyIfNoParsedSince) return@launch
 
-        sendSecondaryLineGroups(webSocket, MatoMqttLiveClient.buildLineSubscriptionGroups(lineCode), ownerLine = lineCode)
-        ToBusDiagnosticsLog.record(
-            category = DiagCategory.MQTT,
-            message = "Escalation topic L.$lineCode: gruppi secondari (+2s silenzio)",
-            detail = "raw=${rawPublishCount.get()} parsed=${parsedVehicleCount.get()}",
-            severity = DiagSeverity.INFO,
-        )
+            sendSecondaryLineGroups(webSocket, MatoMqttLiveClient.buildLineSubscriptionGroups(lineCode), ownerLine = lineCode)
+            ToBusDiagnosticsLog.record(
+                category = DiagCategory.MQTT,
+                message = "Escalation topic L.$lineCode: gruppi secondari (+2s silenzio)",
+                detail = "raw=${rawPublishCount.get()} parsed=${parsedVehicleCount.get()}",
+                severity = DiagSeverity.INFO,
+            )
 
-        delay(2_000L)
-        if (!isActive || connectionGen.get() != myGen || !isMqttConnected.get()) return@launch
-        if (!focusedLine.equals(lineCode, ignoreCase = true)) return@launch
-        if (lastParsedVehicleAtMillis.get() >= onlyIfNoParsedSince) return@launch
+            delay(2_000L)
+            if (!isActive || connectionGen.get() != myGen || !isMqttConnected.get()) return@launch
+            if (!focusedLine.equals(lineCode, ignoreCase = true)) return@launch
+            if (lastParsedVehicleAtMillis.get() >= onlyIfNoParsedSince) return@launch
 
-        sendBroadFallbackSubscriptionsImpl(webSocket)
+            sendBroadFallbackSubscriptionsImpl(webSocket)
         ToBusDiagnosticsLog.record(
             category = DiagCategory.MQTT,
             message = "Escalation topic L.$lineCode: fallback ampio /ALL (+4s silenzio)",

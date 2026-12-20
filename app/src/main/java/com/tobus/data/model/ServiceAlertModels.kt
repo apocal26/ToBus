@@ -402,7 +402,7 @@ data class ServiceAlertInfo(
         private const val GTFS_EFFECT_ACCESSIBILITY_ISSUE = 11
 
         private val SINGLE_VEHICLE_FLEET_NOUN_REGEX = Regex(
-            pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:mezzo|vettura|matricola)\\b(?:\\s*(?:n\\.?|nr\\.?|num\\.?|numero|[:#°\\-]))*\\s*#?([a-z]{0,2}\\d{3,5}[a-z]{0,2})\\b",
+            pattern = "\\b(?:sul|sulla|del|della|il|la)?\\s*(?:mezzo|vettura|matricola)\\b(?:\\s*(?:n\\.?|nr\\.?|num\\.?|numero|[:#°\\-]))*\\s*#?((?:3[0-9]|4[0-9]|5[0-7])E|[a-z]{0,2}\\d{3,5}[a-z]{0,2})\\b",
             option = RegexOption.IGNORE_CASE,
         )
 
@@ -631,16 +631,20 @@ private val ITALIAN_MONTH_DATE_REGEX = Regex(
 
 private fun extractItalianDatesEpochSeconds(text: String): List<Long> {
     val matches = ITALIAN_NUMERIC_DATE_REGEX.findAll(text)
-    val cal = java.util.Calendar.getInstance()
+    val romeTz = java.util.TimeZone.getTimeZone("Europe/Rome")
+    val cal = java.util.Calendar.getInstance(romeTz).apply { isLenient = false }
     val out = mutableListOf<Long>()
     for (m in matches) {
         val day = m.groupValues[1].toIntOrNull() ?: continue
         val month = m.groupValues[2].toIntOrNull() ?: continue
         val year = m.groupValues[3].toIntOrNull() ?: continue
         if (day !in 1..31 || month !in 1..12 || year !in 2015..2040) continue
-        cal.set(year, month - 1, day, 0, 0, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
-        out.add(cal.timeInMillis / 1000L)
+        runCatching {
+            cal.clear()
+            cal.set(year, month - 1, day, 0, 0, 0)
+            cal.set(java.util.Calendar.MILLISECOND, 0)
+            out.add(cal.timeInMillis / 1000L)
+        }
     }
     return out
 }
@@ -666,10 +670,11 @@ private val ITALIAN_MONTHS = mapOf(
  * (preferring the past year if the month is >3 months ahead of now, or next year for Dec -> Jan rollover).
  */
 private fun extractItalianMonthDatesEpochSeconds(text: String, nowEpochSeconds: Long): List<Long> {
-    val nowCal = java.util.Calendar.getInstance().apply { timeInMillis = nowEpochSeconds * 1000L }
+    val romeTz = java.util.TimeZone.getTimeZone("Europe/Rome")
+    val nowCal = java.util.Calendar.getInstance(romeTz).apply { timeInMillis = nowEpochSeconds * 1000L }
     val nowYear = nowCal.get(java.util.Calendar.YEAR)
     val nowMonth = nowCal.get(java.util.Calendar.MONTH) + 1
-    val cal = java.util.Calendar.getInstance()
+    val cal = java.util.Calendar.getInstance(romeTz).apply { isLenient = false }
     val out = mutableListOf<Long>()
 
     for (m in ITALIAN_MONTH_DATE_REGEX.findAll(text)) {
@@ -684,9 +689,12 @@ private fun extractItalianMonthDatesEpochSeconds(text: String, nowEpochSeconds: 
             nowMonth <= 2 && month >= 10 -> nowYear - 1
             else -> nowYear
         }
-        cal.set(year, month - 1, day, 0, 0, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
-        out.add(cal.timeInMillis / 1000L)
+        runCatching {
+            cal.clear()
+            cal.set(year, month - 1, day, 0, 0, 0)
+            cal.set(java.util.Calendar.MILLISECOND, 0)
+            out.add(cal.timeInMillis / 1000L)
+        }
     }
     return out
 }

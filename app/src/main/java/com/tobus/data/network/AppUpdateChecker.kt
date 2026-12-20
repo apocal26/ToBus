@@ -3,7 +3,9 @@ package com.tobus.data.network
 import android.os.Build
 import android.util.Log
 import com.tobus.BuildConfig
+import com.tobus.data.model.tr
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.util.awaitResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -97,7 +99,7 @@ object AppUpdateChecker {
                 .header("User-Agent", "ToBusTorino/${currentVersionName}")
                 .build()
 
-            val info = client.newCall(request).execute().use { resp ->
+            val info = client.newCall(request).awaitResponse().use { resp ->
                 if (resp.code == 404) {
                     // Repo has no published releases yet; record check so we don't retry until tomorrow
                     preferences.setLastUpdateCheckMillis(nowMillis)
@@ -119,7 +121,7 @@ object AppUpdateChecker {
                     .header("X-GitHub-Api-Version", "2022-11-28")
                     .header("User-Agent", "ToBusTorino/${currentVersionName}")
                     .build()
-                client.newCall(latestReq).execute().use { latestResp ->
+                client.newCall(latestReq).awaitResponse().use { latestResp ->
                     if (latestResp.isSuccessful) {
                         val latestBody = latestResp.body?.string().orEmpty()
                         parseLatestReleaseJson(latestBody, includePrereleases = false)
@@ -144,7 +146,7 @@ object AppUpdateChecker {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             Log.d(TAG, "Update check skipped: ${e.message}")
-            UpdateCheckResult.Error(e.message ?: "Connessione non disponibile")
+            UpdateCheckResult.Error(e.message ?: tr("Connessione non disponibile", "Connection unavailable"))
         }
     }
 
@@ -412,6 +414,9 @@ object AppUpdateChecker {
         val tagName = obj.optString("tag_name", "").trim()
         val htmlUrl = obj.optString("html_url", "").trim()
         if (tagName.isEmpty() || !isTrustedGithubUrl(htmlUrl)) return null
+        if (!includePrereleases && parseVersion(tagName).hasSuffix) {
+            return null
+        }
 
         val title = obj.optString("name", "").trim().ifBlank { "ToBus $tagName" }
         val rawNotes = obj.optString("body", "").trim()

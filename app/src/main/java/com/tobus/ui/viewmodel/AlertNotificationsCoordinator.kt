@@ -53,37 +53,81 @@ internal class AlertNotificationsCoordinator(
     fun filterAlertsForLine(
         alerts: List<ServiceAlertInfo>,
         lineCode: String,
-    ): List<ServiceAlertInfo> {
-        val target = lineCode.trim().uppercase()
-        if (target.isEmpty()) return emptyList()
-        val mentionRegex = alertMentionRegexCache.getOrPut(target) {
-            Regex(
-                pattern = "\\b(?:linea|linee)\\b[^.\\n]{0,45}\\b${Regex.escape(target)}\\b",
-                option = RegexOption.IGNORE_CASE,
-            )
-        }
-        return alerts.filter { alert ->
-            if (alert.isSingleVehicleCapacityNotice()) return@filter false
-            if (alert.affectedLines.isNotEmpty()) {
-                alert.affectedLines.any { it.equals(target, ignoreCase = true) }
-            } else {
-                mentionRegex.containsMatchIn(alert.headerText) ||
-                    mentionRegex.containsMatchIn(alert.descriptionText)
+    ): List<ServiceAlertInfo> = filterAlertsForLineShared(alerts, lineCode, alertMentionRegexCache)
+
+    companion object {
+        private val sharedMentionRegexCache = ConcurrentHashMap<String, Regex>()
+
+        fun filterAlertsForLine(
+            alerts: List<ServiceAlertInfo>,
+            lineCode: String,
+        ): List<ServiceAlertInfo> = filterAlertsForLineShared(alerts, lineCode, sharedMentionRegexCache)
+
+        private fun filterAlertsForLineShared(
+            alerts: List<ServiceAlertInfo>,
+            lineCode: String,
+            regexCache: ConcurrentHashMap<String, Regex>,
+        ): List<ServiceAlertInfo> {
+            val target = lineCode.trim().uppercase()
+            if (target.isEmpty()) return emptyList()
+            val mentionRegex = regexCache.getOrPut(target) {
+                Regex(
+                    pattern = "\\b(?:linea|linee)\\b[^.\\n]{0,45}\\b${Regex.escape(target)}\\b",
+                    option = RegexOption.IGNORE_CASE,
+                )
+            }
+            return alerts.filter { alert ->
+                if (alert.isSingleVehicleCapacityNotice()) return@filter false
+                if (alert.affectedLines.isNotEmpty()) {
+                    alert.affectedLines.any { it.equals(target, ignoreCase = true) }
+                } else {
+                    mentionRegex.containsMatchIn(alert.headerText) ||
+                        mentionRegex.containsMatchIn(alert.descriptionText)
+                }
             }
         }
     }
 
     fun toggleFavoriteStop(stop: TransitStop) {
         val state = uiState.value
+        val matchedPattern = state.routePatterns.firstOrNull { pat ->
+            pat.stops.any {
+                it.stopId.equals(stop.stopId, ignoreCase = true) ||
+                    it.stopCode.equals(stop.displayCode, ignoreCase = true)
+            }
+        }
+        val isMetroStop = stop.name.trim().startsWith("METRO", ignoreCase = true) ||
+            stop.displayCode.trim().toIntOrNull() in 8200..8299
+        val isCurrentSelectedStop = state.selectedStop?.stopId.equals(stop.stopId, ignoreCase = true)
+        val currentArrivals = if (isCurrentSelectedStop) state.stopArrivals else emptyList()
+        val resolvedLineCode: String
+        val resolvedDirId: Int
+        val resolvedTerminus: String?
+        if (matchedPattern != null) {
+            resolvedLineCode = state.settings.selectedLine
+            resolvedDirId = matchedPattern.directionId
+            resolvedTerminus = state.terminusForDirection(matchedPattern.directionId)
+        } else {
+            val topArrival = currentArrivals.firstOrNull()
+            resolvedLineCode = when {
+                topArrival != null && topArrival.lineCode.isNotBlank() -> topArrival.lineCode.trim().uppercase()
+                isMetroStop -> GtfsRtProtobufParser.LINE_CODE_METRO
+                else -> ""
+            }
+            resolvedDirId = stop.directionId
+            resolvedTerminus = currentArrivals.firstOrNull {
+                it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true)
+            }?.headsign
+        }
         val fav = FavoriteStop(
             stopId = stop.stopId,
             stopCode = stop.displayCode,
             name = stop.name,
             lat = stop.lat,
             lon = stop.lon,
-            lineCode = state.settings.selectedLine,
-            directionId = stop.directionId,
-            terminusName = state.terminusForDirection(stop.directionId),
+            lineCode = resolvedLineCode,
+            directionId = resolvedDirId,
+            terminusName = resolvedTerminus,
         )
         val (updated, added) = preferences.toggleFavoriteStop(fav)
         val label = formatTurinLabel(stop.name)
@@ -440,7 +484,7 @@ internal class AlertNotificationsCoordinator(
                 markWindowCompleted = false,
             )
             uiState.update {
-                it.copy(statusToast = tr("Live Update fermata", "Live Update stopped"))
+                it.copy(statusToast = tr("Live Update interrotto", "Live Update stopped"))
             }
         }
     }

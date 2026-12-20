@@ -89,7 +89,7 @@ internal suspend fun GttRealtimeRepository.runFullSourcesProbeNowImpl(focusLine:
         val matoGqlDef = async {
             if (normLine != null) {
                 val t0 = SystemClock.elapsedRealtime()
-                val v = runCatching { matoGraphQlClient.fetchVehiclePositions(normLine, nowMillis) }.getOrDefault(emptyList())
+                val v = com.tobus.util.runSuspendCatching { matoGraphQlClient.fetchVehiclePositions(normLine, nowMillis) }.getOrDefault(emptyList())
                 v.size to (SystemClock.elapsedRealtime() - t0)
             } else {
                 0 to 0L

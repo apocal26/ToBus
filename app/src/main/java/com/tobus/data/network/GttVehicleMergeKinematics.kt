@@ -573,7 +573,8 @@ internal object GttVehicleMergeKinematics {
         val a = sin(dLat / 2.0) * sin(dLat / 2.0) +
             cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
             sin(dLon / 2.0) * sin(dLon / 2.0)
-        return r * 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+        val clampedA = a.coerceIn(0.0, 1.0)
+        return r * 2.0 * atan2(sqrt(clampedA), sqrt(1.0 - clampedA))
     }
 
     fun initialBearingDeg(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

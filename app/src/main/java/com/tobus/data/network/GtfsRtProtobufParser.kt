@@ -251,11 +251,14 @@ object GtfsRtProtobufParser {
      * - Trims redundant leading zeros on purely numeric fleet numbers (`0805` -> `805`)
      * - Preserves fallback trip IDs or special alphanumeric IDs (`T88421`, `TR1234`) intact.
      */
+    private val GTT_ELECTRIC_E_SERIES_REGEX = Regex("^(3[0-9]|4[0-9]|5[0-7])E$")
+
     fun canonicalFleetId(rawId: String?): String {
         var s = rawId?.trim()?.substringAfterLast(":")?.trim().orEmpty()
         if (s.isEmpty() || s.equals("null", ignoreCase = true)) return ""
         val upper = s.uppercase()
         s = when {
+            GTT_ELECTRIC_E_SERIES_REGEX.matches(upper) -> upper
             upper.length >= 4 && upper.endsWith("UF") && upper.dropLast(2).all { it.isDigit() } ->
                 upper.dropLast(2)
             upper.length >= 3 &&
@@ -277,11 +280,11 @@ object GtfsRtProtobufParser {
 
     /**
      * Returns true when [rawId] resolves to a real physical GTT fleet number (2..6 digits, e.g. 790,
-     * 9320, 11200) rather than a fallback tripId (`T88421`, `TR1234`, `12U_991`).
+     * 9320, 11200, or electric E-series 30E..57E) rather than a fallback tripId (`T88421`, `TR1234`).
      */
     fun isPhysicalFleetId(rawId: String?): Boolean {
         val c = canonicalFleetId(rawId)
-        return c.length in 2..6 && c.all { it.isDigit() }
+        return (c.length in 2..6 && c.all { it.isDigit() }) || GTT_ELECTRIC_E_SERIES_REGEX.matches(c)
     }
 
     val lineCodeComparator: Comparator<LineSummary> = Comparator { a, b ->
@@ -535,9 +538,9 @@ object GtfsRtProtobufParser {
             else -> normalizedTs
         }
 
-        val parsedSpeedKmh = speedMs?.takeIf { !it.isNaN() && it >= 0f }?.let { it * 3.6f }
+        val parsedSpeedKmh = speedMs?.takeIf { it.isFinite() && it >= 0f }?.let { it * 3.6f }
         val parsedBearing = bearing
-            ?.takeIf { !it.isNaN() && it in 0f..360f }
+            ?.takeIf { it.isFinite() && it in 0f..360f }
             ?.takeUnless { it == 0f && (parsedSpeedKmh == null || parsedSpeedKmh < 1.5f) }
 
         return BusVehicle(
@@ -886,7 +889,7 @@ object GtfsRtProtobufParser {
 
         fun readSubReader(): ProtoReader {
             val length = readVarint32().coerceAtLeast(0)
-            val end = (pos + length).coerceAtMost(limit)
+            val end = pos + length.coerceIn(0, (limit - pos).coerceAtLeast(0))
             val sub = ProtoReader(data, pos, end)
             pos = end
             return sub
@@ -894,7 +897,7 @@ object GtfsRtProtobufParser {
 
         fun readString(): String {
             val length = readVarint32().coerceAtLeast(0)
-            val end = (pos + length).coerceAtMost(limit)
+            val end = pos + length.coerceIn(0, (limit - pos).coerceAtLeast(0))
             val str = String(data, pos, end - pos, StandardCharsets.UTF_8)
             pos = end
             return str
@@ -903,12 +906,12 @@ object GtfsRtProtobufParser {
         fun skipField(wireType: Int) {
             when (wireType) {
                 WIRE_VARINT -> readVarint64()
-                WIRE_64BIT -> pos = (pos + 8).coerceAtMost(limit)
+                WIRE_64BIT -> pos = pos + 8.coerceAtMost((limit - pos).coerceAtLeast(0))
                 WIRE_LENGTH_DELIMITED -> {
                     val len = readVarint32().coerceAtLeast(0)
-                    pos = (pos + len).coerceAtMost(limit)
+                    pos += len.coerceIn(0, (limit - pos).coerceAtLeast(0))
                 }
-                WIRE_32BIT -> pos = (pos + 4).coerceAtMost(limit)
+                WIRE_32BIT -> pos = pos + 4.coerceAtMost((limit - pos).coerceAtLeast(0))
                 else -> pos = limit
             }
         }

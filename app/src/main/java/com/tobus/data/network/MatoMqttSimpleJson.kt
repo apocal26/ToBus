@@ -16,12 +16,13 @@ import java.util.TimeZone
 internal class MatoSimpleJsonParser(private val s: String) {
     private var pos = 0
 
-    fun parseValue(): Any? {
+    fun parseValue(depth: Int = 0): Any? {
+        if (depth > MAX_DEPTH) return null
         skipWs()
         if (pos >= s.length) return null
         return when (s[pos]) {
-            '{' -> parseObject()
-            '[' -> parseArray()
+            '{' -> parseObject(depth + 1)
+            '[' -> parseArray(depth + 1)
             '"' -> parseString()
             't', 'f' -> parseBoolean()
             'n' -> parseNull()
@@ -29,8 +30,8 @@ internal class MatoSimpleJsonParser(private val s: String) {
         }
     }
 
-    private fun parseObject(): Map<String, Any?>? {
-        if (pos >= s.length || s[pos] != '{') return null
+    private fun parseObject(depth: Int): Map<String, Any?>? {
+        if (depth > MAX_DEPTH || pos >= s.length || s[pos] != '{') return null
         pos++
         val map = LinkedHashMap<String, Any?>()
         skipWs()
@@ -44,7 +45,7 @@ internal class MatoSimpleJsonParser(private val s: String) {
             skipWs()
             if (pos >= s.length || s[pos] != ':') return null
             pos++
-            val value = parseValue()
+            val value = parseValue(depth)
             map[key] = value
             skipWs()
             if (pos >= s.length) break
@@ -60,8 +61,8 @@ internal class MatoSimpleJsonParser(private val s: String) {
         return map
     }
 
-    private fun parseArray(): List<Any?>? {
-        if (pos >= s.length || s[pos] != '[') return null
+    private fun parseArray(depth: Int): List<Any?>? {
+        if (depth > MAX_DEPTH || pos >= s.length || s[pos] != '[') return null
         pos++
         val list = ArrayList<Any?>()
         skipWs()
@@ -70,7 +71,7 @@ internal class MatoSimpleJsonParser(private val s: String) {
             return list
         }
         while (pos < s.length) {
-            list.add(parseValue())
+            list.add(parseValue(depth))
             skipWs()
             if (pos >= s.length) break
             when (s[pos]) {
@@ -83,6 +84,10 @@ internal class MatoSimpleJsonParser(private val s: String) {
             }
         }
         return list
+    }
+
+    companion object {
+        private const val MAX_DEPTH = 64
     }
 
     private fun parseString(): String? {

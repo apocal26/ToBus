@@ -4,13 +4,17 @@ import android.os.SystemClock
 import android.util.Log
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.RoutePattern
+import com.tobus.util.awaitResponse
 import com.tobus.util.runSuspendCatching
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -516,7 +520,7 @@ internal class GttRouteGeometryService(
         }
     }
 
-    private fun queryMatoGraphQl(
+    private suspend fun queryMatoGraphQl(
         lineCode: String,
         todayYyyyMmDd: String,
         activeTripIds: Set<String> = emptySet(),
@@ -649,7 +653,8 @@ internal class GttRouteGeometryService(
                         .header("Origin", "https://mato.muoversiatorino.it")
                         .build()
 
-                    client.newCall(request).execute().use { response ->
+                    currentCoroutineContext().ensureActive()
+                    client.newCall(request).awaitResponse().use { response ->
                         if (!response.isSuccessful) {
                             if (response.code == 404 || response.code == 405 || response.code >= 500) {
                                 endpointFailed = true
@@ -672,6 +677,8 @@ internal class GttRouteGeometryService(
                             return parsed
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     endpointFailed = true
                     Log.d(TAG, "MATO GraphQL skip su $endpoint: ${e.message}")
@@ -684,7 +691,7 @@ internal class GttRouteGeometryService(
         return emptyList()
     }
 
-    private fun queryOverpassTurinRoute(lineCode: String): List<RoutePattern> {
+    private suspend fun queryOverpassTurinRoute(lineCode: String): List<RoutePattern> {
         val safeRef = lineCode.replace(OVERPASS_SAFE_REF_REGEX, "")
         if (safeRef.isBlank()) return emptyList()
 
@@ -711,12 +718,15 @@ internal class GttRouteGeometryService(
                     .header("Accept", "application/json")
                     .build()
 
-                client.newCall(req).execute().use { resp ->
+                currentCoroutineContext().ensureActive()
+                client.newCall(req).awaitResponse().use { resp ->
                     if (!resp.isSuccessful) continue
                     val body = resp.body?.string() ?: continue
                     val parsed = GttRouteGeometryParsers.parseOverpassRelations(body, safeRef)
                     if (parsed.isNotEmpty()) return parsed
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.d(TAG, "Overpass skip $endpoint: ${e.message}")
             }

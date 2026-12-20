@@ -13,6 +13,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.WebSocket
 import okio.ByteString.Companion.toByteString
@@ -97,6 +99,7 @@ class MatoMqttLiveClient(
     internal var hasPushedFocusedVehicle: Boolean = false
 
     internal val socketStateLock = Any()
+    private val commandMutex = Mutex()
 
     @Volatile
     internal var reconnectAttempt = 0
@@ -208,8 +211,10 @@ class MatoMqttLiveClient(
         onFocusedLineUpdate = onFocusedUpdate
         if (lineChanged) {
             hasPushedFocusedVehicle = false
-            silentFallbackJob?.cancel()
-            silentFallbackJob = null
+            synchronized(socketStateLock) {
+                silentFallbackJob?.cancel()
+                silentFallbackJob = null
+            }
             pruneNonFocusedLineCaches(norm)
         }
         val wasActive = isActiveDesired.getAndSet(true)
@@ -217,26 +222,30 @@ class MatoMqttLiveClient(
             lastConnectAttemptAtMillis.set(System.currentTimeMillis())
         }
         scope.launch {
-            if (!wasActive || activeWebSocket == null) {
-                reconnectAttempt = 0
-                openSocketImpl()
-            } else if (isMqttConnected.get()) {
-                val ws = activeWebSocket
-                val gen = connectionGen.get()
-                if (lineChanged) {
-                    if (prevLine.isNotEmpty()) {
-                        unsubscribeForLineImpl(ws, prevLine)
+            commandMutex.withLock {
+                if (!isActiveDesired.get() || focusedLine != norm) return@withLock
+                if (!wasActive || activeWebSocket == null) {
+                    reconnectAttempt = 0
+                    openSocketImpl()
+                } else if (isMqttConnected.get()) {
+                    val ws = activeWebSocket
+                    val gen = connectionGen.get()
+                    if (lineChanged) {
+                        if (prevLine.isNotEmpty() && prevLine != norm) {
+                            unsubscribeForLineImpl(ws, prevLine)
+                        }
+                        unsubscribeBroadFallbacks(ws, reason = "cambio linea → L.$norm")
                     }
-                    unsubscribeBroadFallbacks(ws, reason = "cambio linea → L.$norm")
-                }
-                subscribeForLineImpl(ws, focusedLine, includeSecondaryGroups = false)
-                if (ws != null && connectionGen.get() == gen && shouldAllowBroadFallbackForLine(norm)) {
-                    val hasLineCached = vehiclesById.values.any {
-                        it.lineCode.equals(norm, ignoreCase = true) ||
-                            it.rawRouteId.equals(norm, ignoreCase = true)
-                    }
-                    if (!hasLineCached) {
-                        scheduleSilentTopicFallbackImpl(ws, gen, norm, onlyIfNoParsedSince = System.currentTimeMillis())
+                    if (focusedLine != norm) return@withLock
+                    subscribeForLineImpl(ws, norm, includeSecondaryGroups = false)
+                    if (ws != null && connectionGen.get() == gen && shouldAllowBroadFallbackForLine(norm)) {
+                        val hasLineCached = vehiclesById.values.any {
+                            it.lineCode.equals(norm, ignoreCase = true) ||
+                                it.rawRouteId.equals(norm, ignoreCase = true)
+                        }
+                        if (!hasLineCached) {
+                            scheduleSilentTopicFallbackImpl(ws, gen, norm, onlyIfNoParsedSince = System.currentTimeMillis())
+                        }
                     }
                 }
             }
@@ -249,26 +258,32 @@ class MatoMqttLiveClient(
         val prevLine = focusedLine
         focusedLine = norm
         hasPushedFocusedVehicle = false
-        silentFallbackJob?.cancel()
-        silentFallbackJob = null
+        synchronized(socketStateLock) {
+            silentFallbackJob?.cancel()
+            silentFallbackJob = null
+        }
         pruneNonFocusedLineCaches(norm)
         if (isMqttConnected.get()) {
-            val ws = activeWebSocket
-            val gen = connectionGen.get()
             scope.launch {
-                if (prevLine.isNotEmpty()) {
-                    unsubscribeForLineImpl(ws, prevLine)
-                }
-                unsubscribeBroadFallbacks(ws, reason = "cambio linea → L.$norm")
-                subscribeForLineImpl(ws, norm, includeSecondaryGroups = false)
-                val hasLineCached = vehiclesById.values.any {
-                    it.lineCode.equals(norm, ignoreCase = true) ||
-                        it.rawRouteId.equals(norm, ignoreCase = true)
-                }
-                if (!hasLineCached && ws != null && isMqttConnected.get() && connectionGen.get() == gen &&
-                    shouldAllowBroadFallbackForLine(norm)
-                ) {
-                    scheduleSilentTopicFallbackImpl(ws, gen, norm, onlyIfNoParsedSince = System.currentTimeMillis())
+                commandMutex.withLock {
+                    if (!isActiveDesired.get() || !isMqttConnected.get() || focusedLine != norm) return@withLock
+                    val ws = activeWebSocket
+                    val gen = connectionGen.get()
+                    if (prevLine.isNotEmpty() && prevLine != norm) {
+                        unsubscribeForLineImpl(ws, prevLine)
+                    }
+                    unsubscribeBroadFallbacks(ws, reason = "cambio linea → L.$norm")
+                    if (focusedLine != norm) return@withLock
+                    subscribeForLineImpl(ws, norm, includeSecondaryGroups = false)
+                    val hasLineCached = vehiclesById.values.any {
+                        it.lineCode.equals(norm, ignoreCase = true) ||
+                            it.rawRouteId.equals(norm, ignoreCase = true)
+                    }
+                    if (!hasLineCached && ws != null && isMqttConnected.get() && connectionGen.get() == gen &&
+                        shouldAllowBroadFallbackForLine(norm)
+                    ) {
+                        scheduleSilentTopicFallbackImpl(ws, gen, norm, onlyIfNoParsedSince = System.currentTimeMillis())
+                    }
                 }
             }
         }

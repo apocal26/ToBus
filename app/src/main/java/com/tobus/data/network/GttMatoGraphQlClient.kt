@@ -4,6 +4,10 @@ import android.util.Log
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.VehicleStopStatus
+import com.tobus.util.awaitResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -40,7 +44,7 @@ internal class GttMatoGraphQlClient(
      * Queries MaTO / 5T OpenTripPlanner GraphQL `vehiclePositions` for [lineCode]
      * as an instant REST complement to the MaTO MQTT WebSocket stream.
      */
-    fun fetchVehiclePositions(
+    suspend fun fetchVehiclePositions(
         lineCode: String,
         nowMillis: Long,
     ): List<BusVehicle> {
@@ -121,7 +125,8 @@ internal class GttMatoGraphQlClient(
                         .post(payloadJson.toRequestBody(mediaType))
                         .build()
 
-                    client.newCall(req).execute().use { resp ->
+                    currentCoroutineContext().ensureActive()
+                    client.newCall(req).awaitResponse().use { resp ->
                         if (!resp.isSuccessful) {
                             if (resp.code == 404 || resp.code == 405 || resp.code >= 500) {
                                 endpointHttpFailed = true
@@ -236,6 +241,8 @@ internal class GttMatoGraphQlClient(
                             return out
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     endpointHttpFailed = true
                     Log.d(TAG, "MaTO GraphQL VP skip $endpoint: ${e.message}")
@@ -252,7 +259,7 @@ internal class GttMatoGraphQlClient(
      * Fallback query fetching the Turin GTT route list from MaTO GraphQL when static GTFS
      * `routes.txt` has not been cached yet.
      */
-    fun fetchLineCatalog(): List<LineSummary> {
+    suspend fun fetchLineCatalog(): List<LineSummary> {
         val queries = listOf(
             """
             {
@@ -286,7 +293,8 @@ internal class GttMatoGraphQlClient(
                         .header("Origin", "https://mato.muoversiatorino.it")
                         .build()
 
-                    client.newCall(request).execute().use { response ->
+                    currentCoroutineContext().ensureActive()
+                    client.newCall(request).awaitResponse().use { response ->
                         if (!response.isSuccessful) continue
                         val body = response.body?.string() ?: continue
                         val root = JSONObject(body)
@@ -326,6 +334,8 @@ internal class GttMatoGraphQlClient(
                                 .sortedWith(GtfsRtProtobufParser.lineCodeComparator)
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.d(TAG, "MATO GraphQL catalogo linee skip su $endpoint: ${e.message}")
                 }

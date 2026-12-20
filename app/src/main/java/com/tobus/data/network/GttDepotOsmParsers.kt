@@ -52,8 +52,8 @@ internal object GttDepotOsmParsers {
         CanonicalDepotSeed(
             displayName = "Deposito San Paolo",
             keywords = listOf("san paolo", "s. paolo", "trapani", "monginevro"),
-            lat = 45.0642,
-            lon = 7.6328,
+            lat = 45.063392,
+            lon = 7.634581,
             nominatimQueries = listOf("Deposito San Paolo Torino", "GTT San Paolo Torino", "Corso Trapani 154 Torino"),
         ),
         CanonicalDepotSeed(
@@ -68,15 +68,15 @@ internal object GttDepotOsmParsers {
         CanonicalDepotSeed(
             displayName = "Deposito Tortona",
             keywords = listOf("tortona", "officina centrale", "officine centrali", "manin", "belgio"),
-            lat = 45.0746,
-            lon = 7.7047,
+            lat = 45.073301,
+            lon = 7.704282,
             nominatimQueries = listOf("Deposito Tortona", "GTT Officine Centrali", "Corso Tortona 55 Torino"),
         ),
         CanonicalDepotSeed(
             displayName = "Deposito Nizza",
             keywords = listOf("nizza", "bramante", "genova", "biglieri"),
-            lat = 45.0445,
-            lon = 7.6651,
+            lat = 45.042111,
+            lon = 7.669171,
             nominatimQueries = listOf("Deposito Nizza Torino", "GTT Nizza Torino", "Corso Bramante 68 Torino"),
         ),
         CanonicalDepotSeed(

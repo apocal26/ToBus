@@ -109,13 +109,13 @@ internal fun ToBusPreferences.readSettings(): UserWidgetSettings {
         fixedCamera = CameraState(
             centerLat = java.lang.Double.longBitsToDouble(
                 prefs.getLong(ToBusPreferences.KEY_FIXED_LAT, java.lang.Double.doubleToRawLongBits(CameraState.TURIN_CENTER_LAT)),
-            ),
+            ).takeIf { it.isFinite() } ?: CameraState.TURIN_CENTER_LAT,
             centerLon = java.lang.Double.longBitsToDouble(
                 prefs.getLong(ToBusPreferences.KEY_FIXED_LON, java.lang.Double.doubleToRawLongBits(CameraState.TURIN_CENTER_LON)),
-            ),
-            zoom = java.lang.Double.longBitsToDouble(
+            ).takeIf { it.isFinite() } ?: CameraState.TURIN_CENTER_LON,
+            zoom = (java.lang.Double.longBitsToDouble(
                 prefs.getLong(ToBusPreferences.KEY_FIXED_ZOOM, java.lang.Double.doubleToRawLongBits(13.2)),
-            ).coerceIn(CameraState.MIN_ZOOM, CameraState.MAX_ZOOM),
+            ).takeIf { it.isFinite() } ?: 13.2).coerceIn(CameraState.MIN_ZOOM, CameraState.MAX_ZOOM),
         ),
         showVehicleLabels = prefs.getBoolean(ToBusPreferences.KEY_SHOW_LABELS, false),
         showRouteLine = prefs.getBoolean(ToBusPreferences.KEY_SHOW_ROUTE, true),

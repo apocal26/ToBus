@@ -3,6 +3,10 @@ package com.tobus.data.network
 import android.util.Log
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
+import com.tobus.util.awaitResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -35,7 +39,7 @@ internal object GttStopArrivalsParser {
     /**
      * Queries GTT Official AVM Palina API (`palina.getTransitiOld`) trying stop code and stop ID.
      */
-    fun queryGttPalinaStopArrivals(
+    suspend fun queryGttPalinaStopArrivals(
         httpClient: OkHttpClient,
         userAgent: String,
         stop: TransitStop,
@@ -56,13 +60,16 @@ internal object GttStopArrivalsParser {
                     .header("Accept", "application/json, text/plain, */*")
                     .header("Referer", "https://www.gtt.to.it/cms/percorari/arrivi")
                     .build()
-                httpClient.newCall(request).execute().use { resp ->
+                currentCoroutineContext().ensureActive()
+                httpClient.newCall(request).awaitResponse().use { resp ->
                     if (!resp.isSuccessful) continue
                     val body = resp.body?.string()?.trim().orEmpty()
                     if (!body.startsWith("[")) continue
                     val parsed = parseGttPalinaJson(body, nowMillis)
                     if (parsed.isNotEmpty()) return parsed
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.d(TAG, "GTT Palina skip ($code): ${e.message}")
             }
@@ -73,7 +80,7 @@ internal object GttStopArrivalsParser {
     /**
      * Queries MaTO / 5T OpenTripPlanner GraphQL stop boards with automatic OTP2 -> OTP1 -> flat fallback.
      */
-    fun queryMatoStopArrivals(
+    suspend fun queryMatoStopArrivals(
         httpClient: OkHttpClient,
         userAgent: String,
         endpoints: List<String>,
@@ -232,7 +239,8 @@ internal object GttStopArrivalsParser {
                             .header("Origin", "https://mato.muoversiatorino.it")
                             .build()
 
-                        httpClient.newCall(request).execute().use { resp ->
+                        currentCoroutineContext().ensureActive()
+                        httpClient.newCall(request).awaitResponse().use { resp ->
                             if (!resp.isSuccessful) {
                                 if (resp.code == 403 || resp.code == 404 || resp.code == 405 || resp.code >= 500) {
                                     endpointFailed = true
@@ -259,6 +267,8 @@ internal object GttStopArrivalsParser {
                                 return parsed
                             }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         endpointFailed = true
                         Log.d(TAG, "MATO stop arrivals skip ($endpoint, $gtfsStopId): ${e.message}")
