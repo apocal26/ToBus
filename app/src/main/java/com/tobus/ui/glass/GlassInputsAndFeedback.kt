@@ -1132,6 +1132,91 @@ private object ToBusHapticSynthesizer {
     }
 
     @SuppressLint("MissingPermission")
+    fun playEasterEggTensionPulse(view: View, progress: Float) {
+        val context = view.context ?: return
+        if (!isSystemHapticsEnabled(view, context)) return
+        val p = progress.coerceIn(0f, 1f)
+        val vib = resolveVibrator(context)
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val caps = capabilitiesFor(vib)
+            if (caps.hasLowTick || caps.hasTick || caps.hasClick) {
+                val composed = runCatching {
+                    val comp = VibrationEffect.startComposition()
+                    val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                    val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+                    val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+                    val quickRise = VibrationEffect.Composition.PRIMITIVE_QUICK_RISE
+                    val hasThud = caps.hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    when {
+                        // Stage 4 (84%-100%): intense pre-detonation double-rumble + rising snap
+                        p >= 0.84f -> {
+                            val strain = ((p - 0.84f) / 0.16f).coerceIn(0f, 1f)
+                            val heavy = if (hasThud) VibrationEffect.Composition.PRIMITIVE_THUD else if (caps.hasClick) click else tick
+                            if (caps.hasQuickRise && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                comp.addPrimitive(quickRise, (0.76f + strain * 0.24f).coerceIn(0.76f, 1f))
+                                comp.addPrimitive(heavy, (0.88f + strain * 0.12f).coerceIn(0.88f, 1f), 12)
+                            } else {
+                                comp.addPrimitive(if (caps.hasClick) click else tick, (0.86f + strain * 0.14f).coerceIn(0.86f, 1f))
+                                comp.addPrimitive(heavy, 1.0f, 12)
+                            }
+                        }
+                        // Stage 3 (62%-84%): taut weighted straining thud
+                        p >= 0.62f -> {
+                            val stage = ((p - 0.62f) / 0.22f).coerceIn(0f, 1f)
+                            val lead = if (caps.hasLowTick) lowTick else if (caps.hasTick) tick else click
+                            val stopper = if (hasThud) VibrationEffect.Composition.PRIMITIVE_THUD else if (caps.hasClick) click else tick
+                            comp.addPrimitive(lead, (0.58f + stage * 0.30f).coerceIn(0.58f, 0.88f))
+                            comp.addPrimitive(stopper, (0.68f + stage * 0.28f).coerceIn(0.68f, 0.96f), 14)
+                        }
+                        // Stage 2 (34%-62%): playful curious ratchet double-click
+                        p >= 0.34f -> {
+                            val stage = ((p - 0.34f) / 0.28f).coerceIn(0f, 1f)
+                            val tPrim = if (caps.hasTick) tick else if (caps.hasLowTick) lowTick else click
+                            val cPrim = if (caps.hasClick) click else tPrim
+                            comp.addPrimitive(tPrim, (0.38f + stage * 0.26f).coerceIn(0.38f, 0.64f))
+                            comp.addPrimitive(cPrim, (0.44f + stage * 0.28f).coerceIn(0.44f, 0.72f), 16)
+                        }
+                        // Stage 1 (0%-34%): whisper-soft curiosity micro-detent
+                        else -> {
+                            val stage = (p / 0.34f).coerceIn(0f, 1f)
+                            val soft = if (caps.hasLowTick) lowTick else if (caps.hasTick) tick else click
+                            comp.addPrimitive(soft, (0.24f + stage * 0.24f).coerceIn(0.24f, 0.48f))
+                        }
+                    }
+                    comp.compose()
+                }.getOrNull()
+                if (composed != null && dispatchEffect(vib, composed)) return
+            }
+        }
+        if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val caps = capabilitiesFor(vib)
+            val amp = (58 + (p * p) * 197f).toInt().coerceIn(58, 255)
+            val timings = if (p >= 0.62f) {
+                longArrayOf(0L, 12L + (p * 10f).toLong(), 10L, 14L + (p * 14f).toLong())
+            } else {
+                longArrayOf(0L, 8L + (p * 10f).toLong())
+            }
+            val amps = if (p >= 0.62f) {
+                intArrayOf(0, (amp * 0.76f).toInt().coerceAtLeast(60), 0, amp)
+            } else {
+                intArrayOf(0, amp)
+            }
+            val effect = if (caps.hasAmplitudeControl) {
+                VibrationEffect.createWaveform(timings, amps, -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
+            if (dispatchEffect(vib, effect)) return
+        }
+        val fallbackConst = when {
+            p >= 0.78f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> HapticFeedbackConstants.REJECT
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+            else -> HapticFeedbackConstants.CLOCK_TICK
+        }
+        view.performHapticFeedback(fallbackConst)
+    }
+
+    @SuppressLint("MissingPermission")
     fun playOverscrollBreakBurst(view: View) {
         val context = view.context ?: return
         if (!isSystemHapticsEnabled(view, context)) return
@@ -1141,25 +1226,41 @@ private object ToBusHapticSynthesizer {
             if (caps.hasClick || caps.hasTick || caps.hasLowTick) {
                 val composed = runCatching {
                     val comp = VibrationEffect.startComposition()
+                    val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+                    val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                    val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+                    // 1. Taut snap-charge right into detonation
                     if (caps.hasQuickRise && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.95f)
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 1.0f)
                     } else if (caps.hasTick) {
-                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.85f)
+                        comp.addPrimitive(tick, 0.90f)
                     }
+                    // 2. Full-power resonant BOOM thud + crisp cork-pop crack
                     if (caps.hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 18)
+                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 14)
                     } else if (caps.hasClick) {
-                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f, 18)
+                        comp.addPrimitive(click, 1.0f, 14)
                     }
                     val pop = when {
-                        caps.hasClick -> VibrationEffect.Composition.PRIMITIVE_CLICK
-                        caps.hasTick -> VibrationEffect.Composition.PRIMITIVE_TICK
-                        else -> VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                        caps.hasClick -> click
+                        caps.hasTick -> tick
+                        else -> lowTick
                     }
-                    comp.addPrimitive(pop, 1.0f, 34)
-                    if (caps.hasTick) {
-                        comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.72f, 48)
+                    comp.addPrimitive(pop, 1.0f, 22)
+                    // 3. Celebratory confetti-sparkle flutter trailing off smoothly
+                    val sparkle = when {
+                        caps.hasTick -> tick
+                        caps.hasLowTick -> lowTick
+                        else -> click
                     }
+                    comp.addPrimitive(sparkle, 0.84f, 34)
+                    comp.addPrimitive(sparkle, 0.64f, 30)
+                    if (caps.hasLowTick) {
+                        comp.addPrimitive(lowTick, 0.48f, 34)
+                    } else {
+                        comp.addPrimitive(sparkle, 0.44f, 34)
+                    }
+                    comp.addPrimitive(sparkle, 0.34f, 38)
                     comp.compose()
                 }.getOrNull()
                 if (composed != null && dispatchEffect(vib, composed)) return
@@ -1167,8 +1268,9 @@ private object ToBusHapticSynthesizer {
         }
         if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val caps = capabilitiesFor(vib)
-            val timings = longArrayOf(0L, 22L, 16L, 42L, 28L, 18L)
-            val amps = intArrayOf(0, 210, 0, 255, 0, 195)
+            // Snap -> BOOM -> Pop -> Sparkling confetti cascade
+            val timings = longArrayOf(0L, 18L, 12L, 52L, 20L, 24L, 30L, 14L, 28L, 11L, 34L, 9L)
+            val amps = intArrayOf(0, 215, 0, 255, 0, 235, 0, 175, 0, 130, 0, 85)
             val effect = if (caps.hasAmplitudeControl) {
                 VibrationEffect.createWaveform(timings, amps, -1)
             } else {
@@ -1203,7 +1305,16 @@ fun performResistanceCreakHaptic(view: View, tension: Float) {
 }
 
 /**
- * Dramatic HD burst played when pulling past the resistance limit finally breaks open the easter egg.
+ * Four-stage progressive haptic crescendo tailored for pulling past the bottom of Settings:
+ * starts whisper-soft and intensifies into a weighty pre-explosion pulse.
+ */
+fun performEasterEggTensionHaptic(view: View, progress: Float) {
+    ToBusHapticSynthesizer.playEasterEggTensionPulse(view, progress)
+}
+
+/**
+ * Celebratory detonation + sparkling cascade played when pulling past the resistance limit
+ * pops open the secret commuter pass reward.
  */
 fun performOverscrollBreakBurstHaptic(view: View) {
     ToBusHapticSynthesizer.playOverscrollBreakBurst(view)

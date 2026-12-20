@@ -90,6 +90,9 @@ internal fun ToBusViewModel.selectVehicleImpl(vehicle: BusVehicle?) {
     }
     if (vehicle != null) {
         stopFocusCoordinator.cancelSelectionJobs()
+        if (GttFleetAnalyzer.resolveHistoricTramInfo(vehicle.lineCode, vehicle.label) != null) {
+            preferences.recordCommuterHistoricTramSpot(vehicle.label.ifBlank { vehicle.vehicleId })
+        }
     }
     val flyReq = if (vehicle != null) {
         cameraFlySeq++

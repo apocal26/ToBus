@@ -211,7 +211,7 @@ internal fun buildTurinTicketPath(
  * fallback to `TYPE_ACCELEROMETER`) that returns smoothed normalized tilt `(x, y)` in `-1f..1f`.
  */
 @Composable
-private fun rememberDeviceTiltOffset(enabled: Boolean): State<Offset> {
+internal fun rememberDeviceTiltOffset(enabled: Boolean): State<Offset> {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val tiltState = remember { mutableStateOf(Offset.Zero) }

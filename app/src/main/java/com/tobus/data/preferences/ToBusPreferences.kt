@@ -977,21 +977,37 @@ class ToBusPreferences private constructor(context: Context) {
     data class CommuterStats(
         val firstSeenMillis: Long = 0L,
         val appOpenCount: Int = 0,
+        val activeDaysCount: Int = 0,
         val topLine: String? = null,
         val topLineCount: Int = 0,
+        val topLines: List<Pair<String, Int>> = emptyList(),
         val topStopName: String? = null,
         val topStopCount: Int = 0,
+        val historicTramsSpottedCount: Int = 0,
+        val historicTramLabels: List<String> = emptyList(),
     )
 
     fun recordCommuterAppOpen(nowMillis: Long = System.currentTimeMillis()) {
-        runCatching {
-            val editor = deviceLocalPrefs.edit()
-            val existingFirst = deviceLocalPrefs.getLong(KEY_COMMUTER_FIRST_SEEN_MS, 0L)
-            if (existingFirst <= 0L) {
-                editor.putLong(KEY_COMMUTER_FIRST_SEEN_MS, nowMillis)
+        synchronized(commuterStatsLock) {
+            runCatching {
+                val editor = deviceLocalPrefs.edit()
+                val existingFirst = deviceLocalPrefs.getLong(KEY_COMMUTER_FIRST_SEEN_MS, 0L)
+                if (existingFirst <= 0L) {
+                    editor.putLong(KEY_COMMUTER_FIRST_SEEN_MS, nowMillis)
+                }
+                val opens = deviceLocalPrefs.getInt(KEY_COMMUTER_APP_OPENS, 0) + 1
+                editor.putInt(KEY_COMMUTER_APP_OPENS, opens)
+                val todayKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("Europe/Rome")
+                }.format(java.util.Date(nowMillis))
+                val days = deviceLocalPrefs.getStringSet(KEY_COMMUTER_ACTIVE_DAYS, null)
+                    ?.toMutableSet()
+                    ?: mutableSetOf()
+                if (days.add(todayKey)) {
+                    editor.putStringSet(KEY_COMMUTER_ACTIVE_DAYS, days)
+                }
+                editor.apply()
             }
-            val opens = deviceLocalPrefs.getInt(KEY_COMMUTER_APP_OPENS, 0) + 1
-            editor.putInt(KEY_COMMUTER_APP_OPENS, opens).apply()
         }
     }
 
@@ -1028,22 +1044,40 @@ class ToBusPreferences private constructor(context: Context) {
         }
     }
 
+    fun recordCommuterHistoricTramSpot(fleetLabelOrId: String) {
+        val clean = fleetLabelOrId.trim().uppercase()
+        if (clean.isEmpty()) return
+        synchronized(commuterStatsLock) {
+            runCatching {
+                val existing = deviceLocalPrefs.getStringSet(KEY_COMMUTER_HISTORIC_TRAMS, null)
+                    ?.toMutableSet()
+                    ?: mutableSetOf()
+                if (existing.add(clean)) {
+                    deviceLocalPrefs.edit().putStringSet(KEY_COMMUTER_HISTORIC_TRAMS, existing).apply()
+                }
+            }
+        }
+    }
+
     fun readCommuterStats(): CommuterStats = synchronized(commuterStatsLock) {
         runCatching {
             val firstSeen = deviceLocalPrefs.getLong(KEY_COMMUTER_FIRST_SEEN_MS, 0L)
             val opens = deviceLocalPrefs.getInt(KEY_COMMUTER_APP_OPENS, 0)
+            val storedDays = deviceLocalPrefs.getStringSet(KEY_COMMUTER_ACTIVE_DAYS, null)?.size ?: 0
+            val activeDays = if (storedDays > 0) storedDays else if (opens > 0 || firstSeen > 0L) 1 else 0
             val lineCounts = readStatsJsonObject(KEY_COMMUTER_LINE_COUNTS)
-            var topLine: String? = null
-            var topLineCount = 0
+            val rankedLines = mutableListOf<Pair<String, Int>>()
             val lineKeys = lineCounts.keys()
             while (lineKeys.hasNext()) {
                 val key = lineKeys.next()
                 val value = lineCounts.optInt(key, 0)
-                if (value > topLineCount) {
-                    topLineCount = value
-                    topLine = key
-                }
+                if (value > 0) rankedLines += key to value
             }
+            rankedLines.sortWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+            val top3Lines = rankedLines.take(3)
+            val topLine = top3Lines.firstOrNull()?.first
+            val topLineCount = top3Lines.firstOrNull()?.second ?: 0
+
             val stopCounts = readStatsJsonObject(KEY_COMMUTER_STOP_COUNTS)
             val stopNames = readStatsJsonObject(KEY_COMMUTER_STOP_NAMES)
             var topStopName: String? = null
@@ -1058,13 +1092,22 @@ class ToBusPreferences private constructor(context: Context) {
                     topStopName = name
                 }
             }
+            val historicTrams = deviceLocalPrefs.getStringSet(KEY_COMMUTER_HISTORIC_TRAMS, null)
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.sorted()
+                ?: emptyList()
             CommuterStats(
                 firstSeenMillis = firstSeen,
                 appOpenCount = opens,
+                activeDaysCount = activeDays,
                 topLine = topLine,
                 topLineCount = topLineCount,
+                topLines = top3Lines,
                 topStopName = topStopName,
                 topStopCount = topStopCount,
+                historicTramsSpottedCount = historicTrams.size,
+                historicTramLabels = historicTrams,
             )
         }.getOrDefault(CommuterStats())
     }
@@ -1218,9 +1261,11 @@ class ToBusPreferences private constructor(context: Context) {
         private const val KEY_LAST_USER_LOC_TS = "last_user_loc_ts"
         private const val KEY_COMMUTER_FIRST_SEEN_MS = "commuter_first_seen_ms"
         private const val KEY_COMMUTER_APP_OPENS = "commuter_app_opens"
+        private const val KEY_COMMUTER_ACTIVE_DAYS = "commuter_active_days_set"
         private const val KEY_COMMUTER_LINE_COUNTS = "commuter_line_counts_json"
         private const val KEY_COMMUTER_STOP_COUNTS = "commuter_stop_counts_json"
         private const val KEY_COMMUTER_STOP_NAMES = "commuter_stop_names_json"
+        private const val KEY_COMMUTER_HISTORIC_TRAMS = "commuter_historic_trams_set"
         private const val MAX_COMMUTER_STAT_ENTRIES = 60
         private val commuterStatsLock = Any()
         private const val PENDING_PIN_LINE_TTL_MS = 30_000L

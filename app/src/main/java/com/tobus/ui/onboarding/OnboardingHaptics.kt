@@ -60,14 +60,17 @@ internal class OnboardingHaptics(
                     VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
                     VibrationEffect.Composition.PRIMITIVE_TICK,
                     VibrationEffect.Composition.PRIMITIVE_CLICK,
+                    VibrationEffect.Composition.PRIMITIVE_SLOW_RISE,
                     VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
                     VibrationEffect.Composition.PRIMITIVE_QUICK_FALL,
+                    VibrationEffect.Composition.PRIMITIVE_SPIN,
                     VibrationEffect.Composition.PRIMITIVE_THUD,
                 )
             } else {
                 intArrayOf(
                     VibrationEffect.Composition.PRIMITIVE_TICK,
                     VibrationEffect.Composition.PRIMITIVE_CLICK,
+                    VibrationEffect.Composition.PRIMITIVE_SLOW_RISE,
                     VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
                     VibrationEffect.Composition.PRIMITIVE_QUICK_FALL,
                 )
@@ -157,7 +160,8 @@ internal class OnboardingHaptics(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
             (primitiveId == VibrationEffect.Composition.PRIMITIVE_LOW_TICK ||
-                primitiveId == VibrationEffect.Composition.PRIMITIVE_THUD)
+                primitiveId == VibrationEffect.Composition.PRIMITIVE_THUD ||
+                primitiveId == VibrationEffect.Composition.PRIMITIVE_SPIN)
         ) {
             return false
         }
@@ -940,6 +944,265 @@ internal class OnboardingHaptics(
             } else {
                 comp.addPrimitive(lt, 0.56f, 38)
             }
+            comp.compose()
+        }
+    }
+
+    /**
+     * Velvety machined-metal micro-ridge tick felt while gliding a finger slowly over the 3D card.
+     */
+    fun playEmbossedMicroRidge(intensity: Float = 0.45f) {
+        val clamped = intensity.coerceIn(0.20f, 0.90f)
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        playPattern(
+            fallbackViewConstant = fallbackConst,
+            fallbackTimings = longArrayOf(0L, 7L),
+            fallbackAmplitudes = intArrayOf(0, (55 + clamped * 80f).toInt().coerceIn(55, 145)),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val p = when {
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_LOW_TICK) ->
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_TICK) ->
+                    VibrationEffect.Composition.PRIMITIVE_TICK
+                else -> return@playPattern null
+            }
+            VibrationEffect.startComposition()
+                .addPrimitive(p, (0.26f + clamped * 0.34f).coerceIn(0.26f, 0.62f))
+                .compose()
+        }
+    }
+
+    /**
+     * Tactile cardstock perforation zip felt the instant the user's finger crosses the dashed tear line.
+     */
+    fun playPerforationZip() {
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.SEGMENT_TICK
+        } else {
+            HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        playPattern(
+            fallbackViewConstant = fallbackConst,
+            fallbackTimings = longArrayOf(0L, 8L, 10L, 12L, 12L, 7L),
+            fallbackAmplitudes = intArrayOf(0, 120, 0, 195, 0, 90),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+            val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+            if (!hasPrimitive(vib, tick) && !hasPrimitive(vib, click)) return@playPattern null
+            val comp = VibrationEffect.startComposition()
+            comp.addPrimitive(if (hasPrimitive(vib, tick)) tick else click, 0.56f)
+            comp.addPrimitive(if (hasPrimitive(vib, click)) click else tick, 0.78f, 10)
+            comp.addPrimitive(if (hasPrimitive(vib, lowTick)) lowTick else tick, 0.40f, 12)
+            comp.compose()
+        }
+    }
+
+    /**
+     * Weighted flywheel barrel-spin using Android 12+ PRIMITIVE_SPIN followed by decelerating
+     * bearing micro-ticks as the 3D card settles back flat.
+     */
+    fun playFlywheelSpin() {
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        playPattern(
+            fallbackViewConstant = fallbackConst,
+            fallbackTimings = longArrayOf(0L, 14L, 18L, 22L, 34L, 14L, 48L, 10L, 62L, 7L),
+            fallbackAmplitudes = intArrayOf(0, 175, 0, 220, 0, 145, 0, 100, 0, 62),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+            val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+            if (!hasPrimitive(vib, click) && !hasPrimitive(vib, tick)) return@playPattern null
+            val comp = VibrationEffect.startComposition()
+            comp.addPrimitive(if (hasPrimitive(vib, click)) click else tick, 0.86f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_SPIN)
+            ) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.90f, 16)
+            } else if (hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.76f, 16)
+            }
+            val coast = if (hasPrimitive(vib, tick)) tick else click
+            val settle = if (hasPrimitive(vib, lowTick)) lowTick else coast
+            comp.addPrimitive(coast, 0.56f, 44)
+            comp.addPrimitive(settle, 0.40f, 54)
+            comp.addPrimitive(settle, 0.24f, 64)
+            comp.compose()
+        }
+    }
+
+    /**
+     * Weighted magnetic 180° card flip: lift -> 90° mid-air snap -> deep magnetic seating thud.
+     */
+    fun playMagneticFlip() {
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        playPattern(
+            fallbackViewConstant = fallbackConst,
+            fallbackTimings = longArrayOf(0L, 12L, 42L, 16L, 68L, 34L, 36L, 9L),
+            fallbackAmplitudes = intArrayOf(0, 115, 0, 200, 0, 245, 0, 82),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+            val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+            val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_THUD)
+            if (!hasPrimitive(vib, click) && !hasPrimitive(vib, tick)) return@playPattern null
+            val comp = VibrationEffect.startComposition()
+            if (hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_QUICK_RISE)) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.62f)
+            } else {
+                comp.addPrimitive(if (hasPrimitive(vib, tick)) tick else click, 0.56f)
+            }
+            comp.addPrimitive(if (hasPrimitive(vib, click)) click else tick, 0.88f, 46)
+            if (hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.96f, 70)
+            } else {
+                comp.addPrimitive(if (hasPrimitive(vib, click)) click else tick, 0.94f, 70)
+            }
+            comp.addPrimitive(if (hasPrimitive(vib, lowTick)) lowTick else tick, 0.34f, 38)
+            comp.compose()
+        }
+    }
+
+    /**
+     * Deep continuous resonant swell (Android 11+ PRIMITIVE_SLOW_RISE) when pressing and holding
+     * the 3D card to charge up a super-spin.
+     */
+    fun playHoldChargeBloom() {
+        playPattern(
+            fallbackViewConstant = HapticFeedbackConstants.LONG_PRESS,
+            fallbackTimings = longArrayOf(0L, 18L, 28L, 22L, 24L, 28L, 20L, 34L),
+            fallbackAmplitudes = intArrayOf(0, 70, 0, 110, 0, 165, 0, 215),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val hasSlowRise = hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_SLOW_RISE)
+            val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_THUD)
+            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+            if (!hasSlowRise && !hasPrimitive(vib, tick) && !hasPrimitive(vib, click)) return@playPattern null
+            val comp = VibrationEffect.startComposition()
+            if (hasSlowRise) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE, 0.84f)
+            } else {
+                val p = if (hasPrimitive(vib, tick)) tick else click
+                comp.addPrimitive(p, 0.42f)
+                comp.addPrimitive(p, 0.64f, 55)
+                comp.addPrimitive(if (hasPrimitive(vib, click)) click else p, 0.84f, 50)
+            }
+            if (hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.72f, 40)
+            } else if (hasPrimitive(vib, click)) {
+                comp.addPrimitive(click, 0.72f, 40)
+            }
+            comp.compose()
+        }
+    }
+
+    /**
+     * Juicy high-inertia double-spin release after a charged press-and-hold on the 3D card.
+     */
+    fun playHoldSuperRelease() {
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+        playPattern(
+            fallbackViewConstant = fallbackConst,
+            fallbackTimings = longArrayOf(0L, 36L, 18L, 26L, 26L, 18L, 36L, 14L, 46L, 10L, 58L, 7L),
+            fallbackAmplitudes = intArrayOf(0, 255, 0, 230, 0, 185, 0, 140, 0, 98, 0, 62),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+            val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+            val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_THUD)
+            val hasSpin = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_SPIN)
+            if (!hasPrimitive(vib, click) && !hasPrimitive(vib, tick) && !hasThud) return@playPattern null
+            val comp = VibrationEffect.startComposition()
+            if (hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
+            } else {
+                comp.addPrimitive(if (hasPrimitive(vib, click)) click else tick, 1.0f)
+            }
+            if (hasSpin && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 1.0f, 18)
+            } else {
+                comp.addPrimitive(if (hasPrimitive(vib, click)) click else tick, 0.92f, 18)
+            }
+            if (hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_QUICK_FALL)) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_FALL, 0.78f, 44)
+            }
+            val sparkle = if (hasPrimitive(vib, tick)) tick else click
+            val settle = if (hasPrimitive(vib, lowTick)) lowTick else sparkle
+            comp.addPrimitive(sparkle, 0.62f, 42)
+            comp.addPrimitive(settle, 0.42f, 52)
+            comp.addPrimitive(settle, 0.26f, 64)
+            comp.compose()
+        }
+    }
+
+    /**
+     * Tactile recreation of the iconic Turin 2800 historic tram brass foot-bell ("din-din"):
+     * two crisp metallic strikes with shimmering high-frequency overtone decay.
+     */
+    fun playTurinTramBell() {
+        val fallbackConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            HapticFeedbackConstants.SEGMENT_TICK
+        } else {
+            HapticFeedbackConstants.CONTEXT_CLICK
+        }
+        playPattern(
+            fallbackViewConstant = fallbackConst,
+            fallbackTimings = longArrayOf(0L, 14L, 12L, 16L, 22L, 9L, 138L, 16L, 12L, 18L, 20L, 10L, 26L, 8L, 32L, 6L),
+            fallbackAmplitudes = intArrayOf(0, 225, 0, 145, 0, 78, 0, 250, 0, 160, 0, 105, 0, 70, 0, 44),
+        ) { vib ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
+            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+            val lowTick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+            val hasThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_THUD)
+            if (!hasPrimitive(vib, click) && !hasPrimitive(vib, tick)) return@playPattern null
+            val c = if (hasPrimitive(vib, click)) click else tick
+            val t = if (hasPrimitive(vib, tick)) tick else click
+            val lt = if (hasPrimitive(vib, lowTick)) lowTick else t
+
+            val comp = VibrationEffect.startComposition()
+            // First brass strike ("DIN-")
+            comp.addPrimitive(c, 0.90f)
+            if (hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.46f, 10)
+            }
+            comp.addPrimitive(t, 0.36f, 20)
+            comp.addPrimitive(lt, 0.20f, 26)
+            // Second resonant brass strike ("-DIN!")
+            comp.addPrimitive(c, 1.0f, 142)
+            if (hasThud && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                comp.addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.56f, 10)
+            }
+            comp.addPrimitive(t, 0.44f, 20)
+            comp.addPrimitive(t, 0.28f, 26)
+            comp.addPrimitive(lt, 0.16f, 34)
             comp.compose()
         }
     }
