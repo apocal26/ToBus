@@ -152,6 +152,7 @@ fun WidgetStudioScreen(
     onRemoveFavoriteStop: (String) -> Unit,
     onCheckUpdates: () -> Unit = {},
     onSaveGithubRepo: (String) -> Unit = {},
+    onBetaUpdatesToggled: (Boolean) -> Unit = {},
     onClearAppCaches: () -> Unit = {},
     onExportConfigBackup: (Uri) -> Unit = {},
     onInspectConfigBackup: (Uri, (ToBusConfigBackup) -> Unit) -> Unit = { _, _ -> },
@@ -223,6 +224,7 @@ fun WidgetStudioScreen(
             uiState = uiState,
             onDebugStateChanged = onDebugStateChanged,
             onSaveGithubRepo = onSaveGithubRepo,
+            onBetaUpdatesToggled = onBetaUpdatesToggled,
             onDismiss = { showHiddenDebugDialog = false },
         )
     }

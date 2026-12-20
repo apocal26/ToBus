@@ -90,6 +90,7 @@ fun HiddenDebugMenuDialog(
     uiState: ToBusUiState,
     onDebugStateChanged: (Boolean) -> Unit = {},
     onSaveGithubRepo: (String) -> Unit = {},
+    onBetaUpdatesToggled: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -524,6 +525,7 @@ fun HiddenDebugMenuDialog(
                             if (enabled) {
                                 prefs.setDismissedUpdateTag(null)
                             }
+                            onBetaUpdatesToggled(enabled)
                             val msg = if (enabled) {
                                 "Canale aggiornamenti beta ATTIVATO (include GitHub pre-release)."
                             } else {

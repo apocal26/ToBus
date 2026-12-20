@@ -135,6 +135,7 @@ class StopArrivalLiveTrackingService : Service() {
             activeForegroundRuleId = rule.id
             isServiceRunning = true
         }.onFailure { err ->
+            bgStartBlockedUntilChange = true
             Log.w(TAG, "Unable to enter foreground for Live Update: ${err.message}")
             ToBusDiagnosticsLog.record(
                 category = DiagCategory.ALERTS,
@@ -142,6 +143,7 @@ class StopArrivalLiveTrackingService : Service() {
                 detail = err.message ?: err.javaClass.simpleName,
                 severity = DiagSeverity.WARN,
             )
+            StopArrivalAlertScheduler.syncSchedule(applicationContext)
             cleanupResources()
             stopSelf()
             return START_NOT_STICKY
@@ -176,6 +178,7 @@ class StopArrivalLiveTrackingService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
+        fgsTimeoutBackoffActive = true
         Log.w(TAG, "dataSync FGS timeout reached; detaching cleanly to AlarmManager")
         ToBusDiagnosticsLog.record(
             category = DiagCategory.ALERTS,
@@ -450,8 +453,12 @@ class StopArrivalLiveTrackingService : Service() {
         @Volatile
         private var bgStartBlockedUntilChange: Boolean = false
 
+        @Volatile
+        private var fgsTimeoutBackoffActive: Boolean = false
+
         fun resetBackgroundStartThrottle() {
             bgStartBlockedUntilChange = false
+            fgsTimeoutBackoffActive = false
         }
 
         fun syncForegroundRuleIfNeeded(context: Context) {
@@ -496,12 +503,16 @@ class StopArrivalLiveTrackingService : Service() {
             if (!StopArrivalLiveNotifier.hasNotificationPermission(appContext)) return false
             if (ToBusPreferences.getInstance(appContext).getActiveLiveTrackStates().isEmpty()) {
                 bgStartBlockedUntilChange = false
+                fgsTimeoutBackoffActive = false
                 stopIfRunning(appContext)
                 return false
             }
             if (isServiceRunning) return true
             if (forceRetry) {
                 bgStartBlockedUntilChange = false
+                fgsTimeoutBackoffActive = false
+            } else if (fgsTimeoutBackoffActive) {
+                return false
             } else if (bgStartBlockedUntilChange && !StopArrivalLiveNotifier.canScheduleExactAlarms(appContext)) {
                 return false
             }

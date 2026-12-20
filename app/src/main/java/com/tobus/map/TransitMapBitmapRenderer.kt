@@ -282,8 +282,8 @@ object TransitMapBitmapRenderer {
             scale = scale,
         )
 
-        // 6. Subtle top & bottom Smoked Glass scrims so floating pills always stay legible
-        drawEdgeScrims(canvas, safeW, safeH, scale)
+        // 6. Subtle adaptive edge scrims so floating pills always stay legible on dark & light maps
+        drawEdgeScrims(canvas, safeW, safeH, scale, isMapDark = effectiveMapStyle.isDark)
 
         canvas.restore()
         return bitmap
@@ -564,7 +564,7 @@ object TransitMapBitmapRenderer {
         val heightDp = (heightPx / safeScale).coerceAtLeast(100.0)
 
         val sideDp = if (isCompactSquare) 17.0 else 22.0
-        val topDp = if (isCompactSquare) 26.0 else 28.0
+        val topDp = if (isCompactSquare) 33.0 else 34.0
         val bottomDp = if (isCompactSquare) 18.0 else 19.0
 
         val horizontal = (sideDp / widthDp).coerceIn(
@@ -573,7 +573,7 @@ object TransitMapBitmapRenderer {
         )
         val top = (topDp / heightDp).coerceIn(
             if (isCompactSquare) 0.12 else 0.105,
-            if (isCompactSquare) 0.21 else 0.20,
+            if (isCompactSquare) 0.22 else 0.21,
         )
         val bottom = (bottomDp / heightDp).coerceIn(
             if (isCompactSquare) 0.09 else 0.08,
@@ -1021,12 +1021,20 @@ object TransitMapBitmapRenderer {
         }
     }
 
-    private fun drawEdgeScrims(canvas: Canvas, widthPx: Int, heightPx: Int, scale: Float) {
+    private fun drawEdgeScrims(
+        canvas: Canvas,
+        widthPx: Int,
+        heightPx: Int,
+        scale: Float,
+        isMapDark: Boolean = true,
+    ) {
+        val edgeColor = if (isMapDark) 0x80000000.toInt() else 0x88F8FAFC.toInt()
+        val transparent = if (isMapDark) 0x00000000 else 0x00F8FAFC
         val topH = (40f * scale).coerceAtMost(heightPx * 0.32f)
         val topPaint = Paint().apply {
             shader = LinearGradient(
                 0f, 0f, 0f, topH,
-                0x80000000.toInt(), 0x00000000,
+                edgeColor, transparent,
                 Shader.TileMode.CLAMP,
             )
         }
@@ -1036,7 +1044,7 @@ object TransitMapBitmapRenderer {
         val botPaint = Paint().apply {
             shader = LinearGradient(
                 0f, heightPx - botH, 0f, heightPx.toFloat(),
-                0x00000000, 0x80000000.toInt(),
+                transparent, edgeColor,
                 Shader.TileMode.CLAMP,
             )
         }

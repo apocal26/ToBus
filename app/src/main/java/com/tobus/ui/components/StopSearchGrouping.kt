@@ -1,6 +1,7 @@
 package com.tobus.ui.components
 
 import androidx.compose.runtime.Immutable
+import com.tobus.data.model.AppLocale
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.isTurinTramLine
@@ -108,8 +109,11 @@ internal object StopSearchGrouping {
         return tokens
     }
 
-    fun formatDistanceMeters(meters: Int): String =
-        if (meters < 1000) "$meters m" else "${(meters / 100) / 10.0} km".replace('.', ',')
+    fun formatDistanceMeters(meters: Int): String {
+        if (meters < 1000) return "$meters m"
+        val km = "${(meters / 100) / 10.0} km"
+        return if (AppLocale.isItalian()) km.replace('.', ',') else km
+    }
 
     fun formatWalkMinutes(meters: Int): String? {
         if (meters !in 80..1_500) return null

@@ -62,6 +62,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -70,6 +71,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -823,7 +825,7 @@ internal fun OnboardingLinesStepContent(
     val isReducedMotion = LocalToBusReducedMotion.current
     val focusManager = LocalFocusManager.current
 
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
 
     val activeCountByCode = remember(allActiveLines) {
         allActiveLines.associate {
@@ -1094,6 +1096,7 @@ internal fun OnboardingLinesStepContent(
 // STEP 5: OBLITERATRICE — CONTROLLER + MODULAR VALIDATOR HOUSING & SPARKS
 // ═══════════════════════════════════════════════════════════════════════════
 
+@Stable
 internal class OnboardingValidatorController(
     val isActive: Boolean,
     val isValidated: Boolean,
@@ -1155,10 +1158,16 @@ internal fun rememberOnboardingValidatorController(
     var dragPeakProgress by remember { mutableFloatStateOf(0f) }
     var thresholdLocked by remember { mutableStateOf(false) }
     val validationTriggered = remember { mutableStateOf(isValidated) }
-    val showStamp = remember { mutableStateOf(false) }
-    val abuseCount = remember { mutableIntStateOf(0) }
-    val isBroken = remember { mutableStateOf(false) }
+    val showStamp = rememberSaveable { mutableStateOf(false) }
+    val abuseCount = rememberSaveable { mutableIntStateOf(0) }
+    val isBroken = rememberSaveable { mutableStateOf(false) }
     val slotAnchorInRoot = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+
+    LaunchedEffect(isActive, isValidated) {
+        if (!isActive && !isValidated) {
+            validationTriggered.value = false
+        }
+    }
 
     fun triggerScaredShudder(tension: Float) {
         if (isReducedMotion) return
@@ -1388,7 +1397,11 @@ internal fun rememberOnboardingValidatorController(
             validationTriggered.value = true
             slideJobHolder.job?.cancel()
             if (isReducedMotion) {
-                haptics.playValidatorStamp()
+                if (isBroken.value) {
+                    haptics.playBrokenValidatorStamp()
+                } else {
+                    haptics.playValidatorStamp()
+                }
                 showStamp.value = true
                 slideOffsetState.floatValue = -maxTravelPx * 0.28f
             } else {
@@ -1564,26 +1577,36 @@ internal fun rememberOnboardingValidatorController(
         Modifier
     }
 
-    return OnboardingValidatorController(
-        isActive = isActive,
-        isValidated = isValidated,
-        maxTravelPx = maxTravelPx,
-        maxDownStretchPx = maxDownStretchPx,
-        slideOffsetState = slideOffsetState,
-        housingRecoilY = housingRecoilY,
-        housingShakeX = housingShakeX,
-        housingTiltDeg = housingTiltDeg,
-        housingScale = housingScale,
-        burstProgress = burstProgress,
-        smokeBurstProgress = smokeBurstProgress,
-        showStampState = showStamp,
-        validationTriggeredState = validationTriggered,
-        abuseCountState = abuseCount,
-        isBrokenState = isBroken,
-        slotAnchorInRootState = slotAnchorInRoot,
-        onHousingPoke = { registerAbuse(delta = 1, playPokeHaptic = true) },
-        dragModifier = dragModifier,
-    )
+    return remember(
+        isActive,
+        isValidated,
+        isReducedMotion,
+        haptics,
+        maxTravelPx,
+        maxDownStretchPx,
+        dragModifier,
+    ) {
+        OnboardingValidatorController(
+            isActive = isActive,
+            isValidated = isValidated,
+            maxTravelPx = maxTravelPx,
+            maxDownStretchPx = maxDownStretchPx,
+            slideOffsetState = slideOffsetState,
+            housingRecoilY = housingRecoilY,
+            housingShakeX = housingShakeX,
+            housingTiltDeg = housingTiltDeg,
+            housingScale = housingScale,
+            burstProgress = burstProgress,
+            smokeBurstProgress = smokeBurstProgress,
+            showStampState = showStamp,
+            validationTriggeredState = validationTriggered,
+            abuseCountState = abuseCount,
+            isBrokenState = isBroken,
+            slotAnchorInRootState = slotAnchorInRoot,
+            onHousingPoke = { registerAbuse(delta = 1, playPokeHaptic = true) },
+            dragModifier = dragModifier,
+        )
+    }
 }
 
 @Composable
@@ -1814,13 +1837,18 @@ internal fun OnboardingValidatorHousingBlock(
                     val borderBrush = Brush.verticalGradient(
                         colors = listOf(Color.White, Color.White.copy(alpha = 0.35f)),
                     )
+                    val crackScorchCache = buildValidatorCrackScorchCache(
+                        w = size.width,
+                        h = size.height,
+                        isDarkSurface = isDarkSurface,
+                        isExpressive = isExpressive,
+                        shadowStrokePx = 2.0.dp.toPx(),
+                        fineStrokePx = 1.1.dp.toPx(),
+                    )
                     onDrawWithContent {
                         drawContent()
                         if (controller.isBroken) {
-                            drawValidatorCrackAndScorch(
-                                isDarkSurface = isDarkSurface,
-                                isExpressive = isExpressive,
-                            )
+                            drawValidatorCrackAndScorch(crackScorchCache)
                         }
                         val p = controller.progress
                         val done = controller.validationTriggered || controller.isValidated
@@ -1884,7 +1912,11 @@ internal fun OnboardingValidatorHousingBlock(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 1.1.sp,
                             ),
-                            color = if (isBroken) ValidatorBreakdownPalette.FaultCrimson else TextSubtitle,
+                            color = if (isBroken) {
+                                if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
+                            } else {
+                                TextSubtitle
+                            },
                         )
                     }
 
@@ -1894,10 +1926,10 @@ internal fun OnboardingValidatorHousingBlock(
                         label = "validator_status_pill",
                     ) { stage ->
                         val activeColor = when (stage) {
-                            5, 4 -> ValidatorBreakdownPalette.FaultCrimson
+                            5, 4 -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
                             3, 2 -> liveEmerald
                             1 -> lerp(primaryAccent, liveEmerald, (chargeBucketPct / 100f).coerceIn(0f, 1f))
-                            -1, -2 -> ValidatorBreakdownPalette.WarnAmber
+                            -1, -2 -> if (isExpressive && !isDarkSurface) Color(0xFF9A5B00) else ValidatorBreakdownPalette.WarnAmber
                             else -> primaryAccent
                         }
                         Box(
@@ -2076,9 +2108,10 @@ internal fun OnboardingValidatorDragHint(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            val isLightExpressiveHint = ToBusThemeTokens.isExpressive && !ToBusThemeTokens.isDarkSurface
             val hintColor = when {
-                controller.isBroken -> ValidatorBreakdownPalette.FaultCrimson
-                controller.isStressed -> ValidatorBreakdownPalette.WarnAmber
+                controller.isBroken -> if (isLightExpressiveHint) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.FaultCrimson
+                controller.isStressed -> if (isLightExpressiveHint) Color(0xFF9A5B00) else ValidatorBreakdownPalette.WarnAmber
                 else -> primaryAccent
             }
             Icon(

@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -997,6 +999,7 @@ internal fun NotifyAlertCategoriesChecklist(
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val isReducedMotion = LocalToBusReducedMotion.current
+    val view = LocalView.current
     val colorScheme = MaterialTheme.colorScheme
     val allCategories = ServiceAlertCategory.entries
     val allSelected = selectedCategories.size == allCategories.size
@@ -1036,7 +1039,21 @@ internal fun NotifyAlertCategoriesChecklist(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .glassInteractive(allInt, enableHoverScale = false) { onToggleAll(!allSelected) }
+                .semantics(mergeDescendants = true) {}
+                .triStateToggleable(
+                    state = when {
+                        allSelected -> ToggleableState.On
+                        partiallySelected -> ToggleableState.Indeterminate
+                        else -> ToggleableState.Off
+                    },
+                    interactionSource = allInt,
+                    indication = null,
+                    role = Role.Checkbox,
+                    onClick = {
+                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                        onToggleAll(!allSelected)
+                    },
+                )
                 .liquidGlassSpecularPress(allInt, tint = primaryAccent, pressAlpha = 0.14f)
                 .padding(horizontal = 2.dp)
                 .testTag("notify_cat_all"),
@@ -1116,7 +1133,17 @@ internal fun NotifyAlertCategoriesChecklist(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .glassInteractive(rowInt, enableHoverScale = false) { onToggleCategory(category) }
+                    .semantics(mergeDescendants = true) {}
+                    .toggleable(
+                        value = isChecked,
+                        interactionSource = rowInt,
+                        indication = null,
+                        role = Role.Checkbox,
+                        onValueChange = {
+                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                            onToggleCategory(category)
+                        },
+                    )
                     .liquidGlassSpecularPress(rowInt, tint = style.accent, pressAlpha = 0.14f)
                     .padding(horizontal = 2.dp)
                     .testTag("notify_cat_${category.id}"),

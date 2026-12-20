@@ -453,6 +453,16 @@ internal fun TurinBoardingPassCard(
     val touchScale = remember { Animatable(1f) }
     val spinRotationY = remember { Animatable(0f) }
 
+    LaunchedEffect(enableTouchTilt) {
+        if (!enableTouchTilt) {
+            touchTiltX.snapTo(0f)
+            touchTiltY.snapTo(0f)
+            touchDragX.snapTo(0f)
+            touchDragY.snapTo(0f)
+            touchScale.snapTo(1f)
+        }
+    }
+
     // Reactive impulse choreography (dispense entrance, theme whip, step bank, print recoil, stamp impact)
     val entranceProgress = remember { Animatable(if (isReducedMotion) 1f else 0f) }
     val kickRotX = remember { Animatable(0f) }
@@ -1267,30 +1277,31 @@ private fun BoxScope.TurinTicketFrontFace(
                                 ),
                                 color = ticketTextPrimary,
                             )
+                            val headerPillAccent = when {
+                                isValidated && isStampRuined -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.RuinedInkDark
+                                isValidated -> liveEmerald
+                                else -> primaryAccent
+                            }
                             Box(
                                 modifier = Modifier
                                     .background(
-                                        color = if (isValidated) {
-                                            liveEmerald.copy(alpha = 0.20f)
-                                        } else {
-                                            primaryAccent.copy(alpha = 0.18f)
-                                        },
+                                        color = headerPillAccent.copy(alpha = if (isValidated) 0.20f else 0.18f),
                                         shape = RoundedCornerShape(999.dp),
                                     )
                                     .padding(horizontal = 7.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = if (isValidated) {
-                                        tr("VALIDO", "VALID")
-                                    } else {
-                                        "TORINO"
+                                    text = when {
+                                        isValidated && isStampRuined -> tr("VALIDO?", "VALID?")
+                                        isValidated -> tr("VALIDO", "VALID")
+                                        else -> "TORINO"
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         letterSpacing = 0.8.sp,
                                     ),
-                                    color = if (isValidated) liveEmerald else primaryAccent,
+                                    color = headerPillAccent,
                                 )
                             }
                         }
@@ -1503,7 +1514,11 @@ private fun BoxScope.TurinTicketFrontFace(
             }
 
             val cueActive = showInsertCue && !isValidated && !isReducedMotion
-            val stubValidatedAccent = if (isStampRuined) ValidatorBreakdownPalette.RuinedInkDark else liveEmerald
+            val stubValidatedAccent = if (isStampRuined) {
+                if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.RuinedInkDark
+            } else {
+                liveEmerald
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1695,13 +1710,22 @@ private fun TurinTicketBackFace(
                         ),
                         color = ticketTextPrimary,
                     )
+                    val compactPillAccent = when {
+                        isValidated && isStampRuined -> if (isExpressive && !isDarkSurface) ValidatorBreakdownPalette.RuinedInkLight else ValidatorBreakdownPalette.RuinedInkDark
+                        isValidated -> liveEmerald
+                        else -> primaryAccent
+                    }
                     Text(
-                        text = if (isValidated) tr("VALIDO", "VALID") else "v${BuildConfig.VERSION_NAME}",
+                        text = when {
+                            isValidated && isStampRuined -> tr("VALIDO?", "VALID?")
+                            isValidated -> tr("VALIDO", "VALID")
+                            else -> "v${BuildConfig.VERSION_NAME}"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
                         ),
-                        color = if (isValidated) liveEmerald else primaryAccent,
+                        color = compactPillAccent,
                     )
                 }
                 Text(

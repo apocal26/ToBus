@@ -739,6 +739,7 @@ fun <T> SlidingGlassSegmentedControl(
     tagPrefix: String = "segment",
     accentColor: Color = ToBusThemeTokens.primaryAccent,
     height: Dp = 48.dp,
+    alwaysHapticOnTap: Boolean = false,
 ) {
     if (items.isEmpty()) return
     val clampedIndex = selectedIndex.coerceIn(0, items.lastIndex)
@@ -752,6 +753,7 @@ fun <T> SlidingGlassSegmentedControl(
             modifier = modifier,
             tagPrefix = tagPrefix,
             height = height,
+            alwaysHapticOnTap = alwaysHapticOnTap,
         )
         return
     }
@@ -848,7 +850,7 @@ fun <T> SlidingGlassSegmentedControl(
                             interactionSource = interactionSource,
                             indication = null,
                         ) {
-                            if (idx != clampedIndex) {
+                            if (idx != clampedIndex || alwaysHapticOnTap) {
                                 performLightHaptic(view, LightHapticKind.TAP_SOFT)
                             }
                             onSelect(idx, item)
@@ -884,6 +886,7 @@ private fun <T> ExpressiveConnectedButtonGroup(
     modifier: Modifier = Modifier,
     tagPrefix: String = "segment",
     height: Dp = 48.dp,
+    alwaysHapticOnTap: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
@@ -974,7 +977,7 @@ private fun <T> ExpressiveConnectedButtonGroup(
                         indication = null,
                         role = Role.Tab,
                     ) {
-                        if (idx != selectedIndex) {
+                        if (idx != selectedIndex || alwaysHapticOnTap) {
                             performLightHaptic(view, LightHapticKind.TAP_SOFT)
                         }
                         onSelect(idx, item)

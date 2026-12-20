@@ -507,6 +507,7 @@ internal fun StopArrivalAlertEditorSheet(
                                 color = TextPrimary,
                             )
                         }
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = if (isLineListExpanded) tr("Chiudi", "Close") else tr("Cambia", "Change"),
                             style = MaterialTheme.typography.labelMedium,

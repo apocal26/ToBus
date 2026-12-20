@@ -229,6 +229,43 @@ internal object BusMapWidgetUpdater {
         }
     }
 
+    private fun resolveWidgetTargetDpAndCompact(
+        options: android.os.Bundle,
+        isSquare: Boolean,
+        isLandscape: Boolean,
+    ): Triple<Int, Int, Boolean> {
+        val defaultW = if (isSquare) 160 else 300
+        val defaultH = if (isSquare) 160 else 170
+        val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultW).coerceAtLeast(110)
+        val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW).coerceAtLeast(minW)
+        val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultH).coerceAtLeast(110)
+        val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH).coerceAtLeast(minH)
+
+        var targetDpW = if (isLandscape) maxW else minW
+        var targetDpH = if (isLandscape) minH else maxH
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+            if (!sizes.isNullOrEmpty()) {
+                val chosen = if (isLandscape) {
+                    sizes.maxByOrNull { it.width }
+                } else {
+                    sizes.minByOrNull { it.width }
+                }
+                if (chosen != null && chosen.width >= 90f && chosen.height >= 90f) {
+                    targetDpW = chosen.width.toInt()
+                    targetDpH = chosen.height.toInt()
+                }
+            }
+        }
+
+        val clampedW = targetDpW.coerceIn(120, 560)
+        val clampedH = targetDpH.coerceIn(120, 480)
+        val compactVisual = isSquare || (clampedW <= 200 && clampedH <= 210)
+        return Triple(clampedW, clampedH, compactVisual)
+    }
+
     internal suspend fun refreshAllInstalledWidgets(
         context: Context,
         showLoadingFeedback: Boolean,
@@ -282,9 +319,21 @@ internal object BusMapWidgetUpdater {
         }
 
         if (showLoadingFeedback) {
+            val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             wideIds.forEach { id ->
-                val loading = RemoteViews(context.packageName, R.layout.widget_bus_map)
-                loading.setTextViewText(R.id.widget_status_text, tr("Aggiorno…", "Updating…"))
+                val (_, _, compactVisual) = resolveWidgetTargetDpAndCompact(
+                    options = manager.getAppWidgetOptions(id),
+                    isSquare = false,
+                    isLandscape = isLandscape,
+                )
+                val loading = RemoteViews(
+                    context.packageName,
+                    if (compactVisual) R.layout.widget_bus_map_square else R.layout.widget_bus_map,
+                )
+                loading.setTextViewText(
+                    R.id.widget_status_text,
+                    if (compactVisual) "…" else tr("Aggiorno…", "Updating…"),
+                )
                 manager.partiallyUpdateAppWidget(id, loading)
             }
             squareIds.forEach { id ->
@@ -409,36 +458,11 @@ internal object BusMapWidgetUpdater {
         val density = context.resources.displayMetrics.density.coerceIn(2.0f, 3.0f)
         val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-        val defaultW = if (isSquare) 160 else 300
-        val defaultH = if (isSquare) 160 else 170
-        val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultW).coerceAtLeast(110)
-        val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW).coerceAtLeast(minW)
-        val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultH).coerceAtLeast(110)
-        val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH).coerceAtLeast(minH)
-
-        // Match the REAL displayed aspect ratio for the current orientation so ImageView centerCrop NEVER slices off the route!
-        var targetDpW = if (isLandscape) maxW else minW
-        var targetDpH = if (isLandscape) minH else maxH
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            @Suppress("DEPRECATION")
-            val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
-            if (!sizes.isNullOrEmpty()) {
-                val chosen = if (isLandscape) {
-                    sizes.maxByOrNull { it.width }
-                } else {
-                    sizes.minByOrNull { it.width }
-                }
-                if (chosen != null && chosen.width >= 90f && chosen.height >= 90f) {
-                    targetDpW = chosen.width.toInt()
-                    targetDpH = chosen.height.toInt()
-                }
-            }
-        }
-
-        targetDpW = targetDpW.coerceIn(120, 560)
-        targetDpH = targetDpH.coerceIn(120, 480)
-        val compactVisual = isSquare || (targetDpW <= 200 && targetDpH <= 210)
+        val (targetDpW, targetDpH, compactVisual) = resolveWidgetTargetDpAndCompact(
+            options = options,
+            isSquare = isSquare,
+            isLandscape = isLandscape,
+        )
 
         // Render at crisp HiDPI (2.5x–3x) while respecting RemoteViews Binder IPC pixel budget (~850k px = ~3.4MB)
         val desiredScale = if (compactVisual) {
@@ -667,7 +691,7 @@ internal object BusMapWidgetUpdater {
                     routePatterns = patterns,
                     favoriteStops = favorites,
                     isCompactSquare = compactVisual,
-                    cornerRadiusDp = 0f,
+                    cornerRadiusDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0f else 24f,
                     widgetConfig = effectiveWidgetConfig,
                     userLocation = widgetUserLocation,
                 )

@@ -471,6 +471,7 @@ internal fun AppearanceMapSettingsSection(
                 labelProvider = { it.labelIt },
                 onSelect = { _, item -> onSelectMapStyle(item) },
                 tagPrefix = "map_style",
+                alwaysHapticOnTap = settings.autoMapStyle,
             )
 
             Spacer(modifier = Modifier.height(14.dp))

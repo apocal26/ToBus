@@ -66,7 +66,6 @@ internal class OnboardingHaptics(
                 )
             } else {
                 intArrayOf(
-                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
                     VibrationEffect.Composition.PRIMITIVE_TICK,
                     VibrationEffect.Composition.PRIMITIVE_CLICK,
                     VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
@@ -156,6 +155,12 @@ internal class OnboardingHaptics(
 
     private fun hasPrimitive(vib: Vibrator, primitiveId: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+            (primitiveId == VibrationEffect.Composition.PRIMITIVE_LOW_TICK ||
+                primitiveId == VibrationEffect.Composition.PRIMITIVE_THUD)
+        ) {
+            return false
+        }
         return primitiveId in capabilitiesFor(vib).supportedPrimitives
     }
 

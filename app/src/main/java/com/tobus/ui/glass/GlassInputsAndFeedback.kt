@@ -641,7 +641,7 @@ fun rememberGlassShimmerBrush(): Brush {
 fun GlassShimmerBox(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(14.dp),
-    brush: Brush = rememberGlassShimmerBrush(),
+    brush: Brush? = null,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val isReducedMotion = LocalToBusReducedMotion.current
@@ -653,9 +653,10 @@ fun GlassShimmerBox(
         Modifier.border(1.dp, Color(0x18FFFFFF), shape)
     }
     if (isReducedMotion) {
+        val staticBrush = brush ?: rememberGlassShimmerBrush()
         Box(
             modifier = modifier
-                .background(brush, shape)
+                .background(staticBrush, shape)
                 .then(borderMod),
         )
         return
@@ -686,7 +687,11 @@ fun GlassShimmerBox(
                 )
                 val bandSize = Size(totalW, size.height)
                 onDrawBehind {
-                    drawRect(color = base)
+                    if (brush != null) {
+                        drawRect(brush = brush)
+                    } else {
+                        drawRect(color = base)
+                    }
                     val norm = ((shiftState.value + 1f) / 2.6f).coerceIn(0f, 1f)
                     val travelX = norm * (size.width + totalW) - totalW
                     translate(left = travelX, top = 0f) {

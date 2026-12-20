@@ -461,6 +461,9 @@ private fun ToBusApp(
         currentTab = AppDestination.MAP
         showOnboarding = false
         showLinePicker = false
+        pendingPinMapPreviewSize = null
+        showPinStopWidgetConfigurator = false
+        showArrivalAlertsScreen = false
         val line = pendingOpenAlertsLine?.trim().orEmpty()
         if (line.isNotEmpty() && !line.equals(uiState.settings.selectedLine, ignoreCase = true)) {
             viewModel.selectLine(line)
@@ -1008,6 +1011,9 @@ private fun ToBusApp(
                     onRemoveFavoriteStop = viewModel::removeFavoriteStop,
                     onCheckUpdates = viewModel::checkForUpdatesManually,
                     onSaveGithubRepo = viewModel::saveGithubRepoSlug,
+                    onBetaUpdatesToggled = { enabled ->
+                        if (!enabled) viewModel.dismissUpdateDialog()
+                    },
                     onClearAppCaches = viewModel::clearAppCaches,
                     onExportConfigBackup = viewModel::exportConfigurationToUri,
                     onInspectConfigBackup = viewModel::inspectConfigurationBackupUri,
@@ -1174,7 +1180,7 @@ private fun ToBusApp(
                     ) { data ->
                         renderToastPill(data.visuals.message)
                     }
-                } else if (toastAtTop && currentTab != AppDestination.MAP) {
+                } else if (!useNavigationRail && currentTab != AppDestination.MAP) {
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier
@@ -1184,7 +1190,7 @@ private fun ToBusApp(
                     ) { data ->
                         renderToastPill(data.visuals.message)
                     }
-                } else if (!toastAtTop && (currentTab != AppDestination.MAP || useNavigationRail)) {
+                } else if (useNavigationRail) {
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier
@@ -1290,7 +1296,12 @@ private fun ToBusApp(
                                 withContext(Dispatchers.IO) {
                                     CrashDiagnosticsStore.markAllRead(appContext)
                                 }
-                                snackbarHostState.showSnackbar("Report crash copiato negli appunti")
+                                snackbarHostState.showSnackbar(
+                                    com.tobus.data.model.tr(
+                                        "Report crash copiato negli appunti",
+                                        "Crash report copied to clipboard",
+                                    ),
+                                )
                             }
                         },
                         onOpenDetails = {

@@ -549,7 +549,7 @@ internal fun GttAlertsDialog(
                                 )
                             }
 
-                            if (deduplicatedAll.size >= 6) {
+                            if (deduplicatedAll.size >= 6 || searchQuery.isNotEmpty()) {
                                 if (scopeOptions.size >= 2) {
                                     Spacer(modifier = Modifier.height(9.dp))
                                 }
@@ -598,7 +598,7 @@ internal fun GttAlertsDialog(
                                 label = "alerts_category_strip_visibility",
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth()) {
-                                    if (scopeOptions.size >= 2 || deduplicatedAll.size >= 6) {
+                                    if (scopeOptions.size >= 2 || deduplicatedAll.size >= 6 || searchQuery.isNotEmpty()) {
                                         Spacer(modifier = Modifier.height(9.dp))
                                     }
                                     val categoryListState = rememberLazyListState()

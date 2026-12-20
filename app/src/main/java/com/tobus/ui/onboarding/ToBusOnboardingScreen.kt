@@ -217,7 +217,7 @@ internal fun ToBusOnboardingScreen(
     }
 
     BackHandler(enabled = true) {
-        if (!isValidated) {
+        if (!isValidated && !validatorController.validationTriggered) {
             if (currentStep > 0) {
                 haptics.playStepTransition(forward = false)
                 currentStep -= 1
@@ -257,36 +257,37 @@ internal fun ToBusOnboardingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+                .navigationBarsPadding(),
         ) {
             val isWideScreen = maxWidth >= 700.dp && maxHeight >= 460.dp
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .padding(horizontal = if (isWideScreen) 28.dp else 20.dp, vertical = 10.dp),
             ) {
                 // ── TOP BAR: Back + 6-step progress pills + Always-accessible 1-tap Skip ──
+                val isNavLocked = isValidated || validatorController.validationTriggered
                 OnboardingTopBar(
                     currentStep = currentStep,
-                    isValidated = isValidated,
+                    isValidated = isNavLocked,
                     isExpressive = isExpressive,
                     isReducedMotion = isReducedMotion,
                     onBack = {
-                        if (currentStep > 0 && !isValidated) {
+                        if (currentStep > 0 && !isNavLocked) {
                             haptics.playStepTransition(forward = false)
                             currentStep -= 1
                         }
                     },
                     onJumpToStep = { target ->
-                        if (!isValidated && target in 0 until currentStep) {
+                        if (!isNavLocked && target in 0 until currentStep) {
                             haptics.playStepTransition(forward = false)
                             currentStep = target
                         }
                     },
                     onSkip = {
-                        if (!isValidated) onSkipOnboarding()
+                        if (!isNavLocked) onSkipOnboarding()
                     },
                 )
 
@@ -531,10 +532,10 @@ internal fun ToBusOnboardingScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = if (uiState.favoriteLines.isEmpty()) {
-                                        tr("Scegli una o più linee", "Pick one or more lines")
-                                    } else {
-                                        tr(
+                                    text = when (uiState.favoriteLines.size) {
+                                        0 -> tr("Scegli una o più linee", "Pick one or more lines")
+                                        1 -> tr("1 preferita selezionata", "1 favorite selected")
+                                        else -> tr(
                                             "${uiState.favoriteLines.size} preferite selezionate",
                                             "${uiState.favoriteLines.size} favorites selected",
                                         )
@@ -730,7 +731,11 @@ private fun OnboardingStepAnimatedBody(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         listOf(
-                            tr("Stile", "Style") to uiState.settings.appVisualStyle.labelIt,
+                            tr("Stile", "Style") to if (uiState.settings.appVisualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                                "Expressive"
+                            } else {
+                                uiState.settings.appVisualStyle.labelIt
+                            },
                             tr("Mappa", "Map") to effectiveMapStyle.labelIt,
                             tr("Linee", "Lines") to summaryLinesText,
                         ).forEach { (label, value) ->
@@ -1035,6 +1040,7 @@ private fun OnboardingPrimaryCtaBar(
         ) { (text, done) ->
             val isDarkSurface = ToBusThemeTokens.isDarkSurface
             val expressiveTextColor = when {
+                done && isValidatorBroken -> Color.White
                 done && isDarkSurface -> Color(0xFF062016)
                 done -> Color.White
                 else -> colorScheme.onPrimary

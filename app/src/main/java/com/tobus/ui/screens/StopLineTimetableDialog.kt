@@ -110,6 +110,8 @@ import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
+import java.util.Calendar
+import java.util.TimeZone
 import kotlinx.coroutines.launch
 
 private enum class TimetableDayTab(val offset: Int) {
@@ -253,14 +255,21 @@ internal fun StopLineTimetableContent(
     var reloadNonce by remember(request.stop.stopId, request.lineCode) { mutableIntStateOf(0) }
     var lastHandledReloadNonce by remember(request.stop.stopId, request.lineCode) { mutableIntStateOf(0) }
 
-    val loadedByOffset = remember(request.stop.stopId, request.lineCode) {
+    val romeDayKey = remember(nowMillis / 60_000L) {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Rome")).apply {
+            timeInMillis = nowMillis
+        }
+        cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR)
+    }
+
+    val loadedByOffset = remember(request.stop.stopId, request.lineCode, romeDayKey) {
         mutableStateMapOf<Int, StopLineDayTimetable>().apply {
             getFastCachedTimetable(0)?.let { put(0, it) }
             getFastCachedTimetable(1)?.let { put(1, it) }
         }
     }
 
-    LaunchedEffect(request.stop.stopId, request.lineCode, selectedDay, reloadNonce) {
+    LaunchedEffect(request.stop.stopId, request.lineCode, selectedDay, reloadNonce, romeDayKey) {
         val targetOffset = selectedDay.offset
         val isExplicitReload = reloadNonce != lastHandledReloadNonce
         if (isExplicitReload) {
