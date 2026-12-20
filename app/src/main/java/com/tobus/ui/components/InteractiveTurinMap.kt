@@ -277,6 +277,8 @@ fun InteractiveTurinMap(
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var activeStyle by remember { mutableStateOf<Style?>(null) }
     var styleReadyTick by remember { mutableIntStateOf(0) }
+    val styleLoadRequestSeq = remember { java.util.concurrent.atomic.AtomicInteger(0) }
+    val styleHydrationRef = remember { StyleInitialHydrationRef() }
     var hasViewportLayout by remember { mutableStateOf(false) }
 
     // Stable unkeyed follow-camera states so long-lived MapLibre listeners always mutate the active instances
@@ -678,6 +680,7 @@ fun InteractiveTurinMap(
     LaunchedEffect(mapLibreMap, mapStyle) {
         val map = mapLibreMap ?: return@LaunchedEffect
         if (!isMapAlive()) return@LaunchedEffect
+        val reqSeq = styleLoadRequestSeq.incrementAndGet()
         activeStyle = null
         latestOnMapReadyChanged(false)
         val paletteAtLoad = latestRouteColorPalette
@@ -688,19 +691,38 @@ fun InteractiveTurinMap(
                 getOrCreateTransitSprites(density = density, palette = paletteAtLoad),
             )
         }
-        if (!isMapAlive()) return@LaunchedEffect
+        if (reqSeq != styleLoadRequestSeq.get() || !isMapAlive()) return@LaunchedEffect
         runCatching {
             map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
-                if (!isMapAlive() || !style.isFullyLoaded) return@setStyle
+                if (reqSeq != styleLoadRequestSeq.get() || !isMapAlive() || !style.isFullyLoaded) return@setStyle
                 runCatching {
+                    val depotsAtLoad = latestDepotZones
+                    val showDepotsAtLoad = latestShowDepotsOnMap
+                    val patternsAtLoad = latestRoutePatterns
+                    val colorByDirAtLoad = latestColorByDirection
+                    val showRouteAtLoad = latestShowRouteLine
+                    val highlightedDirAtLoad = latestHighlightedMainDirectionId
+                    val hasExtFocusAtLoad = latestHasExternalRouteFocus
+                    val extBusAtLoad = latestExternalBus
+                    val extPatternsAtLoad = latestFocusedExternalRoutePatterns
+                    val stopsAtLoad = latestVisibleStops
+                    val favStopIdsAtLoad = latestFavoriteStopIds
+                    val selStopIdAtLoad = latestSelectedStopId
+                    val showStopsAtLoad = latestShowStopsOnMap
+                    val userLocAtLoad = latestUserLocation
+                    val hasActiveFocusNow = (showRouteAtLoad && patternsAtLoad.isNotEmpty()) ||
+                        latestSelectedVehicleId != null ||
+                        hasExtFocusAtLoad
+
                     installGttDepotsLayer(
                         style = style,
                         isDarkBasemap = mapStyle.isDark,
                         density = density,
-                        depots = latestDepotZones,
+                        depots = depotsAtLoad,
                     )
-                    setGttDepotsVisibility(style, visible = latestShowDepotsOnMap)
+                    setGttDepotsVisibility(style, visible = showDepotsAtLoad)
                     installMajorLandmarksLayer(style, mapStyle, density, preRenderedLandmarks = preRenderedLandmarks)
+                    setMapDecorationsFocusMode(style = style, isFocused = hasActiveFocusNow)
                     registerTransitSprites(
                         style = style,
                         density = density,
@@ -710,13 +732,13 @@ fun InteractiveTurinMap(
                     installTransitLayers(style, isDarkBasemap = mapStyle.isDark, palette = paletteAtLoad)
 
                     // Synchronously hydrate all sources & visibilities BEFORE exposing the ready map
-                    val routeVis = if (latestShowRouteLine) Property.VISIBLE else Property.NONE
+                    val routeVis = if (showRouteAtLoad) Property.VISIBLE else Property.NONE
                     style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.ROUTE_SOURCE)?.setGeoJson(
                         buildRoutesFeatureCollection(
-                            routePatterns = latestRoutePatterns,
-                            colorByDirection = latestColorByDirection,
-                            highlightedDirectionId = latestHighlightedMainDirectionId,
-                            dimAll = latestHasExternalRouteFocus,
+                            routePatterns = patternsAtLoad,
+                            colorByDirection = colorByDirAtLoad,
+                            highlightedDirectionId = highlightedDirAtLoad,
+                            dimAll = hasExtFocusAtLoad,
                         ),
                     )
                     style.getLayer(MapLibreTransitIds.ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
@@ -724,29 +746,26 @@ fun InteractiveTurinMap(
                     style.getLayer(MapLibreTransitIds.ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
                     style.getLayer(MapLibreTransitIds.ROUTE_ARROWS_LAYER)?.setProperties(PropertyFactory.visibility(routeVis))
 
-                    val extBus = latestExternalBus
-                    val extPatterns = latestFocusedExternalRoutePatterns
                     style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE)?.setGeoJson(
-                        buildExternalRouteFeatureCollection(extBus, extPatterns),
+                        buildExternalRouteFeatureCollection(extBusAtLoad, extPatternsAtLoad),
                     )
-                    val extVis = if (extBus != null && extPatterns.isNotEmpty()) Property.VISIBLE else Property.NONE
+                    val extVis = if (extBusAtLoad != null && extPatternsAtLoad.isNotEmpty()) Property.VISIBLE else Property.NONE
                     style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CASING_LAYER)?.setProperties(PropertyFactory.visibility(extVis))
                     style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_GLOW_LAYER)?.setProperties(PropertyFactory.visibility(extVis))
                     style.getLayer(MapLibreTransitIds.EXTERNAL_ROUTE_CORE_LAYER)?.setProperties(PropertyFactory.visibility(extVis))
 
-                    val selStopId = latestSelectedStopId
                     style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.STOPS_SOURCE)?.setGeoJson(
                         buildStopsFeatureCollection(
-                            stops = latestVisibleStops,
-                            routePatterns = latestRoutePatterns,
-                            favoriteStopIds = latestFavoriteStopIds,
-                            selectedStopId = selStopId,
-                            colorByDirection = latestColorByDirection,
-                            highlightedDirectionId = latestHighlightedMainDirectionId,
-                            dimAll = latestHasExternalRouteFocus,
+                            stops = stopsAtLoad,
+                            routePatterns = patternsAtLoad,
+                            favoriteStopIds = favStopIdsAtLoad,
+                            selectedStopId = selStopIdAtLoad,
+                            colorByDirection = colorByDirAtLoad,
+                            highlightedDirectionId = highlightedDirAtLoad,
+                            dimAll = hasExtFocusAtLoad,
                         ),
                     )
-                    val stopsVis = if (latestShowStopsOnMap || selStopId != null) {
+                    val stopsVis = if (showStopsAtLoad || selStopIdAtLoad != null) {
                         Property.VISIBLE
                     } else {
                         Property.NONE
@@ -756,11 +775,10 @@ fun InteractiveTurinMap(
                     style.getLayer(MapLibreTransitIds.STOPS_FAV_STAR_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
                     style.getLayer(MapLibreTransitIds.STOPS_SELECTED_LABEL_LAYER)?.setProperties(PropertyFactory.visibility(stopsVis))
 
-                    val userLoc = latestUserLocation
                     style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.USER_SOURCE)?.setGeoJson(
-                        if (userLoc != null) {
+                        if (userLocAtLoad != null) {
                             FeatureCollection.fromFeature(
-                                Feature.fromGeometry(Point.fromLngLat(userLoc.lon, userLoc.lat)),
+                                Feature.fromGeometry(Point.fromLngLat(userLocAtLoad.lon, userLocAtLoad.lat)),
                             )
                         } else {
                             FeatureCollection.fromFeatures(emptyArray())
@@ -769,11 +787,32 @@ fun InteractiveTurinMap(
 
                     pushLineBusesToStyle(style, busMotionProgress.value)
                     pushExternalBusToStyle(style, busMotionProgress.value)
+
+                    styleHydrationRef.snapshot = StyleInitialHydration(
+                        style = style,
+                        depots = depotsAtLoad,
+                        showDepotsOnMap = showDepotsAtLoad,
+                        hasActiveFocus = hasActiveFocusNow,
+                        routeColorPalette = paletteAtLoad,
+                        isDarkBasemap = mapStyle.isDark,
+                        routePatterns = patternsAtLoad,
+                        colorByDirection = colorByDirAtLoad,
+                        showRouteLine = showRouteAtLoad,
+                        highlightedMainDirectionId = highlightedDirAtLoad,
+                        hasExternalRouteFocus = hasExtFocusAtLoad,
+                        activeExternalBus = extBusAtLoad,
+                        focusedExternalRoutePatterns = extPatternsAtLoad,
+                        visibleStops = stopsAtLoad,
+                        favoriteStopIds = favStopIdsAtLoad,
+                        selectedStopId = selStopIdAtLoad,
+                        showStopsOnMap = showStopsAtLoad,
+                        userLocation = userLocAtLoad,
+                    )
                 }.onFailure { err ->
                     Log.e(MAP_LOG_TAG, "Failed setting up transit layers", err)
                     CrashDiagnosticsStore.recordBreadcrumb("MAP_STYLE_ERR", "${err.javaClass.simpleName}: ${err.message}", flushSoon = true)
                 }
-                if (!isMapAlive() || !style.isFullyLoaded) return@setStyle
+                if (reqSeq != styleLoadRequestSeq.get() || !isMapAlive() || !style.isFullyLoaded) return@setStyle
                 activeStyle = style
                 styleReadyTick++
                 CrashDiagnosticsStore.updateRuntimeState(mapReady = true)
@@ -918,6 +957,7 @@ fun InteractiveTurinMap(
     MapLayerAndBusMotionEffects(
         activeStyle = activeStyle,
         styleReadyTick = styleReadyTick,
+        styleHydrationRef = styleHydrationRef,
         density = density,
         depotZones = depotZones,
         showDepotsOnMap = showDepotsOnMap,

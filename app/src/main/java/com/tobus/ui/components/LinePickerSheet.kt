@@ -24,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -716,11 +717,9 @@ fun LinePickerSheet(
                         Modifier.border(width = 1.dp, brush = SheetTopRimBrush, shape = activeSheetShape)
                     },
                 )
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                )
+                .pointerInput(Unit) {
+                    detectTapGestures {}
+                }
                 .navigationBarsPadding()
                 .imePadding(),
         ) {

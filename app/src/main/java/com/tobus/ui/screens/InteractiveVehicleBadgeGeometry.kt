@@ -418,7 +418,7 @@ internal fun resolveIsoVehiclePalette(
     val isMovingState = motionState == VehicleBadgeMotionState.MOVING
     val isWarningState = motionState == VehicleBadgeMotionState.WARNING
     val isDepotState = motionState == VehicleBadgeMotionState.IN_DEPOT
-    val applyVintageLivery = isHistoricTram && !isWarningState && !isDepotState
+    val applyVintageLivery = isHistoricTram && !isWarningState
 
     // Savoy heritage livery: deep burgundy-red lower chassis, warm ivory roof & antique gold trim
     val vintageCream = HistoricTramPalette.WarmCream
@@ -472,31 +472,37 @@ internal fun resolveIsoVehiclePalette(
             val baseFlankBottom = lerp(Color(0xFF59667E), badgeAccent, 0.08f)
             val depotShade = Color(0xFF1A1E28)
             val roofFront = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseRoofFront, vintageCream, 0.84f), depotShade, 0.10f)
                 isDepotState -> lerp(baseRoofFront, depotShade, 0.14f)
                 applyVintageLivery -> lerp(baseRoofFront, vintageCream, 0.84f)
                 else -> baseRoofFront
             }
             val roofRear = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseRoofRear, vintageCream, 0.68f), depotShade, 0.10f)
                 isDepotState -> lerp(baseRoofRear, depotShade, 0.14f)
                 applyVintageLivery -> lerp(baseRoofRear, vintageCream, 0.68f)
                 else -> baseRoofRear
             }
             val noseTop = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseNoseTop, vintageCream, 0.72f), depotShade, 0.10f)
                 isDepotState -> lerp(baseNoseTop, depotShade, 0.14f)
                 applyVintageLivery -> lerp(baseNoseTop, vintageCream, 0.72f)
                 else -> baseNoseTop
             }
             val noseBottom = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseNoseBottom, vintageBurgundy, 0.86f), depotShade, 0.10f)
                 isDepotState -> lerp(baseNoseBottom, depotShade, 0.14f)
                 applyVintageLivery -> lerp(baseNoseBottom, vintageBurgundy, 0.86f)
                 else -> baseNoseBottom
             }
             val flankTop = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseFlankTop, vintageBurgundy, 0.62f), depotShade, 0.10f)
                 isDepotState -> lerp(baseFlankTop, depotShade, 0.14f)
                 applyVintageLivery -> lerp(baseFlankTop, vintageBurgundy, 0.62f)
                 else -> baseFlankTop
             }
             val flankBottom = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseFlankBottom, vintageBurgundyDark, 0.90f), depotShade, 0.10f)
                 isDepotState -> lerp(baseFlankBottom, depotShade, 0.14f)
                 applyVintageLivery -> lerp(baseFlankBottom, vintageBurgundyDark, 0.90f)
                 else -> baseFlankBottom
@@ -519,25 +525,26 @@ internal fun resolveIsoVehiclePalette(
                 flankBottom = flankBottom,
                 roofUnitTop = lerp(roofFront, Color.White, 0.18f),
                 roofUnitSide = flankBottom,
-                bellowsDark = Color(0xFF1F2736),
-                bellowsRib = Color(0xFF47556D),
+                bellowsDark = if (applyVintageLivery) Color(0xFF230A0E) else Color(0xFF1F2736),
+                bellowsRib = if (applyVintageLivery) Color(0xFF5A2029) else Color(0xFF47556D),
                 bumperColor = if (applyVintageLivery) Color(0xFF2B0E12) else Color(0xFF313B4D),
                 accentStripe = if (applyVintageLivery) vintageBrass else expressiveAccent,
                 ledDisplay = when {
+                    isDepotState && applyVintageLivery -> lerp(vintageBrass, amberInk, 0.30f)
                     isDepotState -> lerp(glassTop, amberInk, 0.25f)
                     applyVintageLivery -> vintageBrass
                     else -> expressiveAccent
                 },
                 glassTop = glassTop,
-                glassBottom = Color(0xFF122034),
-                glintColor = Color(0xFFE0F0FF).copy(alpha = 0.44f),
-                ridgeCatchlight = Color.White.copy(alpha = 0.48f),
+                glassBottom = if (applyVintageLivery) Color(0xFF170B0E) else Color(0xFF122034),
+                glintColor = if (applyVintageLivery) HistoricTramPalette.AntiqueGoldBright.copy(alpha = 0.40f) else Color(0xFFE0F0FF).copy(alpha = 0.44f),
+                ridgeCatchlight = if (applyVintageLivery) HistoricTramPalette.AntiqueGoldBright.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.48f),
                 silhouetteOutline = Color(0xFF0A0E17).copy(alpha = 0.55f),
                 wheelDark = Color(0xFF111622),
-                wheelHub = Color(0xFF9AA8C0).copy(alpha = 0.65f),
+                wheelHub = if (applyVintageLivery) vintageBrass.copy(alpha = 0.72f) else Color(0xFF9AA8C0).copy(alpha = 0.65f),
                 contactShadowColor = Color.Black.copy(alpha = 0.54f),
                 dropShadowColor = Color.Black.copy(alpha = 0.30f),
-                trackLineColor = dirColors.onContainer.copy(alpha = 0.28f),
+                trackLineColor = if (applyVintageLivery) vintageBrass.copy(alpha = 0.30f) else dirColors.onContainer.copy(alpha = 0.28f),
                 pantographColor = if (applyVintageLivery) vintageCream else Color(0xFFEAF0FA),
                 sparkCoreColor = Color(0xFFFFFBF0),
                 sparkHaloColor = if (applyVintageLivery) vintageBrass else lerp(Color(0xFF7CE8FF), badgeAccent, 0.38f),
@@ -568,44 +575,51 @@ internal fun resolveIsoVehiclePalette(
             val baseFlankTop = lerp(Color(0xFF8496B1), dirColors.onContainer, 0.12f)
             val baseFlankBottom = lerp(Color(0xFF61738F), dirColors.onContainer, 0.18f)
             val lightRestTint = Color(0xFFC9D3E2)
+            val depotVintageShade = Color(0xFF1E1418)
             val roofFront = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseRoofFront, vintageCream, 0.80f), depotVintageShade, 0.10f)
                 isDepotState -> lerp(baseRoofFront, lightRestTint, 0.14f)
                 applyVintageLivery -> lerp(baseRoofFront, vintageCream, 0.80f)
                 else -> baseRoofFront
             }
             val roofRear = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseRoofRear, vintageCream, 0.64f), depotVintageShade, 0.10f)
                 isDepotState -> lerp(baseRoofRear, lightRestTint, 0.14f)
                 applyVintageLivery -> lerp(baseRoofRear, vintageCream, 0.64f)
                 else -> baseRoofRear
             }
             val noseTop = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseNoseTop, vintageCream, 0.68f), depotVintageShade, 0.10f)
                 isDepotState -> lerp(baseNoseTop, lightRestTint, 0.14f)
                 applyVintageLivery -> lerp(baseNoseTop, vintageCream, 0.68f)
                 else -> baseNoseTop
             }
             val noseBottom = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseNoseBottom, vintageBurgundy, 0.84f), depotVintageShade, 0.10f)
                 isDepotState -> lerp(baseNoseBottom, lightRestTint, 0.12f)
                 applyVintageLivery -> lerp(baseNoseBottom, vintageBurgundy, 0.84f)
                 else -> baseNoseBottom
             }
             val flankTop = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseFlankTop, vintageBurgundy, 0.58f), depotVintageShade, 0.10f)
                 isDepotState -> lerp(baseFlankTop, lightRestTint, 0.12f)
                 applyVintageLivery -> lerp(baseFlankTop, vintageBurgundy, 0.58f)
                 else -> baseFlankTop
             }
             val flankBottom = when {
+                applyVintageLivery && isDepotState -> lerp(lerp(baseFlankBottom, vintageBurgundyDark, 0.88f), depotVintageShade, 0.10f)
                 isDepotState -> lerp(baseFlankBottom, lightRestTint, 0.10f)
                 applyVintageLivery -> lerp(baseFlankBottom, vintageBurgundyDark, 0.88f)
                 else -> baseFlankBottom
             }
             val glassTop = if (applyVintageLivery) Color(0xFF2B1C1E) else Color(0xFF2E4B6E)
             IsoVehiclePalette(
-                pedestalContainer = if (applyVintageLivery) HistoricTramPalette.LightParchmentBottom else dirColors.container,
+                pedestalContainer = if (applyVintageLivery) HistoricTramPalette.BurgundyDeep else dirColors.container,
                 pedestalBorder = when {
                     isWarningState -> warningLampColor.copy(alpha = 0.72f)
                     isDepotState -> amberInk.copy(alpha = 0.55f)
                     showCrowdedAccent -> orangeInk.copy(alpha = 0.78f)
-                    applyVintageLivery -> HistoricTramPalette.LightBorderGold.copy(alpha = 0.72f)
+                    applyVintageLivery -> vintageBrass.copy(alpha = 0.86f)
                     else -> Color.Transparent
                 },
                 roofFront = roofFront,
@@ -614,36 +628,43 @@ internal fun resolveIsoVehiclePalette(
                 noseBottom = noseBottom,
                 flankTop = flankTop,
                 flankBottom = flankBottom,
-                roofUnitTop = if (isDepotState) lerp(Color(0xFFF3F7FC), lightRestTint, 0.16f) else Color(0xFFF4F8FD),
+                roofUnitTop = if (applyVintageLivery) {
+                    lerp(roofFront, Color.White, 0.14f)
+                } else if (isDepotState) {
+                    lerp(Color(0xFFF3F7FC), lightRestTint, 0.16f)
+                } else {
+                    Color(0xFFF4F8FD)
+                },
                 roofUnitSide = flankBottom,
-                bellowsDark = Color(0xFF253042),
-                bellowsRib = Color(0xFF566680),
+                bellowsDark = if (applyVintageLivery) Color(0xFF230A0E) else Color(0xFF253042),
+                bellowsRib = if (applyVintageLivery) Color(0xFF5A2029) else Color(0xFF566680),
                 bumperColor = if (applyVintageLivery) Color(0xFF3A1218) else Color(0xFF39465B),
-                accentStripe = if (applyVintageLivery) HistoricTramPalette.LightBorderGold else expressiveAccent,
+                accentStripe = if (applyVintageLivery) vintageBrass else expressiveAccent,
                 ledDisplay = when {
+                    isDepotState && applyVintageLivery -> lerp(vintageBrass, amberInk, 0.30f)
                     isDepotState -> lerp(glassTop, amberInk, 0.25f)
                     applyVintageLivery -> vintageBrass
                     else -> expressiveAccent
                 },
                 glassTop = glassTop,
-                glassBottom = Color(0xFF192B42),
-                glintColor = Color.White.copy(alpha = 0.52f),
-                ridgeCatchlight = Color.White.copy(alpha = 0.78f),
+                glassBottom = if (applyVintageLivery) Color(0xFF170B0E) else Color(0xFF192B42),
+                glintColor = if (applyVintageLivery) HistoricTramPalette.AntiqueGoldBright.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.52f),
+                ridgeCatchlight = if (applyVintageLivery) HistoricTramPalette.AntiqueGoldBright.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.78f),
                 silhouetteOutline = Color(0xFF1A2434).copy(alpha = 0.44f),
                 wheelDark = Color(0xFF18202E),
-                wheelHub = Color(0xFFB8C5DA),
+                wheelHub = if (applyVintageLivery) vintageBrass.copy(alpha = 0.76f) else Color(0xFFB8C5DA),
                 contactShadowColor = Color(0xFF182232).copy(alpha = 0.34f),
                 dropShadowColor = Color(0xFF182232).copy(alpha = 0.16f),
-                trackLineColor = dirColors.onContainer.copy(alpha = 0.30f),
-                pantographColor = Color(0xFF263245),
+                trackLineColor = if (applyVintageLivery) vintageBrass.copy(alpha = 0.34f) else dirColors.onContainer.copy(alpha = 0.30f),
+                pantographColor = if (applyVintageLivery) vintageCream else Color(0xFF263245),
                 sparkCoreColor = Color(0xFFFFFDF4),
-                sparkHaloColor = if (applyVintageLivery) Color(0xFFC28E2A) else lerp(Color(0xFF38BDF8), badgeAccent, 0.40f),
+                sparkHaloColor = if (applyVintageLivery) vintageBrass else lerp(Color(0xFF38BDF8), badgeAccent, 0.40f),
                 headlightCore = if (isWarningState) warningLampColor else Color(0xFFFFDE7A),
                 headlightBeam = if (isWarningState) warningLampColor else Color(0xFFF59E0B),
                 headlightBaseAlpha = lampAlpha,
                 hazardAmber = Color(0xFFF59E0B),
                 airPuffColor = dirColors.onContainer.copy(alpha = 0.30f),
-                bellWaveColor = if (applyVintageLivery) Color(0xFF9C6D1E) else lerp(dirColors.onContainer, badgeAccent, 0.45f),
+                bellWaveColor = if (applyVintageLivery) vintageBrass else lerp(dirColors.onContainer, badgeAccent, 0.45f),
                 ambientGlowColor = Color.Transparent,
                 depotShutterFill = Color(0xFF323E52),
                 depotShutterRib = Color(0xFF566680),
@@ -674,36 +695,43 @@ internal fun resolveIsoVehiclePalette(
         pedestalContainer = if (applyVintageLivery) HistoricTramPalette.BurgundyDeep else Color(0xFF0E1523),
         pedestalBorder = effectiveRimAccent,
         roofFront = when {
+            applyVintageLivery && isDepotState -> lerp(lerp(baseRoofFront, vintageCream, 0.86f), depotShade, 0.10f)
             isDepotState -> lerp(baseRoofFront, depotShade, 0.14f)
             applyVintageLivery -> lerp(baseRoofFront, vintageCream, 0.86f)
             else -> baseRoofFront
         },
         roofRear = when {
+            applyVintageLivery && isDepotState -> lerp(lerp(baseRoofRear, vintageCream, 0.68f), depotShade, 0.10f)
             isDepotState -> lerp(baseRoofRear, depotShade, 0.14f)
             applyVintageLivery -> lerp(baseRoofRear, vintageCream, 0.68f)
             else -> baseRoofRear
         },
         noseTop = when {
+            applyVintageLivery && isDepotState -> lerp(lerp(baseNoseTop, vintageCream, 0.74f), depotShade, 0.10f)
             isDepotState -> lerp(baseNoseTop, depotShade, 0.14f)
             applyVintageLivery -> lerp(baseNoseTop, vintageCream, 0.74f)
             else -> baseNoseTop
         },
         noseBottom = when {
+            applyVintageLivery && isDepotState -> lerp(lerp(baseNoseBottom, vintageBurgundy, 0.88f), depotShade, 0.10f)
             isDepotState -> lerp(baseNoseBottom, depotShade, 0.14f)
             applyVintageLivery -> lerp(baseNoseBottom, vintageBurgundy, 0.88f)
             else -> baseNoseBottom
         },
         flankTop = when {
+            applyVintageLivery && isDepotState -> lerp(lerp(baseFlankTop, vintageBurgundy, 0.66f), depotShade, 0.10f)
             isDepotState -> lerp(baseFlankTop, depotShade, 0.14f)
             applyVintageLivery -> lerp(baseFlankTop, vintageBurgundy, 0.66f)
             else -> baseFlankTop
         },
         flankBottom = when {
+            applyVintageLivery && isDepotState -> lerp(lerp(baseFlankBottom, vintageBurgundyDark, 0.92f), depotShade, 0.10f)
             isDepotState -> lerp(baseFlankBottom, depotShade, 0.14f)
             applyVintageLivery -> lerp(baseFlankBottom, vintageBurgundyDark, 0.92f)
             else -> baseFlankBottom
         },
         roofUnitTop = when {
+            applyVintageLivery && isDepotState -> lerp(lerp(baseRoofUnitTop, vintageCream, 0.76f), depotShade, 0.10f)
             isDepotState -> lerp(baseRoofUnitTop, depotShade, 0.14f)
             applyVintageLivery -> lerp(baseRoofUnitTop, vintageCream, 0.76f)
             else -> baseRoofUnitTop

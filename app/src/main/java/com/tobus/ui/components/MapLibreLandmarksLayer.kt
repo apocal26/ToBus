@@ -125,6 +125,7 @@ internal fun installMajorLandmarksLayer(
             Expression.stop("ospedale giovanni bosco", false),
             Expression.stop("ospedale martini", false),
             Expression.stop("museo egizio", false),
+            Expression.stop("museo nazionale del cinema", false),
             Expression.stop("palazzo madama", false),
             Expression.stop("castello del valentino", false),
             Expression.stop("villa della regina", false),
@@ -452,7 +453,13 @@ internal fun installMajorLandmarksLayer(
                         Property.TEXT_ANCHOR_RIGHT,
                     ),
                 ),
-                PropertyFactory.textRadialOffset(0.75f),
+                PropertyFactory.textRadialOffset(
+                    Expression.match(
+                        Expression.get("icon"),
+                        Expression.literal(0.75f),
+                        Expression.stop("mole", Expression.literal(1.25f)),
+                    ),
+                ),
                 PropertyFactory.textColor(curatedTextColorExpr),
                 PropertyFactory.textHaloColor(haloColor),
                 PropertyFactory.textHaloWidth(2.0f),
@@ -512,7 +519,7 @@ private data class CuratedTurinLandmark(
 private val CURATED_TURIN_LANDMARKS = listOf(
     CuratedTurinLandmark("Porta Nuova", 45.0625, 7.6789, "rail", tier = 1, priority = 1),
     CuratedTurinLandmark("Porta Susa", 45.0725, 7.6658, "rail", tier = 1, priority = 1),
-    CuratedTurinLandmark("Mole Antonelliana", 45.0690, 7.6930, "culture", tier = 1, priority = 2, icon = "mole"),
+    CuratedTurinLandmark("Mole Antonelliana", 45.0691, 7.6932, "culture", tier = 1, priority = 2, icon = "mole"),
     CuratedTurinLandmark("Palazzo Reale", 45.0727, 7.6860, "culture", tier = 1, priority = 4),
     CuratedTurinLandmark("Lingotto", 45.0310, 7.6661, "culture", tier = 1, priority = 4),
     CuratedTurinLandmark("Basilica di Superga", 45.0808, 7.7675, "culture", tier = 1, priority = 5),

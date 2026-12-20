@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -253,6 +254,8 @@ internal fun InteractiveVehicleBadge(
     LaunchedEffect(vehicleKey, isDepotMode, isReducedMotion) {
         if (!isDepotMode) {
             lastDepotStateKey = vehicleKey to false
+            arrivalSlide.snapTo(0f)
+            popScale.snapTo(1f)
             depotShutterProgress.snapTo(0f)
             depotShutterPeek.snapTo(0f)
             depotLampGlow.snapTo(0f)
@@ -529,7 +532,7 @@ internal fun InteractiveVehicleBadge(
     }
 
     val pedestalShape = if (isExpressive) ExpressiveCookie7Shape else RoundedCornerShape(13.dp)
-    val useVintageGlassPedestal = isHistoricTram && !isDepotMode && !hasWarning
+    val useVintageGlassPedestal = isHistoricTram && !hasWarning
     val glassFillBrush = remember(isExpressive, useVintageGlassPedestal) {
         if (isExpressive) {
             null
@@ -556,8 +559,13 @@ internal fun InteractiveVehicleBadge(
         }
     }
 
+    val latestIsReducedMotion by rememberUpdatedState(isReducedMotion)
+    val latestHasWarning by rememberUpdatedState(hasWarning)
+    val latestIsTram by rememberUpdatedState(isTram)
+    val latestIsDepotMode by rememberUpdatedState(isDepotMode)
+
     // 2.5D touch interaction: consumes events cleanly without triggering popup drag/dismiss
-    val touchModifier = Modifier.pointerInput(isReducedMotion, hasWarning, isTram, isDepotMode) {
+    val touchModifier = Modifier.pointerInput(Unit) {
         val touchSlopPx = viewConfiguration.touchSlop.coerceAtMost(14f)
         val badgeSizePx = size.width.coerceAtLeast(1).toFloat()
         awaitEachGesture {
@@ -566,32 +574,32 @@ internal fun InteractiveVehicleBadge(
             val startPos = down.position
             var isDragging = false
 
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) {
-                    change.consume()
-                    break
-                }
-                val dx = change.position.x - startPos.x
-                val dy = change.position.y - startPos.y
-                if (!isDragging && hypot(dx, dy) > touchSlopPx) {
-                    isDragging = true
-                }
-                if (isDragging) {
-                    change.consume()
-                    if (!isReducedMotion) {
-                        val tilt = computeBadgeDragTilt(dx, dy, badgeSizePx)
-                        scope.launch {
-                            dragRotX.snapTo(tilt.x)
-                            dragRotY.snapTo(tilt.y)
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        change.consume()
+                        break
+                    }
+                    val dx = change.position.x - startPos.x
+                    val dy = change.position.y - startPos.y
+                    if (!isDragging && hypot(dx, dy) > touchSlopPx) {
+                        isDragging = true
+                    }
+                    if (isDragging) {
+                        change.consume()
+                        if (!latestIsReducedMotion) {
+                            val tilt = computeBadgeDragTilt(dx, dy, badgeSizePx)
+                            scope.launch {
+                                dragRotX.snapTo(tilt.x)
+                                dragRotY.snapTo(tilt.y)
+                            }
                         }
                     }
                 }
-            }
-
-            if (isDragging) {
-                if (!isReducedMotion) {
+            } finally {
+                if (isDragging && !latestIsReducedMotion) {
                     scope.launch {
                         dragRotX.animateTo(0f, spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessMediumLow))
                     }
@@ -599,15 +607,21 @@ internal fun InteractiveVehicleBadge(
                         dragRotY.animateTo(0f, spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessMediumLow))
                     }
                 }
-            } else {
-                val tapHaptic = if (isTram && !isDepotMode && !hasWarning) {
+            }
+
+            if (!isDragging) {
+                val curReducedMotion = latestIsReducedMotion
+                val curHasWarning = latestHasWarning
+                val curIsTram = latestIsTram
+                val curIsDepotMode = latestIsDepotMode
+                val tapHaptic = if (curIsTram && !curIsDepotMode && !curHasWarning) {
                     LightHapticKind.TRAM_BELL
                 } else {
                     LightHapticKind.SELECT_BUS
                 }
                 performLightHaptic(view, tapHaptic)
-                if (!isReducedMotion) {
-                    if (isDepotMode) {
+                if (!curReducedMotion) {
+                    if (curIsDepotMode) {
                         // Depot tap: shutter peek upward + warm lamp boost + double position-light check
                         val sideKick = if (startPos.x >= badgeSizePx * 0.5f) 12f else -12f
                         scope.launch {
@@ -646,7 +660,7 @@ internal fun InteractiveVehicleBadge(
                             headlightFlash.animateTo(0.68f, tween(85, easing = FastOutSlowInEasing))
                             headlightFlash.animateTo(0f, tween(175, easing = FastOutSlowInEasing))
                         }
-                        if (isTram) {
+                        if (curIsTram) {
                             scope.launch {
                                 pantographLift.animateTo(1f, tween(140, easing = FastOutSlowInEasing))
                                 delay(140L)
@@ -688,14 +702,14 @@ internal fun InteractiveVehicleBadge(
                             glintSweep.animateTo(1.15f, tween(340, easing = FastOutSlowInEasing))
                             glintSweep.snapTo(0f)
                         }
-                        if (!hasWarning) {
+                        if (!curHasWarning) {
                             scope.launch {
                                 headlightFlash.animateTo(1f, tween(80, easing = FastOutSlowInEasing))
                                 headlightFlash.animateTo(0.12f, tween(70, easing = FastOutSlowInEasing))
                                 headlightFlash.animateTo(0.96f, tween(85, easing = FastOutSlowInEasing))
                                 headlightFlash.animateTo(0f, tween(175, easing = FastOutSlowInEasing))
                             }
-                            if (isTram) {
+                            if (curIsTram) {
                                 scope.launch {
                                     pantographSpark.snapTo(0f)
                                     pantographSpark.animateTo(1f, tween(65, easing = FastOutSlowInEasing))

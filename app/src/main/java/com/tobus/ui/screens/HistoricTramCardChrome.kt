@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -268,7 +269,7 @@ internal fun VintageTramTicketStub(
                 // Left ticket stub ("N° 2848" / "L. 7")
                 Column(
                     modifier = Modifier
-                        .width(66.dp)
+                        .widthIn(min = 66.dp)
                         .fillMaxHeight()
                         .background(HistoricTramPalette.StampCrimson.copy(alpha = 0.08f))
                         .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
@@ -288,6 +289,7 @@ internal fun VintageTramTicketStub(
                         textAlign = TextAlign.Center,
                         color = HistoricTramPalette.StampCrimson,
                         maxLines = 1,
+                        softWrap = false,
                     )
                     Text(
                         text = stubCode,
@@ -302,6 +304,7 @@ internal fun VintageTramTicketStub(
                         textAlign = TextAlign.Center,
                         color = HistoricTramPalette.TicketInk,
                         maxLines = 1,
+                        softWrap = false,
                     )
                 }
 
@@ -365,10 +368,13 @@ internal fun VintageTramTicketStub(
                     }
 
                     // Self-contained tilted circular burgundy validation seal with dead-center stamp text
+                    val sealFontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val sealSizeDp = if (sealFontScale > 1.25f) (35f * (sealFontScale / 1.15f).coerceAtMost(1.38f)).dp else 35.dp
+                    val sealTextSp = ((if (stampText.length >= 5) 7.2f else 8f) / sealFontScale.coerceAtLeast(1f)).coerceAtLeast(if (stampText.length >= 5) 5.6f else 6.2f)
                     Box(
                         modifier = Modifier
                             .padding(start = 8.dp, end = 2.dp)
-                            .size(35.dp)
+                            .size(sealSizeDp)
                             .graphicsLayer { rotationZ = -10f }
                             .drawBehind {
                                 val outerRadius = size.minDimension * 0.5f - 0.8.dp.toPx()
@@ -391,8 +397,8 @@ internal fun VintageTramTicketStub(
                         Text(
                             text = stampText,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = if (stampText.length >= 5) 7.2.sp else 8.sp,
-                                lineHeight = 8.5.sp,
+                                fontSize = sealTextSp.sp,
+                                lineHeight = (sealTextSp + 1.2f).sp,
                                 letterSpacing = if (stampText.length >= 5) 0.1.sp else 0.45.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.ExtraBold,

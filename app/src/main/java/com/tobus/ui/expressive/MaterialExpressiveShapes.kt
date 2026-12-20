@@ -94,7 +94,7 @@ enum class ExpressiveOrganicShapeKind {
             val c = abs(cos(thetaRad))
             val s = abs(sin(thetaRad))
             val denom = (c.pow(3.2) + s.pow(3.2)).pow(1.0 / 3.2)
-            (0.92 / denom.coerceAtLeast(0.5)).toFloat().coerceAtMost(0.98f)
+            (0.92 / denom.coerceAtLeast(0.5)).toFloat()
         }
         CLOVER_4 -> {
             val wave = cos(4.0 * (thetaRad - PI / 4.0))
@@ -190,7 +190,7 @@ internal fun buildOrganicPath(
     val fromLut = from.radiusLut
     val toLut = to.radiusLut
     val invT = 1f - t
-    val stride = if (maxRadius < 24f || samples <= 32) 2 else 1
+    val stride = if ((maxRadius < 24f || samples <= 32) && !(singleShape && from == ExpressiveOrganicShapeKind.SQUIRCLE)) 2 else 1
 
     if (rotationRad == 0.0) {
         var i = 0

@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +65,7 @@ private enum class HistoricPreviewPreset(
     ),
     LINE_7(
         chipLabel = "Linea 7",
-        fleetLabel = "312",
+        fleetLabel = "2592",
         lineCode = "7",
         terminusName = "Piazza Castello",
         currentStopName = "Piazza Vittorio Veneto",
@@ -98,7 +100,7 @@ internal fun HistoricTramDebugPreviewDialog(
     var simulateDepot by remember { mutableStateOf(false) }
 
     val nowMillis = remember(selectedPreset, simulateDepot) { System.currentTimeMillis() }
-    val previewBus = remember(selectedPreset, nowMillis) {
+    val previewBus = remember(selectedPreset, simulateDepot, nowMillis) {
         BusVehicle(
             entityId = "debug_historic_${selectedPreset.name}",
             vehicleId = "debug_historic_${selectedPreset.fleetLabel}_${selectedPreset.lineCode}",
@@ -143,6 +145,7 @@ internal fun HistoricTramDebugPreviewDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .testTag("historic_tram_preview_dialog"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -158,7 +161,7 @@ internal fun HistoricTramDebugPreviewDialog(
                         color = TextHero,
                     )
                     Text(
-                        text = "Tocca il tram per sentire il campanello e «Storico» per aprire la nota.",
+                        text = "Tocca il tram per sentire il campanello e il tagliando perforato per aprire la nota.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSubtitle,
                     )

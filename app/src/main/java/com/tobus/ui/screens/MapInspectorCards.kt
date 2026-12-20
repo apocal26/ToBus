@@ -15,6 +15,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,11 +39,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,13 +132,6 @@ internal fun SelectedBusInspectorCard(
     val redInk = ToBusThemeTokens.redInk
     val amberInk = ToBusThemeTokens.amberInk
     val cyanInk = ToBusThemeTokens.cyanInk
-    val freshness = bus.freshness(nowMillis)
-    val freshnessColor = when {
-        health.showBlockedWarningOnMap -> redInk
-        health.isInDepot || health.isOffRoute -> amberInk
-        freshness == VehicleFreshness.LIVE -> liveEmerald
-        else -> amberInk
-    }
     val isItalian = AppLocale.isItalian()
     val warningText = remember(health, isItalian) { health.warningMessage() }
     val ageSeconds = bus.gpsAgeSeconds(nowMillis)
@@ -164,6 +163,18 @@ internal fun SelectedBusInspectorCard(
     }
     val isHistoricCard = historicTramInfo != null
     val isLightHistoric = isHistoricCard && isExpressive && !isDarkSurface
+    val effectiveWarningRedInk = if (!isExpressive || (isHistoricCard && !isLightHistoric)) {
+        Color(0xFFFF8A8A)
+    } else {
+        redInk
+    }
+    val freshness = bus.freshness(nowMillis)
+    val freshnessColor = when {
+        health.showBlockedWarningOnMap -> effectiveWarningRedInk
+        health.isInDepot || health.isOffRoute -> amberInk
+        freshness == VehicleFreshness.LIVE -> liveEmerald
+        else -> amberInk
+    }
     val historicAccent = if (isLightHistoric) HistoricTramPalette.LightBorderGold else HistoricTramPalette.AntiqueGold
     val historicTitleInk = if (isLightHistoric) HistoricTramPalette.LightBurgundyInk else HistoricTramPalette.WarmIvory
     val historicBodyInk = if (isLightHistoric) HistoricTramPalette.TicketInk else HistoricTramPalette.WarmCream
@@ -211,6 +222,7 @@ internal fun SelectedBusInspectorCard(
             // 1. Clean Header: Fleet # + Line + Direction subtitle + Ghost Actions (symmetric visual margin)
             val isTramVehicle = bus.isTram()
             var showHistoricNote by remember(bus.vehicleId) { mutableStateOf(false) }
+            var showWheelchairNote by remember(bus.vehicleId) { mutableStateOf(false) }
             val isVehicleMoving = !isActuallyStationary &&
                 !health.isAtTerminus &&
                 !health.isInDepot &&
@@ -445,9 +457,9 @@ internal fun SelectedBusInspectorCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
                                 text = vehicleTitleText,
@@ -459,7 +471,7 @@ internal fun SelectedBusInspectorCard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .weight(1f, fill = false)
+                                    .align(Alignment.CenterVertically)
                                     .testTag("selected_bus_title"),
                             )
                             val badgeRim = remember(effectiveCardAccent) {
@@ -474,15 +486,26 @@ internal fun SelectedBusInspectorCard(
                                 val switchInteraction = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
+                                        .align(Alignment.CenterVertically)
                                         .glassInteractive(
                                             interactionSource = switchInteraction,
                                             hapticKind = LightHapticKind.TAP_SOFT,
                                             onClick = onSwitchToLine,
                                         )
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(badgeAccent.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (isHistoricCard) {
+                                                HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.92f)
+                                            } else {
+                                                badgeAccent.copy(alpha = 0.22f)
+                                            },
+                                            RoundedCornerShape(999.dp),
+                                        )
                                         .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                                        .liquidGlassSpecularPress(switchInteraction, tint = badgeAccent)
+                                        .liquidGlassSpecularPress(
+                                            switchInteraction,
+                                            tint = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
+                                        )
                                         .border(0.85.dp, badgeRim, RoundedCornerShape(999.dp))
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                         .testTag("switch_to_external_line_button"),
@@ -490,12 +513,15 @@ internal fun SelectedBusInspectorCard(
                                     Text(
                                         text = tr("Passa a ${bus.lineCode} ↗", "Switch to ${bus.lineCode} ↗"),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = badgeAccent,
+                                        color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             } else {
                                 Box(
                                     modifier = Modifier
+                                        .align(Alignment.CenterVertically)
                                         .background(
                                             if (isHistoricCard) {
                                                 HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.92f)
@@ -512,6 +538,8 @@ internal fun SelectedBusInspectorCard(
                                         text = tr("Linea ${bus.lineCode}", "Line ${bus.lineCode}"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }
@@ -625,7 +653,7 @@ internal fun SelectedBusInspectorCard(
 
             // 2. Single Contextual Location / Health Strip (borderless tonal block in Expressive)
             if (warningText != null) {
-                val warnColor = if (health.showBlockedWarningOnMap) redInk else amberInk
+                val warnColor = if (health.showBlockedWarningOnMap) effectiveWarningRedInk else amberInk
                 val warnShape = RoundedCornerShape(if (isExpressive) 18.dp else 12.dp)
                 val warnGlassRim = remember(warnColor) {
                     liquidGlassTintedRimBrush(
@@ -635,15 +663,21 @@ internal fun SelectedBusInspectorCard(
                         bottomAccentAlpha = 0.48f,
                     )
                 }
-                val warnBgExpressive = if (health.showBlockedWarningOnMap) {
-                    colorScheme.errorContainer
-                } else {
-                    lerp(colorScheme.surfaceContainerHighest, amberInk, if (isDarkSurface) 0.22f else 0.16f)
+                val warnBgExpressive = when {
+                    isHistoricCard && health.showBlockedWarningOnMap ->
+                        if (isLightHistoric) colorScheme.errorContainer else HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.88f)
+                    isHistoricCard ->
+                        if (isLightHistoric) lerp(HistoricTramPalette.LightParchmentBottom, amberInk, 0.14f) else HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.78f)
+                    health.showBlockedWarningOnMap -> colorScheme.errorContainer
+                    else -> lerp(colorScheme.surfaceContainerHighest, amberInk, if (isDarkSurface) 0.22f else 0.16f)
                 }
-                val warnBorderExpressive = if (health.showBlockedWarningOnMap) {
-                    Color.Transparent
-                } else {
-                    amberInk.copy(alpha = if (isDarkSurface) 0.34f else 0.38f)
+                val warnBorderExpressive = when {
+                    isHistoricCard && health.showBlockedWarningOnMap ->
+                        if (isLightHistoric) Color.Transparent else effectiveWarningRedInk.copy(alpha = 0.56f)
+                    isHistoricCard ->
+                        (if (isLightHistoric) HistoricTramPalette.LightBorderGold else HistoricTramPalette.AntiqueGold).copy(alpha = 0.48f)
+                    health.showBlockedWarningOnMap -> Color.Transparent
+                    else -> amberInk.copy(alpha = if (isDarkSurface) 0.34f else 0.38f)
                 }
                 Row(
                     modifier = Modifier
@@ -662,7 +696,14 @@ internal fun SelectedBusInspectorCard(
                                     )
                             } else {
                                 Modifier
-                                    .background(warnColor.copy(alpha = 0.14f), warnShape)
+                                    .background(
+                                        if (isHistoricCard && !health.showBlockedWarningOnMap) {
+                                            HistoricTramPalette.BurgundyChassisDark.copy(alpha = 0.74f)
+                                        } else {
+                                            warnColor.copy(alpha = 0.14f)
+                                        },
+                                        warnShape,
+                                    )
                                     .background(LiquidGlassBrushes.CardTopSheenBrush, warnShape)
                                     .border(0.85.dp, warnGlassRim, warnShape)
                             },
@@ -676,6 +717,7 @@ internal fun SelectedBusInspectorCard(
                         imageVector = ToBusIcons.WarningAmber,
                         contentDescription = null,
                         tint = when {
+                            isExpressive && isHistoricCard && !isLightHistoric && health.showBlockedWarningOnMap -> effectiveWarningRedInk
                             isExpressive && health.showBlockedWarningOnMap -> colorScheme.onErrorContainer
                             isExpressive -> amberInk
                             else -> warnColor
@@ -686,6 +728,7 @@ internal fun SelectedBusInspectorCard(
                         text = warningText,
                         style = MaterialTheme.typography.bodySmall,
                         color = when {
+                            isHistoricCard -> if (isLightHistoric && health.showBlockedWarningOnMap) colorScheme.onErrorContainer else historicBodyInk
                             isExpressive && health.showBlockedWarningOnMap -> colorScheme.onErrorContainer
                             else -> TextPrimary
                         },
@@ -829,9 +872,20 @@ internal fun SelectedBusInspectorCard(
                 freshness == VehicleFreshness.LIVE
             // Periodic calm radar heartbeat: smooth 780ms GPU-only pulse followed by 1.65s idle rest (0 FPS)
             // instead of locking 120Hz displays at continuous full frame rate while the card sits open.
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var isLifecycleResumed by remember(lifecycleOwner) {
+                mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+            }
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, _ ->
+                    isLifecycleResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
             val pulseProgress = remember { Animatable(0f) }
-            LaunchedEffect(shouldPulse, isReducedMotion) {
-                if (!shouldPulse || isReducedMotion) {
+            LaunchedEffect(shouldPulse, isReducedMotion, isLifecycleResumed) {
+                if (!shouldPulse || isReducedMotion || !isLifecycleResumed) {
                     pulseProgress.snapTo(0f)
                     return@LaunchedEffect
                 }
@@ -1071,19 +1125,21 @@ internal fun SelectedBusInspectorCard(
                     }
                     val accessTint = when {
                         isHistoricCard && !isAccessible -> if (isLightHistoric) {
-                            HistoricTramPalette.LightBurgundyInk
+                            Color(0xFFB3261E)
                         } else {
-                            HistoricTramPalette.WarmCream.copy(alpha = 0.90f)
+                            Color(0xFFFF8A8A)
                         }
                         isHistoricCard -> if (isLightHistoric) HistoricTramPalette.TicketInk else HistoricTramPalette.WarmIvory
                         isAccessible && isExpressive -> colorScheme.onSurfaceVariant
                         isAccessible -> TextBody
                         isExpressive -> redInk
-                        else -> redInk.copy(alpha = 0.92f)
+                        else -> effectiveWarningRedInk
                     }
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterVertically)
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(role = Role.Button) { showWheelchairNote = !showWheelchairNote }
                             .then(
                                 when {
                                     isHistoricCard -> Modifier
@@ -1182,6 +1238,45 @@ internal fun SelectedBusInspectorCard(
                 }
             }
 
+            // Optional inline accessibility note toggled by tapping the wheelchair badge
+            if (wheelchairAccess != null) {
+                val isAccessible = wheelchairAccess == GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE
+                val isTramVehicle = bus.isTram()
+                val accessExplanation = if (isAccessible) {
+                    if (isTramVehicle) {
+                        tr(
+                            "Tram a pianale ribassato, accessibile in sedia a rotelle (soggetto a funzionalità pedana)",
+                            "Low-floor tram, wheelchair accessible (subject to ramp availability)",
+                        )
+                    } else {
+                        tr(
+                            "Bus a pianale ribassato, accessibile in sedia a rotelle (soggetto a funzionalità pedana)",
+                            "Low-floor bus, wheelchair accessible (subject to ramp availability)",
+                        )
+                    }
+                } else {
+                    tr(
+                        "Tram a pianale alto con gradini, non accessibile in sedia a rotelle",
+                        "High-floor tram with steps, not wheelchair accessible",
+                    )
+                }
+                AnimatedVisibility(
+                    visible = showWheelchairNote,
+                    enter = if (isReducedMotion) fadeIn(tween(80)) else fadeIn(tween(160)) + expandVertically(tween(180)),
+                    exit = if (isReducedMotion) fadeOut(tween(80)) else fadeOut(tween(120)) + shrinkVertically(tween(150)),
+                ) {
+                    Text(
+                        text = accessExplanation,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isHistoricCard) historicSubtitleInk else TextSubtitle,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp)
+                            .testTag("bus_wheelchair_detail_text"),
+                    )
+                }
+            }
+
             // Vintage perforated paper ticket stub for historic Turin trams (ATTS/GTT & series 2800-2902)
             if (historicTramInfo != null) {
                 val fleetDigits = bus.label.trim().filter { it.isDigit() }
@@ -1212,7 +1307,7 @@ internal fun SelectedBusInspectorCard(
                                 fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                             ),
                             color = historicSubtitleInk,
-                            maxLines = 2,
+                            maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .padding(start = 4.dp, top = 2.dp, bottom = 2.dp)
@@ -1231,7 +1326,7 @@ internal fun SelectedBusInspectorCard(
                         lineHeight = 13.sp,
                     ),
                     color = when {
-                        isHistoricCard -> historicSubtitleInk.copy(alpha = 0.52f)
+                        isHistoricCard -> historicSubtitleInk.copy(alpha = if (isLightHistoric) 0.84f else 0.78f)
                         isExpressive -> colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                         else -> TextSubtitle.copy(alpha = 0.68f)
                     },

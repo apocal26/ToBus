@@ -99,6 +99,11 @@ import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isTurinMetroLine
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.data.network.GtfsRtProtobufParser
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.clip
 import com.tobus.ui.glass.DirectionColorBadge
 import com.tobus.ui.glass.GlassShimmerBox
@@ -154,6 +159,7 @@ internal fun SelectedStopArrivalsCard(
     animateBodySize: Boolean = true,
     highlightQuickAlertBell: Boolean = false,
     playHeaderButtonHaptics: Boolean = true,
+    isStopOnTrackedLine: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val isAltDir = colorByDirection && stop.directionId == 1
@@ -180,8 +186,11 @@ internal fun SelectedStopArrivalsCard(
     val hasImminentArrival = remember(arrivals, nowMillis) {
         arrivals.any { it.isRealtime && it.minutesUntil(nowMillis) <= 2 }
     }
-    val isMetroStop = remember(selectedLine, arrivals) {
-        isTurinMetroLine(selectedLine) || arrivals.any { isTurinMetroLine(it.lineCode) }
+    val isMetroStop = remember(stop.name, stop.displayCode, selectedLine, isStopOnTrackedLine, arrivals) {
+        stop.name.trim().startsWith("METRO", ignoreCase = true) ||
+            stop.displayCode.trim().toIntOrNull() in 8200..8299 ||
+            (isStopOnTrackedLine && isTurinMetroLine(selectedLine)) ||
+            arrivals.any { isTurinMetroLine(it.lineCode) }
     }
 
     // Group arrivals cleanly by line (tracked line first, then by earliest arrival)
@@ -472,7 +481,11 @@ internal fun SelectedStopArrivalsCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSubtitle,
                             )
-                            val fallbackLine = selectedLine.trim().uppercase()
+                            val fallbackLine = when {
+                                isMetroStop -> GtfsRtProtobufParser.LINE_CODE_METRO
+                                isStopOnTrackedLine -> selectedLine.trim().uppercase()
+                                else -> ""
+                            }
                             if (fallbackLine.isNotEmpty()) {
                                 val emptyTimetableInt = remember(stop.stopId, fallbackLine) {
                                     MutableInteractionSource()
@@ -648,7 +661,11 @@ internal fun SelectedStopArrivalsCard(
                                     .verticalScroll(scrollState)
                                     .padding(
                                         end = 6.dp,
-                                        bottom = if (groupedLines.size >= 2) 22.dp else 0.dp,
+                                        bottom = when {
+                                            canScrollDown -> 36.dp
+                                            groupedLines.size >= 2 -> 22.dp
+                                            else -> 0.dp
+                                        },
                                     ),
                                 verticalArrangement = Arrangement.spacedBy(if (isExpressiveScroll) 6.dp else 8.dp),
                             ) {
@@ -686,19 +703,28 @@ internal fun SelectedStopArrivalsCard(
                                 modifier = Modifier.align(Alignment.BottomCenter),
                             ) {
                                 val isReducedMotion = LocalToBusReducedMotion.current
-                                val chevronBobState: State<Float>? = if (canScrollDown && !isReducedMotion) {
-                                    val chevronTransition = rememberInfiniteTransition(label = "stop_scroll_chevron")
-                                    chevronTransition.animateFloat(
-                                        initialValue = -1.2f,
-                                        targetValue = 1.6f,
-                                        animationSpec = infiniteRepeatable(
-                                            animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
-                                            repeatMode = RepeatMode.Reverse,
-                                        ),
-                                        label = "stop_scroll_chevron_bob",
-                                    )
-                                } else {
-                                    null
+                                val lifecycleOwner = LocalLifecycleOwner.current
+                                var isLifecycleResumed by remember(lifecycleOwner) {
+                                    mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+                                }
+                                DisposableEffect(lifecycleOwner) {
+                                    val observer = LifecycleEventObserver { _, _ ->
+                                        isLifecycleResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                                    }
+                                    lifecycleOwner.lifecycle.addObserver(observer)
+                                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                                }
+                                val chevronBob = remember { Animatable(0f) }
+                                LaunchedEffect(canScrollDown, isReducedMotion, isLifecycleResumed) {
+                                    if (!canScrollDown || isReducedMotion || !isLifecycleResumed) {
+                                        chevronBob.snapTo(0f)
+                                        return@LaunchedEffect
+                                    }
+                                    repeat(2) {
+                                        chevronBob.animateTo(2.4f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
+                                        chevronBob.animateTo(0f, tween(durationMillis = 420, easing = FastOutSlowInEasing))
+                                    }
+                                    chevronBob.snapTo(0f)
                                 }
                                 val scrollMoreInteraction = remember { MutableInteractionSource() }
                                 val view = LocalView.current
@@ -753,7 +779,7 @@ internal fun SelectedStopArrivalsCard(
                                             modifier = Modifier
                                                 .size(15.dp)
                                                 .graphicsLayer {
-                                                    translationY = (chevronBobState?.value ?: 0f).dp.toPx()
+                                                    translationY = chevronBob.value.dp.toPx()
                                                 },
                                         )
                                     }

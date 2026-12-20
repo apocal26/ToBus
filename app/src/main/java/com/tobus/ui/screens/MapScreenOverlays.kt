@@ -696,6 +696,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             arrivals = target.arrivals,
                             isLoading = target.isLoading,
                             isFavorite = target.isFavorite,
+                            isStopOnTrackedLine = target.isOnTrackedLine,
                             isLightBasemap = isLightBasemap,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,
@@ -796,6 +797,8 @@ internal fun ActiveBusChipsBar(
     resolvedDirectionById: Map<String, Int?>,
     distanceByVehicleId: Map<String, Int> = emptyMap(),
     directionTermini: Map<Int, String> = emptyMap(),
+    focusedDirectionFilter: Int? = null,
+    onClearDirectionFilter: () -> Unit = {},
     isWideScreen: Boolean,
     isLightBasemap: Boolean,
     onSelectVehicle: (BusVehicle) -> Unit,
@@ -904,10 +907,11 @@ if (sortedVehicles.isNotEmpty()) {
         }
     }
 } else if (uiState.settings.hasSelectedLine && !uiState.isLoadingFeed && uiState.errorMessage == null) {
+    val isFilteredDirectionEmpty = focusedDirectionFilter != null && uiState.lineVehicles.isNotEmpty()
     val isNonLiveLine = com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(
         uiState.settings.selectedLine,
     )
-    val isFixedMato = !isNonLiveLine && uiState.settings.dataSourceMode == DataSourceMode.MATO_LIVE
+    val isFixedMato = !isFilteredDirectionEmpty && !isNonLiveLine && uiState.settings.dataSourceMode == DataSourceMode.MATO_LIVE
     val matoStatusDetail = if (isFixedMato) {
         uiState.sourceStatuses.firstOrNull { it.id == "mato_live" }?.detail
     } else {
@@ -957,6 +961,8 @@ if (sortedVehicles.isNotEmpty()) {
                 Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
                         text = when {
+                            isFilteredDirectionEmpty ->
+                                tr("Nessun mezzo in questa direzione", "No vehicles in this direction")
                             isNonLiveLine ->
                                 tr(
                                     "Linea ${uiState.settings.selectedLine} non tracciata dal vivo",
@@ -1036,7 +1042,25 @@ if (sortedVehicles.isNotEmpty()) {
                         )
                     }
                 }
-                if (isFixedMato) {
+                if (isFilteredDirectionEmpty) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TextButton(
+                        onClick = onClearDirectionFilter,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("clear_direction_filter_button"),
+                    ) {
+                        Text(
+                            text = tr("Mostra entrambe", "Show both"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ToBusThemeTokens.primaryAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                } else if (isFixedMato) {
                     Spacer(modifier = Modifier.width(6.dp))
                     TextButton(
                         onClick = { onSelectDataSourceMode(DataSourceMode.AUTO) },
@@ -1067,15 +1091,15 @@ internal fun MapAttributionBadge(
 ) {
     val view = LocalView.current
     val isLightBasemap = !mapStyle.isDark
-    val contentColor = if (isLightBasemap) {
-        Color(0xFF0F172A).copy(alpha = 0.72f)
-    } else {
-        Color.White.copy(alpha = 0.52f)
+    val contentColor = when {
+        mapStyle == MapStyle.SATELLITE -> Color.White.copy(alpha = 0.88f)
+        isLightBasemap -> Color(0xFF0F172A).copy(alpha = 0.72f)
+        else -> Color.White.copy(alpha = 0.52f)
     }
-    val containerColor = if (isLightBasemap) {
-        Color.White.copy(alpha = 0.72f)
-    } else {
-        Color.Black.copy(alpha = 0.18f)
+    val containerColor = when {
+        mapStyle == MapStyle.SATELLITE -> Color.Black.copy(alpha = 0.56f)
+        isLightBasemap -> Color.White.copy(alpha = 0.72f)
+        else -> Color.Black.copy(alpha = 0.18f)
     }
     val label = if (mapStyle == MapStyle.SATELLITE) "© Esri · OSM" else "© OpenMapTiles · © OSM"
     val description = tr("Crediti mappa e fonti dati", "Map credits and data sources")

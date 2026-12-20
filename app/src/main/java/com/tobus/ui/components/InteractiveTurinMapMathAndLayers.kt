@@ -440,10 +440,44 @@ internal fun MapFollowSelectedBusEffect(
     }
 }
 
+internal class StyleInitialHydration(
+    val style: Style,
+    val depots: List<GttDepot>,
+    val showDepotsOnMap: Boolean,
+    val hasActiveFocus: Boolean,
+    val routeColorPalette: RouteColorPalette,
+    val isDarkBasemap: Boolean,
+    val routePatterns: List<RoutePattern>,
+    val colorByDirection: Boolean,
+    val showRouteLine: Boolean,
+    val highlightedMainDirectionId: Int?,
+    val hasExternalRouteFocus: Boolean,
+    val activeExternalBus: BusVehicle?,
+    val focusedExternalRoutePatterns: List<RoutePattern>,
+    val visibleStops: List<TransitStop>,
+    val favoriteStopIds: Set<String>,
+    val selectedStopId: String?,
+    val showStopsOnMap: Boolean,
+    val userLocation: UserLocationState?,
+) {
+    var depotsConsumed = false
+    var focusConsumed = false
+    var paletteConsumed = false
+    var routesConsumed = false
+    var externalRouteConsumed = false
+    var stopsConsumed = false
+    var userLocConsumed = false
+}
+
+internal class StyleInitialHydrationRef {
+    var snapshot: StyleInitialHydration? = null
+}
+
 @Composable
 internal fun MapLayerAndBusMotionEffects(
     activeStyle: Style?,
     styleReadyTick: Int,
+    styleHydrationRef: StyleInitialHydrationRef? = null,
     density: Float,
     depotZones: List<GttDepot>,
     showDepotsOnMap: Boolean,
@@ -487,6 +521,11 @@ internal fun MapLayerAndBusMotionEffects(
     LaunchedEffect(activeStyle, styleReadyTick, depotZones, showDepotsOnMap) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        val hydrated = styleHydrationRef?.snapshot
+        if (hydrated != null && hydrated.style === style && !hydrated.depotsConsumed) {
+            hydrated.depotsConsumed = true
+            if (hydrated.depots == depotZones && hydrated.showDepotsOnMap == showDepotsOnMap) return@LaunchedEffect
+        }
         runCatching {
             style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.DEPOTS_SOURCE)
                 ?.setGeoJson(buildGttDepotsPolygonCollection(depotZones))
@@ -503,6 +542,11 @@ internal fun MapLayerAndBusMotionEffects(
     LaunchedEffect(activeStyle, styleReadyTick, hasActiveFocus) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        val hydrated = styleHydrationRef?.snapshot
+        if (hydrated != null && hydrated.style === style && !hydrated.focusConsumed) {
+            hydrated.focusConsumed = true
+            if (hydrated.hasActiveFocus == hasActiveFocus) return@LaunchedEffect
+        }
         runCatching {
             setMapDecorationsFocusMode(
                 style = style,
@@ -515,6 +559,13 @@ internal fun MapLayerAndBusMotionEffects(
     LaunchedEffect(activeStyle, styleReadyTick, routeColorPalette, isDarkBasemap) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        val hydrated = styleHydrationRef?.snapshot
+        if (hydrated != null && hydrated.style === style && !hydrated.paletteConsumed) {
+            hydrated.paletteConsumed = true
+            if (hydrated.routeColorPalette == routeColorPalette && hydrated.isDarkBasemap == isDarkBasemap) {
+                return@LaunchedEffect
+            }
+        }
         val sprites = withContext(Dispatchers.Default) {
             getOrCreateTransitSprites(density = density, palette = routeColorPalette)
         }
@@ -543,6 +594,18 @@ internal fun MapLayerAndBusMotionEffects(
     ) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        val hydrated = styleHydrationRef?.snapshot
+        if (hydrated != null && hydrated.style === style && !hydrated.routesConsumed) {
+            hydrated.routesConsumed = true
+            if (hydrated.routePatterns == routePatterns &&
+                hydrated.colorByDirection == colorByDirection &&
+                hydrated.showRouteLine == showRouteLine &&
+                hydrated.highlightedMainDirectionId == highlightedMainDirectionId &&
+                hydrated.hasExternalRouteFocus == hasExternalRouteFocus
+            ) {
+                return@LaunchedEffect
+            }
+        }
         runCatching {
             val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.ROUTE_SOURCE)
             source?.setGeoJson(
@@ -571,6 +634,15 @@ internal fun MapLayerAndBusMotionEffects(
     ) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        val hydrated = styleHydrationRef?.snapshot
+        if (hydrated != null && hydrated.style === style && !hydrated.externalRouteConsumed) {
+            hydrated.externalRouteConsumed = true
+            if (hydrated.activeExternalBus == activeExternalBus &&
+                hydrated.focusedExternalRoutePatterns == focusedExternalRoutePatterns
+            ) {
+                return@LaunchedEffect
+            }
+        }
         runCatching {
             val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.EXTERNAL_ROUTE_SOURCE)
             val fc = buildExternalRouteFeatureCollection(activeExternalBus, focusedExternalRoutePatterns)
@@ -603,6 +675,21 @@ internal fun MapLayerAndBusMotionEffects(
     ) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        val hydrated = styleHydrationRef?.snapshot
+        if (hydrated != null && hydrated.style === style && !hydrated.stopsConsumed) {
+            hydrated.stopsConsumed = true
+            if (hydrated.visibleStops == visibleStops &&
+                hydrated.routePatterns == routePatterns &&
+                hydrated.favoriteStopIds == favoriteStopIds &&
+                hydrated.selectedStopId == selectedStopId &&
+                hydrated.colorByDirection == colorByDirection &&
+                hydrated.showStopsOnMap == showStopsOnMap &&
+                hydrated.highlightedMainDirectionId == highlightedMainDirectionId &&
+                hydrated.hasExternalRouteFocus == hasExternalRouteFocus
+            ) {
+                return@LaunchedEffect
+            }
+        }
         runCatching {
             val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.STOPS_SOURCE)
             source?.setGeoJson(
@@ -632,6 +719,11 @@ internal fun MapLayerAndBusMotionEffects(
     LaunchedEffect(activeStyle, styleReadyTick, userLocation) {
         val style = activeStyle ?: return@LaunchedEffect
         if (!isMapAlive() || !style.isFullyLoaded) return@LaunchedEffect
+        val hydrated = styleHydrationRef?.snapshot
+        if (hydrated != null && hydrated.style === style && !hydrated.userLocConsumed) {
+            hydrated.userLocConsumed = true
+            if (hydrated.userLocation == userLocation) return@LaunchedEffect
+        }
         runCatching {
             val source = style.getSourceAs<GeoJsonSource>(MapLibreTransitIds.USER_SOURCE) ?: return@runCatching
             if (userLocation != null) {
@@ -764,7 +856,7 @@ internal fun MapLayerAndBusMotionEffects(
         fromPoseById.keys.retainAll(activeIds)
         toPoseById.keys.retainAll(activeIds)
 
-        if (anyMoved && isForegroundActive && isMapAlive()) {
+        if (anyMoved && isForegroundActive && !isReducedMotion && isMapAlive()) {
             busMotionProgress.snapTo(0f)
             var lastBusPushNs = 0L
             val busPushThrottleNs = if (isReducedMotion) 55_000_000L else 32_000_000L

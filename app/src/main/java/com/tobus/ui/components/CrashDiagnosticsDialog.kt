@@ -587,12 +587,12 @@ private fun CrashRecordCard(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                if (isExpressive) colorScheme.surfaceContainerHigh else GlassRowFill,
+                if (isExpressive) colorScheme.surfaceContainerLow else GlassRowFill,
                 cardShape,
             )
             .then(
                 if (isExpressive) {
-                    Modifier
+                    Modifier.border(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f), cardShape)
                 } else {
                     Modifier.border(
                         1.dp,
@@ -709,17 +709,17 @@ private fun CrashRecordCard(
                     SelectionContainer {
                         val fullTraceText = remember(record) {
                             buildString {
-                                append(record.stackTrace.ifBlank { "(nessuno stack trace)" })
+                                append(record.stackTrace.ifBlank { tr("(nessuno stack trace)", "(no stack trace)") })
                                 if (record.breadcrumbs.isNotBlank()) {
                                     appendLine()
                                     appendLine()
-                                    appendLine("--- Breadcrumbs pre-crash ---")
+                                    appendLine(tr("--- Breadcrumbs pre-crash ---", "--- Pre-crash breadcrumbs ---"))
                                     append(record.breadcrumbs)
                                 }
                                 if (record.recentLogs.isNotBlank()) {
                                     appendLine()
                                     appendLine()
-                                    appendLine("--- Ultimi log diagnostici ---")
+                                    appendLine(tr("--- Ultimi log diagnostici ---", "--- Recent diagnostic logs ---"))
                                     append(record.recentLogs)
                                 }
                             }
@@ -940,7 +940,7 @@ private fun CrashActionPill(
                 },
             )
             .background(
-                if (isExpressive) colorScheme.surfaceContainerHigh else GlassPillFill,
+                if (isExpressive) colorScheme.secondaryContainer else GlassPillFill,
                 pillShape,
             )
             .then(
@@ -964,7 +964,7 @@ private fun CrashActionPill(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (isExpressive) colorScheme.onSurface else TextPrimary,
+            color = if (isExpressive) colorScheme.onSecondaryContainer else TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

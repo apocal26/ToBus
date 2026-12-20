@@ -353,10 +353,12 @@ fun GlassBand(
             .fillMaxWidth()
             .then(
                 if (isExpressive) {
-                    Modifier.background(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = shape,
-                    )
+                    Modifier
+                        .clip(shape)
+                        .background(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = shape,
+                        )
                 } else {
                     Modifier
                         .background(LiquidGlassBrushes.BandSurfaceBrush, shape)
@@ -406,6 +408,7 @@ fun GlassCard(
             .then(
                 if (isExpressive) {
                     Modifier
+                        .clip(shape)
                         .background(
                             color = MaterialTheme.colorScheme.surfaceContainerLowest,
                             shape = shape,

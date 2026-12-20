@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -289,8 +290,12 @@ internal fun InteractiveStopSignBadge(
         }
     }
 
+    val latestIsReducedMotion by rememberUpdatedState(isReducedMotion)
+    val latestMode by rememberUpdatedState(mode)
+    val latestIsMetro by rememberUpdatedState(isMetro)
+
     // 2.5D drag & tap interaction: consumes pointer events cleanly without triggering sheet drag
-    val touchModifier = Modifier.pointerInput(isReducedMotion, mode, isMetro) {
+    val touchModifier = Modifier.pointerInput(Unit) {
         val touchSlopPx = viewConfiguration.touchSlop.coerceAtMost(14f)
         val badgeSizePx = size.width.coerceAtLeast(1).toFloat()
         awaitEachGesture {
@@ -299,37 +304,37 @@ internal fun InteractiveStopSignBadge(
             val startPos = down.position
             var isDragging = false
 
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) {
-                    change.consume()
-                    break
-                }
-                val dx = change.position.x - startPos.x
-                val dy = change.position.y - startPos.y
-                if (!isDragging && hypot(dx, dy) > touchSlopPx) {
-                    isDragging = true
-                }
-                if (isDragging) {
-                    change.consume()
-                    if (!isReducedMotion) {
-                        val tilt = computeBadgeDragTilt(
-                            deltaX = dx,
-                            deltaY = dy,
-                            sizePx = badgeSizePx,
-                            maxTiltDeg = STOP_SIGN_MAX_TILT_DEG,
-                        )
-                        scope.launch {
-                            dragRotX.snapTo(tilt.x)
-                            dragRotY.snapTo(tilt.y)
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        change.consume()
+                        break
+                    }
+                    val dx = change.position.x - startPos.x
+                    val dy = change.position.y - startPos.y
+                    if (!isDragging && hypot(dx, dy) > touchSlopPx) {
+                        isDragging = true
+                    }
+                    if (isDragging) {
+                        change.consume()
+                        if (!latestIsReducedMotion) {
+                            val tilt = computeBadgeDragTilt(
+                                deltaX = dx,
+                                deltaY = dy,
+                                sizePx = badgeSizePx,
+                                maxTiltDeg = STOP_SIGN_MAX_TILT_DEG,
+                            )
+                            scope.launch {
+                                dragRotX.snapTo(tilt.x)
+                                dragRotY.snapTo(tilt.y)
+                            }
                         }
                     }
                 }
-            }
-
-            if (isDragging) {
-                if (!isReducedMotion) {
+            } finally {
+                if (isDragging && !latestIsReducedMotion) {
                     scope.launch {
                         dragRotX.animateTo(0f, spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessMediumLow))
                     }
@@ -337,9 +342,11 @@ internal fun InteractiveStopSignBadge(
                         dragRotY.animateTo(0f, spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessMediumLow))
                     }
                 }
-            } else {
+            }
+
+            if (!isDragging) {
                 performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                if (!isReducedMotion) {
+                if (!latestIsReducedMotion) {
                     val kickDir = if (startPos.x >= badgeSizePx * 0.5f) -1f else 1f
                     // Street-post elastic sway anchored at the bottom of the pole (0.5f, 0.88f)
                     scope.launch {
@@ -364,14 +371,14 @@ internal fun InteractiveStopSignBadge(
                         glintSweep.animateTo(1.15f, tween(340, easing = FastOutSlowInEasing))
                         glintSweep.snapTo(0f)
                     }
-                    if (mode != StopSignBadgeMode.LOADING) {
+                    if (latestMode != StopSignBadgeMode.LOADING) {
                         scope.launch {
                             ledWavePos.snapTo(-0.55f)
                             ledWavePos.animateTo(3.65f, tween(360, easing = FastOutSlowInEasing))
                             ledWavePos.snapTo(-1f)
                         }
                     }
-                    if (isMetro) {
+                    if (latestIsMetro) {
                         scope.launch {
                             metroTapBoost.snapTo(0f)
                             metroTapBoost.animateTo(1f, tween(90, easing = FastOutSlowInEasing))

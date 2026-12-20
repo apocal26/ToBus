@@ -1188,25 +1188,37 @@ object ToBusIcons {
                 reflectiveCurveToRelative(0.85f, -1.9f, 1.9f, -1.9f)
                 close()
             }
+            // Spine & leg split around the y = x diagonal slash for a clean knockout gap
             path(
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = 2.0f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
-                moveTo(10.5f, 8.2f)
+                moveTo(10.5f, 13.0f)
                 lineTo(10.5f, 13.5f)
+                lineTo(11.0f, 13.5f)
+            }
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(15.2f, 13.5f)
                 lineTo(15.6f, 13.5f)
                 lineTo(17.6f, 18.2f)
             }
+            // Arm split cleanly on the upper-right side of the y = x slash
             path(
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = 1.8f,
                 strokeLineCap = StrokeCap.Round,
             ) {
-                moveTo(10.5f, 10.2f)
+                moveTo(12.8f, 10.2f)
                 lineTo(14.2f, 10.2f)
             }
+            // Wheel arc split on the lower-left side leaving clear gap around y = x
             path(
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = 1.95f,
@@ -1217,10 +1229,10 @@ object ToBusIcons {
                     horizontalEllipseRadius = 4.2f,
                     verticalEllipseRadius = 4.2f,
                     theta = 0f,
-                    isMoreThanHalf = true,
+                    isMoreThanHalf = false,
                     isPositiveArc = false,
-                    x1 = 13.55f,
-                    y1 = 17.64f,
+                    x1 = 11.7f,
+                    y1 = 18.4f,
                 )
             }
             // Diagonal slash across the wheelchair

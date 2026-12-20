@@ -297,7 +297,7 @@ fun MapScreen(
     val staleOrStuckCount = remember(healthByVehicleId) {
         healthByVehicleId.values.count { !it.isInDepot && it.showBlockedWarningOnMap }
     }
-    var focusedDirectionFilter by remember(uiState.settings.selectedLine) { mutableStateOf<Int?>(null) }
+    var focusedDirectionFilter by remember(uiState.settings.selectedLine, uiState.settings.showRouteLine) { mutableStateOf<Int?>(null) }
     var isFollowingSelectedBus by remember { mutableStateOf(false) }
     val directionTermini = remember(uiState.routePatterns) {
         uiState.routePatterns
@@ -634,16 +634,16 @@ fun MapScreen(
                 }
 
                 selStop != null -> {
-                    val isStopOnTrackedLine = remember(selStop.stopId, selStop.stopCode, uiState.routePatterns) {
-                        uiState.routePatterns.any { pat ->
+                    val matchedPattern = remember(selStop.stopId, selStop.stopCode, uiState.routePatterns) {
+                        uiState.routePatterns.firstOrNull { pat ->
                             pat.stops.any {
                                 it.stopId.equals(selStop.stopId, ignoreCase = true) ||
                                     it.stopCode.equals(selStop.stopCode, ignoreCase = true)
                             }
                         }
                     }
-                    val stopTerminusName = if (isStopOnTrackedLine) {
-                        uiState.terminusForDirection(selStop.directionId)
+                    val stopTerminusName = if (matchedPattern != null) {
+                        uiState.terminusForDirection(matchedPattern.directionId)
                     } else {
                         uiState.stopArrivals.firstOrNull {
                             it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true)
@@ -655,6 +655,7 @@ fun MapScreen(
                         arrivals = uiState.stopArrivals,
                         isLoading = uiState.isLoadingStopArrivals,
                         isFavorite = uiState.isFavoriteStop(selStop.stopId),
+                        isOnTrackedLine = matchedPattern != null,
                     )
                 }
 
@@ -727,6 +728,8 @@ fun MapScreen(
                     resolvedDirectionById = resolvedDirectionById,
                     distanceByVehicleId = distanceByVehicleId,
                     directionTermini = directionTermini,
+                    focusedDirectionFilter = focusedDirectionFilter,
+                    onClearDirectionFilter = { focusedDirectionFilter = null },
                     isWideScreen = isWideScreen,
                     isLightBasemap = isLightBasemap,
                     onSelectVehicle = { handleSelectVehicle(it) },
@@ -781,6 +784,8 @@ fun MapScreen(
                     resolvedDirectionById = resolvedDirectionById,
                     distanceByVehicleId = distanceByVehicleId,
                     directionTermini = directionTermini,
+                    focusedDirectionFilter = focusedDirectionFilter,
+                    onClearDirectionFilter = { focusedDirectionFilter = null },
                     isWideScreen = isWideScreen,
                     isLightBasemap = isLightBasemap,
                     onSelectVehicle = { handleSelectVehicle(it) },

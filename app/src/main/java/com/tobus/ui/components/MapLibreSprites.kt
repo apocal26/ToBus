@@ -162,7 +162,7 @@ internal fun getOrCreateLandmarkDotSprites(isDark: Boolean, density: Float): Map
 
         val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2.0f
+            strokeWidth = 2.8f
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.ROUND
             color = haloArgb

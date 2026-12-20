@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -106,7 +107,7 @@ internal val RegularTileSelectedFill: Color
 
 private val InactiveTileFill: Color
     @Composable @ReadOnlyComposable get() =
-        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else RawInactiveTileFill
+        if (ToBusThemeTokens.isExpressive) MaterialTheme.colorScheme.surfaceContainer else RawInactiveTileFill
 
 private val RegularTileBorder: Color
     @Composable @ReadOnlyComposable get() =
@@ -190,8 +191,9 @@ internal class LineTileStyleCache(
     val fillInactive: Color,
     val fillReorder: Color,
     val fillReordering: Color,
-    // Expressive reordering border
+    // Expressive reordering & inactive borders
     val expressiveReorderingBorder: Color,
+    val expressiveInactiveBorder: Color,
     // Pre-allocated Liquid Glass sheen & rim brushes (null in Expressive)
     val glassSheenRegular: Brush?,
     val glassSheenFavorite: Brush?,
@@ -294,10 +296,11 @@ internal fun rememberLineTileStyleCache(): LineTileStyleCache {
             fillSelected = if (isExpressive) colorScheme.primary else RawRegularTileSelectedFill,
             fillFavorite = if (isExpressive) colorScheme.tertiaryContainer else primaryAccent.copy(alpha = 0.12f),
             fillFavoriteSelected = if (isExpressive) colorScheme.primary else primaryAccent.copy(alpha = 0.22f),
-            fillInactive = if (isExpressive) colorScheme.surfaceContainerLow else RawInactiveTileFill,
+            fillInactive = if (isExpressive) colorScheme.surfaceContainer else RawInactiveTileFill,
             fillReorder = if (isExpressive) colorScheme.secondaryContainer else primaryAccent.copy(alpha = 0.08f),
             fillReordering = if (isExpressive) colorScheme.primary else primaryAccent.copy(alpha = 0.28f),
             expressiveReorderingBorder = colorScheme.onPrimary.copy(alpha = 0.75f),
+            expressiveInactiveBorder = colorScheme.outlineVariant.copy(alpha = 0.55f),
             glassSheenRegular = if (isExpressive) null else Brush.verticalGradient(
                 colors = listOf(Color.White.copy(alpha = 0.075f), Color.Transparent),
                 startY = 0f,
@@ -814,7 +817,7 @@ internal fun InactiveLinesSectionHeader(
     val isExpressive = ToBusThemeTokens.isExpressive
     val isReducedMotion = LocalToBusReducedMotion.current
     val bgFill = InactiveTileFill
-    val bgBorder = InactiveTileBorder
+    val bgBorder = if (isExpressive) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f) else InactiveTileBorder
     val badgeBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHighest else Color(0x14FFFFFF)
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -833,9 +836,7 @@ internal fun InactiveLinesSectionHeader(
                 val r = (if (isExpressive) 22.dp else 14.dp).toPx()
                 val cr = CornerRadius(r, r)
                 drawRoundRect(color = bgFill, cornerRadius = cr)
-                if (!isExpressive) {
-                    drawRoundRect(color = bgBorder, cornerRadius = cr, style = Stroke(width = 1.dp.toPx()))
-                }
+                drawRoundRect(color = bgBorder, cornerRadius = cr, style = Stroke(width = 1.dp.toPx()))
             }
             .clickable(
                 interactionSource = null,
@@ -1028,7 +1029,7 @@ private fun GlassLineTile(
         isInactive -> styleCache.fillInactive
         else -> styleCache.fillRegular
     }
-    val drawExpressiveStroke = isExpressive && isBeingReordered
+    val drawExpressiveStroke = isExpressive && (isBeingReordered || isInactive)
     val stroke = when {
         isBeingReordered -> styleCache.strokeReordering
         isSelected || highlightedFavorite -> styleCache.strokeHighlighted
@@ -1142,6 +1143,7 @@ private fun GlassLineTile(
     }
 
     val expressiveReorderingBorder = styleCache.expressiveReorderingBorder
+    val expressiveInactiveBorder = styleCache.expressiveInactiveBorder
     val dotRadiusPx = styleCache.dotRadiusPx
     val dotCenterXPx = styleCache.dotCenterXPx
 
@@ -1157,7 +1159,11 @@ private fun GlassLineTile(
                 if (glassRim != null) {
                     drawRoundRect(brush = glassRim, cornerRadius = corner, style = stroke)
                 } else if (drawExpressiveStroke) {
-                    drawRoundRect(color = expressiveReorderingBorder, cornerRadius = corner, style = stroke)
+                    drawRoundRect(
+                        color = if (isBeingReordered) expressiveReorderingBorder else expressiveInactiveBorder,
+                        cornerRadius = corner,
+                        style = stroke,
+                    )
                 }
             }
             .then(tileInteractionModifier)
@@ -1245,13 +1251,15 @@ private fun GlassLineTile(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(32.dp)
+                    .size(48.dp)
                     .semantics { contentDescription = starContentDesc }
                     .drawBehind {
-                        if (isFavorite) {
-                            drawPath(path = starPath, color = starActiveColor)
-                        } else {
-                            drawPath(path = starPath, color = starIdleColor, style = starOutlineStroke)
+                        translate(left = (size.width - 32.dp.toPx()).coerceAtLeast(0f), top = 0f) {
+                            if (isFavorite) {
+                                drawPath(path = starPath, color = starActiveColor)
+                            } else {
+                                drawPath(path = starPath, color = starIdleColor, style = starOutlineStroke)
+                            }
                         }
                     }
                     .clickable(

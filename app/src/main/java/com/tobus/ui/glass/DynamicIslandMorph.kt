@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -233,6 +234,9 @@ fun DynamicIslandMorphContainer(
         var sizeSettledTick by remember { mutableIntStateOf(0) }
 
         LaunchedEffect(isExpanded, isReducedMotion, hideShellWhenCollapsed) {
+            if (!isExpanded) {
+                isDraggingHandle = false
+            }
             if (!isExpanded && !hideShellWhenCollapsed &&
                 (dragYState.floatValue != 0f || dragXState.floatValue != 0f) &&
                 dragSettleJobs.y?.isActive != true && dragSettleJobs.x?.isActive != true
@@ -495,8 +499,8 @@ fun DynamicIslandMorphContainer(
                 useInspectorChrome && expandedSurfaceBottomOverride != null -> expandedSurfaceBottomOverride
                 isExpressive && useInspectorChrome -> expressiveInspectorChrome.containerColor
                 isExpressive -> expressiveDockChrome.containerColor
-                isExpanded && isLightBasemap -> OverlayCardLightBottom
-                isExpanded -> OverlayCardDarkBottom
+                useInspectorChrome && isLightBasemap -> OverlayCardLightBottom
+                useInspectorChrome -> OverlayCardDarkBottom
                 isLightBasemap -> OverlayPillLightMapFill
                 else -> Color(0xFD090C14)
             },
@@ -546,25 +550,24 @@ fun DynamicIslandMorphContainer(
         )
         val rimMidColorState = animateColorAsState(
             targetValue = when {
-                isExpanded && expandedBorderOverride != null -> expandedBorderOverride.copy(alpha = 0.72f)
-                isExpanded && accentTint != null -> accentTint.copy(alpha = 0.44f)
-                else -> Color.White.copy(alpha = if (isExpanded) 0.18f else 0.16f)
+                useInspectorChrome && expandedBorderOverride != null -> expandedBorderOverride.copy(alpha = 0.72f)
+                useInspectorChrome && accentTint != null -> accentTint.copy(alpha = 0.44f)
+                else -> Color.White.copy(alpha = if (useInspectorChrome) 0.18f else 0.16f)
             },
             animationSpec = colorAnimSpec,
             label = "island_rim_mid",
         )
         val rimBottomColorState = animateColorAsState(
             targetValue = when {
-                isExpanded && expandedBorderOverride != null -> expandedBorderOverride.copy(alpha = 0.55f)
+                useInspectorChrome && expandedBorderOverride != null -> expandedBorderOverride.copy(alpha = 0.55f)
                 else -> Color.White.copy(
-                    alpha = if (isExpanded) (if (isLightBasemap) 0.24f else 0.28f) else 0.25f,
+                    alpha = if (useInspectorChrome) (if (isLightBasemap) 0.24f else 0.28f) else 0.25f,
                 )
             },
             animationSpec = colorAnimSpec,
             label = "island_rim_bottom",
         )
 
-        val shellInteraction = remember { MutableInteractionSource() }
         val minWidthFloor = (dockWidthPx * 0.88f).roundToInt().coerceAtLeast(1)
         val minHeightFloor = (dockHeightPx * 0.84f).roundToInt().coerceAtLeast(1)
         val isShellClickable = !hideShellWhenCollapsed || isExpanded
@@ -933,10 +936,23 @@ fun DynamicIslandMorphContainer(
                     val crPx = cornerRadiusState.value.toPx().coerceAtLeast(0f)
                     val cr = CornerRadius(crPx, crPx)
                     if (isExpressive) {
-                        drawRoundRect(
-                            color = surfaceTopColorState.value,
-                            cornerRadius = cr,
-                        )
+                        val topCol = surfaceTopColorState.value
+                        val bottomCol = surfaceBottomColorState.value
+                        if (topCol != bottomCol) {
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(topCol, bottomCol),
+                                    startY = 0f,
+                                    endY = size.height.coerceAtLeast(1f),
+                                ),
+                                cornerRadius = cr,
+                            )
+                        } else {
+                            drawRoundRect(
+                                color = topCol,
+                                cornerRadius = cr,
+                            )
+                        }
                         val strokePx = expressiveBorderWidthPx
                         val half = strokePx * 0.5f
                         drawRoundRect(
@@ -999,11 +1015,9 @@ fun DynamicIslandMorphContainer(
                 }
                 .then(
                     if (isShellClickable) {
-                        Modifier.clickable(
-                            interactionSource = shellInteraction,
-                            indication = null,
-                            onClick = {},
-                        )
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures {}
+                        }
                     } else {
                         Modifier
                     },
@@ -1086,7 +1100,7 @@ fun DynamicIslandMorphContainer(
                                             )
                                             val expressiveHandleColor by animateColorAsState(
                                                 targetValue = when {
-                                                    expandedBorderOverride != null && isExpanded ->
+                                                    expandedBorderOverride != null && useInspectorChrome ->
                                                         expandedBorderOverride.copy(alpha = if (isDraggingHandle) 0.92f else 0.56f)
                                                     accentTint != null -> lerp(
                                                         colorScheme.onSurfaceVariant,
@@ -1110,7 +1124,7 @@ fun DynamicIslandMorphContainer(
                                             )
                                             val glassHandleColor by animateColorAsState(
                                                 targetValue = when {
-                                                    expandedBorderOverride != null && isExpanded ->
+                                                    expandedBorderOverride != null && useInspectorChrome ->
                                                         expandedBorderOverride.copy(alpha = if (isDraggingHandle) 0.90f else 0.56f)
                                                     isDraggingHandle -> Color.White.copy(alpha = 0.78f)
                                                     isLightBasemap -> Color.White.copy(alpha = 0.46f)

@@ -72,6 +72,7 @@ internal sealed interface MapInspectorTarget {
         val arrivals: List<StopArrival>,
         val isLoading: Boolean,
         val isFavorite: Boolean,
+        val isOnTrackedLine: Boolean = true,
     ) : MapInspectorTarget
 
     data class StopTimetable(
@@ -228,16 +229,16 @@ fun CompactDynamicIslandDockAndInspector(
         }
 
         selStop != null -> {
-            val isStopOnTrackedLine = remember(selStop.stopId, selStop.stopCode, uiState.routePatterns) {
-                uiState.routePatterns.any { pat ->
+            val matchedPattern = remember(selStop.stopId, selStop.stopCode, uiState.routePatterns) {
+                uiState.routePatterns.firstOrNull { pat ->
                     pat.stops.any {
                         it.stopId.equals(selStop.stopId, ignoreCase = true) ||
                             it.stopCode.equals(selStop.stopCode, ignoreCase = true)
                     }
                 }
             }
-            val stopTerminusName = if (isStopOnTrackedLine) {
-                uiState.terminusForDirection(selStop.directionId)
+            val stopTerminusName = if (matchedPattern != null) {
+                uiState.terminusForDirection(matchedPattern.directionId)
             } else {
                 uiState.stopArrivals.firstOrNull {
                     it.headsign.isNotBlank() && !it.headsign.startsWith("Linea ", ignoreCase = true)
@@ -249,6 +250,7 @@ fun CompactDynamicIslandDockAndInspector(
                 arrivals = uiState.stopArrivals,
                 isLoading = uiState.isLoadingStopArrivals,
                 isFavorite = uiState.isFavoriteStop(selStop.stopId),
+                isOnTrackedLine = matchedPattern != null,
             )
         }
 
@@ -425,6 +427,18 @@ fun CompactDynamicIslandDockAndInspector(
                         val stopLoading = (target as? MapInspectorTarget.Stop)?.isLoading ?: uiState.isLoadingStopArrivals
                         val stopFav = (target as? MapInspectorTarget.Stop)?.isFavorite
                             ?: uiState.isFavoriteStop(stop.stopId)
+                        val isStopOnTrackedLine = (target as? MapInspectorTarget.Stop)?.isOnTrackedLine ?: remember(
+                            stop.stopId,
+                            stop.stopCode,
+                            uiState.routePatterns,
+                        ) {
+                            uiState.routePatterns.any { pat ->
+                                pat.stops.any {
+                                    it.stopId.equals(stop.stopId, ignoreCase = true) ||
+                                        it.stopCode.equals(stop.stopCode, ignoreCase = true)
+                                }
+                            }
+                        }
                         SelectedStopArrivalsCard(
                             stop = stop,
                             terminusName = stopTerminus,
@@ -432,6 +446,7 @@ fun CompactDynamicIslandDockAndInspector(
                             arrivals = stopArrivals,
                             isLoading = stopLoading,
                             isFavorite = stopFav,
+                            isStopOnTrackedLine = isStopOnTrackedLine,
                             isLightBasemap = isLightBasemap,
                             nowMillis = uiState.nowMillis,
                             colorByDirection = colorByDir,
