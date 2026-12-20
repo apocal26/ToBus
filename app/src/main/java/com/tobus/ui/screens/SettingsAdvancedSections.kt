@@ -103,7 +103,6 @@ internal fun SettingsAdvancedSections(
     onImportConfigBackup: () -> Unit = {},
     onReportBug: () -> Unit,
     onOpenCredits: () -> Unit,
-    onReplayOnboarding: () -> Unit = {},
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
@@ -133,7 +132,6 @@ internal fun SettingsAdvancedSections(
         onExportConfigBackup = onExportConfigBackup,
         onImportConfigBackup = onImportConfigBackup,
         onReportBug = onReportBug,
-        onReplayOnboarding = onReplayOnboarding,
     )
 
     SettingsCreditsFooter(onOpenCredits = onOpenCredits)
@@ -156,7 +154,6 @@ internal fun LazyListScope.settingsAdvancedItems(
     onImportConfigBackup: () -> Unit = {},
     onReportBug: () -> Unit,
     onOpenCredits: () -> Unit,
-    onReplayOnboarding: () -> Unit = {},
     itemWrapper: (@Composable (@Composable () -> Unit) -> Unit) = { content -> content() },
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
@@ -195,7 +192,6 @@ internal fun LazyListScope.settingsAdvancedItems(
                 onExportConfigBackup = onExportConfigBackup,
                 onImportConfigBackup = onImportConfigBackup,
                 onReportBug = onReportBug,
-                onReplayOnboarding = onReplayOnboarding,
             )
         }
     }
@@ -633,11 +629,9 @@ internal fun AppBackupSupportSettingsSection(
     onExportConfigBackup: () -> Unit,
     onImportConfigBackup: () -> Unit,
     onReportBug: () -> Unit,
-    onReplayOnboarding: () -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val colorScheme = MaterialTheme.colorScheme
-    val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -657,7 +651,7 @@ internal fun AppBackupSupportSettingsSection(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                val backupShape = expressiveGroupedShape(0, 4, outerRadius = 24.dp, innerRadius = 6.dp)
+                val backupShape = expressiveGroupedShape(0, 3, outerRadius = 24.dp, innerRadius = 6.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -747,7 +741,7 @@ internal fun AppBackupSupportSettingsSection(
                     enabled = !isCheckingUpdate,
                     trailingLabel = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
                     trailingTestTag = "check_updates_button",
-                    restingShape = expressiveGroupedShape(1, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(1, 3, outerRadius = 24.dp, innerRadius = 6.dp),
                     onClick = onCheckUpdates,
                     onTitleClick = {
                         val now = System.currentTimeMillis()
@@ -763,22 +757,12 @@ internal fun AppBackupSupportSettingsSection(
                 )
 
                 ExpressiveActionCard(
-                    title = tr("Guida di benvenuto", "Welcome tour"),
-                    subtitle = tr("Rivedi il pass Torino e le scelte iniziali", "Replay the Turin pass & initial setup"),
-                    icon = ToBusIcons.ConfirmationNumber,
-                    trailingLabel = tr("Apri", "Open"),
-                    trailingTestTag = "settings_replay_onboarding_button",
-                    restingShape = expressiveGroupedShape(2, 4, outerRadius = 24.dp, innerRadius = 6.dp),
-                    onClick = onReplayOnboarding,
-                )
-
-                ExpressiveActionCard(
                     title = tr("Hai riscontrato un problema?", "Found a problem?"),
                     subtitle = tr("Invia a tobus.support@gmail.com o GitHub", "Send to tobus.support@gmail.com or GitHub"),
                     icon = ToBusIcons.WarningAmber,
                     trailingLabel = tr("Segnala", "Report"),
                     trailingTestTag = "report_bug_button",
-                    restingShape = expressiveGroupedShape(3, 4, outerRadius = 24.dp, innerRadius = 6.dp),
+                    restingShape = expressiveGroupedShape(2, 3, outerRadius = 24.dp, innerRadius = 6.dp),
                     onClick = onReportBug,
                 )
             }
@@ -937,54 +921,6 @@ internal fun AppBackupSupportSettingsSection(
                         text = if (isCheckingUpdate) tr("Controllo…", "Checking…") else tr("Controlla", "Check"),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isCheckingUpdate) TextSubtitle else TextPrimary,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = GlassBandBorder)
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AccentIconBadge(
-                    icon = ToBusIcons.ConfirmationNumber,
-                    accent = primaryAccent,
-                    size = 38.dp,
-                    iconSize = 19.dp,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr("Guida di benvenuto", "Welcome tour"),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary,
-                    )
-                    Text(
-                        text = tr("Rivedi il pass Torino e le scelte iniziali", "Replay the Turin pass & initial setup"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSubtitle,
-                    )
-                }
-                val replayInt = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .widthIn(min = 48.dp)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .liquidGlassSpecularPress(replayInt)
-                        .glassInteractive(replayInt, enableHoverScale = false, onClick = onReplayOnboarding)
-                        .background(GlassPillFill, RoundedCornerShape(999.dp))
-                        .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                        .border(1.dp, LiquidGlassBrushes.TrackRimBrush, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .testTag("settings_replay_onboarding_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tr("Apri", "Open"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
                     )
                 }
             }

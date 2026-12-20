@@ -1297,6 +1297,9 @@ class MaterialExpressiveStyleTest {
         assertTrue(creditsClicked)
         composeRule.onNodeWithText("GTT, MaTO, OpenStreetMap, MapLibre e font open source").assertDoesNotExist()
         composeRule.onNodeWithText("GTT, MaTO, OpenStreetMap, MapLibre & open-source fonts").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_replay_onboarding_button").assertDoesNotExist()
+        composeRule.onNodeWithText("Guida di benvenuto").assertDoesNotExist()
+        composeRule.onNodeWithText("Welcome tour").assertDoesNotExist()
     }
 
     @Test

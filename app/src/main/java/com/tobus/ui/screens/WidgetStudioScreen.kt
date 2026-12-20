@@ -225,6 +225,10 @@ fun WidgetStudioScreen(
             onDebugStateChanged = onDebugStateChanged,
             onSaveGithubRepo = onSaveGithubRepo,
             onBetaUpdatesToggled = onBetaUpdatesToggled,
+            onReplayOnboarding = {
+                showHiddenDebugDialog = false
+                onReplayOnboarding()
+            },
             onDismiss = { showHiddenDebugDialog = false },
         )
     }
@@ -388,7 +392,6 @@ fun WidgetStudioScreen(
                             onOpenArrivalAlerts = onOpenArrivalAlerts,
                             onReportBug = { showBugReportDialog = true },
                             onOpenCredits = { showCreditsDialog = true },
-                            onReplayOnboarding = onReplayOnboarding,
                             widgetShowcaseContent = null,
                         )
                     }
@@ -505,7 +508,6 @@ fun WidgetStudioScreen(
                     onOpenArrivalAlerts = onOpenArrivalAlerts,
                     onReportBug = { showBugReportDialog = true },
                     onOpenCredits = { showCreditsDialog = true },
-                    onReplayOnboarding = onReplayOnboarding,
                     itemWrapper = compactSectionWrapper,
                     widgetShowcaseContent = phoneShowcaseContent,
                 )

@@ -124,7 +124,6 @@ internal fun WidgetControlsColumn(
     onOpenHiddenDebugMenu: () -> Unit = {},
     onOpenArrivalAlerts: () -> Unit = {},
     onReportBug: () -> Unit = {},
-    onReplayOnboarding: () -> Unit = {},
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
     val settings = uiState.settings
@@ -191,7 +190,6 @@ internal fun WidgetControlsColumn(
             onImportConfigBackup = onImportConfigBackup,
             onReportBug = onReportBug,
             onOpenCredits = { showCreditsDialog = true },
-            onReplayOnboarding = onReplayOnboarding,
             widgetShowcaseContent = widgetShowcaseContent,
         )
     }
@@ -233,7 +231,6 @@ internal fun LazyListScope.widgetControlsItems(
     onOpenArrivalAlerts: () -> Unit = {},
     onReportBug: () -> Unit = {},
     onOpenCredits: () -> Unit = {},
-    onReplayOnboarding: () -> Unit = {},
     itemWrapper: (@Composable (@Composable () -> Unit) -> Unit) = { content -> content() },
     widgetShowcaseContent: (@Composable () -> Unit)? = null,
 ) {
@@ -297,7 +294,6 @@ internal fun LazyListScope.widgetControlsItems(
         onImportConfigBackup = onImportConfigBackup,
         onReportBug = onReportBug,
         onOpenCredits = onOpenCredits,
-        onReplayOnboarding = onReplayOnboarding,
         itemWrapper = itemWrapper,
         widgetShowcaseContent = widgetShowcaseContent,
     )

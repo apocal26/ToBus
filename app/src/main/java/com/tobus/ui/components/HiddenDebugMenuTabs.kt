@@ -346,6 +346,7 @@ internal fun DebugTestsTab(
     onToggleSimulatedOutage: () -> Unit,
     onToggleSimulatedCrowding: () -> Unit = {},
     onPreviewHistoricTram: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
     onResetTrackers: () -> Unit,
     onDiagnoseRouteFetch: () -> Unit,
     onRunLineNormalizationAudit: () -> Unit,
@@ -484,6 +485,15 @@ internal fun DebugTestsTab(
             enabled = !isRunningAction,
             testTag = "debug_preview_historic_tram",
             onClick = onPreviewHistoricTram,
+        )
+        DebugActionButton(
+            title = "Riapri guida di benvenuto (onboarding)",
+            subtitle = "Mostra di nuovo il pass Torino 3D e il flusso iniziale",
+            icon = ToBusIcons.ConfirmationNumber,
+            accent = cyanInk,
+            enabled = !isRunningAction,
+            testTag = "debug_replay_onboarding",
+            onClick = onReplayOnboarding,
         )
         DebugActionButton(
             title = "Azzera impronte avvisi già visti",

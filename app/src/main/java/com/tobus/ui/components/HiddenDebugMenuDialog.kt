@@ -91,6 +91,7 @@ fun HiddenDebugMenuDialog(
     onDebugStateChanged: (Boolean) -> Unit = {},
     onSaveGithubRepo: (String) -> Unit = {},
     onBetaUpdatesToggled: (Boolean) -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -390,6 +391,14 @@ fun HiddenDebugMenuDialog(
                         onPreviewHistoricTram = {
                             showHistoricPreview = true
                             recordConsoleOutput("Anteprima tram storico aperta (2800 / Linea 7).")
+                        },
+                        onReplayOnboarding = {
+                            ToBusDiagnosticsLog.record(
+                                category = DiagCategory.DEBUG,
+                                message = "Riapertura guida di benvenuto / onboarding",
+                                severity = DiagSeverity.INFO,
+                            )
+                            onReplayOnboarding()
                         },
                         onResetTrackers = {
                             GttRealtimeRepository.getInstance(context).resetHealthAndOutageTrackers()
