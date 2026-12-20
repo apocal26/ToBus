@@ -151,4 +151,52 @@ class BundledDepotsAssetTest {
         assertEquals(8, refreshed.size)
         assertTrue(httpHits.get() >= 1)
     }
+
+    @Test
+    fun bundledV5DepotsOverrideOutdatedV4DiskCacheWithBogusPolygon() = runBlocking {
+        val bundledJson = readBundledAssetText()
+        val cacheFile = File(tempFolder.root, GttDepotGeometryService.CACHE_FILE_NAME)
+        val recentMs = System.currentTimeMillis()
+        // Simulate an outdated schema v4 cache holding corrupted coordinates/polygon for Venaria
+        cacheFile.writeText(
+            """{"version":4,"fetchedAtMillis":$recentMs,"depots":[{"name":"Deposito Venaria","lat":45.9999,"lon":7.9999,"radiusMeters":500.0,"polygon":[[45.99,7.99],[45.99,8.01],[46.01,8.01],[46.01,7.99],[45.99,7.99]]}]}""",
+            Charsets.UTF_8,
+        )
+
+        val httpHits = AtomicInteger(0)
+        val client = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    httpHits.incrementAndGet()
+                    error("Unexpected network request: ${chain.request().url}")
+                },
+            )
+            .build()
+
+        val service = GttDepotGeometryService(
+            cacheFileProvider = { cacheFile },
+            httpClientProvider = { client },
+            userAgent = "ToBusTest/1.0",
+            overpassEndpoints = listOf("https://overpass.example/api/interpreter"),
+            nominatimSearchUrl = null,
+            nominatimDelayMillis = 0L,
+            bundledDepotsJsonProvider = { bundledJson },
+        )
+
+        val fastDepots = service.loadCachedDepotsFast()
+        assertEquals(8, fastDepots.size)
+        val venariaFast = fastDepots.first { it.name == "Deposito Venaria" }
+        assertTrue(venariaFast.lat in 45.10..45.13)
+        assertTrue(venariaFast.lon in 7.63..7.67)
+        assertTrue(venariaFast.polygon.all { it.lat < 45.2 && it.lon < 7.8 })
+        assertEquals(0, httpHits.get())
+
+        val fetched = service.fetchOrLoadDepots(forceRefresh = false)
+        assertEquals(8, fetched.size)
+        val venariaFetched = fetched.first { it.name == "Deposito Venaria" }
+        assertTrue(venariaFetched.lat in 45.10..45.13)
+        assertTrue(venariaFetched.lon in 7.63..7.67)
+        assertTrue(venariaFetched.polygon.all { it.lat < 45.2 && it.lon < 7.8 })
+        assertEquals(0, httpHits.get())
+    }
 }

@@ -1060,6 +1060,39 @@ class GttFleetAnalyzerTest {
         )
         assertEquals(0, GttFleetAnalyzer.resolveDirectionId(acceleratingTurnaround, patterns, previousDirectionId = 1))
     }
+
+    @Test
+    fun heritageLine7Accessibility_replacementBusAndHistoricDetailsAreConsistent() {
+        for (heritageId in listOf("201", "401", "2759", "3501")) {
+            assertEquals(
+                "Expected Line 7 heritage tram $heritageId to be NOT_ACCESSIBLE",
+                GttFleetAnalyzer.VehicleWheelchairAccess.NOT_ACCESSIBLE,
+                GttFleetAnalyzer.resolveWheelchairAccessibility("7", heritageId),
+            )
+        }
+        assertEquals(
+            GttFleetAnalyzer.VehicleWheelchairAccess.ACCESSIBLE,
+            GttFleetAnalyzer.resolveWheelchairAccessibility("4", "3410"),
+        )
+
+        try {
+            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ITALIAN)
+            val info2848It = GttFleetAnalyzer.resolveHistoricTramInfo("7", "2848")
+            assertNotNull(info2848It)
+            assertTrue(info2848It!!.detailText.split("dal 2011").size - 1 <= 1)
+
+            val standaloneIt = GttFleetAnalyzer.resolveHistoricTramInfo("15", "2847")
+            assertNotNull(standaloneIt)
+            assertTrue(standaloneIt!!.detailText.first().isUpperCase())
+
+            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.ENGLISH)
+            val standaloneEn = GttFleetAnalyzer.resolveHistoricTramInfo("15", "2847")
+            assertNotNull(standaloneEn)
+            assertTrue(standaloneEn!!.detailText.first().isUpperCase())
+        } finally {
+            com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.AUTO)
+        }
+    }
 }
 
 

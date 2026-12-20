@@ -129,7 +129,7 @@ La notifica si chiude da sola quando il bus arriva, oppure con un tocco su **Fer
 </table>
 </div>
 
-C'è anche un terzo widget, **Avvisi Preferite**, che mostra le deviazioni e i disservizi in corso sulle tue linee. Tutti si aggiornano con un tocco e usano i colori scelti nell'app.
+C'è anche un terzo widget, **Avvisi Preferite**, che mostra le deviazioni e i disservizi in corso sulle tue linee. Tutti si aggiornano con un tocco e seguono sia lo stile **Material Expressive** sia **Liquid Glass** (chiaro o scuro) usando i colori scelti nell'app.
 
 ---
 
@@ -206,7 +206,7 @@ La posizione viene usata solo quando la chiedi tu, per centrare la mappa, trovar
 
 - Dati dei trasporti e orari: **GTT S.p.A.** ([gtt.to.it](https://www.gtt.to.it), uso non commerciale), con endpoint pubblici di **5T / Muoversi a Torino (MaTO)** e [**BusOne Proxy**](https://busone.app) (uso non commerciale, fonte originale GTT). Nessuna affiliazione ufficiale.
 - Mappe: **© OpenStreetMap contributors** (licenza [ODbL](https://www.openstreetmap.org/copyright)), tile e font via [**OpenFreeMap**](https://openfreemap.org) e [**OpenMapTiles**](https://openmaptiles.org), immagini satellitari **Tiles © Esri**.
-- Librerie: **MapLibre Native Android** (BSD-2-Clause), **OkHttp**, **Kotlin**, **Coroutines** e **Jetpack Compose** (Apache-2.0), font **Outfit** (SIL OFL 1.1).
+- Librerie: **MapLibre Native Android** (BSD-2-Clause), **OkHttp**, **Kotlin**, **Coroutines** e **Jetpack Compose** (Apache-2.0), font **Outfit** e **Bricolage Grotesque** (SIL OFL 1.1).
 - Elenco completo degli endpoint: [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
 
 ### Avvertenze

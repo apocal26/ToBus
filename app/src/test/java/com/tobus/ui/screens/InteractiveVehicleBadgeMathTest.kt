@@ -544,6 +544,11 @@ class InteractiveVehicleBadgeMathTest {
             isHistoricTram = true,
         )
         assertTrue(vintageLight.roofFront.luminance() > vintageLight.flankBottom.luminance())
+        assertEquals(HistoricTramPalette.BurgundyDeep, vintageLight.pedestalContainer)
+        assertTrue(
+            "Expressive Light historic pedestal must strongly contrast with cream roof",
+            vintageLight.roofFront.luminance() - vintageLight.pedestalContainer.luminance() >= 0.45f,
+        )
 
         val vintageDepot = resolveIsoVehiclePalette(
             isExpressive = false,
@@ -573,6 +578,37 @@ class InteractiveVehicleBadgeMathTest {
             isInDepot = true,
             isHistoricTram = false,
         )
-        assertEquals(regularDepot.roofFront, vintageDepot.roofFront)
+        assertTrue(vintageDepot.roofFront != regularDepot.roofFront)
+        assertTrue(vintageDepot.roofFront.luminance() < vintageGlass.roofFront.luminance())
+
+        val vintageWarning = resolveIsoVehiclePalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = null,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.WARNING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFBBF24),
+            orangeInk = Color(0xFFFB923C),
+            redInk = Color(0xFFF87171),
+            isInDepot = false,
+            isHistoricTram = true,
+        )
+        val regularWarning = resolveIsoVehiclePalette(
+            isExpressive = false,
+            isDarkSurface = true,
+            badgeAccent = goldAccent,
+            dirColors = null,
+            colorScheme = darkScheme,
+            motionState = VehicleBadgeMotionState.WARNING,
+            showCrowdedAccent = false,
+            amberInk = Color(0xFFFBBF24),
+            orangeInk = Color(0xFFFB923C),
+            redInk = Color(0xFFF87171),
+            isInDepot = false,
+            isHistoricTram = false,
+        )
+        assertEquals(regularWarning.roofFront, vintageWarning.roofFront)
     }
 }

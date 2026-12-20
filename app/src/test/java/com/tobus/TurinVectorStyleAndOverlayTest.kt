@@ -51,7 +51,15 @@ class TurinVectorStyleAndOverlayTest {
         val curated = com.tobus.ui.components.buildCuratedTurinLandmarksFeatureCollection().features().orEmpty()
         assertTrue(curated.any { it.getStringProperty("name") == "Porta Nuova" && it.getNumberProperty("tier").toInt() == 1 })
         assertTrue(curated.any { it.getStringProperty("name") == "Porta Susa" && it.getNumberProperty("tier").toInt() == 1 })
-        assertTrue(curated.any { it.getStringProperty("name") == "Mole Antonelliana" })
+        val moleFeature = curated.first { it.getStringProperty("name") == "Mole Antonelliana" }
+        val molePt = moleFeature.geometry() as Point
+        assertEquals(45.0691, molePt.latitude(), 1e-4)
+        assertEquals(7.6932, molePt.longitude(), 1e-4)
+        assertEquals("mole", moleFeature.getStringProperty("icon"))
+        assertTrue("museo nazionale del cinema" in com.tobus.ui.components.CURATED_EXCLUDED_VECTOR_POI_NAMES)
+        assertEquals(1.25f, com.tobus.ui.components.landmarkTextRadialOffset("mole"), 1e-4f)
+        assertEquals(0.75f, com.tobus.ui.components.landmarkTextRadialOffset(null), 1e-4f)
+
         assertTrue(curated.any { it.getStringProperty("name") == "Piazza Castello" })
         assertTrue(curated.any { it.getStringProperty("name") == "Parco del Valentino" })
         assertTrue(curated.any { it.getStringProperty("name") == "Politecnico di Torino" })
