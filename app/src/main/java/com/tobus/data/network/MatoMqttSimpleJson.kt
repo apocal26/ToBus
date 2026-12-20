@@ -86,10 +86,6 @@ internal class MatoSimpleJsonParser(private val s: String) {
         return list
     }
 
-    companion object {
-        private const val MAX_DEPTH = 64
-    }
-
     private fun parseString(): String? {
         if (pos >= s.length || s[pos] != '"') return null
         pos++
@@ -151,6 +147,8 @@ internal class MatoSimpleJsonParser(private val s: String) {
     }
 
     companion object {
+        private const val MAX_DEPTH = 64
+
         fun readDouble(fields: Map<String, String>, vararg keys: String): Double? {
             for (k in keys) {
                 fields[k]?.trim()?.toDoubleOrNull()?.let { return it }

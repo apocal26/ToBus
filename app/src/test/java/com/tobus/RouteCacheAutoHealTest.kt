@@ -131,11 +131,11 @@ class RouteCacheAutoHealTest {
 
     @Test
     fun detectCachedRouteMismatch_ignoresDepotAndTerminusBuses() {
-        // Bus parked inside Deposito Nizza (Corso Bramante 68: 45.0445, 7.6651)
+        // Bus parked inside Deposito Nizza (Corso Bramante 68: 45.042111, 7.669171)
         val depotBus = testBus(
             vehicleId = "2401",
-            lat = 45.0445,
-            lon = 7.6651,
+            lat = 45.042111,
+            lon = 7.669171,
             bearing = 0f,
             speedKmh = 0f,
             directionId = 1,
