@@ -1162,7 +1162,7 @@ private fun SecretPassBackFace(
                 // 1. Top 3 lines
                 Column(
                     modifier = Modifier
-                        .weight(1.25f)
+                        .weight(1.18f)
                         .padding(end = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -1230,7 +1230,7 @@ private fun SecretPassBackFace(
                 val safeDays = daysUsed.coerceAtLeast(1)
                 Column(
                     modifier = Modifier
-                        .weight(0.88f)
+                        .weight(0.72f)
                         .padding(horizontal = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -1280,19 +1280,20 @@ private fun SecretPassBackFace(
                 // 3. Historic trams spotted
                 Column(
                     modifier = Modifier
-                        .weight(0.95f)
+                        .weight(1.18f)
                         .padding(start = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = tr("TRAM STORICI", "HISTORIC"),
+                        text = tr("TRAM STORICI", "HISTORIC TRAMS"),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.0.sp,
+                            letterSpacing = 0.85.sp,
                         ),
                         color = colors.textMuted,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(

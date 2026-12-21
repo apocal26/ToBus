@@ -139,6 +139,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     internal var lastMatoLiveAlertSyncMillis: Long = 0L
     internal var cameraFlySeq: Long = 0L
     internal var dismissedOutageStableKey: String? = null
+    private var shouldReopenOutageOnForeground: Boolean = false
     internal val mqttStreamOwner = Any()
     internal val matoPushSignals = MutableSharedFlow<Unit>(
         extraBufferCapacity = 1,
@@ -293,8 +294,17 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
      * Starts polling, freshness clock & optional GPS ONLY while app is visible (ON_START),
      * and cancels them immediately in background (ON_STOP) so battery drain is ~0%.
      */
-    fun setForegroundActive(active: Boolean) {
+    fun setForegroundActive(active: Boolean, isConfigChange: Boolean = false) {
         if (active) {
+            if (shouldReopenOutageOnForeground) {
+                shouldReopenOutageOnForeground = false
+                if (dismissedOutageStableKey != null || _uiState.value.isGttOutageDismissed) {
+                    dismissedOutageStableKey = null
+                    _uiState.update { state ->
+                        if (state.isGttOutageDismissed) state.copy(isGttOutageDismissed = false) else state
+                    }
+                }
+            }
             val currentSettings = _uiState.value.settings
             val interval = currentSettings.refreshInterval
             viewModelScope.launch(Dispatchers.IO) {
@@ -308,6 +318,9 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             startForegroundJobs()
             locationController.resumeIfEnabled()
         } else {
+            if (!isConfigChange) {
+                shouldReopenOutageOnForeground = true
+            }
             repository.stopMatoLiveStream(owner = mqttStreamOwner)
             foregroundPollingJob?.cancel()
             foregroundPollingJob = null

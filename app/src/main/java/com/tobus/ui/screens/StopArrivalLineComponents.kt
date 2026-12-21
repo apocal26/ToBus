@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -14,15 +15,18 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -37,6 +41,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,14 +56,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -66,6 +75,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -454,6 +464,115 @@ internal fun StopArrivalLineCard(
                     wasOneShotActive = isOneShotActive
                 }
 
+                val highlightAccent = if (isExpressive) colorScheme.primary else badgeAccent
+                val showStatusLabel = isOneShotActive && bellStatusText != null
+                var lastBellStatusText by remember(stop.stopId, lineCode) {
+                    mutableStateOf(bellStatusText.orEmpty())
+                }
+                if (bellStatusText != null) {
+                    lastBellStatusText = bellStatusText
+                }
+
+                val haloVisibility by animateFloatAsState(
+                    targetValue = if (highlightQuickAlertBell && !isOneShotActive && !isReducedMotion) 1f else 0f,
+                    animationSpec = if (isReducedMotion) {
+                        snap()
+                    } else if (isOneShotActive) {
+                        tween(durationMillis = 160)
+                    } else {
+                        tween(durationMillis = 220, delayMillis = 60)
+                    },
+                    label = "quick_bell_halo_visibility",
+                )
+                val ringProgressState: State<Float> = if (
+                    highlightQuickAlertBell &&
+                    !isReducedMotion &&
+                    (!isOneShotActive || haloVisibility > 0.01f)
+                ) {
+                    val infinite = rememberInfiniteTransition(label = "highlight_bell_ring")
+                    infinite.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1_800, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Restart,
+                        ),
+                        label = "highlight_bell_ring_progress",
+                    )
+                } else {
+                    remember { mutableFloatStateOf(0f) }
+                }
+
+                val pillBgColor by animateColorAsState(
+                    targetValue = when {
+                        isOneShotActive -> bellAccent.copy(alpha = 0.18f)
+                        highlightQuickAlertBell -> highlightAccent.copy(alpha = 0.18f)
+                        else -> Color.Transparent
+                    },
+                    animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
+                    label = "quick_bell_pill_bg",
+                )
+                val pillBorderColor by animateColorAsState(
+                    targetValue = when {
+                        isOneShotActive -> bellAccent.copy(alpha = if (isExpressive) 0.58f else 0.54f)
+                        highlightQuickAlertBell -> highlightAccent.copy(alpha = 0.86f)
+                        else -> Color.Transparent
+                    },
+                    animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
+                    label = "quick_bell_pill_border",
+                )
+                val pillBorderWidth by animateDpAsState(
+                    targetValue = when {
+                        isOneShotActive -> 1.dp
+                        highlightQuickAlertBell -> 1.25.dp
+                        else -> 0.dp
+                    },
+                    animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
+                    label = "quick_bell_pill_border_w",
+                )
+                val activeGlassSheenAlpha by animateFloatAsState(
+                    targetValue = if (!isExpressive && isOneShotActive) 1f else 0f,
+                    animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
+                    label = "quick_bell_glass_sheen",
+                )
+                val bellIconTint by animateColorAsState(
+                    targetValue = when {
+                        isOneShotActive -> bellAccent
+                        highlightQuickAlertBell -> highlightAccent
+                        else -> TextSubtitle.copy(alpha = 0.68f)
+                    },
+                    animationSpec = if (isReducedMotion) snap() else tween(durationMillis = 200),
+                    label = "quick_bell_icon_tint",
+                )
+                val pillPaddingStart by animateDpAsState(
+                    targetValue = if (showStatusLabel) 9.dp else 7.dp,
+                    animationSpec = if (isReducedMotion) {
+                        snap()
+                    } else {
+                        spring(dampingRatio = 0.84f, stiffness = 500f)
+                    },
+                    label = "quick_bell_pad_start",
+                )
+                val pillPaddingEnd by animateDpAsState(
+                    targetValue = if (showStatusLabel) 10.dp else 7.dp,
+                    animationSpec = if (isReducedMotion) {
+                        snap()
+                    } else {
+                        spring(dampingRatio = 0.84f, stiffness = 500f)
+                    },
+                    label = "quick_bell_pad_end",
+                )
+                val activeBellRim = remember(bellAccent) {
+                    liquidGlassTintedRimBrush(
+                        accent = bellAccent,
+                        topWhiteAlpha = 0.56f,
+                        midAccentAlpha = 0.36f,
+                        bottomAccentAlpha = 0.58f,
+                    )
+                }
+
+                // Single unified 30.dp-tall morphing capsule anchored to CenterEnd:
+                // zero height jump, zero TopStart snap, and crisp unclipped vector halo behind the pill.
                 Box(
                     modifier = Modifier
                         .widthIn(min = 48.dp)
@@ -467,134 +586,151 @@ internal fun StopArrivalLineCard(
                         .testTag("quick_alert_line_${lineCode}_button"),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
-                    AnimatedContent(
-                        targetState = isOneShotActive,
-                        transitionSpec = {
-                            if (isReducedMotion) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                (fadeIn(tween(160)) + scaleIn(initialScale = 0.90f, animationSpec = tween(180)))
-                                    .togetherWith(fadeOut(tween(110)))
-                            }
-                        },
-                        label = "quick_bell_state",
-                    ) { isBellActive ->
-                        if (isBellActive) {
-                            val activeBellRim = remember(bellAccent) {
-                                liquidGlassTintedRimBrush(
-                                    accent = bellAccent,
-                                    topWhiteAlpha = 0.56f,
-                                    midAccentAlpha = 0.36f,
-                                    bottomAccentAlpha = 0.58f,
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .background(
-                                        color = bellAccent.copy(alpha = 0.18f),
-                                        shape = RoundedCornerShape(999.dp),
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .height(30.dp)
+                            .drawBehind {
+                                val cornerR = size.height * 0.5f
+                                val cornerRadius = CornerRadius(cornerR, cornerR)
+
+                                // Unclipped vector ripple ring centered on the stationary right circle
+                                if (haloVisibility > 0.01f && !isReducedMotion) {
+                                    val p = ringProgressState.value
+                                    val haloCenter = Offset(size.width - cornerR, cornerR)
+                                    val ringRadius = cornerR + p * 5.dp.toPx()
+                                    val fadeIn = (p / 0.18f).coerceIn(0f, 1f)
+                                    val fadeOut = (1f - ((p - 0.18f) / 0.82f).coerceIn(0f, 1f))
+                                    val ringAlpha = fadeIn * fadeOut * fadeOut * 0.72f * haloVisibility
+                                    if (ringAlpha > 0.005f) {
+                                        val strokePx = (1.45f - p * 0.5f).dp.toPx()
+                                        drawCircle(
+                                            color = highlightAccent.copy(alpha = ringAlpha),
+                                            radius = ringRadius,
+                                            center = haloCenter,
+                                            style = Stroke(width = strokePx),
+                                        )
+                                    }
+                                }
+
+                                // Unified capsule fill
+                                if (pillBgColor.alpha > 0.005f) {
+                                    drawRoundRect(
+                                        color = pillBgColor,
+                                        cornerRadius = cornerRadius,
                                     )
-                                    .then(
-                                        if (isExpressive) {
-                                            Modifier.border(
-                                                width = 1.dp,
-                                                color = bellAccent.copy(alpha = 0.58f),
-                                                shape = RoundedCornerShape(999.dp),
+                                }
+                                // Liquid Glass top specular sheen (fades smoothly with active state)
+                                if (activeGlassSheenAlpha > 0.005f) {
+                                    drawRoundRect(
+                                        brush = LiquidGlassBrushes.PillSpecularSheenBrush,
+                                        alpha = activeGlassSheenAlpha,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                }
+                                // Crisp inset border (blends tinted glass rim cleanly in Liquid Glass mode)
+                                val borderPx = pillBorderWidth.toPx()
+                                if (borderPx > 0.1f && pillBorderColor.alpha > 0.005f) {
+                                    val half = borderPx * 0.5f
+                                    val insetCorner = (cornerR - half).coerceAtLeast(0f)
+                                    val insetSize = Size(
+                                        width = (size.width - borderPx).coerceAtLeast(0f),
+                                        height = (size.height - borderPx).coerceAtLeast(0f),
+                                    )
+                                    if (activeGlassSheenAlpha > 0.005f) {
+                                        if (activeGlassSheenAlpha < 0.995f) {
+                                            drawRoundRect(
+                                                color = pillBorderColor,
+                                                topLeft = Offset(half, half),
+                                                size = insetSize,
+                                                cornerRadius = CornerRadius(insetCorner, insetCorner),
+                                                alpha = 1f - activeGlassSheenAlpha,
+                                                style = Stroke(width = borderPx),
                                             )
-                                        } else {
-                                            Modifier
-                                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, RoundedCornerShape(999.dp))
-                                                .border(
-                                                    width = 1.dp,
-                                                    brush = activeBellRim,
-                                                    shape = RoundedCornerShape(999.dp),
-                                                )
-                                        },
-                                    )
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = ToBusIcons.NotificationsActive,
-                                    contentDescription = bellContentDescription,
-                                    tint = bellAccent,
-                                    modifier = Modifier
-                                        .size(15.dp)
-                                        .graphicsLayer {
-                                            val s = bellIconBounceScale.value
-                                            scaleX = s
-                                            scaleY = s
-                                            rotationZ = bellIconRingDeg.value
-                                            transformOrigin = TransformOrigin(0.5f, 0.15f)
-                                        },
-                                )
-                                if (bellStatusText != null) {
-                                    Text(
-                                        text = bellStatusText,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = bellAccent,
-                                        maxLines = 1,
-                                    )
+                                        }
+                                        drawRoundRect(
+                                            brush = activeBellRim,
+                                            topLeft = Offset(half, half),
+                                            size = insetSize,
+                                            cornerRadius = CornerRadius(insetCorner, insetCorner),
+                                            alpha = activeGlassSheenAlpha,
+                                            style = Stroke(width = borderPx),
+                                        )
+                                    } else {
+                                        drawRoundRect(
+                                            color = pillBorderColor,
+                                            topLeft = Offset(half, half),
+                                            size = insetSize,
+                                            cornerRadius = CornerRadius(insetCorner, insetCorner),
+                                            style = Stroke(width = borderPx),
+                                        )
+                                    }
                                 }
                             }
-                        } else if (highlightQuickAlertBell) {
-                            val highlightAccent = if (isExpressive) colorScheme.primary else badgeAccent
-                            Box(
-                                modifier = Modifier.size(38.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (!isReducedMotion) {
-                                    val infinite = rememberInfiniteTransition(label = "highlight_bell_ring")
-                                    val ringProgressState = infinite.animateFloat(
-                                        initialValue = 0f,
-                                        targetValue = 1f,
-                                        animationSpec = infiniteRepeatable(
-                                            animation = tween(durationMillis = 1_450, easing = FastOutSlowInEasing),
-                                            repeatMode = RepeatMode.Restart,
-                                        ),
-                                        label = "highlight_bell_ring_progress",
+                            .padding(start = pillPaddingStart, end = pillPaddingEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (isOneShotActive) {
+                                ToBusIcons.NotificationsActive
+                            } else {
+                                ToBusIcons.NotificationsNone
+                            },
+                            contentDescription = bellContentDescription,
+                            tint = bellIconTint,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer {
+                                    val s = if (isOneShotActive) bellIconBounceScale.value else 1f
+                                    scaleX = s
+                                    scaleY = s
+                                    rotationZ = if (isOneShotActive) {
+                                        bellIconRingDeg.value
+                                    } else if (haloVisibility > 0.01f && !isReducedMotion) {
+                                        val p = ringProgressState.value
+                                        val swingDeg = when {
+                                            p < 0.08f -> (p / 0.08f) * 9f
+                                            p < 0.16f -> 9f - ((p - 0.08f) / 0.08f) * 16f
+                                            p < 0.24f -> -7f + ((p - 0.16f) / 0.08f) * 10f
+                                            p < 0.31f -> 3f - ((p - 0.24f) / 0.07f) * 3f
+                                            else -> 0f
+                                        }
+                                        swingDeg * haloVisibility
+                                    } else {
+                                        0f
+                                    }
+                                    transformOrigin = TransformOrigin(0.5f, 0.14f)
+                                },
+                        )
+                        AnimatedVisibility(
+                            visible = showStatusLabel,
+                            enter = if (isReducedMotion) {
+                                EnterTransition.None
+                            } else {
+                                fadeIn(tween(durationMillis = 150, delayMillis = 45)) +
+                                    expandHorizontally(
+                                        animationSpec = spring(dampingRatio = 0.84f, stiffness = 500f),
+                                        expandFrom = Alignment.Start,
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .graphicsLayer {
-                                                val ringProgress = ringProgressState.value
-                                                val s = 0.86f + ringProgress * 0.42f
-                                                scaleX = s
-                                                scaleY = s
-                                                alpha = (1f - ringProgress) * 0.65f
-                                            }
-                                            .border(1.75.dp, highlightAccent, CircleShape),
+                            },
+                            exit = if (isReducedMotion) {
+                                ExitTransition.None
+                            } else {
+                                fadeOut(tween(durationMillis = 95)) +
+                                    shrinkHorizontally(
+                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 540f),
+                                        shrinkTowards = Alignment.Start,
                                     )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .background(highlightAccent.copy(alpha = 0.22f), CircleShape)
-                                        .border(1.5.dp, highlightAccent, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = ToBusIcons.NotificationsNone,
-                                        contentDescription = bellContentDescription,
-                                        tint = highlightAccent,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier.padding(end = 6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = ToBusIcons.NotificationsNone,
-                                    contentDescription = bellContentDescription,
-                                    tint = TextSubtitle.copy(alpha = 0.68f),
-                                    modifier = Modifier.size(17.dp),
-                                )
-                            }
+                            },
+                        ) {
+                            Text(
+                                text = lastBellStatusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = bellAccent,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
                         }
                     }
                 }

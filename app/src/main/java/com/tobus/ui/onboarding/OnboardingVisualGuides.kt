@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -282,22 +283,74 @@ internal suspend fun warmOnboardingMapPreviewCache(
     }
 }
 
+private fun projectOnboardingPreviewPoint(
+    lat: Double,
+    lon: Double,
+    canvasWidth: Float,
+    canvasHeight: Float,
+    bitmapWidth: Float,
+    bitmapHeight: Float,
+): Offset {
+    val camera = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_CAMERA
+    val safeBmpW = bitmapWidth.coerceAtLeast(1f)
+    val safeBmpH = bitmapHeight.coerceAtLeast(1f)
+    val (bx, by) = WebMercator.latLonToScreenOffset(lat, lon, camera, safeBmpW, safeBmpH)
+    // Apply exact ContentScale.Crop math so route vectors stay locked to the raster map tiles
+    val scale = maxOf(canvasWidth / safeBmpW, canvasHeight / safeBmpH)
+    val offsetX = (canvasWidth - safeBmpW * scale) * 0.5f
+    val offsetY = (canvasHeight - safeBmpH * scale) * 0.5f
+    return Offset(offsetX + bx * scale, offsetY + by * scale)
+}
+
 private fun DrawScope.drawOnboardingPreviewRoutePath(
     points: List<GeoPoint>,
     lineColor: Color,
     isMapDark: Boolean,
+    bitmapWidth: Float,
+    bitmapHeight: Float,
 ) {
     if (points.size < 2) return
-    val camera = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_CAMERA
-    val path = Path()
-    points.forEachIndexed { idx, gp ->
-        val (sx, sy) = WebMercator.latLonToScreenOffset(gp.lat, gp.lon, camera, size.width, size.height)
-        if (idx == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
+    val screenPts = points.map { gp ->
+        projectOnboardingPreviewPoint(
+            lat = gp.lat,
+            lon = gp.lon,
+            canvasWidth = size.width,
+            canvasHeight = size.height,
+            bitmapWidth = bitmapWidth,
+            bitmapHeight = bitmapHeight,
+        )
     }
-    val glowStroke = Stroke(width = 11.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val casingStroke = Stroke(width = 6.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val mainStroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    drawPath(path, color = lineColor.copy(alpha = if (isMapDark) 0.24f else 0.14f), style = glowStroke)
+    val cornerRadiusPx = 12.dp.toPx()
+    val path = Path().apply {
+        moveTo(screenPts[0].x, screenPts[0].y)
+        for (i in 1 until screenPts.lastIndex) {
+            val prev = screenPts[i - 1]
+            val curr = screenPts[i]
+            val next = screenPts[i + 1]
+            val v1x = curr.x - prev.x
+            val v1y = curr.y - prev.y
+            val v2x = next.x - curr.x
+            val v2y = next.y - curr.y
+            val len1 = kotlin.math.hypot(v1x, v1y)
+            val len2 = kotlin.math.hypot(v2x, v2y)
+            if (len1 > 1f && len2 > 1f) {
+                val r = minOf(cornerRadiusPx, len1 * 0.42f, len2 * 0.42f)
+                val sx = curr.x - (v1x / len1) * r
+                val sy = curr.y - (v1y / len1) * r
+                val ex = curr.x + (v2x / len2) * r
+                val ey = curr.y + (v2y / len2) * r
+                lineTo(sx, sy)
+                quadraticTo(curr.x, curr.y, ex, ey)
+            } else {
+                lineTo(curr.x, curr.y)
+            }
+        }
+        lineTo(screenPts.last().x, screenPts.last().y)
+    }
+    val glowStroke = Stroke(width = 7.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val casingStroke = Stroke(width = 4.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val mainStroke = Stroke(width = 2.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawPath(path, color = lineColor.copy(alpha = if (isMapDark) 0.22f else 0.14f), style = glowStroke)
     drawPath(path, color = if (isMapDark) Color(0xD914161F) else Color(0xE6FFFFFF), style = casingStroke)
     drawPath(path, color = lineColor, style = mainStroke)
 }
@@ -308,12 +361,21 @@ private fun DrawScope.drawOnboardingPreviewMarker(
     bearingDeg: Float,
     fillColor: Color,
     isMapDark: Boolean,
+    bitmapWidth: Float,
+    bitmapHeight: Float,
 ) {
-    val camera = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_CAMERA
-    val (sx, sy) = WebMercator.latLonToScreenOffset(lat, lon, camera, size.width, size.height)
-    val center = Offset(sx, sy)
-    val radius = 7.4.dp.toPx()
-    val ringRadius = radius + 2.0.dp.toPx()
+    val center = projectOnboardingPreviewPoint(
+        lat = lat,
+        lon = lon,
+        canvasWidth = size.width,
+        canvasHeight = size.height,
+        bitmapWidth = bitmapWidth,
+        bitmapHeight = bitmapHeight,
+    )
+    val sx = center.x
+    val sy = center.y
+    val radius = 6.6.dp.toPx()
+    val ringRadius = radius + 1.8.dp.toPx()
     val haloRadius = radius * 1.95f
 
     drawCircle(
@@ -415,8 +477,12 @@ internal fun OnboardingRealMapPreviewCard(
             .border(1.dp, borderCol, cardShape)
             .testTag("onboarding_map_preview_card"),
     ) {
-        val widthPx = with(density) { maxWidth.toPx().toInt() }.coerceIn(360, 960)
-        val heightPx = with(density) { maxHeight.toPx().toInt() }.coerceIn(220, 640)
+        val rawWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(360f)
+        val rawHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(220f)
+        // Preserve exact card aspect ratio when clamping resolution so tiles never crop unexpectedly
+        val downscale = minOf(1f, 1152f / rawWidthPx, 680f / rawHeightPx)
+        val widthPx = (rawWidthPx * downscale).toInt().coerceIn(360, 1152)
+        val heightPx = (rawHeightPx * downscale).toInt().coerceIn(220, 680)
         val widthBucket = bucketDimension(widthPx)
         val heightBucket = bucketDimension(heightPx)
         val activeKey = OnboardingMapPreviewKey(
@@ -514,32 +580,43 @@ internal fun OnboardingRealMapPreviewCard(
             }
         }
 
-        // Instant live route & bus marker overlay (zero bitmap re-render, zero flicker on palette change)
+        // Instant live route & bus marker overlay (zero bitmap re-render, locked to actual bitmap crop)
         val isMapDark = mapStyle.isDark
+        val refBitmap = activeBitmap ?: lastReadyBitmap?.takeIf { !it.isRecycled }
+        val overlayBmpW = (refBitmap?.width ?: widthPx).toFloat()
+        val overlayBmpH = (refBitmap?.height ?: heightPx).toFloat()
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawOnboardingPreviewRoutePath(
                 points = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_SECONDARY_AXIS,
                 lineColor = secondaryRouteColor,
                 isMapDark = isMapDark,
+                bitmapWidth = overlayBmpW,
+                bitmapHeight = overlayBmpH,
             )
             drawOnboardingPreviewRoutePath(
                 points = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_PRIMARY_AXIS,
                 lineColor = primaryRouteColor,
                 isMapDark = isMapDark,
+                bitmapWidth = overlayBmpW,
+                bitmapHeight = overlayBmpH,
             )
             drawOnboardingPreviewMarker(
-                lat = 45.0689,
-                lon = 7.6891,
-                bearingDeg = 128f,
+                lat = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_PRIMARY_MARKER_POS.lat,
+                lon = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_PRIMARY_MARKER_POS.lon,
+                bearingDeg = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_PRIMARY_MARKER_BEARING,
                 fillColor = primaryRouteColor,
                 isMapDark = isMapDark,
+                bitmapWidth = overlayBmpW,
+                bitmapHeight = overlayBmpH,
             )
             drawOnboardingPreviewMarker(
-                lat = 45.0644,
-                lon = 7.6747,
-                bearingDeg = 122f,
+                lat = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_SECONDARY_MARKER_POS.lat,
+                lon = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_SECONDARY_MARKER_POS.lon,
+                bearingDeg = TransitMapBitmapRenderer.ONBOARDING_PREVIEW_SECONDARY_MARKER_BEARING,
                 fillColor = secondaryRouteColor,
                 isMapDark = isMapDark,
+                bitmapWidth = overlayBmpW,
+                bitmapHeight = overlayBmpH,
             )
         }
 
@@ -1376,14 +1453,14 @@ internal fun OnboardingLiveAlertsStepContent(
             )
         }
 
-        // ── UNIFIED OPTIONAL PERMISSIONS CARD (NOTIFICATIONS + LOCATION) ──
-        val allNotifReady = notificationsGranted && (!needsExactAlarm || exactAlarmsGranted)
+        // ── UNIFIED OPTIONAL PERMISSIONS CARD (NOTIFICATIONS + EXACT ALARMS + LOCATION) ──
+        val allPermissionsReady = notificationsGranted && (!needsExactAlarm || exactAlarmsGranted) && locationGranted
         val groupBorder = when {
-            allNotifReady && locationGranted -> liveEmerald.copy(alpha = 0.65f)
+            allPermissionsReady -> liveEmerald.copy(alpha = 0.65f)
             isExpressive -> colorScheme.outlineVariant.copy(alpha = 0.55f)
             else -> GlassCardBorder
         }
-        val groupBg = if (allNotifReady && locationGranted) {
+        val groupBg = if (allPermissionsReady) {
             liveEmerald.copy(alpha = if (isExpressive) 0.14f else 0.12f)
         } else {
             cardBg
@@ -1404,155 +1481,95 @@ internal fun OnboardingLiveAlertsStepContent(
                 .border(1.dp, groupBorder, cardShape)
                 .testTag("onboarding_alert_permission_card"),
         ) {
-            // Row 1: Notifications / Exact Alarms
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(
-                            color = (if (allNotifReady) liveEmerald else secondaryAccent).copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(10.dp),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = when {
-                            allNotifReady -> Icons.Rounded.Check
-                            !notificationsGranted -> ToBusIcons.NotificationsActive
-                            else -> ToBusIcons.Schedule
-                        },
-                        contentDescription = null,
-                        tint = if (allNotifReady) liveEmerald else secondaryAccent,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = when {
-                            allNotifReady -> tr("Notifiche attive", "Notifications ready")
-                            !notificationsGranted -> tr("Notifiche sul telefono", "Phone notifications")
-                            else -> tr("Permesso orari esatti", "Exact timing permission")
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = when {
-                            allNotifReady -> tr("Avvisi live e orari esatti pronti", "Live & exact-minute alerts ready")
-                            !notificationsGranted -> tr("Ti avvisa quando il bus sta arrivando", "Notifies you as your bus approaches")
-                            else -> tr("Avvia le routine al minuto esatto", "Triggers routines on the exact minute")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSubtitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (allNotifReady) {
-                    Row(
-                        modifier = Modifier
-                            .background(liveEmerald.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = liveEmerald,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = tr("Attivo", "Ready"),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = liveEmerald,
-                        )
-                    }
+            // Row 1: Phone notifications
+            OnboardingPermissionRow(
+                icon = ToBusIcons.NotificationsActive,
+                accent = secondaryAccent,
+                granted = notificationsGranted,
+                title = if (notificationsGranted) {
+                    tr("Notifiche attive", "Notifications ready")
                 } else {
-                    val actionInteraction = remember { MutableInteractionSource() }
-                    val actionTag = if (!notificationsGranted) {
-                        "onboarding_request_notif_button"
-                    } else {
-                        "onboarding_request_exact_alarm_button"
-                    }
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics(mergeDescendants = true) { role = Role.Button }
-                            .glassInteractive(actionInteraction, enableHoverScale = false, hapticKind = null) {
-                                haptics.playPaletteSpark()
-                                if (!notificationsGranted) {
-                                    val hasRuntimePerm = !needsNotifRuntime ||
-                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                                        PackageManager.PERMISSION_GRANTED
-                                    val activity = context.findActivity()
-                                    val permanentlyDenied = needsNotifRuntime &&
-                                        requestedNotifOnce &&
-                                        activity != null &&
-                                        !ActivityCompat.shouldShowRequestPermissionRationale(
-                                            activity,
-                                            Manifest.permission.POST_NOTIFICATIONS,
-                                        )
-                                    if (hasRuntimePerm || permanentlyDenied) {
-                                        val openedNotifSettings = runCatching {
-                                            context.startActivity(
-                                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                                },
-                                            )
-                                        }.isSuccess
-                                        if (!openedNotifSettings) {
-                                            runCatching {
-                                                context.startActivity(
-                                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                        data = Uri.fromParts("package", context.packageName, null)
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        requestedNotifOnce = true
-                                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    }
-                                } else {
-                                    runCatching {
-                                        context.startActivity(
-                                            StopArrivalLiveNotifier.buildExactAlarmSettingsIntent(context),
-                                        )
-                                    }
-                                }
-                            }
-                            .testTag(actionTag),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    color = if (isExpressive) colorScheme.primary else primaryAccent,
-                                    shape = RoundedCornerShape(999.dp),
+                    tr("Notifiche sul telefono", "Phone notifications")
+                },
+                subtitle = tr("Ti avvisa quando il bus sta arrivando", "Notifies you as your bus approaches"),
+                readyLabel = tr("Attivo", "Ready"),
+                actionTag = "onboarding_request_notif_button",
+                isExpressive = isExpressive,
+                liveEmerald = liveEmerald,
+                primaryAccent = primaryAccent,
+                onActionClick = {
+                    haptics.playPaletteSpark()
+                    val hasRuntimePerm = !needsNotifRuntime ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                        PackageManager.PERMISSION_GRANTED
+                    val activity = context.findActivity()
+                    val permanentlyDenied = needsNotifRuntime &&
+                        requestedNotifOnce &&
+                        activity != null &&
+                        !ActivityCompat.shouldShowRequestPermissionRationale(
+                            activity,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        )
+                    if (hasRuntimePerm || permanentlyDenied) {
+                        val openedNotifSettings = runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                },
+                            )
+                        }.isSuccess
+                        if (!openedNotifSettings) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.fromParts("package", context.packageName, null)
+                                    },
                                 )
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = tr("Consenti", "Allow"),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = ToBusThemeTokens.onPrimaryAccent,
+                            }
+                        }
+                    } else {
+                        requestedNotifOnce = true
+                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+            )
+
+            if (needsExactAlarm) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 13.dp),
+                    thickness = 0.8.dp,
+                    color = dividerColor,
+                )
+
+                // Row 2: Alarms & reminders (exact timing on Android 12+)
+                OnboardingPermissionRow(
+                    icon = ToBusIcons.Schedule,
+                    accent = ToBusThemeTokens.orangeInk,
+                    granted = exactAlarmsGranted,
+                    title = if (exactAlarmsGranted) {
+                        tr("Sveglie e orari attivi", "Alarms & reminders ready")
+                    } else {
+                        tr("Sveglie e promemoria", "Alarms & reminders")
+                    },
+                    subtitle = tr(
+                        "Avvia gli avvisi al minuto esatto",
+                        "Triggers alerts on the exact minute",
+                    ),
+                    readyLabel = tr("Attivo", "Ready"),
+                    actionTag = "onboarding_request_exact_alarm_button",
+                    isExpressive = isExpressive,
+                    liveEmerald = liveEmerald,
+                    primaryAccent = primaryAccent,
+                    onActionClick = {
+                        haptics.playPaletteSpark()
+                        runCatching {
+                            context.startActivity(
+                                StopArrivalLiveNotifier.buildExactAlarmSettingsIntent(context),
                             )
                         }
-                    }
-                }
+                    },
+                    modifier = Modifier.testTag("onboarding_exact_alarm_permission_row"),
+                )
             }
 
             HorizontalDivider(
@@ -1561,135 +1578,58 @@ internal fun OnboardingLiveAlertsStepContent(
                 color = dividerColor,
             )
 
-            // Row 2: Location GPS
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 12.dp)
-                    .testTag("onboarding_location_permission_card"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(
-                            color = (if (locationGranted) liveEmerald else primaryAccent).copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(10.dp),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (locationGranted) Icons.Rounded.Check else ToBusIcons.MyLocation,
-                        contentDescription = null,
-                        tint = if (locationGranted) liveEmerald else primaryAccent,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = if (locationGranted) {
-                            tr("Posizione attiva", "Location ready")
-                        } else {
-                            tr("Posizione GPS", "GPS location")
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = tr(
-                            "Fermate vicine e distanza reale dei mezzi",
-                            "Nearby stops and live bus distances",
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSubtitle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                if (locationGranted) {
-                    Row(
-                        modifier = Modifier
-                            .background(liveEmerald.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = liveEmerald,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = tr("Attiva", "Ready"),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = liveEmerald,
-                        )
-                    }
+            // Row 3: Location GPS
+            OnboardingPermissionRow(
+                icon = ToBusIcons.MyLocation,
+                accent = primaryAccent,
+                granted = locationGranted,
+                title = if (locationGranted) {
+                    tr("Posizione attiva", "Location ready")
                 } else {
-                    val locInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics(mergeDescendants = true) { role = Role.Button }
-                            .glassInteractive(locInteraction, enableHoverScale = false, hapticKind = null) {
-                                haptics.playPaletteSpark()
-                                val activity = context.findActivity()
-                                val permanentlyDenied = requestedLocationOnce &&
-                                    activity != null &&
-                                    !ActivityCompat.shouldShowRequestPermissionRationale(
-                                        activity,
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                    ) &&
-                                    !ActivityCompat.shouldShowRequestPermissionRationale(
-                                        activity,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                                    )
-                                if (permanentlyDenied) {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                data = Uri.fromParts("package", context.packageName, null)
-                                            },
-                                        )
-                                    }
-                                } else {
-                                    requestedLocationOnce = true
-                                    locationLauncher.launch(
-                                        arrayOf(
-                                            Manifest.permission.ACCESS_FINE_LOCATION,
-                                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                                        ),
-                                    )
-                                }
-                            }
-                            .testTag("onboarding_request_location_button"),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    color = if (isExpressive) colorScheme.primary else primaryAccent,
-                                    shape = RoundedCornerShape(999.dp),
-                                )
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = tr("Consenti", "Allow"),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = ToBusThemeTokens.onPrimaryAccent,
+                    tr("Posizione GPS", "GPS location")
+                },
+                subtitle = tr(
+                    "Fermate vicine e distanza reale dei mezzi",
+                    "Nearby stops and live bus distances",
+                ),
+                readyLabel = tr("Attiva", "Ready"),
+                actionTag = "onboarding_request_location_button",
+                isExpressive = isExpressive,
+                liveEmerald = liveEmerald,
+                primaryAccent = primaryAccent,
+                onActionClick = {
+                    haptics.playPaletteSpark()
+                    val activity = context.findActivity()
+                    val permanentlyDenied = requestedLocationOnce &&
+                        activity != null &&
+                        !ActivityCompat.shouldShowRequestPermissionRationale(
+                            activity,
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                        ) &&
+                        !ActivityCompat.shouldShowRequestPermissionRationale(
+                            activity,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        )
+                    if (permanentlyDenied) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                },
                             )
                         }
+                    } else {
+                        requestedLocationOnce = true
+                        locationLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                            ),
+                        )
                     }
-                }
-            }
+                },
+                modifier = Modifier.testTag("onboarding_location_permission_card"),
+            )
         }
 
         // Quiet informational tip row (replaces divider + bulky fake-button breadcrumb card)
@@ -1729,6 +1669,123 @@ internal fun OnboardingLiveAlertsStepContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,
             )
+        }
+    }
+}
+
+@Composable
+private fun OnboardingPermissionRow(
+    icon: ImageVector,
+    accent: Color,
+    granted: Boolean,
+    title: String,
+    subtitle: String,
+    readyLabel: String,
+    actionTag: String,
+    isExpressive: Boolean,
+    liveEmerald: Color,
+    primaryAccent: Color,
+    onActionClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val isReducedMotion = LocalToBusReducedMotion.current
+    val badgeTint by animateColorAsState(
+        targetValue = if (granted) liveEmerald else accent,
+        animationSpec = if (isReducedMotion) snap() else tween(220),
+        label = "perm_row_tint_$actionTag",
+    )
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 13.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .background(
+                    color = badgeTint.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(10.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (granted) Icons.Rounded.Check else icon,
+                contentDescription = null,
+                tint = badgeTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSubtitle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (granted) {
+            Row(
+                modifier = Modifier
+                    .background(liveEmerald.copy(alpha = 0.18f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = liveEmerald,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = readyLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = liveEmerald,
+                )
+            }
+        } else {
+            val actionInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics(mergeDescendants = true) { role = Role.Button }
+                    .glassInteractive(actionInteraction, enableHoverScale = false, hapticKind = null) {
+                        onActionClick()
+                    }
+                    .testTag(actionTag),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = if (isExpressive) colorScheme.primary else primaryAccent,
+                            shape = RoundedCornerShape(999.dp),
+                        )
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = tr("Consenti", "Allow"),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = ToBusThemeTokens.onPrimaryAccent,
+                    )
+                }
+            }
         }
     }
 }

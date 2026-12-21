@@ -471,8 +471,8 @@ internal class GttServiceOutageDetector(
                             "Partial bus positions",
                         ),
                         detail = tr(
-                            "Non è un problema dell'app: i dati GTT delle posizioni sono momentaneamente incompleti e di solito tornano normali in pochi minuti. Gli orari alle fermate funzionano regolarmente e alcuni bus restano visibili tramite MaTO, ma non tutti — qualche mezzo potrebbe mancare dalla mappa.",
-                            "This isn't an app issue: GTT live position data is temporarily incomplete and usually recovers within a few minutes. Stop arrival times still work normally and some buses remain visible via MaTO, but not all — some vehicles may be missing from the map.",
+                            "I dati GPS di GTT sono momentaneamente incompleti: alcuni bus potrebbero mancare dalla mappa, mentre gli orari alle fermate funzionano regolarmente.",
+                            "GTT live GPS data is temporarily incomplete: some buses may be missing from the map, while stop arrival times still work normally.",
                         ),
                         detectedAtMillis = firstOfficialEmptyPollMillis,
                         isSimulated = false,

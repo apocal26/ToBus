@@ -296,27 +296,37 @@ object TransitMapBitmapRenderer {
     )
 
     internal val ONBOARDING_PREVIEW_PRIMARY_AXIS = listOf(
-        GeoPoint(45.0627, 7.6791),
-        GeoPoint(45.0655, 7.6809),
-        GeoPoint(45.0680, 7.6825),
-        GeoPoint(45.0706, 7.6844),
-        GeoPoint(45.0710, 7.6857),
-        GeoPoint(45.0701, 7.6873),
-        GeoPoint(45.0678, 7.6908),
-        GeoPoint(45.0652, 7.6952),
+        GeoPoint(45.0758, 7.6656), // Corso Francia / Piazza Statuto direction (off-screen NW)
+        GeoPoint(45.0744, 7.6683), // Piazza XVIII Dicembre
+        GeoPoint(45.0717, 7.6742), // Via Cernaia
+        GeoPoint(45.0703, 7.6779), // Piazza Solferino / Corso Siccardi
+        GeoPoint(45.0703, 7.6796), // Via Pietro Micca
+        GeoPoint(45.0710, 7.6852), // Piazza Castello
+        GeoPoint(45.0702, 7.6870), // Via Po start
+        GeoPoint(45.0667, 7.6924), // Via Po mid
+        GeoPoint(45.0648, 7.6955), // Piazza Vittorio Veneto
+        GeoPoint(45.0634, 7.6975), // Ponte Vittorio Emanuele I
+        GeoPoint(45.0604, 7.7023), // Gran Madre direction (off-screen SE)
     )
 
     internal val ONBOARDING_PREVIEW_SECONDARY_AXIS = listOf(
-        GeoPoint(45.0660, 7.6708),
-        GeoPoint(45.0642, 7.6752),
-        GeoPoint(45.0627, 7.6791),
-        GeoPoint(45.0605, 7.6844),
-        GeoPoint(45.0585, 7.6894),
+        GeoPoint(45.0725, 7.6522), // Corso Vittorio Emanuele II west (off-screen)
+        GeoPoint(45.0680, 7.6646), // Corso Vinzaglio
+        GeoPoint(45.0656, 7.6712), // Corso Re Umberto
+        GeoPoint(45.0627, 7.6791), // Porta Nuova / Piazza Carlo Felice
+        GeoPoint(45.0580, 7.6920), // Ponte Umberto I
+        GeoPoint(45.0528, 7.7064), // Corso Moncalieri direction (off-screen SE)
     )
+
+    internal val ONBOARDING_PREVIEW_PRIMARY_MARKER_POS = GeoPoint(45.0680, 7.6904)
+    internal const val ONBOARDING_PREVIEW_PRIMARY_MARKER_BEARING = 132.1f
+
+    internal val ONBOARDING_PREVIEW_SECONDARY_MARKER_POS = GeoPoint(45.0642, 7.6750)
+    internal const val ONBOARDING_PREVIEW_SECONDARY_MARKER_BEARING = 117.5f
 
     /**
      * Renders a crisp, real-tile Turin city-center map preview (Porta Nuova · Piazza Castello · Via Po)
-     * in the requested [mapStyle] with a real central transit axis colored by [routePalette] and
+     * in the requested [mapStyle] with two real central transit corridors colored by [routePalette] and
      * two directional bus markers. Used in onboarding so users preview genuine ToBus map themes.
      */
     suspend fun renderOnboardingMapPreview(
@@ -328,15 +338,15 @@ object TransitMapBitmapRenderer {
         routePalette: RouteColorPalette,
         includeRouteOverlays: Boolean = true,
     ): Bitmap {
-        val safeW = widthPx.coerceIn(320, 1080)
-        val safeH = heightPx.coerceIn(220, 720)
+        val safeW = widthPx.coerceIn(320, 1280)
+        val safeH = heightPx.coerceIn(220, 760)
         val scale = density.coerceIn(1.5f, 3.0f)
         val camera = ONBOARDING_PREVIEW_CAMERA
 
         val previewPatterns = listOf(
             RoutePattern(
                 id = "onboarding_axis_primary",
-                name = "Via Roma - Via Po",
+                name = "Via Cernaia - Piazza Castello - Via Po",
                 directionId = 0,
                 segments = listOf(ONBOARDING_PREVIEW_PRIMARY_AXIS),
             ),
@@ -391,9 +401,9 @@ object TransitMapBitmapRenderer {
             widthPx = safeW,
             heightPx = safeH,
             camera = camera,
-            lat = 45.0689,
-            lon = 7.6891,
-            bearingDeg = 128f,
+            lat = ONBOARDING_PREVIEW_PRIMARY_MARKER_POS.lat,
+            lon = ONBOARDING_PREVIEW_PRIMARY_MARKER_POS.lon,
+            bearingDeg = ONBOARDING_PREVIEW_PRIMARY_MARKER_BEARING,
             accentArgb = routePalette.primaryArgb,
             onAccentArgb = 0xFF0B0F17.toInt(),
             isMapDark = mapStyle.isDark,
@@ -404,9 +414,9 @@ object TransitMapBitmapRenderer {
             widthPx = safeW,
             heightPx = safeH,
             camera = camera,
-            lat = 45.0644,
-            lon = 7.6747,
-            bearingDeg = 122f,
+            lat = ONBOARDING_PREVIEW_SECONDARY_MARKER_POS.lat,
+            lon = ONBOARDING_PREVIEW_SECONDARY_MARKER_POS.lon,
+            bearingDeg = ONBOARDING_PREVIEW_SECONDARY_MARKER_BEARING,
             accentArgb = routePalette.secondaryArgb,
             onAccentArgb = 0xFF0B0F17.toInt(),
             isMapDark = mapStyle.isDark,

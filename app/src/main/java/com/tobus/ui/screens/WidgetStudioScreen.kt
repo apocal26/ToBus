@@ -359,11 +359,9 @@ fun WidgetStudioScreen(
     }
 
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(start = leftRailClearance),
+        modifier = modifier.fillMaxSize(),
     ) {
-        val isWideScreen = maxWidth >= 680.dp && maxHeight >= 480.dp
+        val isWideScreen = (maxWidth - leftRailClearance) >= 680.dp && maxHeight >= 480.dp
         val density = LocalDensity.current
         val view = LocalView.current
         val pullScope = rememberCoroutineScope()
@@ -653,7 +651,7 @@ fun WidgetStudioScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 24.dp, end = 24.dp, top = statusBarTop + 16.dp),
+                    .padding(start = leftRailClearance + 24.dp, end = 24.dp, top = statusBarTop + 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 StudioTopBar()
@@ -790,7 +788,7 @@ fun WidgetStudioScreen(
                     }
                     .testTag("widget_studio_scroll_list"),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
+                    start = leftRailClearance + 16.dp,
                     end = 16.dp,
                     top = statusBarTop + 12.dp,
                     bottom = bottomNavClearance + navBarBottom + 28.dp,
@@ -916,7 +914,7 @@ fun WidgetStudioScreen(
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomNavClearance + navBarBottom + 14.dp)
+                    .padding(start = leftRailClearance, bottom = bottomNavClearance + navBarBottom + 14.dp)
                     .graphicsLayer {
                         alpha = (progress * 3.2f).coerceIn(0f, 1f)
                         translationX = tensionShakeX

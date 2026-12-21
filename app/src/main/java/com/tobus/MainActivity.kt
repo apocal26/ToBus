@@ -523,7 +523,8 @@ private fun ToBusApp(
                 }
                 Lifecycle.Event.ON_STOP -> {
                     isForegroundActive = false
-                    viewModel.setForegroundActive(false)
+                    val isConfigChange = (appContext as? android.app.Activity)?.isChangingConfigurations == true
+                    viewModel.setForegroundActive(false, isConfigChange = isConfigChange)
                 }
                 else -> Unit
             }
@@ -531,7 +532,8 @@ private fun ToBusApp(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.setForegroundActive(false)
+            val isConfigChange = (appContext as? android.app.Activity)?.isChangingConfigurations == true
+            viewModel.setForegroundActive(false, isConfigChange = isConfigChange)
         }
     }
 
