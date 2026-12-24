@@ -547,6 +547,7 @@ internal object GttStopArrivalsParser {
      * Measured on the boards recorded on 24-25/12/2026, by looking for an extra vehicle in the later readings:
      * with runs more than 12 minutes apart the hidden run was a different bus 4 times out of 209 (up to 12 minutes
      * early) and 0 out of 16 (13-14 minutes); with closer runs about half the time, so those are left alone here.
+     * When the run before had no vehicle either, the bus was still the nearer (next) run in 102 cases out of 103.
      */
     internal fun timetableRunsAlreadyLive(live: List<Long>, timetable: List<Long>): Set<Long> {
         val vehicles = live.distinct().sorted()
@@ -556,14 +557,15 @@ internal object GttStopArrivalsParser {
         val pairs = ArrayList<Pair<Long, Long>>()
         vehicles
             .flatMap { vehicle -> runs.map { run -> vehicle to run } }
-            .filter { (vehicle, run) -> vehicle - run in -MAX_EARLY_SEC..MAX_LATE_SEC }
+            .filter { (vehicle, run) -> abs(vehicle - run) <= MAX_EARLY_SEC }
             .sortedBy { (vehicle, run) -> abs(vehicle - run) }
             .forEach { (vehicle, run) ->
                 // Same sign on both sides: neither already taken, and in the same order as every other pair.
                 val fits = pairs.all { (v, r) -> (vehicle > v && run > r) || (vehicle < v && run < r) }
                 if (fits) pairs.add(vehicle to run)
             }
-        return pairs.mapTo(HashSet()) { (_, run) -> run }
+        // A bus nearer to the run before than to the next may be either one: it is taken, but nothing is hidden for it.
+        return pairs.filter { (vehicle, run) -> vehicle - run <= MAX_LATE_SEC }.mapTo(HashSet()) { (_, run) -> run }
     }
 
     /**
