@@ -228,7 +228,6 @@ class MapTileManager private constructor(context: Context) {
                         .url(url)
                         .header("User-Agent", USER_AGENT)
                         .header("Accept", "image/png,image/*;q=0.9,*/*;q=0.8")
-                        .header("Referer", REFERER_URL)
                         .build()
 
                     httpClient.newCall(request).awaitResponse().use { response ->
@@ -326,7 +325,7 @@ class MapTileManager private constructor(context: Context) {
     companion object {
         private const val TAG = "MapTileManager"
         private val REPO_URL = "https://github.com/${BuildConfig.GITHUB_REPO}"
-        private val REFERER_URL = "$REPO_URL/"
+        // The OpenStreetMap tile policy wants native apps identified by User-Agent only, without a Referer.
         private val USER_AGENT = "ToBusAndroid/${BuildConfig.VERSION_NAME} ($REPO_URL; transit widget)"
         private val OSM_FR_SUBDOMAINS = arrayOf("a", "b", "c")
         private const val MAX_DISK_TILES = 600

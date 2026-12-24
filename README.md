@@ -200,7 +200,7 @@ Serve Android **7.0 o successivo**.
 
 ToBus non ha account e non ha server propri: preferiti, impostazioni e avvisi restano sul telefono. Non contiene pubblicità, statistiche d'uso o strumenti di tracciamento.
 
-La posizione viene usata solo quando la chiedi tu, per centrare la mappa, trovare le fermate vicine o inquadrare il widget "Intorno a me", e non lascia il dispositivo. Per funzionare, l'app si collega direttamente alle fonti pubbliche dei trasporti, ai servizi di mappe e a GitHub per gli aggiornamenti.
+La posizione viene usata solo quando la chiedi tu, per centrare la mappa, trovare le fermate vicine o inquadrare il widget "Intorno a me", e le coordinate GPS non vengono inviate a nessuno. Per funzionare, l'app si collega direttamente alle fonti pubbliche dei trasporti, ai servizi di mappe e a GitHub per gli aggiornamenti. Come per qualsiasi sito, questi servizi vedono l'indirizzo IP e ciò che viene richiesto: per esempio la zona di mappa inquadrata o la fermata aperta.
 
 ### Fonti dati e attribuzioni
 
