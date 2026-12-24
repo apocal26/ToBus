@@ -168,10 +168,9 @@ data class ServiceAlertInfo(
 
             // Every mentioned date is strictly in the past (>1 day ago) and NOT an ongoing short event
             if (latestDateEndOfDay < nowEpochSeconds - daySec) {
-                // If it's a "Da 10 luglio e sino a nuove comunicazioni" or >14 days old, drop it!
-                if (isIndefiniteOrStandingNotice || latestDateEndOfDay < nowEpochSeconds - maxRecentStartAgeSec) {
-                    return false
-                }
+                // A standing notice mentions only its start date: drop it once that is >10 days old, others after 14.
+                val maxDateAgeSec = if (isIndefiniteOrStandingNotice) maxStandingNoticeStartAgeSec else maxRecentStartAgeSec
+                if (latestDateEndOfDay < nowEpochSeconds - maxDateAgeSec) return false
                 if (numericDates.isNotEmpty() && activePeriods.isEmpty()) {
                     return false
                 }
