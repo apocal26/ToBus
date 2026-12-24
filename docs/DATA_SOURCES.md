@@ -23,6 +23,8 @@ Questo documento elenca tutte le fonti dati, API, stream e servizi di mappe cont
 
 **Numero della fermata.** Palina GTT e MaTO (`gtt:<numero>`) usano il codice stampato sulla palina (`stop_code`), mai lo `stop_id` del GTFS: lo stesso numero come ID indica un'altra fermata. Verificato il 24/12/2026 su 120 fermate: 120 corrette per codice, nessuna per ID.
 
+**Direzione di una fermata.** Se la fermata è sul percorso caricato vale la direzione di quel percorso. Se manca (variante), la sola vicinanza inganna: di solito il palo più vicino è quello sul lato opposto della strada. La direzione si accetta solo se la fermata sta a destra del senso di marcia, altrimenti resta sconosciuta. Verificato sul GTFS del 24/12/2026, 13.978 coppie fermata-linea: errori da 486 a 22.
+
 **Regola per gli arrivi in fermata.** Se la palina GTT dà passaggi in tempo reale per una linea, per quella linea gli arrivi live di MaTO sono ignorati: prevedono gli stessi mezzi a distanza di minuti e senza matricola, quindi comparirebbero come mezzi in più (fermata 40, linea 33, 24/12/2026 ore 14:50: 6 arrivi live invece di 3). MaTO è usato per intero se la palina non risponde e completa le linee per cui la palina non ha passaggi in tempo reale.
 
 ---

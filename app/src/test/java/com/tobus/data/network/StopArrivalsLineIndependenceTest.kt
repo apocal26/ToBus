@@ -389,4 +389,76 @@ class StopArrivalsLineIndependenceTest {
             tempZip.delete()
         }
     }
+
+    /** Real GTT stops and paths (GTFS of 24/12/2026), cut around the pole. */
+    @Test
+    fun poleAcrossTheStreetNeverGivesTheOppositeDirection() {
+        // Line 34, pole 294: served only toward direction 0 by a variant missing from the loaded path
+        val pole294 = TransitStop("2132", "294", "FORNACI", 45.02727, 7.59799, directionId = 0)
+        val line34 = listOf(
+            RoutePattern("34_0", "34 A", 0, listOf(listOf(GeoPoint(45.0400, 7.6200), GeoPoint(45.0420, 7.6250))), emptyList()),
+            RoutePattern(
+                "34_1",
+                "34 B",
+                1,
+                listOf(
+                    listOf(
+                        GeoPoint(45.02766, 7.59890),
+                        GeoPoint(45.02763, 7.59869),
+                        GeoPoint(45.02766, 7.59852),
+                        GeoPoint(45.02753, 7.59832),
+                        GeoPoint(45.02707, 7.59688),
+                    ),
+                ),
+                listOf(TransitStop("2143", "295", "FORNACI", 45.02725, 7.59721, directionId = 1)),
+            ),
+        )
+        assertNull(GttRealtimeRepository.resolveStopDirectionOnLinePatterns(pole294, line34))
+        val pole295 = TransitStop("other", "", "FORNACI", 45.02725, 7.59721, directionId = 0)
+        assertEquals(1, GttRealtimeRepository.resolveStopDirectionOnLinePatterns(pole295, line34))
+    }
+
+    @Test
+    fun gtfsIdOfOneStopIsNotThePublicCodeOfAnother() {
+        // Line 54: id 1474 is pole 2330, while pole 1474 is another stop, 3 km away in the other direction
+        val pole2330 = TransitStop("1474", "2330", "", 45.07613, 7.73927, directionId = 1)
+        val line54 = listOf(
+            RoutePattern(
+                "54_0", "54 A", 0, emptyList(),
+                listOf(TransitStop("534", "1474", "SAN MARTINO N.155", 45.05302, 7.72104, directionId = 0)),
+            ),
+            RoutePattern("54_1", "54 B", 1, emptyList(), emptyList()),
+        )
+        assertNull(GttRealtimeRepository.resolveStopDirectionOnLinePatterns(pole2330, line54))
+    }
+
+    @Test
+    fun liveArrivalAtAVariantStopIsNotDroppedAsOppositeDirection() {
+        // Eastbound variant street: the loaded eastbound path runs 150 m south, the westbound one right here
+        val stop = TransitStop("9001", "9101", "VARIANTE", 45.04294, 7.6400, directionId = 0)
+        val patterns = listOf(
+            buildStraightEastPattern("34", 0, "EST", 45.0416, 7.6000, 7.6800),
+            buildStraightEastPattern("34", 1, "OVEST", 45.0430, 7.6800, 7.6000),
+        )
+        val bus = makeBus("2801", "34", "34U", 0, 45.0429, 7.6250, bearing = 90f, speedKmh = 25f, ageSec = 5L)
+        val arrival = StopArrival(
+            lineCode = "34",
+            headsign = "EST",
+            arrivalEpochSeconds = nowSec + 200L,
+            isRealtime = true,
+            vehicleId = "2801",
+            sourceLabel = "GTT Palina",
+        )
+        val result = GttRealtimeRepository.reconcileLiveVehiclesWithArrivals(
+            stop = stop,
+            preferredLine = "12",
+            liveVehicles = emptyList(),
+            allLivePool = listOf(bus),
+            routePatterns = emptyList(),
+            rawArrivals = listOf(arrival),
+            nowMillis = nowMillis,
+            otherLinePatterns = mapOf("34" to patterns),
+        )
+        assertEquals("2801", result.singleOrNull { it.lineCode == "34" }?.vehicleId)
+    }
 }

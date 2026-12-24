@@ -415,6 +415,7 @@ internal object GttFleetRouteMatcher {
         var bestAlong = 0.0
         var bestPerp = Double.POSITIVE_INFINITY
         var bestTangent = 0.0
+        var bestRight = 0.0
 
         for (i in 0 until points.size - 1) {
             val a = points[i]
@@ -440,6 +441,7 @@ internal object GttFleetRouteMatcher {
             if (perp < bestPerp) {
                 bestPerp = perp
                 bestAlong = cumulative + t * segLen
+                bestRight = (dx * ay - dy * ax) / segLen
                 bestTangent = if (lenSq >= 64.0) {
                     GttFleetAnalyzer.initialBearingDeg(a.lat, a.lon, b.lat, b.lon)
                 } else {
@@ -457,6 +459,7 @@ internal object GttFleetRouteMatcher {
             perpMeters = bestPerp,
             tangentBearingDeg = bestTangent,
             totalLengthMeters = cumulative,
+            rightOffsetMeters = bestRight,
         )
     }
 
