@@ -2,6 +2,7 @@ package com.tobus.notifications
 
 import android.content.Context
 import android.util.Log
+import com.tobus.data.model.ActiveLiveTrackState
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.DataSourceMode
@@ -48,7 +49,6 @@ object StopArrivalAlertEngine {
     private const val MISSING_GPS_GRACE_MS = 110_000L
     private const val NEAR_STOP_MISSING_GPS_GRACE_MS = 35_000L
     private const val NEAR_STOP_MISSING_THRESHOLD_METERS = 380.0
-    private const val RECOVERABLE_GPS_LOST_MIN_REMAINING_METERS = 650.0
     private const val NETWORK_TIMEOUT_MS = 10_000L
     private const val TRACK_POST_WINDOW_GRACE_MS = 20L * 60L * 1000L
     private const val FALLBACK_POLL_MS = 12_000L
@@ -494,6 +494,16 @@ object StopArrivalAlertEngine {
         }
     }
 
+    /**
+     * A silent vehicle beyond [NEAR_STOP_MISSING_THRESHOLD_METERS] has usually not reached the stop yet: in 110-150 s
+     * 60% of moving vehicles cover less than 500 m (GTT feed, 24/12/2026). So the alert goes on until its window ends,
+     * instead of vanishing without a word; the same vehicle, or the next one, can still be followed.
+     */
+    internal fun canSearchAgainAfterGpsLoss(track: ActiveLiveTrackState, nowMillis: Long): Boolean =
+        !track.isManualTest &&
+            track.lastRemainingMeters > NEAR_STOP_MISSING_THRESHOLD_METERS &&
+            nowMillis < track.windowEndEpochMillis
+
     private suspend fun processSingleRule(
         appContext: Context,
         repo: GttRealtimeRepository,
@@ -708,19 +718,14 @@ object StopArrivalAlertEngine {
                                 nowMillis = nowMillis,
                             )
                         } else {
-                            // If a locked bus loses telemetry while still far from the stop (> 650m)
-                            // and the scheduled window is still open, clear this stalled card cleanly
-                            // WITHOUT marking the daily window done so the next tick can re-lock!
-                            val canRetryInWindow = !existingTrack.isManualTest &&
-                                existingTrack.lastRemainingMeters > RECOVERABLE_GPS_LOST_MIN_REMAINING_METERS &&
-                                nowMillis < existingTrack.windowEndEpochMillis
+                            // Clear the stalled card, but keep the window open so the next tick can re-lock.
                             finishTrackingSilently(
                                 appContext = appContext,
                                 prefs = prefs,
                                 track = existingTrack,
                                 nowMillis = nowMillis,
                                 reason = "gps_lost(${existingTrack.lastRemainingMeters.toInt()}m,miss=${missingForMs / 1000}s)",
-                                markWindowCompleted = !canRetryInWindow,
+                                markWindowCompleted = !canSearchAgainAfterGpsLoss(existingTrack, nowMillis),
                             )
                         }
                     } else {
