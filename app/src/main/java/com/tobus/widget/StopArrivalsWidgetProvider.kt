@@ -344,7 +344,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     val target = targetByWidgetId[id]
                     if (target != null) {
                         StopWidgetRowCache.loadSnapshot(context, id)
-                            ?.takeIf { it.stopId.equals(target.stop.stopId, ignoreCase = true) }
+                            ?.takeIf { it.isFor(target.stop.stopId, target.selectedLines) }
                     } else {
                         null
                     }
@@ -430,8 +430,9 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 // On a manual refresh the saved board wins too: without network "nessun arrivo" with the
                 // current time would be false. Widgets with nothing saved fall through to the empty text.
                 val hasSavedBoards = targetIds.all { id ->
-                    StopWidgetRowCache.loadSnapshot(context, id)?.stopId
-                        .equals(targetByWidgetId[id]?.stop?.stopId, ignoreCase = true)
+                    val target = targetByWidgetId[id]
+                    target != null &&
+                        StopWidgetRowCache.loadSnapshot(context, id)?.isFor(target.stop.stopId, target.selectedLines) == true
                 }
                 if ((!showLoading || hasSavedBoards) && !forceThemeSync && couldNotRead) {
                     ToBusDiagnosticsLog.record(
@@ -478,7 +479,11 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 val widgetDensity = resolveDensity(widthDp)
                 StopWidgetRowCache.saveDensity(context, id, widgetDensity)
 
-                val cachedWidgetSnap = cachedRowsByWidgetId[id]
+                val cachedWidgetSnap = cachedRowsByWidgetId[id] ?: if (couldNotRead) {
+                    StopWidgetRowCache.boardAfterFailedRead(context, id, fav.stopId, target.selectedLines)
+                } else {
+                    null
+                }
                 // Nothing saved for this stop: keep what is on screen rather than claim "no arrivals".
                 if (!networkAllowed && cachedWidgetSnap == null) continue
                 val groupedRows = if (cachedWidgetSnap != null) {
@@ -493,7 +498,14 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     ).also { rows ->
                         // Saved, a failed read would come back later as a true "no departures" of that time
                         if (!couldNotRead) {
-                            StopWidgetRowCache.saveRows(context, id, fav.stopId, rows, updatedAtMillis = nowMillis)
+                            StopWidgetRowCache.saveRows(
+                                context = context,
+                                appWidgetId = id,
+                                stopId = fav.stopId,
+                                rows = rows,
+                                selectedLines = target.selectedLines,
+                                updatedAtMillis = nowMillis,
+                            )
                         }
                     }
                 } else {
