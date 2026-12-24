@@ -39,7 +39,14 @@ internal object GttStopArrivalsParser {
     private val matoStopDownUntilMillis = AtomicLong(0L)
 
     /**
-     * Queries GTT Official AVM Palina API (`palina.getTransitiOld`) trying stop code and stop ID.
+     * Number printed on the stop pole. Palina and MaTO (`gtt:<number>`) both use it, never the GTFS `stop_id`:
+     * the same number as an id is another stop (id 253 is Pastrengo, code 253 is Porta Nuova).
+     */
+    private fun publicStopNumber(stop: TransitStop): String =
+        stop.stopCode.trim().substringAfterLast(":").ifEmpty { stop.stopId.trim().substringAfterLast(":") }
+
+    /**
+     * Queries GTT Official AVM Palina API (`palina.getTransitiOld`).
      */
     suspend fun queryGttPalinaStopArrivals(
         httpClient: OkHttpClient,
@@ -47,12 +54,8 @@ internal object GttStopArrivalsParser {
         stop: TransitStop,
         nowMillis: Long,
     ): List<StopArrival> {
-        val candidateCodes = listOf(stop.stopCode, stop.stopId)
-            .map { it.trim().substringAfterLast(":") }
-            .filter { it.isNotEmpty() && it.all { ch -> ch.isLetterOrDigit() } }
-            .distinct()
-
-        for (code in candidateCodes) {
+        val code = publicStopNumber(stop)
+        if (code.isNotEmpty() && code.all { it.isLetterOrDigit() }) {
             val url =
                 "https://www.gtt.to.it/cms/index.php?option=com_gtt&task=palina.getTransitiOld&bacino=U&realtime=true&get_param=value&palina=$code"
             try {
@@ -64,9 +67,9 @@ internal object GttStopArrivalsParser {
                     .build()
                 currentCoroutineContext().ensureActive()
                 httpClient.newCall(request).awaitResponse().use { resp ->
-                    if (!resp.isSuccessful) continue
+                    if (!resp.isSuccessful) return emptyList()
                     val body = resp.body?.string()?.trim().orEmpty()
-                    if (!body.startsWith("[")) continue
+                    if (!body.startsWith("[")) return emptyList()
                     val parsed = parseGttPalinaJson(body, nowMillis)
                     if (parsed.isNotEmpty()) return parsed
                 }
@@ -90,11 +93,8 @@ internal object GttStopArrivalsParser {
         nowMillis: Long,
     ): List<StopArrival> {
         if (nowMillis < matoStopDownUntilMillis.get()) return emptyList()
-        // Put stopId FIRST (MATO gtfsId is `gtt:<stop_id>` on OTP2 or `1:<stop_id>` on OTP1), then stopCode
-        val rawIds = listOf(stop.stopId, stop.stopCode)
-            .map { it.trim().substringAfterLast(":") }
-            .filter { it.isNotEmpty() }
-            .distinct()
+        val stopNumber = publicStopNumber(stop)
+        if (stopNumber.isEmpty()) return emptyList()
         val prefixTemplates = listOf(
             { code: String -> "gtt:$code" },
             { code: String -> "1:$code" },
@@ -106,10 +106,7 @@ internal object GttStopArrivalsParser {
 
         val candidatePairs = buildList {
             for (pIdx in orderedPrefixes) {
-                val buildId = prefixTemplates[pIdx]
-                for (code in rawIds) {
-                    add(pIdx to buildId(code))
-                }
+                add(pIdx to prefixTemplates[pIdx](stopNumber))
             }
         }.distinctBy { it.second }.take(4)
 
