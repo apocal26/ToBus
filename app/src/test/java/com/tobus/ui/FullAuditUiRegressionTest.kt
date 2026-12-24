@@ -545,4 +545,34 @@ class FullAuditUiRegressionTest {
         assertNull(timetableRequest)
         assertNull("Tapping Close from inline timetable should close the inspector", selectedStop)
     }
+
+    /** 24/12/2026: with the GTT server blocked the window said there were no detours, line 35 had one. */
+    @Test
+    fun alertsWindowNeverClaimsNoDetoursWhenGttDidNotAnswer() {
+        com.tobus.data.model.AppLocale.setTestLocaleOverride(true)
+        try {
+            var known by androidx.compose.runtime.mutableStateOf(false)
+            composeRule.setContent {
+                ToBusTheme {
+                    GttAlertsDialog(
+                        selectedLine = "35",
+                        favoriteLines = emptyList(),
+                        lineAlerts = emptyList(),
+                        allAlerts = emptyList(),
+                        alertsKnown = known,
+                        onDismiss = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Avvisi non disponibili").assertIsDisplayed()
+            composeRule.onNodeWithText("Nessuna deviazione", substring = true).assertDoesNotExist()
+
+            known = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Nessuna deviazione", substring = true).assertIsDisplayed()
+        } finally {
+            com.tobus.data.model.AppLocale.setTestLocaleOverride(null)
+        }
+    }
 }

@@ -897,6 +897,7 @@ fun MapScreen(
             favoriteLines = uiState.favoriteLines,
             lineAlerts = uiState.lineAlerts,
             allAlerts = uiState.allAlerts,
+            alertsKnown = uiState.alertsKnown,
             longRunningAlerts = longRunningAlerts,
             isRefreshing = uiState.isRefreshingAlerts,
             onRefresh = onRefreshAlerts,

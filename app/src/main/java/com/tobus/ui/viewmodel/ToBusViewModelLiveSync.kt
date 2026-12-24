@@ -156,6 +156,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             sourceStatuses = snapshot.sourceStatuses,
                             allAlerts = effectiveAlerts,
                             lineAlerts = lineAlerts,
+                            alertsKnown = currentSettings.showServiceAlerts && repository.lastKnownAlertsOrNull() != null,
                             crowdedVehicleAlerts = crowdedVehicleAlerts,
                             camera = nextCamera,
                             cameraFlyRequest = pollFlyReq ?: state.cameraFlyRequest,
@@ -412,7 +413,8 @@ internal fun ToBusViewModel.selectLineImpl(lineCode: String) {
         healthyOfficialGtfsOnline = cachedSnapshot?.healthyOfficialGtfsOnline ?: false,
     )
 
-    val rawCachedAlerts = cachedSnapshot?.alerts.orEmpty()
+    // Not from the snapshot: one read for a widget carries no alerts and would empty the list.
+    val rawCachedAlerts = repository.lastKnownAlertsOrNull().orEmpty()
     val generalCachedAlerts = ServiceAlertOrganizer.filterOutVehicleCapacityAlerts(rawCachedAlerts)
     val allAlerts = if (updated.showServiceAlerts) generalCachedAlerts else emptyList()
     val lineAlerts = if (updated.showServiceAlerts) {

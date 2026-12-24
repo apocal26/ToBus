@@ -141,6 +141,7 @@ internal fun GttAlertsDialog(
     lineAlerts: List<ServiceAlertInfo>,
     allAlerts: List<ServiceAlertInfo>,
     longRunningAlerts: List<ServiceAlertInfo> = emptyList(),
+    alertsKnown: Boolean = true,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -396,6 +397,8 @@ internal fun GttAlertsDialog(
                 val subtitleText = when {
                     isRefreshing && deduplicatedAll.isEmpty() ->
                         tr("Aggiornamento avvisi…", "Updating alerts…")
+                    deduplicatedAll.isEmpty() && !alertsKnown ->
+                        tr("Avvisi non disponibili", "Alerts unavailable")
                     deduplicatedAll.isEmpty() ->
                         tr("Nessun avviso attivo o nei prossimi 7 gg", "No active or 7-day alerts")
                     else -> buildList {
@@ -517,10 +520,18 @@ internal fun GttAlertsDialog(
                             .padding(16.dp),
                     ) {
                         Text(
-                            text = tr(
-                                "Nessuna deviazione o avviso GTT attivo oggi o previsto nella prossima settimana.",
-                                "No GTT diversions or service alerts active today or scheduled for the next week.",
-                            ),
+                            // Never claim "no detours" when the alerts could not be read.
+                            text = if (alertsKnown) {
+                                tr(
+                                    "Nessuna deviazione o avviso GTT attivo oggi o previsto nella prossima settimana.",
+                                    "No GTT diversions or service alerts active today or scheduled for the next week.",
+                                )
+                            } else {
+                                tr(
+                                    "Non riesco a leggere gli avvisi GTT: potrebbero esserci deviazioni in corso. Riprova tra poco.",
+                                    "Unable to read GTT alerts: there may be diversions in progress. Try again shortly.",
+                                )
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextBody,
                         )

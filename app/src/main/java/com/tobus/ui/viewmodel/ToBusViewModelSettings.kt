@@ -498,6 +498,7 @@ internal fun ToBusViewModel.setShowServiceAlertsImpl(enabled: Boolean) {
             settings = updated,
             allAlerts = if (enabled) state.allAlerts else emptyList(),
             lineAlerts = if (enabled) state.lineAlerts else emptyList(),
+            alertsKnown = enabled && state.alertsKnown,
         )
     }
     if (enabled) {
@@ -710,6 +711,7 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
                 stopArrivalAlertRules = rules,
                 allAlerts = if (updated.showServiceAlerts) state.allAlerts else emptyList(),
                 lineAlerts = if (updated.showServiceAlerts) state.lineAlerts else emptyList(),
+                alertsKnown = updated.showServiceAlerts && state.alertsKnown,
                 errorMessage = if (sourceModeChanged || lineChanged) null else state.errorMessage,
                 statusToast = tr(
                     "Configurazione ripristinata",

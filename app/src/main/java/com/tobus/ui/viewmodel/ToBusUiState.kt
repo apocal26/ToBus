@@ -88,6 +88,8 @@ data class ToBusUiState(
     val sourceStatuses: List<DataSourceStatus> = emptyList(),
     val allAlerts: List<ServiceAlertInfo> = emptyList(),
     val lineAlerts: List<ServiceAlertInfo> = emptyList(),
+    /** False until GTT has answered: an empty [allAlerts] then means "unknown", not "no alerts". */
+    val alertsKnown: Boolean = false,
     val crowdedVehicleAlerts: Map<String, ServiceAlertInfo> = emptyMap(),
     val readAlertFingerprints: Set<String> = emptySet(),
     val isRefreshingAlerts: Boolean = false,
