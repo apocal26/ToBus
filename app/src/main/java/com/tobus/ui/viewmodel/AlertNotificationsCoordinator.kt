@@ -218,7 +218,7 @@ internal class AlertNotificationsCoordinator(
                 hasFavoriteLines = updated.isNotEmpty(),
             )
             val cachedAlerts = uiState.value.allAlerts.takeIf { it.isNotEmpty() }
-                ?: repository.getLastCachedSnapshot()?.alerts
+                ?: repository.lastKnownAlertsOrNull()
             FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, cachedAlerts)
             AppShortcutsManager.syncDynamicShortcuts(
                 context = appContext,
@@ -235,7 +235,7 @@ internal class AlertNotificationsCoordinator(
         syncLinePickerState()
         scope.launch(Dispatchers.IO) {
             val cachedAlerts = uiState.value.allAlerts.takeIf { it.isNotEmpty() }
-                ?: repository.getLastCachedSnapshot()?.alerts
+                ?: repository.lastKnownAlertsOrNull()
             FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, cachedAlerts)
             AppShortcutsManager.syncDynamicShortcuts(
                 context = appContext,

@@ -206,7 +206,10 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             )
                         }
                     }
-                    if (generalAlerts.isNotEmpty() || currentSettings.showServiceAlerts) {
+                    // An empty list clears the widget only if GTT really answered "no alerts".
+                    if (generalAlerts.isNotEmpty() ||
+                        (currentSettings.showServiceAlerts && repository.lastKnownAlertsOrNull() != null)
+                    ) {
                         FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, generalAlerts)
                     }
                     if (_uiState.value.activeLiveAlertRuleIds.isNotEmpty() && snapshot.allVehicles.isNotEmpty()) {
