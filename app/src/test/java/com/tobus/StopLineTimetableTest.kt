@@ -350,4 +350,38 @@ class StopLineTimetableTest {
         assertFalse(fallbackTripIds.contains("IN_1"))
         assertFalse(fallbackTripIds.contains("IN_2"))
     }
+
+    @Test
+    fun timetableDoesNotMixTwoStopsWhenOneStopIdIsAnotherStopCode() {
+        // Real GTT stops, both on line 4: Pastrengo is id 253 / code 1220, Porta Nuova is id 1687 / code 253.
+        val zip = createSyntheticGtfsZip(
+            mapOf(
+                "stops.txt" to """
+                    "stop_id","stop_code","stop_name","stop_lat","stop_lon"
+                    "253","1220","Fermata 1220 - PASTRENGO","45.05808","7.67406"
+                    "1687","253","Fermata 253 - PORTA NUOVA","45.06263","7.6775"
+                """.trimIndent(),
+                "routes.txt" to "route_id,route_short_name\n4U,4\n",
+                "calendar.txt" to "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nFER,1,1,1,1,1,1,1,20261201,20261231\n",
+                "trips.txt" to "route_id,service_id,trip_id,trip_headsign\n4U,FER,A,DROSSO\n",
+                "stop_times.txt" to """
+                    trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type
+                    A,08:11:00,08:11:00,1687,1,0
+                    A,08:14:00,08:14:00,253,2,0
+                    A,08:20:00,08:20:00,999,3,0
+                """.trimIndent(),
+            ),
+        )
+        fun times(id: String, code: String) = GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+            zipFile = zip,
+            stop = TransitStop(id, code, "", 45.06, 7.67, directionId = 0),
+            lineCode = "4",
+            dayOffset = 0,
+            nowMillis = romeEpochMillis(2026, 12, 24, 7, 0),
+        ).departures.map { it.clockTime }
+
+        assertEquals(listOf("08:14"), times("253", "1220"))
+        assertEquals(listOf("08:14"), times("gtt:253", "1220"))
+        assertEquals(listOf("08:11"), times("1687", "253"))
+    }
 }

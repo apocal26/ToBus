@@ -144,7 +144,12 @@ internal object GtfsStaticStopTimetableExtractor {
             }
 
             // 1. Resolve exact GTFS stop_ids matching this pole (handles stop_code != stop_id cleanly)
+            // GTT reuses the same numbers for ids and codes (stop 253 is Pastrengo, code 253 is Porta Nuova):
+            // when a row matches both our id and our code, only that stop is ours.
             val resolvedStopIds = HashSet<String>(rawStopKeys)
+            val exactStopIds = HashSet<String>(2)
+            val ownId = stop.stopId.trim().substringAfterLast(":")
+            val ownCode = stop.stopCode.trim().substringAfterLast(":")
             zip.getEntry("stops.txt")?.let { stopsEntry ->
                 zip.getInputStream(stopsEntry).use { stream ->
                     BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 32 * 1024).use { reader ->
@@ -160,12 +165,17 @@ internal object GtfsStaticStopTimetableExtractor {
                                 val scode = if (idxCode >= 0) fields.getOrNull(idxCode)?.trim().orEmpty() else ""
                                 if (sid.isNotEmpty() && (sid in rawStopKeys || (scode.isNotEmpty() && scode in rawStopKeys))) {
                                     resolvedStopIds.add(sid)
+                                    if (scode == ownCode && sid.substringAfterLast(":") == ownId) exactStopIds.add(sid)
                                 }
                             }
                             line = reader.readLine()
                         }
                     }
                 }
+            }
+
+            if (exactStopIds.isNotEmpty()) {
+                resolvedStopIds.retainAll(exactStopIds)
             }
 
             // 2. Collect route_ids matching this line from routes.txt
