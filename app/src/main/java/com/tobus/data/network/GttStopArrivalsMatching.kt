@@ -503,6 +503,29 @@ internal object GttStopArrivalsMatching {
         }
     }
 
+    // MaTO predicts a run without saying which vehicle makes it. Alone that proves nothing, but a vehicle parked at the
+    // first stop can make it: one departure each, the earliest ones it can physically reach. Real case, 24/12/2026:
+    // line 46 at stop 1411, bus 1388 waiting 100 m away left after 8 minutes, and the app hid MaTO's "6 minutes".
+    val departuresWithAWaitingVehicle: Set<StopArrival> = out
+        .filter { it.isRealtime && it.vehicleId.isNullOrBlank() && it.sourceLabel == "MATO Live" }
+        .groupBy { it.lineCode.trim().uppercase() }
+        .flatMap { (lineKey, runs) ->
+            val isPref = lineKey.equals(normPref, ignoreCase = true)
+            val otherCtx = otherLineContexts[lineKey]
+            val waiting = when {
+                isPref -> prefOriginTerminusCount
+                otherCtx != null -> countOriginTerminusBuses(otherCtx.activeBuses, otherCtx.originPoint)
+                else -> 0
+            }
+            val floorSec = (if (isPref) terminusFloorSec else otherCtx?.terminusFloorSec) ?: return@flatMap emptyList()
+            runs.filter { run ->
+                run.arrivalEpochSeconds - nowSec >= floorSec &&
+                    verifiedLiveByLine[lineKey].orEmpty()
+                        .none { abs(it.arrivalEpochSeconds - run.arrivalEpochSeconds) <= 240L }
+            }.sortedBy { it.arrivalEpochSeconds }.take(waiting)
+        }
+        .toSet()
+
     val afterPrimaryFilter = out.filter { arr ->
         val vid = arr.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
         if (vid != null || arr in detachedValidArrivals) return@filter true
@@ -571,7 +594,7 @@ internal object GttStopArrivalsMatching {
         }
 
         if (isPref && hasPrefLiveTelemetry) {
-            if (arr.isRealtime && feedEtaSec <= 25L * 60L) return@filter false
+            if (arr.isRealtime && feedEtaSec <= 25L * 60L) return@filter arr in departuresWithAWaitingVehicle
             if (!arr.isRealtime) {
                 if (feedEtaSec < terminusFloorSec) return@filter false
                 val nearVerifiedLive = isDuplicateNearVerifiedLive(arr, verifiedSameLine, sameLineScheduled)
@@ -591,7 +614,7 @@ internal object GttStopArrivalsMatching {
         if (!isPref) {
             val otherBuses = reliableLiveByLine[lineKey].orEmpty()
             if (lineHasLiveAndGeo && lineFloorSec != null) {
-                if (arr.isRealtime && feedEtaSec <= 25L * 60L) return@filter false
+                if (arr.isRealtime && feedEtaSec <= 25L * 60L) return@filter arr in departuresWithAWaitingVehicle
                 if (!arr.isRealtime) {
                     if (feedEtaSec < lineFloorSec) return@filter false
                     val nearVerifiedLive = isDuplicateNearVerifiedLive(arr, verifiedSameLine, sameLineScheduled)
@@ -737,6 +760,10 @@ internal object GttStopArrivalsMatching {
         }
         !duplicateOfUnlinkedLive
     }
-        return dedupedAfterUnlinkedLive
+        // The vehicle has not left yet, so the time is an estimate and must not look live.
+        return dedupedAfterUnlinkedLive.map { arr ->
+            val isShortTerm = arr.arrivalEpochSeconds - nowSec <= 25L * 60L
+            if (isShortTerm && arr in departuresWithAWaitingVehicle) arr.copy(isRealtime = false, sourceLabel = "Orario") else arr
+        }
     }
 }

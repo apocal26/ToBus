@@ -62,6 +62,25 @@ internal object GttStopArrivalsReconciler {
      * [isLineTracked] tells whether GTT publishes positions for a line; without that knowledge every line is
      * treated as tracked, so a run with no vehicle around is dropped.
      */
+    /**
+     * True for a vehicle still parked at the first stop of its line. Its distance says nothing about when it will
+     * leave: on 24/12/2026 one stood at Carlo Felice for over 15 minutes while stop 39, 120 m ahead, said "arriving".
+     * Until it moves, only the board, MaTO or the timetable can tell the time. Same rule as the arrival alerts.
+     */
+    private fun isWaitingAtOrigin(
+        approach: GttFleetAnalyzer.BusStopApproach,
+        stop: TransitStop,
+        patterns: List<RoutePattern>,
+        nowMillis: Long,
+    ): Boolean = GttFleetAnalyzer.estimateBusApproachToStop(
+        bus = approach.bus,
+        stop = stop,
+        routePatterns = patterns,
+        nowMillis = nowMillis,
+        allowTrafficPaused = true,
+        requireDepartedFromOrigin = true,
+    ) == null
+
     fun reconcileLiveVehiclesWithArrivals(
         stop: TransitStop,
         preferredLine: String,
@@ -403,6 +422,7 @@ internal object GttStopArrivalsReconciler {
         for (approach in approachingUpstream) {
             val cid = GtfsRtProtobufParser.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
             if (cid in coveredVehicleIds) continue
+            if (isWaitingAtOrigin(approach, stopForPref, routePatterns, nowMillis)) continue
             val existingCloseIdx = out.withIndex()
                 .filter { (_, existing) ->
                     if (!existing.lineCode.equals(normPref, ignoreCase = true) || existing.vehicleId != null) {
@@ -458,9 +478,11 @@ internal object GttStopArrivalsReconciler {
         val rawLinesPresent = rawArrivals.map { it.lineCode.trim().uppercase() }.toHashSet()
         for ((lineKey, otherCtx) in otherLineContexts) {
             val lineServedAtStop = lineKey in rawLinesPresent
+            val stopForOther = stop.copy(directionId = otherCtx.stopDirectionId)
             for (approach in otherCtx.approachingUpstream) {
                 val cid = GtfsRtProtobufParser.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
                 if (cid in coveredVehicleIds) continue
+                if (isWaitingAtOrigin(approach, stopForOther, otherCtx.patterns, nowMillis)) continue
                 val existingCloseIdx = out.withIndex()
                     .filter { (_, existing) ->
                         if (!existing.lineCode.equals(lineKey, ignoreCase = true) || existing.vehicleId != null) {
