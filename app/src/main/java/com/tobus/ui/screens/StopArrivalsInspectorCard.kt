@@ -161,6 +161,8 @@ internal fun SelectedStopArrivalsCard(
     highlightQuickAlertBell: Boolean = false,
     playHeaderButtonHaptics: Boolean = true,
     isStopOnTrackedLine: Boolean = true,
+    /** Live feeds not answering: an empty list then means "could not read", not "no departures". */
+    areFeedsUnreachable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val isAltDir = colorByDirection && stop.directionId == 1
@@ -475,10 +477,19 @@ internal fun SelectedStopArrivalsCard(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Text(
-                                text = tr(
-                                    "Nessun passaggio imminente rilevato per questa fermata.",
-                                    "No upcoming arrivals found for this stop.",
-                                ),
+                                text = if (areFeedsUnreachable) {
+                                    // Real case: offline without the GTT timetable downloaded yet, the card said
+                                    // "no upcoming arrivals" with a run due in 3 minutes.
+                                    tr(
+                                        "Dati in tempo reale non raggiungibili: potrebbero esserci passaggi non mostrati.",
+                                        "Live data unavailable: some departures may not be shown.",
+                                    )
+                                } else {
+                                    tr(
+                                        "Nessun passaggio imminente rilevato per questa fermata.",
+                                        "No upcoming arrivals found for this stop.",
+                                    )
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSubtitle,
                             )
