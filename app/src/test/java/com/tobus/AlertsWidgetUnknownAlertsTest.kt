@@ -5,7 +5,9 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.test.core.app.ApplicationProvider
+import com.tobus.data.model.AlertTimeRange
 import com.tobus.data.model.LiveFeedSnapshot
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.widget.FavoriteAlertsWidgetCache
@@ -116,5 +118,54 @@ class AlertsWidgetUnknownAlertsTest {
         repo.lastAlertsFetchMillis = readAt
         refreshFromKnownAlerts()
         assertEquals(readAt, FavoriteAlertsWidgetCache.loadUpdatedAtMillis(app))
+    }
+
+    private fun alertOn35(endsAtMillis: Long) = ServiceAlertInfo(
+        id = "event",
+        headerText = "Linea 35 deviata",
+        descriptionText = "Manifestazione in centro.",
+        affectedLines = setOf("35"),
+        activePeriods = listOf(AlertTimeRange(endsAtMillis / 1000L - 7_200L, endsAtMillis / 1000L)),
+    )
+
+    /** What the periodic tick does while the phone has no network. */
+    private fun offlineTick() {
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        runBlocking { FavoriteAlertsWidgetProvider.refreshAllAlertWidgets(context = app, showLoading = false) }
+    }
+
+    /** On 24/12 21 alerts out of 134 ended within three days. */
+    @Test
+    fun aDetourThatEndedWhileOfflineIsRemoved() {
+        repo.lastAlertsFetchMillis = System.currentTimeMillis() - 3_600_000L
+        repo.cachedAlerts = listOf(alertOn35(endsAtMillis = System.currentTimeMillis() - 60_000L))
+        offlineTick()
+        assertEquals(emptyList<String>(), FavoriteAlertsWidgetCache.loadRows(app).map { it.title })
+    }
+
+    /** Same case after the process was killed: only the rows on disk are left. */
+    @Test
+    fun savedRowsForgetOnlyTheAlertsThatEnded() {
+        val now = System.currentTimeMillis()
+        val rows = FavoriteAlertsWidgetProvider.buildAlertRows(
+            alerts = listOf(alertOn35(endsAtMillis = now + 3_600_000L)),
+            favoriteLines = listOf("35"),
+        )
+        // Rows saved by v1.1.0 have no end: they stay.
+        val oldRow = WidgetFavoriteAlertRow("a", "35", listOf("35"), "Linea 35 capolinea spostato", "", "", true)
+        FavoriteAlertsWidgetCache.saveRows(app, rows + oldRow)
+
+        assertEquals(2, FavoriteAlertsWidgetCache.loadRows(app, now).size)
+        assertEquals(
+            listOf("Linea 35 capolinea spostato"),
+            FavoriteAlertsWidgetCache.loadRows(app, now + 3_700_000L).map { it.title },
+        )
+    }
+
+    @Test
+    fun aReadOfAnotherDayShowsItsDate() {
+        val readAt = 1_798_146_195_000L // 24/12/2026 22:03 in Turin
+        assertEquals("22:03", FavoriteAlertsWidgetProvider.formatReadTime(readAt, readAt + 3_600_000L))
+        assertEquals("24/12 22:03", FavoriteAlertsWidgetProvider.formatReadTime(readAt, readAt + 2 * 3_600_000L))
     }
 }

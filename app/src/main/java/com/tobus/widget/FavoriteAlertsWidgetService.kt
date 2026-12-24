@@ -24,6 +24,8 @@ internal data class WidgetFavoriteAlertRow(
     val statusLabel: String,
     val isActiveNow: Boolean,
     val category: ServiceAlertCategory = ServiceAlertCategory.INFO,
+    /** End declared by GTT; null when open-ended, or when saved by v1.1.0. */
+    val endsAtEpochSeconds: Long? = null,
 )
 
 /**
@@ -67,7 +69,8 @@ internal object FavoriteAlertsWidgetCache {
                     .put("body", row.body)
                     .put("status", row.statusLabel)
                     .put("active", row.isActiveNow)
-                    .put("cat", row.category.id),
+                    .put("cat", row.category.id)
+                    .put("until", row.endsAtEpochSeconds ?: 0L),
             )
         }
         context.applicationContext
@@ -88,7 +91,8 @@ internal object FavoriteAlertsWidgetCache {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getLong(KEY_ROWS_UPDATED_AT, 0L)
 
-    fun loadRows(context: Context): List<WidgetFavoriteAlertRow> {
+    /** Saved rows, without the alerts that have ended since: offline nobody else would remove them. */
+    fun loadRows(context: Context, nowMillis: Long = System.currentTimeMillis()): List<WidgetFavoriteAlertRow> {
         val raw = context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_ROWS, null)
@@ -98,6 +102,8 @@ internal object FavoriteAlertsWidgetCache {
             val out = ArrayList<WidgetFavoriteAlertRow>(arr.length())
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
+                val endsAt = obj.optLong("until", 0L).takeIf { it > 0L }
+                if (endsAt != null && endsAt < nowMillis / 1000L) continue
                 val linesJson = obj.optJSONArray("lines")
                 val lines = ArrayList<String>(linesJson?.length() ?: 0)
                 if (linesJson != null) {
@@ -118,6 +124,7 @@ internal object FavoriteAlertsWidgetCache {
                         category = ServiceAlertCategory.fromId(
                             if (obj.isNull("cat")) null else obj.optString("cat", ""),
                         ),
+                        endsAtEpochSeconds = endsAt,
                     ),
                 )
             }
