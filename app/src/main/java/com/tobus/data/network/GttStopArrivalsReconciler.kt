@@ -23,6 +23,9 @@ internal object GttStopArrivalsReconciler {
 
     private const val GPS_INJECT_MAX_METERS = 6_500.0
 
+    /** Beyond this the prediction may be the vehicle's next lap. */
+    private const val ONLY_VEHICLE_MAX_GAP_SEC = 600L
+
     fun resolveStopDirectionOnLinePatterns(
         stop: TransitStop,
         linePatterns: List<RoutePattern>,
@@ -50,19 +53,6 @@ internal object GttStopArrivalsReconciler {
     )
 
     /**
-     * Reconciles raw stop arrivals from GTT Palina / MATO / TripUpdates with live GPS vehicle
-     * positions across ALL Turin lines:
-     * 1. Corrects wildly erroneous feed ETAs when a tracked live bus is physically right upstream.
-     * 2. Drops stale ghost predictions for buses that already passed the stop or are heading away.
-     * 3. Absorbs delayed-bus timetable slots (-3 min..+8 min) so a delayed bus never shows twice.
-     * 4. Links exact verified `vehicleId` onto BOTH [preferredLine] and other-line arrivals using
-     *    each line's TRUE direction and polyline at this stop.
-     * 5. Drops physically impossible unlinked phantom arrivals on BOTH [preferredLine] and other lines.
-     *
-     * [isLineTracked] tells whether GTT publishes positions for a line; without that knowledge every line is
-     * treated as tracked, so a run with no vehicle around is dropped.
-     */
-    /**
      * True for a vehicle still parked at the first stop of its line. Its distance says nothing about when it will
      * leave: on 24/12/2026 one stood at Carlo Felice for over 15 minutes while stop 39, 120 m ahead, said "arriving".
      * Until it moves, only the board, MaTO or the timetable can tell the time. Same rule as the arrival alerts.
@@ -81,6 +71,47 @@ internal object GttStopArrivalsReconciler {
         requireDepartedFromOrigin = true,
     ) == null
 
+    /**
+     * The live prediction that belongs to [approach] when it is the only vehicle in service on its line, even if the
+     * two times are too far apart for [GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch]. Returns its index in [rows].
+     *
+     * Real case of 24/12/2026, line VEX at stop 1411: one bus (9243), GPS said 5.8 minutes and the board 13.4, so it was
+     * shown twice. It passed after 10, and the board's row followed it all the way. With more vehicles on the line the
+     * prediction could be another bus, so nothing is merged; nor is a run that MaTO ties to a different trip.
+     */
+    private fun livePredictionOfOnlyVehicle(
+        approach: GttFleetAnalyzer.BusStopApproach,
+        lineKey: String,
+        lineVehicles: List<BusVehicle>?,
+        rows: List<StopArrival>,
+        nowSec: Long,
+    ): Int? {
+        if (lineVehicles?.size != 1) return null
+        // Only later than the GPS estimate: a much earlier one would announce a vehicle that is still far away.
+        fun gapSec(row: StopArrival) = (row.arrivalEpochSeconds - nowSec) - approach.estimatedEtaSeconds
+        return rows.withIndex()
+            .filter { (_, row) ->
+                row.lineCode.equals(lineKey, ignoreCase = true) && row.isRealtime && row.vehicleId == null &&
+                    (row.tripId == null || row.tripId == approach.bus.tripId) &&
+                    gapSec(row) in 0L..ONLY_VEHICLE_MAX_GAP_SEC
+            }
+            .minByOrNull { (_, row) -> gapSec(row) }
+            ?.index
+    }
+
+    /**
+     * Reconciles raw stop arrivals from GTT Palina / MATO / TripUpdates with live GPS vehicle
+     * positions across ALL Turin lines:
+     * 1. Corrects wildly erroneous feed ETAs when a tracked live bus is physically right upstream.
+     * 2. Drops stale ghost predictions for buses that already passed the stop or are heading away.
+     * 3. Absorbs delayed-bus timetable slots (-3 min..+8 min) so a delayed bus never shows twice.
+     * 4. Links exact verified `vehicleId` onto BOTH [preferredLine] and other-line arrivals using
+     *    each line's TRUE direction and polyline at this stop.
+     * 5. Drops physically impossible unlinked phantom arrivals on BOTH [preferredLine] and other lines.
+     *
+     * [isLineTracked] tells whether GTT publishes positions for a line; without that knowledge every line is
+     * treated as tracked, so a run with no vehicle around is dropped.
+     */
     fun reconcileLiveVehiclesWithArrivals(
         stop: TransitStop,
         preferredLine: String,
@@ -441,6 +472,12 @@ internal object GttStopArrivalsReconciler {
                 }
                 ?.index
 
+            // The board follows the same vehicle, so its time is kept and only the vehicle is added.
+            val ownPredictionIdx = if (existingCloseIdx == null) {
+                livePredictionOfOnlyVehicle(approach, normPref, reliableLiveByLine[normPref], out, nowSec)
+            } else {
+                null
+            }
             if (existingCloseIdx != null) {
                 val existing = out[existingCloseIdx]
                 val existingEta = existing.arrivalEpochSeconds - nowSec
@@ -454,6 +491,13 @@ internal object GttStopArrivalsReconciler {
                         ?: dirTerminus
                         ?: existing.headsign,
                     sourceLabel = if (shouldUpdateEta) "GPS Live" else existing.sourceLabel,
+                )
+                coveredVehicleIds.add(cid)
+            } else if (ownPredictionIdx != null) {
+                val existing = out[ownPredictionIdx]
+                out[ownPredictionIdx] = existing.copy(
+                    vehicleId = approach.bus.vehicleId,
+                    tripId = existing.tripId ?: approach.bus.tripId,
                 )
                 coveredVehicleIds.add(cid)
             } else if (!approach.isTrafficPaused && approach.remainingMeters <= GPS_INJECT_MAX_METERS) {
@@ -500,6 +544,12 @@ internal object GttStopArrivalsReconciler {
                         abs((existing.arrivalEpochSeconds - nowSec) - approach.estimatedEtaSeconds)
                     }
                     ?.index
+                // The board follows the same vehicle, so its time is kept and only the vehicle is added.
+                val ownPredictionIdx = if (existingCloseIdx == null) {
+                    livePredictionOfOnlyVehicle(approach, lineKey, reliableLiveByLine[lineKey], out, nowSec)
+                } else {
+                    null
+                }
                 if (existingCloseIdx != null) {
                     val existing = out[existingCloseIdx]
                     val existingEta = existing.arrivalEpochSeconds - nowSec
@@ -513,6 +563,13 @@ internal object GttStopArrivalsReconciler {
                             ?: otherCtx.terminusName
                             ?: existing.headsign,
                         sourceLabel = if (shouldUpdateEta) "GPS Live" else existing.sourceLabel,
+                    )
+                    coveredVehicleIds.add(cid)
+                } else if (ownPredictionIdx != null) {
+                    val existing = out[ownPredictionIdx]
+                    out[ownPredictionIdx] = existing.copy(
+                        vehicleId = approach.bus.vehicleId,
+                        tripId = existing.tripId ?: approach.bus.tripId,
                     )
                     coveredVehicleIds.add(cid)
                 } else if (lineServedAtStop && !approach.isTrafficPaused && approach.remainingMeters <= GPS_INJECT_MAX_METERS) {
