@@ -504,6 +504,18 @@ object StopArrivalAlertEngine {
             track.lastRemainingMeters > NEAR_STOP_MISSING_THRESHOLD_METERS &&
             nowMillis < track.windowEndEpochMillis
 
+    /**
+     * How long a followed vehicle may stay silent. Near the stop, silence ends with the "arriving" notice, so it must
+     * come when the vehicle would have triggered it anyway: when its last live ETA drops to the arrival threshold.
+     * A fixed 35 s was too early from 380 m (GTT feed, 24/12/2026: in 35-50 s 36% of moving vehicles cover 200 m, 14%
+     * cover 300 m) and 96 of 121 gaps over 35 s ended within a minute.
+     */
+    internal fun missingGpsGraceMs(track: ActiveLiveTrackState): Long {
+        if (track.lastRemainingMeters > NEAR_STOP_MISSING_THRESHOLD_METERS) return MISSING_GPS_GRACE_MS
+        val secondsToArrivingNotice = track.lastEtaSeconds - ArrivalScheduleCalculator.ARRIVAL_THRESHOLD_SECONDS
+        return (secondsToArrivingNotice * 1_000L).coerceIn(NEAR_STOP_MISSING_GPS_GRACE_MS, MISSING_GPS_GRACE_MS)
+    }
+
     private suspend fun processSingleRule(
         appContext: Context,
         repo: GttRealtimeRepository,
@@ -700,11 +712,7 @@ object StopArrivalAlertEngine {
                         oppositeDirStrikeByRuleId.remove(rule.id)
                     }
 
-                    val graceMs = if (existingTrack.lastRemainingMeters <= NEAR_STOP_MISSING_THRESHOLD_METERS) {
-                        NEAR_STOP_MISSING_GPS_GRACE_MS
-                    } else {
-                        MISSING_GPS_GRACE_MS
-                    }
+                    val graceMs = missingGpsGraceMs(existingTrack)
                     if (missingForMs >= graceMs) {
                         if (existingTrack.lastRemainingMeters <= NEAR_STOP_MISSING_THRESHOLD_METERS) {
                             completeArrivalAndCloseWindow(
