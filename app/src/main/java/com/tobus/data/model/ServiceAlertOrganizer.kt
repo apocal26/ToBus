@@ -102,8 +102,14 @@ object ServiceAlertOrganizer {
         "&euro;" to "€",
     )
 
-    fun cleanText(raw: String): String {
-        if (raw.isBlank()) return ""
+    // Room for a full feed (134 notices on 24/12/2026, up to about 5 strings each). See [TextMemo] for the reason.
+    private const val MEMO_ENTRIES = 1_024
+    private val cleanTextMemo = TextMemo(MEMO_ENTRIES, ::computeCleanText)
+    private val normalizedMemo = TextMemo(MEMO_ENTRIES, ::computeNormalizedForMatch)
+
+    fun cleanText(raw: String): String = if (raw.isBlank()) "" else cleanTextMemo[raw]
+
+    private fun computeCleanText(raw: String): String {
         var text = raw.replace("\r\n", "\n").replace('\r', '\n')
         if (text.contains('<')) {
             text = HTML_BREAK_REGEX.replace(text, "\n")
@@ -123,8 +129,9 @@ object ServiceAlertOrganizer {
         return MULTI_NEWLINE_REGEX.replace(joined, "\n\n")
     }
 
-    fun normalizeForMatch(raw: String): String {
-        if (raw.isBlank()) return ""
+    fun normalizeForMatch(raw: String): String = if (raw.isBlank()) "" else normalizedMemo[raw]
+
+    private fun computeNormalizedForMatch(raw: String): String {
         val decomposed = Normalizer.normalize(raw.trim().lowercase(Locale.ITALY), Normalizer.Form.NFD)
         val noAccents = DIACRITICS_REGEX.replace(decomposed, "")
         return NON_ALNUM_REGEX.replace(noAccents, " ").trim()
@@ -206,7 +213,10 @@ object ServiceAlertOrganizer {
                 descriptionText = effectiveDesc,
                 affectedLines = cleanLines,
             )
-            candidate.takeIf(keep)
+            // Already clean (the dialog reorganizes the list the repository cleaned): keep the original object, which
+            // remembers its category. Same line order too, because Set equality ignores it.
+            val unchanged = candidate == raw && candidate.affectedLines.toList() == raw.affectedLines.toList()
+            (if (unchanged) raw else candidate).takeIf(keep)
         }
 
         if (sanitized.isEmpty()) return emptyList()
