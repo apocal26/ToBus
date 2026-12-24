@@ -23,6 +23,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
+/** Same limit as the stop widget: after this time an unrefreshed forecast is no longer "Live". */
+private const val LIVE_ARRIVALS_MAX_AGE_MS = 5L * 60_000L
+
+/**
+ * What the open stop card shows after a refresh.
+ *
+ * With the feeds unreachable a refresh can only return the timetable (or nothing). The live forecasts
+ * read a moment earlier are still the better answer, so they stay for a few minutes; after that the
+ * card falls back to the timetable and nothing is called "Live" any more.
+ * The 60 seconds of grace for buses just gone are the ones used everywhere else for arrivals.
+ */
+internal fun arrivalsToShow(
+    previous: List<StopArrival>,
+    fetched: List<StopArrival>,
+    feedsUnreachable: Boolean,
+    lastLiveAtMillis: Long,
+    nowMillis: Long,
+): List<StopArrival> {
+    if (!feedsUnreachable || fetched.any { it.isRealtime }) return fetched
+    val upcoming = previous.filter { it.arrivalEpochSeconds >= nowMillis / 1000L - 60L }
+    val liveStillRecent = nowMillis - lastLiveAtMillis in 0L..LIVE_ARRIVALS_MAX_AGE_MS
+    if (liveStillRecent && upcoming.any { it.isRealtime }) return upcoming
+    return fetched.ifEmpty { upcoming.map { it.copy(isRealtime = false) } }
+}
+
 /**
  * Coordinates stop search, stop selection, real-time stop arrivals loading,
  * and arrival-chip-to-live-bus focus resolution for [ToBusViewModel].
@@ -375,6 +400,10 @@ internal class StopFocusCoordinator(
         selectStop(stop)
     }
 
+    /** Stop id and time of the last board that contained live arrivals. */
+    @Volatile
+    private var lastLiveArrivals: Pair<String, Long>? = null
+
     fun refreshSelectedStopArrivals(
         silent: Boolean = false,
         allowDeferredPatternFollowUp: Boolean = true,
@@ -413,9 +442,20 @@ internal class StopFocusCoordinator(
                     onDeferredPatternsReady = onDeferredReady,
                 )
                 if (uiState.value.selectedStop?.stopId == stop.stopId) {
+                    val shownAt = System.currentTimeMillis()
+                    if (arrivals.any { it.isRealtime }) {
+                        lastLiveArrivals = stop.stopId to shownAt
+                    }
+                    val lastLiveAt = lastLiveArrivals?.takeIf { it.first == stop.stopId }?.second ?: 0L
                     uiState.update {
                         it.copy(
-                            stopArrivals = arrivals,
+                            stopArrivals = arrivalsToShow(
+                                previous = it.stopArrivals,
+                                fetched = arrivals,
+                                feedsUnreachable = it.errorMessage != null,
+                                lastLiveAtMillis = lastLiveAt,
+                                nowMillis = shownAt,
+                            ),
                             isLoadingStopArrivals = false,
                             nowMillis = System.currentTimeMillis(),
                         )

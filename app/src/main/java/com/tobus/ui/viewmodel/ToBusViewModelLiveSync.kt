@@ -44,6 +44,21 @@ internal fun withoutExpiredCounts(
     return lines.map { if (it.activeVehicleCount > 0) it.copy(activeVehicleCount = 0) else it }
 }
 
+/**
+ * Line counts when only MaTO answers. Its snapshot knows the followed line and lists every other one
+ * with 0 vehicles: taking it as it is turned "42 active lines" into "2" one minute after losing the
+ * network (24/12). So its zeros are ignored and the last citywide counts stay until they expire.
+ */
+internal fun keepCountsWithoutCitywideFeed(
+    shown: List<LineSummary>,
+    fromSnapshot: List<LineSummary>,
+    countsAtMillis: Long,
+    nowMillis: Long,
+): List<LineSummary> = GttRealtimeRepository.mergeLineSummariesWithCatalog(
+    liveSummaries = fromSnapshot.filter { it.activeVehicleCount > 0 },
+    catalogSummaries = withoutExpiredCounts(shown, countsAtMillis, nowMillis),
+)
+
 internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
     val refreshSeq = ++liveRefreshSeq
     val epochAtStart = lineSwitchEpoch
@@ -138,9 +153,8 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                     }
 
                     // Vehicles per line come only from the citywide feeds: MaTO alone knows the selected line
-                    if (snapshot.sourceStatuses.any { it.isOnline && it.id in CITYWIDE_FEED_IDS }) {
-                        lineCountsAtMillis = evalNowMillis
-                    }
+                    val hasCitywideCounts = snapshot.sourceStatuses.any { it.isOnline && it.id in CITYWIDE_FEED_IDS }
+                    if (hasCitywideCounts) lineCountsAtMillis = evalNowMillis
                     _uiState.update { state ->
                         if (state.lineSelectionEpoch != epochAtStart) return@update state
                         val updatedExternal = state.focusedExternalVehicle?.let { ext ->
@@ -150,14 +164,12 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             filtered.any { it.vehicleId == id } || updatedExternal?.vehicleId == id
                         }
                         val nextActiveLines = when {
-                            snapshot.availableLines.size <= 1 && state.allActiveLines.size > 1 ->
-                                GttRealtimeRepository.mergeLineSummariesWithCatalog(
-                                    liveSummaries = snapshot.availableLines,
-                                    catalogSummaries = withoutExpiredCounts(
-                                        lines = state.allActiveLines,
-                                        countsAtMillis = lineCountsAtMillis,
-                                        nowMillis = evalNowMillis,
-                                    ),
+                            (snapshot.availableLines.size <= 1 || !hasCitywideCounts) && state.allActiveLines.size > 1 ->
+                                keepCountsWithoutCitywideFeed(
+                                    shown = state.allActiveLines,
+                                    fromSnapshot = snapshot.availableLines,
+                                    countsAtMillis = lineCountsAtMillis,
+                                    nowMillis = evalNowMillis,
                                 )
                             snapshot.availableLines.none { it.activeVehicleCount == 0 } &&
                                 state.allActiveLines.any { it.activeVehicleCount == 0 } ->
@@ -289,6 +301,11 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                         )
                     }
                     syncLinePickerState()
+                    // Vehicle positions and stop boards are different services: the open stop is still
+                    // read again, otherwise its minutes stay frozen and marked "Live" while offline.
+                    if (_uiState.value.errorMessage != null && _uiState.value.selectedStop != null) {
+                        refreshSelectedStopArrivals(silent = true)
+                    }
                     regenerateWidgetPreview()
                 },
             )
@@ -358,6 +375,13 @@ internal fun ToBusViewModel.processMatoLivePushImpl() {
         val nextActiveLines = when {
             snapshot.availableLines.size <= 1 && state.allActiveLines.size > 1 ->
                 state.allActiveLines
+            snapshot.sourceStatuses.none { it.isOnline && it.id in CITYWIDE_FEED_IDS } && state.allActiveLines.size > 1 ->
+                keepCountsWithoutCitywideFeed(
+                    shown = state.allActiveLines,
+                    fromSnapshot = snapshot.availableLines,
+                    countsAtMillis = lineCountsAtMillis,
+                    nowMillis = evalNowMillis,
+                )
             snapshot.availableLines.none { it.activeVehicleCount == 0 } &&
                 state.allActiveLines.any { it.activeVehicleCount == 0 } ->
                 GttRealtimeRepository.mergeLiveSummariesWithStaticCatalog(
