@@ -129,6 +129,37 @@ class MatoEndpointFailoverTest {
     }
 
     @Test
+    fun boardsAreAskedByPublicStopCodeNeverByGtfsId() = runBlocking {
+        // Pastrengo is GTFS id 253 / code 1220, but number 253 on both boards is Porta Nuova.
+        val pastrengo = TransitStop("253", "1220", "PASTRENGO", 45.05808, 7.67406, directionId = 0)
+        val asked = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val palina = request.url.queryParameter("palina")
+            val stopNumber = palina ?: okio.Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                .substringAfter("stop(id: \\\"").substringBefore("\\\"").substringAfterLast(":")
+            asked += stopNumber
+            val body = when {
+                stopNumber != "253" && palina != null -> "[]"
+                stopNumber != "253" -> """{"data":{"stop":{"stoptimesWithoutPatterns":[]}}}"""
+                palina != null ->
+                    """[{"Linea":"58B","LineaAlias":"58/","PassaggiRT":["15:56"],"PassaggiPR":["16:02"],"Direzione":"CENTRO, VIA BERTOLA"}]"""
+                else -> STOP_40
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("Mock")
+                .body(body.toResponseBody(null)).build()
+        }.build()
+
+        val palina = GttStopArrivalsParser.queryGttPalinaStopArrivals(client, "ToBusTest/1.0", pastrengo, capturedAtMillis)
+        val mato = GttStopArrivalsParser.queryMatoStopArrivals(
+            client, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS, pastrengo, capturedAtMillis + 3_600_000L,
+        )
+
+        assertEquals("An empty stop must stay empty", emptyList<StopArrival>(), palina + mato)
+        assertEquals(setOf("1220"), asked.toSet())
+    }
+
+    @Test
     fun geometryDoesNotUseTheMultiOperatorEndpoint() {
         assertTrue(GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS.isNotEmpty())
         assertTrue(GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS.none { it.contains("//plan.") })
