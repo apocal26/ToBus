@@ -14,6 +14,7 @@ import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.WidgetDirectionFilter
+import com.tobus.data.model.tr
 import com.tobus.data.preferences.ToBusPreferences
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -75,6 +76,41 @@ object WidgetMapCameraAndScale {
             val resolved = GttFleetAnalyzer.resolveDirectionId(bus, routePatterns) ?: bus.directionId
             resolved == targetDir
         }
+    }
+
+    /**
+     * How many of the vehicles drawn on the widget are really serving the line. Same rule as the
+     * "N tram attivi" pill in the app: vehicles off the route stay on the map, dimmed, but usually
+     * they are driving back to the depot (evening of 24/12, line 4: 11 in the feed, 3 of them
+     * crossing other streets with no trip), so counting them would promise trams nobody can catch.
+     */
+    fun countActiveVehicles(
+        shownVehicles: List<BusVehicle>,
+        routePatterns: List<RoutePattern>,
+        nowMillis: Long,
+    ): Int = shownVehicles.count { GttFleetAnalyzer.assess(it, routePatterns, nowMillis).isReliableLive }
+
+    /** Below this width the status text would be cut ("11 tr…"), so only the number is shown. */
+    const val MIN_WIDTH_FOR_STATUS_TEXT_DP = 215
+
+    /**
+     * Text next to the line badge. [shownCount] is every vehicle on the map, [activeCount] only
+     * those in service; [numberOnly] is for square and narrow widgets.
+     */
+    fun vehicleStatusLabel(
+        activeCount: Int,
+        shownCount: Int,
+        isTram: Boolean,
+        isNonLiveLine: Boolean,
+        numberOnly: Boolean,
+    ): String = when {
+        numberOnly -> if (isNonLiveLine && shownCount == 0) "M1" else "$activeCount"
+        isNonLiveLine && shownCount == 0 -> tr("Orari stimati", "Scheduled")
+        // Vehicles are visible but none is on the route: "Nessun tram" would contradict the map.
+        activeCount == 0 && shownCount > 0 -> tr("$shownCount fuori linea", "$shownCount off-route")
+        activeCount == 0 -> if (isTram) tr("Nessun tram", "No trams") else tr("Nessun mezzo", "No buses")
+        activeCount == 1 -> if (isTram) "1 tram" else tr("1 mezzo", "1 bus")
+        else -> "$activeCount ${if (isTram) tr("tram", "trams") else tr("mezzi", "buses")}"
     }
 
     /**

@@ -1149,7 +1149,13 @@ private fun LiveWidgetShowcaseBand(
                                     hideInactive = uiState.settings.hideInactiveInWidget,
                                     directionFilter = WidgetDirectionFilter.BOTH,
                                     nowMillis = previewNowBucket * 5_000L,
-                                ).size
+                                ).let {
+                                    WidgetMapCameraAndScale.countActiveVehicles(
+                                        shownVehicles = it,
+                                        routePatterns = uiState.routePatterns,
+                                        nowMillis = previewNowBucket * 5_000L,
+                                    )
+                                }
                             }
                             MapLiveWidgetPreviewCard(
                                 lineCode = uiState.settings.selectedLine,

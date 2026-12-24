@@ -196,6 +196,40 @@ class WidgetFramingAndScalingTest {
         assertFalse(WidgetMapCameraAndScale.isAnchorNearRouteOrTurin(Double.NaN, 7.678, patterns))
     }
 
+    /** Real case, line 4 on 24/12 at 21:31: the widget said "11 tram" while the app said 8 active. */
+    @Test
+    fun widgetCount_leavesOutTramsDrivingBackToTheDepot() {
+        val now = 1_750_000_000_000L
+        val patterns = sampleNorthSouthLine4Patterns()
+        val onRoute = sampleVehicle("8035", directionId = 0, nowMillis = now)
+        // Tram 8029 as sent by the feed: line 4, no trip, in the street away from the route.
+        val returning = sampleVehicle("8029", directionId = 0, nowMillis = now)
+            .copy(latitude = 45.08091, longitude = 7.67134, tripId = null, directionId = null)
+
+        val shown = WidgetMapCameraAndScale.filterVehiclesForWidget(
+            vehicles = listOf(onRoute, returning),
+            routePatterns = patterns,
+            hideInactive = true,
+            directionFilter = WidgetDirectionFilter.BOTH,
+            nowMillis = now,
+        )
+
+        assertEquals("It stays on the map", listOf("8035", "8029"), shown.map { it.vehicleId })
+        assertEquals(1, WidgetMapCameraAndScale.countActiveVehicles(shown, patterns, now))
+    }
+
+    @Test
+    fun widgetStatus_neverContradictsTheMapAndFitsNarrowWidgets() {
+        fun label(active: Int, shown: Int, numberOnly: Boolean = false, nonLive: Boolean = false) =
+            WidgetMapCameraAndScale.vehicleStatusLabel(active, shown, true, nonLive, numberOnly)
+
+        assertEquals("8 tram", label(active = 8, shown = 11))
+        assertEquals("8", label(active = 8, shown = 11, numberOnly = true))
+        assertEquals("3 fuori linea", label(active = 0, shown = 3))
+        assertEquals("Nessun tram", label(active = 0, shown = 0))
+        assertEquals("M1", label(active = 0, shown = 0, numberOnly = true, nonLive = true))
+    }
+
     @Test
     fun directionFilters_filterVehiclesAndPatternsConsistently() {
         val now = 1_750_000_000_000L
