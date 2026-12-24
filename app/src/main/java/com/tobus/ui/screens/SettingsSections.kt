@@ -61,6 +61,7 @@ import com.tobus.data.model.RefreshInterval
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.ui.components.CreditsAndLicensesDialog
@@ -738,7 +739,7 @@ internal fun NotificationsAlertsSettingsSection(
                         "Add at least one favorite line (★) to receive notifications",
                     )
                 } else {
-                    val head = uiState.favoriteLines.take(5).joinToString(", ")
+                    val head = uiState.favoriteLines.take(5).joinToString(", ") { lineDisplayName(it) }
                     val suffix = if (uiState.favoriteLines.size > 5) "…" else ""
                     tr(
                         "Solo nuovi avvisi per $head$suffix (senza ripetizioni)",
@@ -810,7 +811,7 @@ internal fun LineFavoritesSettingsSection(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (settings.hasSelectedLine) {
-                                tr("Linea ${settings.selectedLine}", "Line ${settings.selectedLine}")
+                                tr("Linea ${lineDisplayName(settings.selectedLine)}", "Line ${lineDisplayName(settings.selectedLine)}")
                             } else {
                                 tr("Nessuna linea selezionata", "No line selected")
                             },
@@ -843,8 +844,8 @@ internal fun LineFavoritesSettingsSection(
                                 com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(settings.selectedLine) &&
                                     uiState.lineVehicles.isEmpty() ->
                                     tr(
-                                        "La linea ${settings.selectedLine} non viene tracciata in tempo reale",
-                                        "Line ${settings.selectedLine} is not tracked in real time",
+                                        "La linea ${lineDisplayName(settings.selectedLine)} non viene tracciata in tempo reale",
+                                        "Line ${lineDisplayName(settings.selectedLine)} is not tracked in real time",
                                     )
                                 uiState.lineVehicles.isEmpty() ->
                                     if (isSelectedTram) tr("Nessun tram attivo ora", "No active trams now") else tr("Nessun mezzo attivo ora", "No active buses now")
@@ -975,7 +976,7 @@ internal fun LineFavoritesSettingsSection(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Text(
-                                        text = tr("Linea ${fav.lineCode}", "Line ${fav.lineCode}"),
+                                        text = tr("Linea ${lineDisplayName(fav.lineCode)}", "Line ${lineDisplayName(fav.lineCode)}"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = TextSubtitle,
                                     )

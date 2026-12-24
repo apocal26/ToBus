@@ -91,6 +91,7 @@ import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.WidgetThemeMode
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
@@ -234,8 +235,8 @@ fun WidgetAnchorStopSelector(
                 Text(
                     text = if (cleanLine.isNotEmpty()) {
                         tr(
-                            "Nessuna fermata preferita salvata per la Linea $cleanLine. Salva una fermata con ★ dalla mappa per centrarla qui (altrimenti il widget inquadra tutta la linea).",
-                            "No favorite stop saved for Line $cleanLine yet. Tap ★ on a stop in the map to anchor it here (otherwise the widget frames the whole line).",
+                            "Nessuna fermata preferita salvata per la Linea ${lineDisplayName(cleanLine)}. Salva una fermata con ★ dalla mappa per centrarla qui (altrimenti il widget inquadra tutta la linea).",
+                            "No favorite stop saved for Line ${lineDisplayName(cleanLine)} yet. Tap ★ on a stop in the map to anchor it here (otherwise the widget frames the whole line).",
                         )
                     } else {
                         tr(
@@ -908,7 +909,7 @@ fun WidgetMapConfigStep(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = tr("Linea $cleanLine", "Line $cleanLine"),
+                        text = tr("Linea ${lineDisplayName(cleanLine)}", "Line ${lineDisplayName(cleanLine)}"),
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary,
                     )
@@ -1243,9 +1244,9 @@ fun WidgetMapConfigStep(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (isReconfiguring) {
-                        tr("Salva widget Linea $cleanLine", "Save Line $cleanLine widget")
+                        tr("Salva widget Linea ${lineDisplayName(cleanLine)}", "Save Line ${lineDisplayName(cleanLine)} widget")
                     } else {
-                        tr("Aggiungi widget Linea $cleanLine", "Add Line $cleanLine widget")
+                        tr("Aggiungi widget Linea ${lineDisplayName(cleanLine)}", "Add Line ${lineDisplayName(cleanLine)} widget")
                     },
                     style = MaterialTheme.typography.titleSmall,
                     color = ctaFg,

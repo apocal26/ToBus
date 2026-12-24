@@ -9,6 +9,7 @@ import com.tobus.MainActivity
 import com.tobus.R
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.widget.BusMapWidgetProvider
@@ -92,9 +93,9 @@ object AppShortcutsManager {
         pickedLines.forEach { lineCode ->
             val isTram = isTurinTramLine(lineCode)
             val lineLabel = if (isTram) {
-                tr("Tram $lineCode", "Tram $lineCode")
+                tr("Tram ${lineDisplayName(lineCode)}", "Tram ${lineDisplayName(lineCode)}")
             } else {
-                tr("Linea $lineCode", "Line $lineCode")
+                tr("Linea ${lineDisplayName(lineCode)}", "Line ${lineDisplayName(lineCode)}")
             }
             specs += AppShortcutSpec(
                 id = "line_${sanitizeShortcutId(lineCode)}",

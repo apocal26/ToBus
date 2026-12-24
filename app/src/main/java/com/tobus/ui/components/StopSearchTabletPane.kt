@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.glass.LightHapticKind
@@ -192,13 +193,13 @@ internal fun StopSearchTabletMasterDetailContent(
                     if (hubs.size == 1) "1 stop · ${formatPoleCountLabel(totalPolesCount)}" else "${hubs.size} stops · ${formatPoleCountLabel(totalPolesCount)}",
                 )
                 activeFilter == StopSearchFilterMode.ACTIVE_LINE && selectedLine.isNotBlank() ->
-                    tr("Fermate Linea $selectedLine", "Line $selectedLine stops")
+                    tr("Fermate Linea ${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)} stops")
                 activeFilter == StopSearchFilterMode.FAVORITE_LINES ->
                     tr("Fermate delle tue linee", "Stops on your favorite lines")
                 userLocation != null ->
                     tr("Vicino a te", "Near you")
                 selectedLine.isNotBlank() ->
-                    tr("Fermate Linea $selectedLine", "Line $selectedLine stops")
+                    tr("Fermate Linea ${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)} stops")
                 else ->
                     tr("Fermate Torino", "Turin stops")
             }

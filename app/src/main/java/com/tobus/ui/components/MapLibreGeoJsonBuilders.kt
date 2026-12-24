@@ -6,6 +6,7 @@ import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleHealthAssessment
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import org.maplibre.geojson.Feature
@@ -263,7 +264,7 @@ internal fun buildExternalBusFeatureCollection(
     feature.addStringProperty("id", bus.vehicleId)
     feature.addStringProperty("icon", iconId)
     feature.addNumberProperty("bearing", if (hasArrow) (bearing ?: 0f).toDouble() else 0.0)
-    feature.addStringProperty("label", "${tr("Linea", "Line")} ${bus.lineCode} · #${bus.label}")
+    feature.addStringProperty("label", "${tr("Linea", "Line")} ${lineDisplayName(bus.lineCode)} · #${bus.label}")
     feature.addBooleanProperty("isCrowded", isCrowded)
     return FeatureCollection.fromFeature(feature)
 }

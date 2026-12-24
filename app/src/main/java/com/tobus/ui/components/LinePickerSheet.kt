@@ -60,6 +60,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import com.tobus.data.model.lineDisplayName
+import com.tobus.data.model.lineNameContains
 import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -297,7 +299,7 @@ fun LinePickerSheet(
     val matchesLineQuery: (String) -> Boolean = remember(cleanedLineQuery, normalizedLineQuery) {
         { code ->
             cleanedLineQuery.isEmpty() ||
-                code.contains(cleanedLineQuery, ignoreCase = true) ||
+                lineNameContains(code, cleanedLineQuery) ||
                 (normalizedLineQuery.isNotEmpty() && code.contains(normalizedLineQuery, ignoreCase = true))
         }
     }
@@ -392,15 +394,13 @@ fun LinePickerSheet(
     }
     val isInactiveExpanded = showInactiveLines
     val exactMatchExists = remember(filteredLines, favoriteSummaries, cleanedLineQuery, normalizedLineQuery) {
-        cleanedLineQuery.isNotEmpty() &&
-            (filteredLines.any {
-                it.lineCode.equals(cleanedLineQuery, ignoreCase = true) ||
-                    it.lineCode.equals(normalizedLineQuery, ignoreCase = true)
-            } ||
-                favoriteSummaries.any {
-                    it.lineCode.equals(cleanedLineQuery, ignoreCase = true) ||
-                        it.lineCode.equals(normalizedLineQuery, ignoreCase = true)
-                })
+        // Compared by visible name too: "star 1" is line ST1, not a new line "STAR1" to track.
+        val typedName = lineDisplayName(normalizedLineQuery)
+        val isTypedLine: (LineSummary) -> Boolean = {
+            it.lineCode.equals(cleanedLineQuery, ignoreCase = true) ||
+                lineDisplayName(it.lineCode).equals(typedName, ignoreCase = true)
+        }
+        cleanedLineQuery.isNotEmpty() && (filteredLines.any(isTypedLine) || favoriteSummaries.any(isTypedLine))
     }
 
     val canReorderFavorites = favoriteCodesNormalized.size >= 2 && cleanedLineQuery.isEmpty()

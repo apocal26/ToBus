@@ -18,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import com.tobus.data.model.lineNameContains
 import kotlinx.coroutines.Job
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -857,7 +858,7 @@ internal fun OnboardingLinesStepContent(
             pool.take(15)
         } else {
             val matches = pool.filter { code ->
-                code.contains(canonicalQuery, ignoreCase = true)
+                lineNameContains(code, canonicalQuery)
             }.sortedWith(
                 compareBy<String>(
                     { !it.equals(canonicalQuery, ignoreCase = true) },

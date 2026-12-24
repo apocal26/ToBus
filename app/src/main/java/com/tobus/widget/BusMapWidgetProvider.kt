@@ -22,6 +22,7 @@ import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.WidgetThemeMode
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
@@ -392,7 +393,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(appContext)
             val layoutRes = if (isSquare) R.layout.widget_bus_map_square else R.layout.widget_bus_map
             val initialViews = RemoteViews(appContext.packageName, layoutRes).apply {
-                setTextViewText(R.id.widget_line_badge, cleanLine)
+                setTextViewText(R.id.widget_line_badge, lineDisplayName(cleanLine))
                 if (WidgetExpressiveTheme.isExpressive(currentSettings)) {
                     WidgetExpressiveTheme.applyMapWidgetChrome(
                         context = appContext,

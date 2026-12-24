@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Star
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -701,7 +702,7 @@ internal fun FavoriteLineReorderBar(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = lineCode,
+                text = lineDisplayName(lineCode),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isExpressive) colorScheme.onPrimary else onPrimaryAccent,
                 maxLines = 1,
@@ -728,14 +729,14 @@ internal fun FavoriteLineReorderBar(
         }
         ReorderStepCircleButton(
             icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-            contentDescription = tr("Sposta linea $lineCode prima", "Move line $lineCode earlier"),
+            contentDescription = tr("Sposta linea ${lineDisplayName(lineCode)} prima", "Move line ${lineDisplayName(lineCode)} earlier"),
             enabled = canMoveLeft,
             onClick = onMoveLeft,
             modifier = Modifier.testTag("move_favorite_left_button"),
         )
         ReorderStepCircleButton(
             icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = tr("Sposta linea $lineCode dopo", "Move line $lineCode later"),
+            contentDescription = tr("Sposta linea ${lineDisplayName(lineCode)} dopo", "Move line ${lineDisplayName(lineCode)} later"),
             enabled = canMoveRight,
             onClick = onMoveRight,
             modifier = Modifier.testTag("move_favorite_right_button"),
@@ -1066,7 +1067,7 @@ private fun GlassLineTile(
         isNonLiveLine -> styleCache.dotNonLive
         else -> styleCache.dotZero
     }
-    val titleText = summary.lineCode
+    val titleText = lineDisplayName(summary.lineCode)
     val titleColor = when {
         isBeingReordered -> styleCache.titleReordering
         isSelected -> styleCache.titleSelected
@@ -1093,9 +1094,9 @@ private fun GlassLineTile(
         else -> styleCache.starActiveDefault
     }
     val starContentDesc = if (isFavorite) {
-        tr("Rimuovi linea ${summary.lineCode} dalle preferite", "Remove line ${summary.lineCode} from favorites")
+        tr("Rimuovi linea ${lineDisplayName(summary.lineCode)} dalle preferite", "Remove line ${lineDisplayName(summary.lineCode)} from favorites")
     } else {
-        tr("Aggiungi linea ${summary.lineCode} alle preferite", "Add line ${summary.lineCode} to favorites")
+        tr("Aggiungi linea ${lineDisplayName(summary.lineCode)} alle preferite", "Add line ${lineDisplayName(summary.lineCode)} to favorites")
     }
 
     // Only instantiate Animatable + graphicsLayer when actively reordering favorites;

@@ -101,6 +101,7 @@ import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isTurinMetroLine
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.DynamicIslandMorphContainer
 import com.tobus.ui.glass.GlassCircleIconButton
@@ -1219,8 +1220,8 @@ if (sortedVehicles.isNotEmpty()) {
                                 tr("Nessun mezzo in questa direzione", "No vehicles in this direction")
                             isNonLiveLine ->
                                 tr(
-                                    "Linea ${uiState.settings.selectedLine} non tracciata dal vivo",
-                                    "Line ${uiState.settings.selectedLine} has no live tracking",
+                                    "Linea ${lineDisplayName(uiState.settings.selectedLine)} non tracciata dal vivo",
+                                    "Line ${lineDisplayName(uiState.settings.selectedLine)} has no live tracking",
                                 )
                             uiState.settings.hideInactiveOnMap && uiState.lineVehicles.isNotEmpty() -> {
                                 val hiddenCount = uiState.lineVehicles.size
@@ -1253,25 +1254,25 @@ if (sortedVehicles.isNotEmpty()) {
                             isFixedMato ->
                                 if (isSelectedTramLine) {
                                     tr(
-                                        "MaTO Live · 0 tram sulla linea ${uiState.settings.selectedLine}",
-                                        "MaTO Live · 0 trams on line ${uiState.settings.selectedLine}",
+                                        "MaTO Live · 0 tram sulla linea ${lineDisplayName(uiState.settings.selectedLine)}",
+                                        "MaTO Live · 0 trams on line ${lineDisplayName(uiState.settings.selectedLine)}",
                                     )
                                 } else {
                                     tr(
-                                        "MaTO Live · 0 mezzi sulla linea ${uiState.settings.selectedLine}",
-                                        "MaTO Live · 0 buses on line ${uiState.settings.selectedLine}",
+                                        "MaTO Live · 0 mezzi sulla linea ${lineDisplayName(uiState.settings.selectedLine)}",
+                                        "MaTO Live · 0 buses on line ${lineDisplayName(uiState.settings.selectedLine)}",
                                     )
                                 }
                             else ->
                                 if (isSelectedTramLine) {
                                     tr(
-                                        "Nessun tram attivo ora sulla linea ${uiState.settings.selectedLine}",
-                                        "No active trams right now on line ${uiState.settings.selectedLine}",
+                                        "Nessun tram attivo ora sulla linea ${lineDisplayName(uiState.settings.selectedLine)}",
+                                        "No active trams right now on line ${lineDisplayName(uiState.settings.selectedLine)}",
                                     )
                                 } else {
                                     tr(
-                                        "Nessun mezzo attivo ora sulla linea ${uiState.settings.selectedLine}",
-                                        "No active buses right now on line ${uiState.settings.selectedLine}",
+                                        "Nessun mezzo attivo ora sulla linea ${lineDisplayName(uiState.settings.selectedLine)}",
+                                        "No active buses right now on line ${lineDisplayName(uiState.settings.selectedLine)}",
                                     )
                                 }
                         },

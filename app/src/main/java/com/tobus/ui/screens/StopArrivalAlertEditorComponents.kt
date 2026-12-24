@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.TimeWindow
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveSquircleShape
@@ -309,7 +310,7 @@ private fun LineSelectChip(
                 Spacer(modifier = Modifier.width(5.dp))
             }
             Text(
-                text = lineCode,
+                text = lineDisplayName(lineCode),
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.Bold,
                 ),

@@ -83,6 +83,8 @@ import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
+import com.tobus.data.model.lineDisplayName
+import com.tobus.data.model.lineNameContains
 import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.GlassCircleIconButton
@@ -254,7 +256,7 @@ fun WidgetLinePickerContent(
             activeLines
         } else {
             activeLines.filter { summary ->
-                summary.lineCode.uppercase().contains(trimmedQuery) ||
+                lineNameContains(summary.lineCode, trimmedQuery) ||
                     summary.rawRouteIds.any { it.uppercase().contains(trimmedQuery) }
             }
         }
@@ -349,8 +351,8 @@ fun WidgetLinePickerContent(
         Text(
             text = if (isReconfiguring) {
                 tr(
-                    "Attualmente fisso su Linea $cleanCurrentWidget · la scelta vale solo per questo widget.",
-                    "Currently fixed on Line $cleanCurrentWidget · applies only to this widget.",
+                    "Attualmente fisso su Linea ${lineDisplayName(cleanCurrentWidget)} · la scelta vale solo per questo widget.",
+                    "Currently fixed on Line ${lineDisplayName(cleanCurrentWidget)} · applies only to this widget.",
                 )
             } else {
                 tr(

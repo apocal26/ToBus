@@ -57,6 +57,7 @@ import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.ui.expressive.expressiveDefaultEffects
@@ -225,7 +226,7 @@ internal fun QuickOneShotAlertDialog(
                             }
                         }
                         Text(
-                            text = tr("Linea $lineCode", "Line $lineCode") + " · $stopShort (#${stop.displayCode})",
+                            text = tr("Linea ${lineDisplayName(lineCode)}", "Line ${lineDisplayName(lineCode)}") + " · $stopShort (#${stop.displayCode})",
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSubtitle,
                             maxLines = 1,
@@ -512,8 +513,8 @@ internal fun QuickOneShotAlertDialog(
             Triple(
                 amberInk,
                 tr(
-                    "La linea $lineCode non trasmette la posizione dei mezzi: l'avviso potrebbe non arrivare. Controlla gli orari della fermata.",
-                    "Line $lineCode does not share vehicle positions: the alert may never arrive. Check the stop timetable instead.",
+                    "La linea ${lineDisplayName(lineCode)} non trasmette la posizione dei mezzi: l'avviso potrebbe non arrivare. Controlla gli orari della fermata.",
+                    "Line ${lineDisplayName(lineCode)} does not share vehicle positions: the alert may never arrive. Check the stop timetable instead.",
                 ),
                 false,
             )
@@ -670,7 +671,7 @@ internal fun QuickOneShotAlertDialog(
                         }
                     }
                     Text(
-                        text = tr("Linea $lineCode", "Line $lineCode") + " · $stopShort (#${stop.displayCode})",
+                        text = tr("Linea ${lineDisplayName(lineCode)}", "Line ${lineDisplayName(lineCode)}") + " · $stopShort (#${stop.displayCode})",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSubtitle,
                         maxLines = 1,

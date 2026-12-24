@@ -23,6 +23,7 @@ import com.tobus.data.model.WidgetCameraMode
 import com.tobus.data.model.WidgetDirectionFilter
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.DiagCategory
@@ -707,7 +708,7 @@ internal object BusMapWidgetUpdater {
 
         val palette = settings.routeColorPalette
         val useSecondaryBadge = settings.colorByDirection && effectiveDirection == WidgetDirectionFilter.DIR_1
-        views.setTextViewText(R.id.widget_line_badge, lineCode.ifEmpty { "—" })
+        views.setTextViewText(R.id.widget_line_badge, lineDisplayName(lineCode).ifEmpty { "—" })
         if (WidgetExpressiveTheme.isExpressive(settings)) {
             WidgetExpressiveTheme.applyMapWidgetChrome(
                 context = context,

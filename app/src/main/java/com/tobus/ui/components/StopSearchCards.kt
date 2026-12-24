@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.LightHapticKind
@@ -1089,7 +1090,7 @@ internal fun HubInCardLineFilterRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = chip.code,
+                        text = lineDisplayName(chip.code),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (isSelected || chip.tier == StopLineChipTier.ACTIVE) FontWeight.Bold else FontWeight.SemiBold,
                         color = pillTextColor,
@@ -1723,7 +1724,7 @@ internal fun StopLineChipBadge(
 
     val corner = if (compact) styleCache.chipCornerCompact else styleCache.chipCornerRegular
     Text(
-        text = chip.code,
+        text = lineDisplayName(chip.code),
         style = styleCache.labelSmallStyle,
         fontWeight = weight,
         color = textColor,

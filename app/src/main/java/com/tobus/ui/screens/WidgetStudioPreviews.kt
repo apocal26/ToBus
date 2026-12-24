@@ -49,6 +49,7 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -255,7 +256,7 @@ internal fun MapLiveWidgetPreviewCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = lineCode.ifBlank { "—" },
+                    text = lineDisplayName(lineCode).ifBlank { "—" },
                     style = MaterialTheme.typography.labelSmall,
                     color = widgetOnPrimaryColor,
                 )
@@ -828,13 +829,13 @@ private fun PreviewStopCardRow(
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(
-                    text = lineCode,
+                    text = lineDisplayName(lineCode),
                     style = MaterialTheme.typography.labelSmall,
                     color = badgeInk,
                 )
             }
             Text(
-                text = if (headsign.isNotBlank()) "→ $headsign" else tr("Linea $lineCode", "Line $lineCode"),
+                text = if (headsign.isNotBlank()) "→ $headsign" else tr("Linea ${lineDisplayName(lineCode)}", "Line ${lineDisplayName(lineCode)}"),
                 style = MaterialTheme.typography.labelMedium,
                 color = headsignColor,
                 maxLines = 1,

@@ -12,6 +12,7 @@ import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.formatTurinLabel
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GttRealtimeRepository
@@ -191,9 +192,9 @@ internal class AlertNotificationsCoordinator(
                 statusToast = if (!showToast) {
                     it.statusToast
                 } else if (added) {
-                    tr("Linea $cleaned aggiunta ai preferiti", "Line $cleaned added to favorites")
+                    tr("Linea ${lineDisplayName(cleaned)} aggiunta ai preferiti", "Line ${lineDisplayName(cleaned)} added to favorites")
                 } else {
-                    tr("Linea $cleaned rimossa dai preferiti", "Line $cleaned removed from favorites")
+                    tr("Linea ${lineDisplayName(cleaned)} rimossa dai preferiti", "Line ${lineDisplayName(cleaned)} removed from favorites")
                 },
             )
         }
@@ -254,8 +255,8 @@ internal class AlertNotificationsCoordinator(
                 "Notifications enabled · add a line to favorites (★)",
             )
             favorites.size == 1 -> tr(
-                "Notifiche attivate per la linea ${favorites.first()}",
-                "Notifications enabled for line ${favorites.first()}",
+                "Notifiche attivate per la linea ${lineDisplayName(favorites.first())}",
+                "Notifications enabled for line ${lineDisplayName(favorites.first())}",
             )
             else -> tr(
                 "Notifiche attivate per ${favorites.size} linee preferite",
@@ -433,8 +434,8 @@ internal class AlertNotificationsCoordinator(
                 it.copy(
                     stopArrivalAlertRules = updated,
                     statusToast = tr(
-                        "Avviso salvato · Linea ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
-                        "Alert saved · Line ${rule.lineCode} (${formatTurinLabel(rule.stopName)})",
+                        "Avviso salvato · Linea ${lineDisplayName(rule.lineCode)} (${formatTurinLabel(rule.stopName)})",
+                        "Alert saved · Line ${lineDisplayName(rule.lineCode)} (${formatTurinLabel(rule.stopName)})",
                     ),
                 )
             }
@@ -507,8 +508,8 @@ internal class AlertNotificationsCoordinator(
             uiState.update {
                 it.copy(
                     statusToast = tr(
-                        "La linea $cleanLine non ha posizione GPS live per gli avvisi",
-                        "Line $cleanLine has no live GPS tracking for arrival alerts",
+                        "La linea ${lineDisplayName(cleanLine)} non ha posizione GPS live per gli avvisi",
+                        "Line ${lineDisplayName(cleanLine)} has no live GPS tracking for arrival alerts",
                     ),
                 )
             }
@@ -591,8 +592,8 @@ internal class AlertNotificationsCoordinator(
             val updatedRules = preferences.upsertStopArrivalAlertRule(newRule)
             val toast = if (startNow) {
                 tr(
-                    "Avviso rapido attivo · Linea $cleanLine (≤ $clampedLead min)",
-                    "Quick alert active · Line $cleanLine (≤ $clampedLead min)",
+                    "Avviso rapido attivo · Linea ${lineDisplayName(cleanLine)} (≤ $clampedLead min)",
+                    "Quick alert active · Line ${lineDisplayName(cleanLine)} (≤ $clampedLead min)",
                 )
             } else {
                 val romeTz = TimeZone.getTimeZone("Europe/Rome")
@@ -605,13 +606,13 @@ internal class AlertNotificationsCoordinator(
                     nowCal.get(Calendar.DAY_OF_YEAR) != startCal.get(Calendar.DAY_OF_YEAR)
                 if (isTomorrow) {
                     tr(
-                        "Avviso rapido programmato · Linea $cleanLine domani dalle $timeLabel",
-                        "Quick alert scheduled · Line $cleanLine tomorrow from $timeLabel",
+                        "Avviso rapido programmato · Linea ${lineDisplayName(cleanLine)} domani dalle $timeLabel",
+                        "Quick alert scheduled · Line ${lineDisplayName(cleanLine)} tomorrow from $timeLabel",
                     )
                 } else {
                     tr(
-                        "Avviso rapido programmato · Linea $cleanLine dalle $timeLabel",
-                        "Quick alert scheduled · Line $cleanLine from $timeLabel",
+                        "Avviso rapido programmato · Linea ${lineDisplayName(cleanLine)} dalle $timeLabel",
+                        "Quick alert scheduled · Line ${lineDisplayName(cleanLine)} from $timeLabel",
                     )
                 }
             }

@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.tobus.data.model.lineDisplayName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalView
@@ -381,13 +382,13 @@ internal fun StopSearchTabContent(
                                     if (hubs.size == 1) "1 stop · ${formatPoleCountLabel(totalPolesCount)}" else "${hubs.size} stops · ${formatPoleCountLabel(totalPolesCount)}",
                                 )
                                 activeFilter == StopSearchFilterMode.ACTIVE_LINE && selectedLine.isNotBlank() ->
-                                    tr("Fermate Linea $selectedLine", "Line $selectedLine stops")
+                                    tr("Fermate Linea ${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)} stops")
                                 activeFilter == StopSearchFilterMode.FAVORITE_LINES ->
                                     tr("Fermate delle tue linee", "Stops on your favorite lines")
                                 userLocation != null ->
                                     tr("Vicino a te", "Near you")
                                 selectedLine.isNotBlank() ->
-                                    tr("Fermate Linea $selectedLine", "Line $selectedLine stops")
+                                    tr("Fermate Linea ${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)} stops")
                                 else ->
                                     tr("Fermate Torino", "Turin stops")
                             }
@@ -560,7 +561,7 @@ private fun StopSearchFilterBar(
                     label = if (cleanLine.equals("METRO", ignoreCase = true) || cleanLine.equals("M1", ignoreCase = true)) {
                         tr("Solo $cleanLine", "$cleanLine only")
                     } else {
-                        tr("Solo L.$cleanLine", "Line $cleanLine only")
+                        tr("Solo L.${lineDisplayName(cleanLine)}", "Line ${lineDisplayName(cleanLine)} only")
                     },
                     icon = ToBusIcons.vehicleForLine(cleanLine),
                     selected = activeFilter == StopSearchFilterMode.ACTIVE_LINE,
@@ -1115,7 +1116,7 @@ private fun StopSearchEmptyOrRecoveryState(
                 StopSearchFilterMode.ACTIVE_LINE -> if (selectedLine.equals("METRO", ignoreCase = true) || selectedLine.equals("M1", ignoreCase = true)) {
                     tr("Solo $selectedLine", "$selectedLine only")
                 } else {
-                    tr("Solo L.$selectedLine", "Line $selectedLine only")
+                    tr("Solo L.${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)} only")
                 }
                 StopSearchFilterMode.FAVORITE_LINES -> tr("Le mie linee", "My lines")
                 StopSearchFilterMode.NEARBY -> tr("Più vicine", "Nearest")
