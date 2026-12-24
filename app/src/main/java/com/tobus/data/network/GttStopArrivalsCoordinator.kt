@@ -230,18 +230,7 @@ internal class GttStopArrivalsCoordinator(
             }
         }
 
-        if (palinaArrivals.isNotEmpty()) {
-            combined.addAll(palinaArrivals)
-            val palinaLines = palinaArrivals.map { it.lineCode.trim().uppercase() }.toHashSet()
-            for (m in enrichedMato) {
-                val mLine = m.lineCode.trim().uppercase()
-                if (m.isRealtime && (mLine in palinaLines || !m.vehicleId.isNullOrBlank())) {
-                    combined.add(m)
-                }
-            }
-        } else {
-            combined.addAll(enrichedMato)
-        }
+        combined.addAll(GttStopArrivalsParser.combinePalinaAndMato(palinaArrivals, enrichedMato))
 
         for (tu in tripUpdates) {
             val pred = tu.stopPredictions.firstOrNull { p ->

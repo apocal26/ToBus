@@ -639,6 +639,7 @@ internal class GttRouteGeometryService(
 
         for (epIdx in endpointOrder) {
             val endpoint = matoEndpoints[epIdx]
+            if (!MatoEndpointHealth.isAvailable(endpoint, nowMillis)) continue
             var endpointFailed = false
             for (qIdx in queryOrder) {
                 if (endpointFailed) break
@@ -656,7 +657,8 @@ internal class GttRouteGeometryService(
                     currentCoroutineContext().ensureActive()
                     client.newCall(request).awaitResponse().use { response ->
                         if (!response.isSuccessful) {
-                            if (response.code == 404 || response.code == 405 || response.code >= 500) {
+                            MatoEndpointHealth.recordHttpFailure(endpoint, response.code, nowMillis)
+                            if (response.code == 403 || response.code == 404 || response.code == 405 || response.code >= 500) {
                                 endpointFailed = true
                             }
                             continue
