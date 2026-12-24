@@ -271,6 +271,24 @@ class WidgetFramingAndScalingTest {
         assertNull(noLineMatch)
     }
 
+    /** Real pair on line 63/: the GTFS id of Giambone (152) is also the public code of Guala, 900 m away. */
+    @Test
+    fun resolveAnchorFavoriteStop_neverMistakesAnIdForTheCodeOfAnotherStop() {
+        val guala = FavoriteStop("584", "152", "Guala", 45.02439, 7.64329, lineCode = "63/", directionId = 0)
+        val giambone = FavoriteStop("152", "1128", "Giambone", 45.03068, 7.65174, lineCode = "63/", directionId = 1)
+        fun anchor(saved: String, favorites: List<FavoriteStop>) = WidgetMapCameraAndScale.resolveAnchorFavoriteStop(
+            lineCode = "63/",
+            preferredStopId = saved,
+            favoriteStops = favorites,
+            directionFilter = WidgetDirectionFilter.BOTH,
+        )?.name
+
+        assertEquals("Giambone", anchor("152", listOf(guala, giambone)))
+        assertEquals("Giambone", anchor("152", listOf(giambone, guala)))
+        // A value that is nobody's id is still accepted as a public code.
+        assertEquals("Guala", anchor("152", listOf(guala)))
+    }
+
     @Test
     fun enumIds_roundTripCleanlyAndPreserveLegacyIds() {
         assertEquals(WidgetCameraMode.AUTO_FIT_BUSES, WidgetCameraMode.fromId("auto_fit"))

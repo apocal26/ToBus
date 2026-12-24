@@ -105,10 +105,11 @@ object WidgetMapCameraAndScale {
         val cleanLine = lineCode.trim()
         val cleanPreferred = preferredStopId?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanPreferred != null) {
-            favoriteStops.firstOrNull {
-                it.stopId.equals(cleanPreferred, ignoreCase = true) ||
-                    it.stopCode.equals(cleanPreferred, ignoreCase = true)
-            }?.let { return it }
+            // The saved value is an id. Half of the GTFS ids are also the public code of another stop, so the
+            // code counts only when no favorite has that id.
+            val anchor = favoriteStops.firstOrNull { it.stopId.equals(cleanPreferred, ignoreCase = true) }
+                ?: favoriteStops.firstOrNull { it.stopCode.equals(cleanPreferred, ignoreCase = true) }
+            if (anchor != null) return anchor
         }
         if (cleanLine.isEmpty()) return favoriteStops.firstOrNull()
         val lineFavs = favoriteStops.filter { it.lineCode.equals(cleanLine, ignoreCase = true) }
