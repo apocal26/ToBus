@@ -3,6 +3,7 @@ package com.tobus.data.network
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.RoutePassMatcher
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
@@ -166,7 +167,7 @@ internal object GttStopArrivalsReconciler {
             ?: routePatterns.firstOrNull { it.directionId == resolvedPrefDir && it.points.size >= 2 }
         val dirTerminus = dirPattern?.terminusName()
         val stopAlongMeters = dirPattern?.let { pat ->
-            GttFleetAnalyzer.projectAlongPolyline(stop.lat, stop.lon, pat.points)
+            RoutePassMatcher.projectStop(stop, pat)
                 ?.takeIf { it.perpMeters <= 220.0 }
                 ?.alongMeters
         }

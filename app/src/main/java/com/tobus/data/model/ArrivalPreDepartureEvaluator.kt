@@ -27,18 +27,19 @@ internal object ArrivalPreDepartureEvaluator {
             ?: return null
 
         val poly = matchingPattern.points
-        val stopProj = GttFleetAnalyzer.projectAlongPolyline(stop.lat, stop.lon, poly) ?: return null
+        val stopProj = RoutePassMatcher.projectStop(stop, matchingPattern, poly) ?: return null
         if (stopProj.perpMeters > 200.0) return null
 
         var intermediateStops = 0
         if (stopProj.alongMeters > 100.0 && matchingPattern.stops.isNotEmpty()) {
-            for (st in matchingPattern.stops) {
+            val stopPositions = RoutePassMatcher.projectStopsInOrder(matchingPattern, poly)
+            for ((index, st) in matchingPattern.stops.withIndex()) {
                 if (st.stopId.equals(stop.stopId, ignoreCase = true) ||
                     st.stopCode.equals(stop.stopCode, ignoreCase = true)
                 ) {
                     continue
                 }
-                val p = GttFleetAnalyzer.projectAlongPolyline(st.lat, st.lon, poly) ?: continue
+                val p = stopPositions[index] ?: continue
                 if (p.perpMeters <= 120.0 && p.alongMeters > 45.0 && p.alongMeters < stopProj.alongMeters - 50.0) {
                     intermediateStops++
                 }
