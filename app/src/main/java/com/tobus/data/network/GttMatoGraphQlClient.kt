@@ -111,6 +111,7 @@ internal class GttMatoGraphQlClient(
 
         for (epIdx in endpointOrder) {
             val endpoint = VP_ENDPOINTS[epIdx]
+            if (!MatoEndpointHealth.isAvailable(endpoint, nowMillis)) continue
             var endpointHttpFailed = false
             for (qIdx in queryOrder) {
                 if (endpointHttpFailed) break
@@ -128,7 +129,8 @@ internal class GttMatoGraphQlClient(
                     currentCoroutineContext().ensureActive()
                     client.newCall(req).awaitResponse().use { resp ->
                         if (!resp.isSuccessful) {
-                            if (resp.code == 404 || resp.code == 405 || resp.code >= 500) {
+                            MatoEndpointHealth.recordHttpFailure(endpoint, resp.code, nowMillis)
+                            if (resp.code == 403 || resp.code == 404 || resp.code == 405 || resp.code >= 500) {
                                 endpointHttpFailed = true
                             }
                             continue
@@ -283,6 +285,7 @@ internal class GttMatoGraphQlClient(
 
         for (endpoint in catalogEndpoints) {
             for (query in queries) {
+                if (!MatoEndpointHealth.isAvailable(endpoint, System.currentTimeMillis())) break
                 try {
                     val payload = JSONObject().put("query", query).toString()
                     val request = Request.Builder()
@@ -295,7 +298,10 @@ internal class GttMatoGraphQlClient(
 
                     currentCoroutineContext().ensureActive()
                     client.newCall(request).awaitResponse().use { response ->
-                        if (!response.isSuccessful) continue
+                        if (!response.isSuccessful) {
+                            MatoEndpointHealth.recordHttpFailure(endpoint, response.code, System.currentTimeMillis())
+                            continue
+                        }
                         val body = response.body?.string() ?: continue
                         val root = JSONObject(body)
                         val routes = root.optJSONObject("data")?.optJSONArray("routes") ?: continue
@@ -353,7 +359,6 @@ internal class GttMatoGraphQlClient(
             "https://plan.muoversiatorino.it/otp/gtfs/v1",
             "https://mato.muoversiatorino.it/otp/routers/mato/index/graphql",
             "https://plan.muoversiatorino.it/otp/routers/mato/index/graphql",
-            "https://map.5t.torino.it/otp/routers/default/index/graphql",
             "https://mato.muoversiatorino.it/otp/routers/default/index/graphql",
         )
     }

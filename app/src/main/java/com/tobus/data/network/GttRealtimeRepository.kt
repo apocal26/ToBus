@@ -83,7 +83,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             staticRouteStoreProvider = { staticRouteStore },
             stopNameCache = stopNameMemoryCache,
             userAgent = USER_AGENT,
-            matoEndpoints = GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS,
+            matoEndpoints = GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS,
             overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
         )
     }

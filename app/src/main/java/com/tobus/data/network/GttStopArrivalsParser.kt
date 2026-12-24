@@ -129,6 +129,7 @@ internal object GttStopArrivalsParser {
 
         for (epIdx in orderedEndpointIndices) {
             val endpoint = endpoints[epIdx]
+            if (!MatoEndpointHealth.isAvailable(endpoint, nowMillis)) continue
             var endpointFailed = false
             for ((prefixIdx, gtfsStopId) in candidatePairs) {
                 if (endpointFailed) break
@@ -242,6 +243,7 @@ internal object GttStopArrivalsParser {
                         currentCoroutineContext().ensureActive()
                         httpClient.newCall(request).awaitResponse().use { resp ->
                             if (!resp.isSuccessful) {
+                                MatoEndpointHealth.recordHttpFailure(endpoint, resp.code, nowMillis)
                                 if (resp.code == 403 || resp.code == 404 || resp.code == 405 || resp.code >= 500) {
                                     endpointFailed = true
                                 }
@@ -506,6 +508,20 @@ internal object GttStopArrivalsParser {
         }
 
         return out
+    }
+
+    /**
+     * Joins the two stop boards. MaTO predicts the same buses minutes apart from the Palina and without
+     * vehicle numbers, so on lines the Palina tracks live its rows would show up as extra buses.
+     */
+    fun combinePalinaAndMato(palina: List<StopArrival>, mato: List<StopArrival>): List<StopArrival> {
+        if (palina.isEmpty()) return mato
+        val palinaLines = palina.map { it.lineCode.trim().uppercase() }.toHashSet()
+        val palinaLiveLines = palina.filter { it.isRealtime }.map { it.lineCode.trim().uppercase() }.toHashSet()
+        return palina + mato.filter { m ->
+            val line = m.lineCode.trim().uppercase()
+            m.isRealtime && line !in palinaLiveLines && (line in palinaLines || !m.vehicleId.isNullOrBlank())
+        }
     }
 
     /**

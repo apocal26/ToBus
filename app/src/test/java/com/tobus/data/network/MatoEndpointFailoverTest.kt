@@ -1,0 +1,159 @@
+package com.tobus.data.network
+
+import com.tobus.data.model.StopArrival
+import com.tobus.data.model.TransitStop
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Endpoint states observed on 24/12/2026: `mato.*` answers 403, only `plan.*` serves GraphQL. */
+@RunWith(RobolectricTestRunner::class)
+class MatoEndpointFailoverTest {
+
+    private val capturedAtMillis = 1_798_120_200_000L
+    private val stop40 = TransitStop(stopId = "40", stopCode = "40", name = "PORTA NUOVA", lat = 45.06285, lon = 7.67887, directionId = 0)
+    private val requestedUrls = mutableListOf<String>()
+
+    @Before
+    fun setUp() = MatoEndpointHealth.reset()
+
+    @After
+    fun tearDown() = MatoEndpointHealth.reset()
+
+    private fun client(answer: (host: String) -> Pair<Int, String>): OkHttpClient =
+        OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            requestedUrls += request.url.toString()
+            val (code, body) = answer(request.url.host)
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message("Mock")
+                .body(body.toResponseBody(null))
+                .build()
+        }.build()
+
+    private suspend fun arrivals(client: OkHttpClient, nowMillis: Long) =
+        GttStopArrivalsParser.queryMatoStopArrivals(
+            httpClient = client,
+            userAgent = "ToBusTest/1.0",
+            endpoints = GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS,
+            stop = stop40,
+            nowMillis = nowMillis,
+        )
+
+    @Test
+    fun stopBoardUsesTheLiveEndpointAndRefusedOnesAreNotRetried() = runBlocking {
+        val live = client { host -> if (host.startsWith("plan.")) 200 to STOP_40 else 403 to "Forbidden" }
+
+        val board = arrivals(live, capturedAtMillis)
+
+        assertEquals(listOf("33", "33"), board.map { it.lineCode })
+        assertEquals(listOf(true, false), board.map { it.isRealtime })
+        assertEquals("The live endpoint must be asked first", 1, requestedUrls.size)
+
+        // Everything down: each refused endpoint is contacted once, not once per query shape.
+        requestedUrls.clear()
+        val down = client { host -> if (host.startsWith("plan.")) 503 to "" else 403 to "Forbidden" }
+        assertTrue(arrivals(down, capturedAtMillis + 60_000L).isEmpty())
+        assertEquals(GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS.size, requestedUrls.size)
+
+        // Ten minutes later only the overloaded endpoint is worth another try.
+        requestedUrls.clear()
+        assertTrue(arrivals(live, capturedAtMillis + 11L * 60_000L).isNotEmpty())
+        assertEquals(1, requestedUrls.size)
+    }
+
+    @Test
+    fun lineCatalogIsLoadedFromTheLiveEndpoint() = runBlocking {
+        val client = client { host -> if (host.startsWith("plan.")) 200 to CATALOG else 403 to "Forbidden" }
+        val catalog = GttMatoGraphQlClient({ client }, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS)
+            .fetchLineCatalog()
+
+        assertEquals("Lines of other operators must be left out", listOf("4", "68"), catalog.map { it.lineCode })
+        assertEquals(1, requestedUrls.size)
+    }
+
+    @Test
+    fun vehiclePositionsAskRefusedEndpointsOnlyOnce() = runBlocking {
+        val client = client { 403 to "Forbidden" }
+        GttMatoGraphQlClient({ client }, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS)
+            .fetchVehiclePositions("4", capturedAtMillis)
+
+        assertEquals(requestedUrls.distinct(), requestedUrls)
+    }
+
+    @Test
+    fun onlyExplicitRefusalsPauseAnEndpoint() {
+        val url = "https://example.test/graphql"
+        MatoEndpointHealth.recordHttpFailure(url, 500, 0L)
+        assertTrue("OTP answers 500 to unsupported queries", MatoEndpointHealth.isAvailable(url, 0L))
+
+        MatoEndpointHealth.recordHttpFailure(url, 403, 0L)
+        assertFalse(MatoEndpointHealth.isAvailable(url, MatoEndpointHealth.REFUSED_COOLDOWN_MS - 1L))
+        assertTrue(MatoEndpointHealth.isAvailable(url, MatoEndpointHealth.REFUSED_COOLDOWN_MS))
+    }
+
+    @Test
+    fun losingConnectivityDoesNotPauseEndpoints() = runBlocking {
+        val offline = OkHttpClient.Builder().addInterceptor { throw IOException("offline") }.build()
+        GttMatoGraphQlClient({ offline }, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS)
+            .fetchLineCatalog()
+
+        assertTrue(
+            GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS.all { MatoEndpointHealth.isAvailable(it, System.currentTimeMillis()) },
+        )
+    }
+
+    @Test
+    fun geometryDoesNotUseTheMultiOperatorEndpoint() {
+        assertTrue(GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS.isNotEmpty())
+        assertTrue(GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS.none { it.contains("//plan.") })
+    }
+
+    @Test
+    fun matoDoesNotAddGhostArrivalsToLinesThePalinaTracksLive() {
+        // Stop 40, line 33, both boards read at 14:50 on 24/12/2026.
+        val palina = GttStopArrivalsParser.parseGttPalinaJson(
+            """[{"Linea":"33","PassaggiRT":["14:56","15:09","15:39"],"PassaggiPR":["14:53","15:09","15:24","15:39"],"Direzione":"COLLEGNO, STAZIONE"}]""",
+            capturedAtMillis,
+        )
+        fun mato(clockSec: Long, trip: String) = StopArrival(
+            lineCode = "33",
+            headsign = "COLLEGNO, STAZIONE",
+            arrivalEpochSeconds = 1_798_066_800L + clockSec,
+            isRealtime = true,
+            tripId = trip,
+            sourceLabel = "MATO Live",
+        )
+        val mato = listOf(mato(53_912L, "28720504U"), mato(54_924L, "28720474U"), mato(55_440L, "28720531U"))
+
+        val board = GttStopArrivalsParser.deduplicateArrivals(GttStopArrivalsParser.combinePalinaAndMato(palina, mato))
+
+        assertEquals(palina.filter { it.isRealtime }, board.filter { it.isRealtime })
+        assertEquals("Without a Palina board MaTO is used in full", mato, GttStopArrivalsParser.combinePalinaAndMato(emptyList(), mato))
+    }
+
+    private companion object {
+        // plan.muoversiatorino.it, stop 40, 24/12/2026 14:50, reduced to two trips of line 33.
+        const val STOP_40 = """{"data":{"stop":{"stoptimesForPatterns":[{"pattern":{"headsign":"COLLEGNO, STAZIONE","route":{"shortName":"33"}},"stoptimes":[
+{"scheduledArrival":53639,"realtimeArrival":53912,"scheduledDeparture":53639,"realtimeDeparture":53912,"arrivalDelay":273,"realtime":true,"realtimeState":"UPDATED","pickupType":"SCHEDULED","serviceDay":1798066800,"headsign":"COLLEGNO, STAZIONE","trip":{"gtfsId":"gtt:28720504U","route":{"shortName":"33"}}},
+{"scheduledArrival":56340,"realtimeArrival":56340,"scheduledDeparture":56340,"realtimeDeparture":56340,"arrivalDelay":0,"realtime":false,"realtimeState":"SCHEDULED","pickupType":"SCHEDULED","serviceDay":1798066800,"headsign":"COLLEGNO, STAZIONE","trip":{"gtfsId":"gtt:28720495U","route":{"shortName":"33"}}}
+]}]}}}"""
+
+        // Same source, routes of GTT and of operator 4 sharing the number 4.
+        const val CATALOG = """{"data":{"routes":[{"gtfsId":"gtt:4U","shortName":"4"},{"gtfsId":"4:B706","shortName":"4"},{"gtfsId":"4:154CN","shortName":"154"},{"gtfsId":"gtt:68U","shortName":"68"}]}}"""
+    }
+}

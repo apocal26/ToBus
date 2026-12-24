@@ -239,12 +239,22 @@ internal class GttRealtimeHttpFeeds(
             "https://percorsieorari.gtt.to.it/das_gtfsrt/alerts.aspx",
             "https://proxy.busone.app/gtt/gtfs-rt/service-alerts.pb",
         )
+        private const val MATO_PLAN_GRAPHQL_ENDPOINT =
+            "https://plan.muoversiatorino.it/otp/routers/mato/index/graphql"
+
+        /** Stop boards and line catalog, the endpoint known to answer first. */
         val MATO_GRAPHQL_ENDPOINTS = listOf(
+            MATO_PLAN_GRAPHQL_ENDPOINT,
             "https://mato.muoversiatorino.it/otp/gtfs/v1",
             "https://mato.muoversiatorino.it/otp/routers/mato/index/graphql",
-            "https://map.5t.torino.it/otp/routers/default/index/graphql",
             "https://mato.muoversiatorino.it/otp/routers/default/index/graphql",
         )
+
+        /**
+         * `plan.*` also serves other Piedmont operators, whose lines share GTT numbers: the geometry
+         * query and parser match by `shortName` only, so they must not use it.
+         */
+        val MATO_GEOMETRY_ENDPOINTS = MATO_GRAPHQL_ENDPOINTS - MATO_PLAN_GRAPHQL_ENDPOINT
         val OVERPASS_ENDPOINTS = listOf(
             "https://overpass-api.de/api/interpreter",
             "https://maps.vk.com/osm/tools/overpass/api/interpreter",
