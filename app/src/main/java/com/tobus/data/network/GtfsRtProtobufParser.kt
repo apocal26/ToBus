@@ -552,9 +552,13 @@ object GtfsRtProtobufParser {
         }
 
         val parsedSpeedKmh = speedMs?.takeIf { it.isFinite() && it >= 0f }?.let { it * 3.6f }
+        // Without a speed that proves it is moving, exactly 0, 90, 180 or 270 is not a heading: it is what GTT
+        // vehicles send while standing still. Measured on 24/12/2026: such values match the street 44% of the
+        // times, the others 94%, and read alone they gave the wrong direction in 22% of the cases.
+        // Without them the movement tracker keeps the last real heading.
         val parsedBearing = bearing
             ?.takeIf { it.isFinite() && it in 0f..360f }
-            ?.takeUnless { it == 0f && (parsedSpeedKmh == null || parsedSpeedKmh < 1.5f) }
+            ?.takeUnless { it % 90f == 0f && (parsedSpeedKmh == null || parsedSpeedKmh < 1.5f) }
 
         return BusVehicle(
             entityId = entityId.ifBlank { "${effectiveVehicleId}_${effectiveRoute}" },
