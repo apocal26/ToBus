@@ -2,6 +2,8 @@ package com.tobus
 
 import android.app.Application
 import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.net.ConnectivityManager
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.data.model.LiveFeedSnapshot
 import com.tobus.data.network.GttRealtimeRepository
@@ -12,6 +14,7 @@ import com.tobus.widget.WidgetFavoriteAlertRow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -89,5 +92,20 @@ class AlertsWidgetUnknownAlertsTest {
         repo.lastAlertsFetchMillis = System.currentTimeMillis()
         refreshFromKnownAlerts()
         assertEquals(emptyList<String>(), FavoriteAlertsWidgetCache.loadRows(app).map { it.title })
+    }
+
+    @Test
+    fun aFailedReadIsNotSavedAsAllClear() {
+        app.getSharedPreferences("tobus_alerts_widget_rows_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
+        runBlocking {
+            FavoriteAlertsWidgetProvider.refreshAllAlertWidgets(
+                context = app,
+                showLoading = false,
+                useCachedOnly = true,
+                forceThemeSync = true,
+            )
+        }
+        assertFalse(FavoriteAlertsWidgetCache.hasSavedRows(app))
     }
 }

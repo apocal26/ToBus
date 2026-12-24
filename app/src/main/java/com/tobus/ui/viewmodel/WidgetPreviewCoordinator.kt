@@ -144,6 +144,7 @@ internal class WidgetPreviewCoordinator(
                                 it.copy(
                                     allAlerts = effectiveGeneral,
                                     lineAlerts = forLine,
+                                    alertsKnown = showAlerts,
                                     crowdedVehicleAlerts = crowded,
                                 )
                             }
@@ -187,6 +188,7 @@ internal class WidgetPreviewCoordinator(
                             it.copy(
                                 allAlerts = effectiveGeneral,
                                 lineAlerts = forLine,
+                                alertsKnown = showAlerts,
                                 crowdedVehicleAlerts = crowded,
                             )
                         }

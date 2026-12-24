@@ -447,7 +447,10 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                         timestampMillis = nowMillis,
                     )
 
-                    FavoriteAlertsWidgetCache.saveRows(context, rows, updatedAtMillis = nowMillis)
+                    // Saving the empty rows of a failed read would show "all clear" on the next redraw.
+                    if (!isOfflineError) {
+                        FavoriteAlertsWidgetCache.saveRows(context, rows, updatedAtMillis = nowMillis)
+                    }
                 }
             }
 

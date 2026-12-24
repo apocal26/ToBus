@@ -364,6 +364,7 @@ internal class AlertNotificationsCoordinator(
                         state.copy(
                             allAlerts = generalAlerts,
                             lineAlerts = lineAlerts,
+                            alertsKnown = true,
                             crowdedVehicleAlerts = crowdedByFleet,
                             isRefreshingAlerts = false,
                         )

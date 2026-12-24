@@ -923,7 +923,7 @@ internal fun FavoriteAlertsWidgetPreviewCard(
         favorites.take(4).joinToString(", ") + if (favorites.size > 4) "…" else ""
     }
     val hasAlerts = rows.isNotEmpty()
-    val allClear = favorites.isNotEmpty() && !hasAlerts
+    val allClear = favorites.isNotEmpty() && !hasAlerts && uiState.alertsKnown
     val hasCritical = rows.any { it.category == ServiceAlertCategory.CRITICAL }
 
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -1257,14 +1257,18 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            if (isExpressive) okBg else Color(0x1434D399),
+                            if (!allClear) alertPillBg else if (isExpressive) okBg else Color(0x1434D399),
                             RoundedCornerShape(rowRadius),
                         )
                         .then(
                             if (isExpressive) {
                                 Modifier
                             } else {
-                                Modifier.border(1.dp, Color(0x3D34D399), RoundedCornerShape(rowRadius))
+                                Modifier.border(
+                                    1.dp,
+                                    if (allClear) Color(0x3D34D399) else primaryAccent.copy(alpha = 0.40f),
+                                    RoundedCornerShape(rowRadius),
+                                )
                             },
                         )
                         .padding(12.dp),
@@ -1272,15 +1276,26 @@ internal fun FavoriteAlertsWidgetPreviewCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = tr("✓ Servizio regolare", "✓ Regular service"),
+                        text = if (allClear) {
+                            tr("✓ Servizio regolare", "✓ Regular service")
+                        } else {
+                            tr("Feed GTT non raggiungibile", "GTT feed unreachable")
+                        },
                         style = MaterialTheme.typography.labelLarge,
-                        color = okInk,
+                        color = if (allClear) okInk else alertPillInk,
                     )
                     Text(
-                        text = tr(
-                            "Nessun avviso o deviazione attiva sulle linee $favPreview.",
-                            "No active alerts or diversions on lines $favPreview.",
-                        ),
+                        text = if (allClear) {
+                            tr(
+                                "Nessun avviso o deviazione attiva sulle linee $favPreview.",
+                                "No active alerts or diversions on lines $favPreview.",
+                            )
+                        } else {
+                            tr(
+                                "Tocca aggiorna appena torna la connessione.",
+                                "Tap refresh as soon as your connection is back.",
+                            )
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isExpressive) colorScheme.onSurface else WidgetTextBody,
                     )
