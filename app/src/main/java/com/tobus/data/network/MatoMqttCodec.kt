@@ -56,7 +56,7 @@ internal object MatoMqttCodec {
             if (!base.endsWith("U")) add("${base}U")
             add(base)
             for (alt in GtfsRtProtobufParser.alternateFeedQueryCodes(base)) {
-                if (!alt.contains(' ')) {
+                if (!alt.contains(' ') && !alt.contains('+')) { // "+" is a wildcard in MQTT topics
                     if (!alt.endsWith("U") && !alt.endsWith("/")) add("${alt}U")
                     add(alt)
                 }

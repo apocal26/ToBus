@@ -292,7 +292,8 @@ internal fun ToBusPreferences.readStopArrivalAlertRules(): List<StopArrivalAlert
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
             val id = obj.optString("id", "").trim()
-            val line = obj.optString("line", "").trim().uppercase()
+            // Same conversion as favorites: v1.1.0 could save "13+" or "STAR2", names no live vehicle carries.
+            val line = normalizeLineCode(obj.optString("line", "")).orEmpty()
             val stopId = obj.optString("stopId", "").trim()
             if (id.isEmpty() || line.isEmpty() || stopId.isEmpty()) continue
             val daysArr = obj.optJSONArray("days")

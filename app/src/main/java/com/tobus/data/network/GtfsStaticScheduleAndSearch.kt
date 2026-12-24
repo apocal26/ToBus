@@ -950,6 +950,11 @@ object GtfsStaticScheduleAndSearch {
         }
     }
 
+    private val STAR_LINE_QUERY_REGEX = Regex("\\bstar\\s+(\\d+)\\b")
+
+    internal fun joinStarLineName(lowercaseQuery: String): String =
+        STAR_LINE_QUERY_REGEX.replace(lowercaseQuery, "star$1")
+
     enum class StopSearchFilterMode {
         ALL,
         ACTIVE_LINE,
@@ -1005,7 +1010,8 @@ object GtfsStaticScheduleAndSearch {
                 .filter { it.isNotEmpty() }
                 .toHashSet()
         }
-        val trimmed = query.trim().lowercase(java.util.Locale.ITALY)
+        // "star 2" is one line name written in two words: joined, or it would be searched as "star" and "2".
+        val trimmed = joinStarLineName(query.trim().lowercase(java.util.Locale.ITALY))
 
         fun passesFilter(entry: StopSearchEntry): Boolean = when (filterMode) {
             StopSearchFilterMode.ALL -> true
@@ -1114,6 +1120,8 @@ object GtfsStaticScheduleAndSearch {
             tokens.add(trimmed.substring(tokStart))
         }
         if (tokens.isEmpty()) return StopSearchOutcome(emptyList(), 0)
+        // Lines are indexed by code, people type what they read at the stop: "13+", "17/", "star2".
+        val lineTokens = tokens.map { GtfsStaticCsvAndCalendar.normalizeLineKey(it).lowercase(java.util.Locale.ITALY) }
 
         data class ScoredStop(val entry: StopSearchEntry, val score: Double, val distMeters: Double)
         val scored = ArrayList<ScoredStop>(64)
@@ -1132,7 +1140,7 @@ object GtfsStaticScheduleAndSearch {
                 val tok = tokens[ti]
                 var lineExact = false
                 for (li in linesLower.indices) {
-                    if (linesLower[li] == tok) {
+                    if (linesLower[li] == lineTokens[ti]) {
                         lineExact = true
                         break
                     }

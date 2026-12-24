@@ -89,14 +89,16 @@ class FavoriteAlertNotifierAndCatalogTest {
 
         // Plus lines
         for (variant in listOf("13+", "13 +", "13+U", "13+F", "13+UF", "13+E")) {
-            assertEquals("Variant $variant should normalize to 13+", "13+", norm(variant))
+            assertEquals("Variant $variant is the line the live feeds call 13B", "13B", norm(variant))
         }
         assertNotEquals(norm("13"), norm("13+"))
 
         // Spaced alphanumeric codes vs compact route_id forms
-        assertEquals("STAR1", norm("STAR 1"))
-        assertEquals("STAR1", norm("STAR1U"))
-        assertEquals("STAR1", norm("STAR1F"))
+        // Updated in v1.1.1: the feeds really send ST1U (GTFS 24/12/2026), never STAR1U.
+        assertEquals("ST1", norm("ST1U"))
+        assertEquals("ST1", norm("STAR 1"))
+        assertEquals("ST1", norm("STAR1U"))
+        assertEquals("ST1", norm("STAR1F"))
         assertEquals("16CS", norm("16 CS"))
         assertEquals("16CS", norm("16CSU"))
         assertEquals("16CS", norm("16CSF"))
@@ -155,7 +157,7 @@ class FavoriteAlertNotifierAndCatalogTest {
         // ZERO slash/spaced/alias duplicates!
         assertTrue("17/ must not duplicate 17B", byCode["17/"] == null)
         assertTrue("58/ must not duplicate 58B", byCode["58/"] == null)
-        assertTrue("STAR 1 must not duplicate STAR1", byCode["STAR 1"] == null)
+        assertTrue("STAR 1 must not duplicate ST1", byCode["STAR 1"] == null)
         assertTrue("13+ must merge with aliased live 13P", byCode["13+"] == null)
         assertTrue("1510E must merge into 1510", byCode["1510E"] == null)
         assertTrue("W01 must normalize to W1", byCode["W01"] == null)
@@ -163,11 +165,11 @@ class FavoriteAlertNotifierAndCatalogTest {
         assertEquals(5, byCode["17B"]?.activeVehicleCount)
         assertTrue(byCode["17B"]?.rawRouteIds?.containsAll(setOf("17BU", "17/")) == true)
         assertEquals(2, byCode["58B"]?.activeVehicleCount)
-        assertEquals(3, byCode["STAR1"]?.activeVehicleCount)
+        assertEquals(3, byCode["ST1"]?.activeVehicleCount)
         assertEquals(4, byCode["13P"]?.activeVehicleCount)
         assertEquals(1, byCode["1510"]?.activeVehicleCount)
         assertEquals(0, byCode["W1"]?.activeVehicleCount)
-        assertEquals(7, merged.size) // METRO, 13P, 17B, 58B, 1510, STAR1, W1
+        assertEquals(7, merged.size) // METRO, 13P, 17B, 58B, 1510, ST1, W1
     }
 
     @Test
