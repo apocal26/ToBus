@@ -27,6 +27,12 @@ import java.util.concurrent.atomic.AtomicLong
 private const val LIVE_ARRIVALS_MAX_AGE_MS = 5L * 60_000L
 
 /**
+ * True for a live row that some source has just predicted. A "GPS Live" row is computed here from the last
+ * known position as if it were current: without new positions it only moves the same bus later and later.
+ */
+private fun StopArrival.isFreshLive(): Boolean = isRealtime && sourceLabel != "GPS Live"
+
+/**
  * What the open stop card shows after a refresh.
  *
  * With the feeds unreachable a refresh can only return the timetable (or nothing). The live forecasts
@@ -41,7 +47,7 @@ internal fun arrivalsToShow(
     lastLiveAtMillis: Long,
     nowMillis: Long,
 ): List<StopArrival> {
-    if (!feedsUnreachable || fetched.any { it.isRealtime }) return fetched
+    if (!feedsUnreachable || fetched.any { it.isFreshLive() }) return fetched
     val upcoming = previous.filter { it.arrivalEpochSeconds >= nowMillis / 1000L - 60L }
     val liveStillRecent = nowMillis - lastLiveAtMillis in 0L..LIVE_ARRIVALS_MAX_AGE_MS
     if (liveStillRecent && upcoming.any { it.isRealtime }) return upcoming
@@ -443,7 +449,8 @@ internal class StopFocusCoordinator(
                 )
                 if (uiState.value.selectedStop?.stopId == stop.stopId) {
                     val shownAt = System.currentTimeMillis()
-                    if (arrivals.any { it.isRealtime }) {
+                    val feedsUnreachable = uiState.value.errorMessage != null
+                    if (arrivals.any { if (feedsUnreachable) it.isFreshLive() else it.isRealtime }) {
                         lastLiveArrivals = stop.stopId to shownAt
                     }
                     val lastLiveAt = lastLiveArrivals?.takeIf { it.first == stop.stopId }?.second ?: 0L
