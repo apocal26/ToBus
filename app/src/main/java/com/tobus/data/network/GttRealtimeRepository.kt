@@ -656,6 +656,15 @@ class GttRealtimeRepository private constructor(context: Context) {
         staticRouteStore.getAllKnownLineSummaries(downloadIfNeeded = false)
     }
 
+    /**
+     * Alerts of the last successful read, or null when no read has succeeded in this process.
+     * Use this, not [LiveFeedSnapshot.alerts], to decide that there are no alerts: a snapshot has an
+     * empty list also when alerts were not requested or the GTT server did not answer, and the
+     * widget would replace a real detour with "all clear" (seen on 24/12 with line 35).
+     */
+    fun lastKnownAlertsOrNull(): List<ServiceAlertInfo>? =
+        if (lastAlertsFetchMillis > 0L) cachedAlerts else null
+
     suspend fun fetchServiceAlertsNow(): List<ServiceAlertInfo>? = withContext(Dispatchers.IO) {
         val result = httpFeeds.fetchAlertsSource(cachedAlerts.size)
         val alerts = result.alerts

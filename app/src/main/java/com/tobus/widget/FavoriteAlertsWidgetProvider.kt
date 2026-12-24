@@ -85,7 +85,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
         widgetScope.launch {
             try {
                 withTimeoutOrNull(WidgetInternalActionReceiver.RECEIVER_GO_ASYNC_TIMEOUT_MS) {
-                    val cachedAlerts = GttRealtimeRepository.getInstance(appContext).getLastCachedSnapshot()?.alerts
+                    val cachedAlerts = GttRealtimeRepository.getInstance(appContext).lastKnownAlertsOrNull()
                     refreshAllAlertWidgets(
                         context = appContext,
                         showLoading = false,
@@ -369,10 +369,10 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             }
 
             val repo = GttRealtimeRepository.getInstance(context)
-            val ramCachedAlerts = repo.getLastCachedSnapshot()?.alerts
+            val ramCachedAlerts = repo.lastKnownAlertsOrNull()
             val hasDiskRowsCache = useCachedOnly &&
-                preloadedAlerts.isNullOrEmpty() &&
-                ramCachedAlerts.isNullOrEmpty() &&
+                preloadedAlerts == null &&
+                ramCachedAlerts == null &&
                 favorites.isNotEmpty() &&
                 FavoriteAlertsWidgetCache.hasSavedRows(context)
 

@@ -106,7 +106,7 @@ internal class WidgetPreviewCoordinator(
                 StopArrivalsWidgetProvider.requestUpdateAll(appContext)
             }
             if (doAlerts) {
-                val cachedAlerts = cachedSnapshot?.alerts
+                val cachedAlerts = repository.lastKnownAlertsOrNull()
                 if (!doForce && hasFreshCache && cachedAlerts != null) {
                     FavoriteAlertsWidgetProvider.syncWithAlerts(appContext, cachedAlerts)
                 } else {

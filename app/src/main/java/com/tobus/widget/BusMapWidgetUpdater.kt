@@ -412,7 +412,7 @@ internal object BusMapWidgetUpdater {
                 val alertsJob = if (alertIds.isNotEmpty()) {
                     async {
                         val cachedAlerts = if (useCachedOnly) {
-                            GttRealtimeRepository.getInstance(context).getLastCachedSnapshot()?.alerts
+                            GttRealtimeRepository.getInstance(context).lastKnownAlertsOrNull()
                         } else {
                             null
                         }
