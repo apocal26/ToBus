@@ -984,7 +984,10 @@ fun LinePickerSheet(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
-                                        .clickable { lineQuery = "" },
+                                        .clickable {
+                                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                            lineQuery = ""
+                                        },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -1038,7 +1041,10 @@ fun LinePickerSheet(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(CircleShape)
-                                        .clickable { stopQuery = "" },
+                                        .clickable {
+                                            performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                                            stopQuery = ""
+                                        },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
