@@ -108,7 +108,8 @@ class WidgetInternalActionReceiver : BroadcastReceiver() {
                     if (pm?.isPowerSaveMode == true) {
                         val minPowerSaveGapMs = maxOf(interval.minutes * 2L, 15L) * 60_000L
                         val elapsed = System.currentTimeMillis() - prefs.getLastWidgetRefreshAttemptMillis()
-                        if (elapsed < minPowerSaveGapMs) return
+                        // Negative = saved while the phone clock was ahead: must not block the refresh
+                        if (elapsed in 0L until minPowerSaveGapMs) return
                     }
                 }
 

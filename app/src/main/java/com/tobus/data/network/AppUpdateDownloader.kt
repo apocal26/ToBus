@@ -395,9 +395,25 @@ object AppUpdateDownloader {
             Log.d(TAG, "APK download failed: ${e.message}")
             runCatching { partFile.delete() }
             runCatching { stagingApkFile.delete() }
-            Result.failure(IOException(e.message ?: tr("Errore durante il download", "Download error")))
+            Result.failure(IOException(downloadErrorMessage(e), e))
         } finally {
             cancelHandle.dispose()
+        }
+    }
+
+    /**
+     * Message shown when the download stops halfway. System exceptions carry technical English text
+     * ("Software caused connection abort"), so only the two cases the user can act on are told apart:
+     * full storage and connection problems.
+     */
+    internal fun downloadErrorMessage(error: Throwable): String {
+        val storageFull = generateSequence(error) { it.cause }.take(5).any {
+            it.message?.contains("ENOSPC") == true || it.message?.contains("No space left") == true
+        }
+        return when {
+            storageFull -> tr("Spazio insufficiente sul telefono", "Not enough storage on the phone")
+            error is IOException -> tr("Connessione interrotta, riprova", "Connection lost, please retry")
+            else -> tr("Errore durante il download", "Download error")
         }
     }
 

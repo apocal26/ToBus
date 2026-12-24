@@ -84,7 +84,7 @@ object AppUpdateChecker {
 
         if (!force) {
             val lastCheck = preferences.getLastUpdateCheckMillis()
-            if (lastCheck > 0L && (nowMillis - lastCheck) < CHECK_INTERVAL_MS) {
+            if (isThrottled(lastCheck, nowMillis, CHECK_INTERVAL_MS)) {
                 return@withContext UpdateCheckResult.Throttled
             }
         }
@@ -146,9 +146,20 @@ object AppUpdateChecker {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             Log.d(TAG, "Update check skipped: ${e.message}")
-            UpdateCheckResult.Error(e.message ?: tr("Connessione non disponibile", "Connection unavailable"))
+            // e.message is technical English from the system: it stays in the log, never on screen
+            UpdateCheckResult.Error(tr("connessione non disponibile", "connection unavailable"))
         }
     }
+
+    /**
+     * True when [lastMillis] is less than [intervalMillis] ago.
+     *
+     * A last attempt "in the future" does not count: it was saved while the phone clock was ahead.
+     * Without this check, once the clock is corrected the automatic action would stay blocked until
+     * the wrong date is reached (days or months).
+     */
+    internal fun isThrottled(lastMillis: Long, nowMillis: Long, intervalMillis: Long): Boolean =
+        lastMillis > 0L && (nowMillis - lastMillis) in 0L until intervalMillis
 
     /**
      * Normalizes user input such as `https://github.com/user/ToBus`, `github.com/user/ToBus.git`,
