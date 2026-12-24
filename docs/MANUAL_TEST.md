@@ -21,6 +21,7 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 ## 3. Avvisi di arrivo bus (Live Updates & allarmi)
 
 - [ ] **Ricerca linea nell'editor**: verificare che appaiano ricerca + preferite (senza griglia ingombrante) e che cercando `METRO` compaia l'avviso che non è tracciata via GPS.
+- [ ] **Linee senza posizione**: scegliendo la linea 40 (editor e avviso rapido dalla fermata 1829) compare che l'avviso potrebbe non arrivare; con la linea 4 no.
 - [ ] **Modalità singola vs tutti i bus nella fascia**:
   - Creare una regola in modalità *Primo bus disponibile*: alla conclusione della corsa sulla fermata la finestra di oggi si chiude senza riaprirsi.
   - Creare una regola in modalità *Tutti i bus nella fascia*: al passaggio del primo bus, i bus successivi nella stessa fascia vengono tracciati correttamente.
