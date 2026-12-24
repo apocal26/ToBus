@@ -65,7 +65,8 @@ class WidgetRefreshJobService : JobService() {
         }
 
         // Bypass throttling for one-shot network recovery jobs so widgets refresh right away on wake
-        if (!isNetworkRetry && lastAttempt > 0L && now - lastAttempt < minGapMs) {
+        // (an attempt "in the future" was saved with a wrong phone clock and must not block the refresh)
+        if (!isNetworkRetry && lastAttempt > 0L && now - lastAttempt in 0L until minGapMs) {
             return false
         }
 
