@@ -103,6 +103,17 @@ class RouteUsingSameStreetTwiceTest {
     }
 
     @Test
+    fun `the arrow on the map points the way the bus is going`() {
+        // Slow bus: the arrow is aligned to the street, which must be the pass it is driving (towards south-west).
+        val arrow = GttFleetAnalyzer.resolveDisplayBearing(
+            bus = leaving.copy(speedKmh = 6f),
+            routePatterns = listOf(pattern),
+            resolvedDirectionId = 0,
+        )!!
+        assertTrue("$arrow", GttFleetAnalyzer.angleDiffDeg(arrow.toDouble(), 215.0) <= 45.0)
+    }
+
+    @Test
     fun `geometry without a reliable stop order keeps the nearest point`() {
         val osm = pattern.copy(id = "osm_1", stops = pattern.stops.reversed())
         assertNotNull(approach(entering, einaudiIn, osm))
