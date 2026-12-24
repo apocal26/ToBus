@@ -121,14 +121,31 @@ class LiveTrackedLinesTest {
     @Test
     fun alertsWarnOnlyAboutLinesNeverSeenInANormalDay() {
         val lines = LiveTrackedLines(folder.newFile())
-        lines.record((1..39).map { bus(3000 + it, "$it") }, nowMillis)
+        lines.record(busesOf(LINES_AT_NIGHT), nowMillis)
+        // First opening after midnight: line 12 is only asleep, it had vehicles all afternoon.
+        assertFalse("Too few lines known to judge", lines.looksUntracked("12", nowMillis))
         assertFalse("Too few lines known to judge", lines.looksUntracked("40", nowMillis))
 
-        lines.record(listOf(bus(4000, "55")), nowMillis)
+        lines.record(busesOf(LINES_BY_DAY), nowMillis)
+        assertFalse(lines.looksUntracked("12", nowMillis))
         assertTrue(lines.looksUntracked("40", nowMillis))
         assertTrue(lines.looksUntracked(" 72b ", nowMillis))
         assertFalse(lines.looksUntracked("4", nowMillis))
         assertFalse(lines.looksUntracked("", nowMillis))
         assertFalse("Old readings prove nothing", lines.looksUntracked("40", nowMillis + 15 * dayMillis))
+    }
+
+    private fun busesOf(lines: String) = lines.split(" ").mapIndexed { i, line -> bus(3000 + i, line.replace('_', ' ')) }
+
+    private companion object {
+        // Lines with at least one vehicle in the GTT feed ("_" stands for a space in the name).
+        /** 25/12/2026 00:15. */
+        const val LINES_AT_NIGHT = "35 10 13 9 11 46 72 10N 74 33 55 56 63/ 71 34 17 62 58/ 15 16_CD 16_CS 3 4 CP1 59 49 27 61 30 " +
+        "68 51 43 14 5 36 2 8 32 67 45 18 42"
+
+        /** 24/12/2026 16:40. */
+        const val LINES_BY_DAY = "2 3 4 5 8 9 10 11 12 13 14 15 16_CD 17 18 19 26 27 29 30 32 33 34 35 36 38 42 43 44 45 46 47 49 " +
+        "50 51 52 55 56 58 59 60 61 62 63 64 65 66 67 68 69 71 72 74 75 76 77 STAR_2 STAR_1 SPX 10N 132 " +
+        "19N 13+ 16_CS VEX 45/ 36N 63/ 58/ 59/ 39 68+ 35N 81 CP1 83 20 VE1 79/ 6 RV2 159"
     }
 }
