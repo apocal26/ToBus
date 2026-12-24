@@ -525,6 +525,7 @@ private fun LinePickerHost(
         lineCatalogError = pickerState.lineCatalogError,
         userLocation = pickerState.userLocation,
         isGlobalLineCountsUpstreamEmpty = pickerState.isGlobalLineCountsUpstreamEmpty,
+        areLineCountsUnknown = pickerState.areLineCountsUnknown,
         onSelectLine = onSelectLineStable,
         onToggleFavoriteLine = onToggleFavoriteLineStable,
         onReorderFavoriteLines = onReorderFavoriteLinesStable,

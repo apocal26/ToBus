@@ -151,11 +151,13 @@ internal fun formatLineTileCountLabel(
     summary: LineSummary,
     isNonLiveLine: Boolean,
     isGlobalCountsUnavailable: Boolean,
+    areCountsUnknown: Boolean = false,
 ): String {
     val isTramLine = isTurinTramLine(summary.lineCode)
     return when {
         isNonLiveLine -> tr("Orari stimati", "Scheduled")
         summary.activeVehicleCount == 0 && isGlobalCountsUnavailable -> tr("N/D · MaTO", "N/A · MaTO")
+        summary.activeVehicleCount == 0 && areCountsUnknown -> tr("N/D", "N/A")
         isTramLine && summary.activeVehicleCount == 0 -> tr("0 tram", "0 trams")
         isTramLine && summary.activeVehicleCount == 1 -> tr("1 tram", "1 tram")
         isTramLine -> "${summary.activeVehicleCount} ${tr("tram", "trams")}"
