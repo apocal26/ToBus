@@ -21,6 +21,8 @@ import kotlin.math.abs
  * - Eliminates post-passage ghosts, depot buses, and physically impossible phantom arrivals.
  */
 internal object GttStopArrivalsReconciler {
+    /** Same limit after which the app stops showing vehicle counts and live arrivals not refreshed. */
+    private const val POSITIONS_MAX_AGE_MS = 5L * 60_000L
 
     private const val GPS_INJECT_MAX_METERS = 6_500.0
 
@@ -147,6 +149,11 @@ internal object GttStopArrivalsReconciler {
                 unifiedById[cid] = bus
             }
         }
+        // Everything below also deduces from the ABSENCE of vehicles ("no line 9 around, so the 23:36 is a phantom").
+        // That only holds with a current picture: without network the last positions stayed here for ever and hid real
+        // timetable runs (24/12, stop 1949). The age is that of our reading, not of the vehicle's own GPS fix, so a
+        // working feed with a few frozen vehicles is judged exactly as before.
+        unifiedById.values.removeAll { nowMillis - it.fetchedAtMillis > POSITIONS_MAX_AGE_MS }
         val unifiedPool = unifiedById.values.toList()
 
         val resolvedPrefDir = resolveStopDirectionOnLinePatterns(

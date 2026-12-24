@@ -57,4 +57,17 @@ class OfflineLineCountsTest {
         // The followed line can still have a live count from MaTO
         assertEquals("5 tram", formatLineTileCountLabel(lines[0], false, false, areCountsUnknown = true))
     }
+
+    @Test
+    fun matoAloneDoesNotZeroTheOtherLines() {
+        val shown = listOf(LineSummary("4", setOf("4U"), 5), LineSummary("35", setOf("35U"), 1))
+        // Only MaTO on the followed line 4 answers: the catalogue comes back with 0 everywhere else
+        val matoOnly = listOf(LineSummary("4", setOf("4U"), 4), LineSummary("35", setOf("35U"), 0))
+        fun count35(countsAt: Long) = keepCountsWithoutCitywideFeed(shown, matoOnly, countsAt, now)
+            .first { it.lineCode == "35" }.activeVehicleCount
+        assertEquals(1, count35(now - minute))
+        assertEquals(0, count35(now - 6 * minute)) // expired: shown as "N/D"
+        val line4 = keepCountsWithoutCitywideFeed(shown, matoOnly, now - 6 * minute, now).first { it.lineCode == "4" }
+        assertEquals(4, line4.activeVehicleCount)
+    }
 }
