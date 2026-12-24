@@ -509,8 +509,9 @@ internal object GttFleetRouteMatcher {
 
         if (matchingPattern != null) {
             val poly = matchingPattern.points
-            val busProj = projectAlongPolyline(bus.latitude, bus.longitude, poly) ?: return null
-            val stopProj = projectAlongPolyline(stop.lat, stop.lon, poly) ?: return null
+            val busProj = RoutePassMatcher.projectVehicle(bus, poly) ?: return null
+            val stopProj = RoutePassMatcher.projectStop(stop, matchingPattern, poly, busProj.alongMeters)
+                ?: return null
 
             // Bus must actually be near this route branch
             val maxBusPerpMeters = if (isLockedTrack) 280.0 else 230.0
@@ -586,9 +587,10 @@ internal object GttFleetRouteMatcher {
             // Count intermediate stops along this pattern between bus and target stop
             var intermediateStops = 0
             if (remaining > 100.0 && matchingPattern.stops.isNotEmpty()) {
-                for (st in matchingPattern.stops) {
+                val stopPositions = RoutePassMatcher.projectStopsInOrder(matchingPattern, poly)
+                for ((index, st) in matchingPattern.stops.withIndex()) {
                     if (st.stopId.equals(stop.stopId, ignoreCase = true)) continue
-                    val p = projectAlongPolyline(st.lat, st.lon, poly) ?: continue
+                    val p = stopPositions[index] ?: continue
                     if (p.perpMeters <= 120.0 &&
                         p.alongMeters > busProj.alongMeters + 50.0 &&
                         p.alongMeters < stopProj.alongMeters - 50.0

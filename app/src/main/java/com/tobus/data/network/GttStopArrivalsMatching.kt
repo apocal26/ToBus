@@ -3,6 +3,7 @@ package com.tobus.data.network
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.RoutePassMatcher
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
@@ -310,7 +311,7 @@ internal object GttStopArrivalsMatching {
             }
             ?: patterns.firstOrNull { it.directionId == stop.directionId && it.points.size >= 2 }
         if (dirPat != null) {
-            val busProj = GttFleetAnalyzer.projectAlongPolyline(bus.latitude, bus.longitude, dirPat.points)
+            val busProj = RoutePassMatcher.projectVehicle(bus, dirPat.points)
                 ?: return LinkedVehicleVerdict.DETACH_VEHICLE_ONLY
             // Strict opposite heading (>= 135 deg) rejects wrong-way buses while tolerating sharp
             // 105-134 deg Turin intersections, roundabouts, and short roadworks detours (<500m).
@@ -371,7 +372,7 @@ internal object GttStopArrivalsMatching {
             }
             ?: patterns.firstOrNull { it.directionId == otherDir && it.points.size >= 2 }
         val otherAlong = otherDirPat?.let { pat ->
-            GttFleetAnalyzer.projectAlongPolyline(stop.lat, stop.lon, pat.points)
+            RoutePassMatcher.projectStop(stop, pat)
                 ?.takeIf { it.perpMeters <= 220.0 }
                 ?.alongMeters
         }

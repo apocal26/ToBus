@@ -599,8 +599,8 @@ object ArrivalScheduleCalculator {
             ?: return null
 
         val poly = matchingPattern.points
-        val busProj = GttFleetAnalyzer.projectAlongPolyline(lockedBus.latitude, lockedBus.longitude, poly) ?: return null
-        val stopProj = GttFleetAnalyzer.projectAlongPolyline(stop.lat, stop.lon, poly) ?: return null
+        val busProj = RoutePassMatcher.projectVehicle(lockedBus, poly) ?: return null
+        val stopProj = RoutePassMatcher.projectStop(stop, matchingPattern, poly, busProj.alongMeters) ?: return null
         if (busProj.perpMeters > 280.0 || stopProj.perpMeters > 200.0) return null
         if (busProj.alongMeters <= 220.0) return null
 
