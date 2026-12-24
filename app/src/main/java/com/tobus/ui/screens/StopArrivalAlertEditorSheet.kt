@@ -129,6 +129,7 @@ internal fun StopArrivalAlertEditorSheet(
     favoriteStops: List<FavoriteStop>,
     isLoadingLines: Boolean,
     onLoadRoutePatternsForLine: suspend (String) -> List<RoutePattern>,
+    onCheckLineWithoutLivePositions: suspend (String) -> Boolean = { false },
     onSave: (StopArrivalAlertRule) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -195,6 +196,11 @@ internal fun StopArrivalAlertEditorSheet(
 
     var activePicker by remember { mutableStateOf<ActiveTimePickerRequest?>(null) }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    var isLineWithoutLivePositions by remember(selectedLine) { mutableStateOf(false) }
+    LaunchedEffect(selectedLine) {
+        isLineWithoutLivePositions = selectedLine.isNotBlank() && onCheckLineWithoutLivePositions(selectedLine)
+    }
 
     LaunchedEffect(selectedLine, patternsReloadNonce) {
         if (selectedLine.isBlank() || GtfsRtProtobufParser.isNonLiveTrackedLine(selectedLine)) {
@@ -552,6 +558,21 @@ internal fun StopArrivalAlertEditorSheet(
                         exit = if (isReducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
                     ) {
                         Column(modifier = Modifier.padding(top = 14.dp)) {
+                            if (isLineWithoutLivePositions) {
+                                LineNotTrackedWarning(
+                                    title = tr(
+                                        "La linea $selectedLine non trasmette la posizione",
+                                        "Line $selectedLine does not share its position",
+                                    ),
+                                    message = tr(
+                                        "Gli avvisi seguono i mezzi dal vivo: su questa linea potrebbero non arrivare. Controlla gli orari della fermata.",
+                                        "Alerts follow live vehicles: on this line they may never arrive. Check the stop timetable instead.",
+                                    ),
+                                    modifier = Modifier
+                                        .padding(bottom = 12.dp)
+                                        .testTag("editor_line_not_tracked_warning"),
+                                )
+                            }
                             if (isLoadingPatterns && directionOptions.isEmpty()) {
                                 Row(
                                     modifier = Modifier.padding(vertical = 8.dp),

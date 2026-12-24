@@ -36,8 +36,20 @@ internal class LiveTrackedLines(private val file: File) {
     }
 
     fun isTracked(lineCode: String, nowMillis: Long): Boolean {
-        val day = lastSeenDay[lineCode.trim().uppercase()] ?: return false
+        val day = lastSeenDay[canonical(lineCode)] ?: return false
         return nowMillis / DAY_MILLIS - day <= RETENTION_DAYS
+    }
+
+    /**
+     * True when arrival alerts, which follow only vehicles with a live position, cannot work on this line.
+     *
+     * Needs a normal daytime picture first: right after installing, or at night, few lines are known and "never seen"
+     * would wrongly accuse lines that are simply not running (82 lines had vehicles on 24/12/2026 afternoon).
+     */
+    fun looksUntracked(lineCode: String, nowMillis: Long): Boolean {
+        if (lineCode.isBlank() || isTracked(lineCode, nowMillis)) return false
+        val today = nowMillis / DAY_MILLIS
+        return lastSeenDay.values.count { today - it <= RETENTION_DAYS } >= MIN_KNOWN_LINES
     }
 
     fun clear() {
@@ -47,9 +59,23 @@ internal class LiveTrackedLines(private val file: File) {
 
     /** Same two keys used by the reconciler to group vehicles by line. */
     private fun keysOf(vehicle: BusVehicle): Set<String> = setOf(
-        vehicle.lineCode.trim().uppercase(),
-        GtfsRtProtobufParser.normalizeGttLineCode(vehicle.rawRouteId).trim().uppercase(),
+        canonical(vehicle.lineCode),
+        canonical(vehicle.rawRouteId),
     ).filterTo(HashSet()) { it.isNotEmpty() && it != "?" }
+
+    /**
+     * GTT names three families differently in the vehicle feed (route_id) and on boards or timetables:
+     * ST1/ST2 = "STAR 1/2", 13B = "13+", 68B = "68+" (all routes of the 24/12/2026 GTFS compared).
+     * Treating them as one line avoids calling a tracked line untracked.
+     */
+    private fun canonical(lineCode: String): String {
+        val code = GtfsRtProtobufParser.normalizeGttLineCode(lineCode).trim().uppercase()
+        return when {
+            code.startsWith("STAR") -> "ST" + code.removePrefix("STAR")
+            code.endsWith("+") -> code.dropLast(1) + "B"
+            else -> code
+        }
+    }
 
     private fun load(): ConcurrentHashMap<String, Long> {
         val out = ConcurrentHashMap<String, Long>()
@@ -79,5 +105,6 @@ internal class LiveTrackedLines(private val file: File) {
         const val FILE_NAME = "live_tracked_lines_v1.tsv"
         private const val DAY_MILLIS = 86_400_000L
         private const val RETENTION_DAYS = 14L
+        private const val MIN_KNOWN_LINES = 40
     }
 }

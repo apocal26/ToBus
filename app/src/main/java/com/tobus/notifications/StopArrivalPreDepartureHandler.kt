@@ -313,6 +313,7 @@ internal suspend fun StopArrivalAlertEngine.evaluateOneShotEmptyLineGuard(
         context = appContext,
         rule = rule,
         reasonEmptyLine = true,
+        lineWithoutLivePositions = repo.looksWithoutLivePositions(rule.lineCode),
     )
     ToBusDiagnosticsLog.record(
         category = DiagCategory.ALERTS,

@@ -282,6 +282,7 @@ internal fun ToBusAppOverlays(
             isLoadingLines = uiState.isLoadingLines,
             onEnsureLinesLoaded = { viewModel.ensureLineCatalogLoaded(force = false) },
             onLoadRoutePatternsForLine = viewModel::loadRoutePatternsForAlertEditor,
+            onCheckLineWithoutLivePositions = viewModel::looksWithoutLivePositions,
             onSaveRule = { rule ->
                 if (rule.enabled) {
                     ensureNotificationPermissionThen { viewModel.saveStopArrivalAlertRule(rule) }
@@ -453,6 +454,7 @@ internal fun ToBusAppOverlays(
             nowMillis = uiState.nowMillis,
             preselectedArrivalEpochSeconds = req.preselectedArrivalEpochSeconds,
             preselectedArrivalClockLabel = req.preselectedArrivalClockLabel,
+            onCheckLineWithoutLivePositions = viewModel::looksWithoutLivePositions,
             onStartOneShot = { startNow, startMinuteOfDay, leadMinutes, explicitStartEpochMillis ->
                 ensureNotificationPermissionThen {
                     viewModel.createQuickOneShotAlert(

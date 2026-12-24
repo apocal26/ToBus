@@ -455,12 +455,15 @@ object StopArrivalLiveNotifier {
         context: Context,
         rule: StopArrivalAlertRule,
         reasonEmptyLine: Boolean,
+        lineWithoutLivePositions: Boolean = false,
     ) {
         if (!hasNotificationPermission(context)) return
         ensureChannel(context)
         val isTramLine = isTurinTramLine(rule.lineCode)
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
-        val title = if (reasonEmptyLine) {
+        val title = if (lineWithoutLivePositions) {
+            tr("Posizione non disponibile · Linea ${rule.lineCode}", "No live position · Line ${rule.lineCode}")
+        } else if (reasonEmptyLine) {
             if (isTramLine) {
                 tr("Nessun tram attivo · Linea ${rule.lineCode}", "No active trams · Line ${rule.lineCode}")
             } else {
@@ -469,7 +472,13 @@ object StopArrivalLiveNotifier {
         } else {
             tr("Avviso rapido concluso · Linea ${rule.lineCode}", "Quick alert ended · Line ${rule.lineCode}")
         }
-        val contentText = if (reasonEmptyLine) {
+        // "No buses in service" would be false here: they may well be running, GTT just does not publish them.
+        val contentText = if (lineWithoutLivePositions) {
+            tr(
+                "La linea non trasmette la posizione dei mezzi: controlla gli orari a $stopLabel · avviso rimosso",
+                "This line does not share vehicle positions: check the timetable at $stopLabel · alert removed",
+            )
+        } else if (reasonEmptyLine) {
             if (isTramLine) {
                 tr(
                     "Linea senza tram in servizio a $stopLabel · controllo fermato per risparmiare batteria",

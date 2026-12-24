@@ -547,6 +547,12 @@ class GttRealtimeRepository private constructor(context: Context) {
 
     fun getLastCachedSnapshot(): LiveFeedSnapshot? = lastSnapshot
 
+    /** See [LiveTrackedLines.looksUntracked]. Learns from the last reading first, in case no stop was opened yet. */
+    suspend fun looksWithoutLivePositions(lineCode: String): Boolean = withContext(Dispatchers.IO) {
+        lastSnapshot?.let { liveTrackedLines.record(it.allVehicles, it.fetchedAtMillis) }
+        liveTrackedLines.looksUntracked(lineCode, System.currentTimeMillis())
+    }
+
     fun getCachedActiveLinesFast(
         maxAgeMillis: Long = GttRepositoryDiskCache.ACTIVE_LINES_CACHE_TTL_MS,
     ): List<LineSummary> = diskCache.getCachedActiveLinesFast(staticRouteStore, maxAgeMillis)

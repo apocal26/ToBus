@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +105,7 @@ internal fun QuickOneShotAlertDialog(
     nowMillis: Long,
     preselectedArrivalEpochSeconds: Long? = null,
     preselectedArrivalClockLabel: String? = null,
+    onCheckLineWithoutLivePositions: suspend (String) -> Boolean = { false },
     onStartOneShot: (startNow: Boolean, startMinuteOfDay: Int?, leadMinutes: Int, explicitStartEpochMillis: Long?) -> Unit,
     onCancelExisting: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -488,7 +490,11 @@ internal fun QuickOneShotAlertDialog(
 
     val isTramLine = isTurinTramLine(lineCode)
     // Smart catchable-vehicle preview matching StopArrivalAlertEngine's exact floor logic
+    // On these lines the engine finds no vehicle to follow, so "we'll alert you in N min" would be a false promise.
+    var isLineWithoutLivePositions by remember(lineCode) { mutableStateOf(false) }
+    LaunchedEffect(lineCode) { isLineWithoutLivePositions = onCheckLineWithoutLivePositions(lineCode) }
     val previewInfo = remember(
+        isLineWithoutLivePositions,
         startNow,
         selectedLeadMinutes,
         lineArrivals,
@@ -502,7 +508,16 @@ internal fun QuickOneShotAlertDialog(
         liveEmerald,
         amberInk,
     ) {
-        if (!startNow) {
+        if (isLineWithoutLivePositions) {
+            Triple(
+                amberInk,
+                tr(
+                    "La linea $lineCode non trasmette la posizione dei mezzi: l'avviso potrebbe non arrivare. Controlla gli orari della fermata.",
+                    "Line $lineCode does not share vehicle positions: the alert may never arrive. Check the stop timetable instead.",
+                ),
+                false,
+            )
+        } else if (!startNow) {
             val targetHint = preselectedArrivalClockLabel
                 ?.takeIf { it.isNotBlank() && !hasManualTimeOverride }
             Triple(

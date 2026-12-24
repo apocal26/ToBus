@@ -105,59 +105,14 @@ internal fun AlertLineSearchSection(
         when {
             isMetroQuery -> {
                 // Explicit warning card when user searches for Metro / M1
-                val orangeInk = ToBusThemeTokens.orangeInk
-                val warnShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
-                val orangeRim = remember(orangeInk) { liquidGlassTintedRimBrush(orangeInk) }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(warnShape)
-                        .background(
-                            if (isExpressive) cs.tertiaryContainer else orangeInk.copy(alpha = 0.14f),
-                            warnShape,
-                        )
-                        .then(
-                            if (isExpressive) {
-                                Modifier
-                            } else {
-                                Modifier
-                                    .background(LiquidGlassBrushes.CardTopSheenBrush, warnShape)
-                                    .border(1.dp, orangeRim, warnShape)
-                            },
-                        )
-                        .padding(12.dp)
-                        .testTag("editor_metro_not_tracked_warning"),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Icon(
-                        imageVector = ToBusIcons.WarningAmber,
-                        contentDescription = null,
-                        tint = if (isExpressive) cs.onTertiaryContainer else orangeInk,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr(
-                                "Linea Metro non supportata",
-                                "Metro line not supported",
-                            ),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = if (isExpressive) cs.onTertiaryContainer else orangeInk,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = tr(
-                                "La linea Metro non è tracciata in tempo reale da GTT con GPS, quindi questa funzione non può funzionare.",
-                                "The Metro line is not tracked in real time via GPS by GTT, so this feature cannot work.",
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isExpressive) cs.onTertiaryContainer.copy(alpha = 0.88f) else TextPrimary,
-                        )
-                    }
-                }
+                LineNotTrackedWarning(
+                    title = tr("Linea Metro non supportata", "Metro line not supported"),
+                    message = tr(
+                        "La linea Metro non è tracciata in tempo reale da GTT con GPS, quindi questa funzione non può funzionare.",
+                        "The Metro line is not tracked in real time via GPS by GTT, so this feature cannot work.",
+                    ),
+                    modifier = Modifier.testTag("editor_metro_not_tracked_warning"),
+                )
             }
 
             trimmedLineQuery.isEmpty() -> {
@@ -790,6 +745,63 @@ internal fun GlassSearchField(
                     modifier = Modifier.size(16.dp),
                 )
             }
+        }
+    }
+}
+
+/** Shown for lines without live positions (metro, 40, 70...), where an alert would silently never start. */
+@Composable
+internal fun LineNotTrackedWarning(
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val cs = MaterialTheme.colorScheme
+    val orangeInk = ToBusThemeTokens.orangeInk
+    val warnShape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
+    val orangeRim = remember(orangeInk) { liquidGlassTintedRimBrush(orangeInk) }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(warnShape)
+            .background(
+                if (isExpressive) cs.tertiaryContainer else orangeInk.copy(alpha = 0.14f),
+                warnShape,
+            )
+            .then(
+                if (isExpressive) {
+                    Modifier
+                } else {
+                    Modifier
+                        .background(LiquidGlassBrushes.CardTopSheenBrush, warnShape)
+                        .border(1.dp, orangeRim, warnShape)
+                },
+            )
+            .padding(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            imageVector = ToBusIcons.WarningAmber,
+            contentDescription = null,
+            tint = if (isExpressive) cs.onTertiaryContainer else orangeInk,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(20.dp),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (isExpressive) cs.onTertiaryContainer else orangeInk,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isExpressive) cs.onTertiaryContainer.copy(alpha = 0.88f) else TextPrimary,
+            )
         }
     }
 }

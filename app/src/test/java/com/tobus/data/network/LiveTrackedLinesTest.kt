@@ -91,6 +91,16 @@ class LiveTrackedLinesTest {
     }
 
     @Test
+    fun linesWithTwoOfficialNamesAreTheSameLine() {
+        val lines = LiveTrackedLines(folder.newFile())
+        lines.record(listOf(bus(1, "ST1"), bus(2, "13B"), bus(3, "58B")), nowMillis)
+        for (name in listOf("STAR 1", "STAR1", "ST1", "13+", "13B", "58/")) {
+            assertTrue(name, lines.isTracked(name, nowMillis))
+        }
+        assertFalse(lines.isTracked("STAR 2", nowMillis))
+    }
+
+    @Test
     fun aLineNoLongerSeenIsForgottenAfterTwoWeeks() {
         val lines = LiveTrackedLines(folder.newFile())
         lines.record(cityWithoutLine40, nowMillis)
@@ -105,5 +115,20 @@ class LiveTrackedLinesTest {
         assertFalse(lines.isTracked("4", nowMillis))
         lines.record(cityWithoutLine40, nowMillis)
         assertTrue(LiveTrackedLines(file).isTracked("4", nowMillis))
+    }
+
+    /** Alerts follow only vehicles with a position: on line 40 they never start, and the editor must say it. */
+    @Test
+    fun alertsWarnOnlyAboutLinesNeverSeenInANormalDay() {
+        val lines = LiveTrackedLines(folder.newFile())
+        lines.record((1..39).map { bus(3000 + it, "$it") }, nowMillis)
+        assertFalse("Too few lines known to judge", lines.looksUntracked("40", nowMillis))
+
+        lines.record(listOf(bus(4000, "55")), nowMillis)
+        assertTrue(lines.looksUntracked("40", nowMillis))
+        assertTrue(lines.looksUntracked(" 72b ", nowMillis))
+        assertFalse(lines.looksUntracked("4", nowMillis))
+        assertFalse(lines.looksUntracked("", nowMillis))
+        assertFalse("Old readings prove nothing", lines.looksUntracked("40", nowMillis + 15 * dayMillis))
     }
 }

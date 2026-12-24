@@ -117,6 +117,7 @@ fun StopArrivalAlertsScreen(
     isLoadingLines: Boolean,
     onEnsureLinesLoaded: () -> Unit,
     onLoadRoutePatternsForLine: suspend (String) -> List<RoutePattern>,
+    onCheckLineWithoutLivePositions: suspend (String) -> Boolean = { false },
     onSaveRule: (StopArrivalAlertRule) -> Unit,
     onToggleRule: (String, Boolean) -> Unit,
     onDeleteRule: (String) -> Unit,
@@ -384,6 +385,7 @@ fun StopArrivalAlertsScreen(
                 favoriteStops = favoriteStops,
                 isLoadingLines = isLoadingLines,
                 onLoadRoutePatternsForLine = onLoadRoutePatternsForLine,
+                onCheckLineWithoutLivePositions = onCheckLineWithoutLivePositions,
                 onSave = { savedRule ->
                     onSaveRule(savedRule)
                     isCreatingNew = false
