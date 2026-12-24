@@ -144,4 +144,65 @@ class VehicleWaitingAtTerminusTest {
             assertEquals(emptyList<Long>(), minutes(shown(stop1411, preferred, line46, listOf(faraway), rows)))
         }
     }
+
+    private fun pattern(line: String, points: List<Pair<Double, Double>>, terminus: TransitStop, stop: TransitStop) =
+        RoutePattern(
+            id = "$line:0",
+            name = "Capolinea",
+            directionId = 0,
+            segments = listOf(points.map { (lat, lon) -> GeoPoint(lat, lon) }),
+            stops = listOf(terminus, stop),
+        )
+
+    /**
+     * 24/12/2026 18:45:30, line 59 at stop 1411, 1 km from the terminus: bus 9401 stood there for the 18:47 run and
+     * passed at 18:53. The run was dropped because no bus can come from the terminus in a minute and a half, so the
+     * next one listed was at 19:18.
+     */
+    @Test
+    fun runOfAVehicleLeavingLateIsNotLost() {
+        val line59 = pattern(
+            "59",
+            listOf(45.06854 to 7.67718, 45.0703 to 7.678, 45.0737 to 7.66833, 45.07672 to 7.67025, 45.07972 to 7.66591),
+            TransitStop("2531", "2531", "Solferino Cap", 45.06853, 7.67721, 0, 1),
+            stop1411,
+        )
+        val waiting = bus("9401", "59", 45.06856, 7.67719, bearing = null, speed = null)
+        val board = listOf(arrival("59", 1.5, "Orario GTT", false), arrival("59", 32.5, "Orario GTT", false))
+        for (preferred in listOf("59", "4")) {
+            val rows = shown(stop1411, preferred, line59, listOf(waiting), board)
+            // Three minutes is the time from the terminus: the earliest the bus can be here.
+            assertEquals("selected line $preferred", listOf(3L, 32L), minutes(rows))
+            assertFalse(rows.first().isRealtime)
+            assertEquals("nobody at the terminus", listOf(32L), minutes(shown(stop1411, preferred, line59, listOf(waiting.copy(latitude = 45.13605, longitude = 7.57679)), board)))
+        }
+    }
+
+    /**
+     * Same evening, STAR 1 at stop 1682, tram 69 waiting at Manin for the 18:48 run: the board already predicted it
+     * at 19:04 (it was 15 minutes late), so the timetable run must stay hidden or it would be listed twice.
+     */
+    @Test
+    fun lateDepartureAlreadyPredictedByTheBoardIsNotRepeated() {
+        val arsenale = TransitStop("1682", "1682", "Arsenale", 45.06556, 7.67718, directionId = 0, sequence = 11)
+        val star1 = pattern(
+            "ST1",
+            listOf(
+                45.07174 to 7.70278, 45.0725 to 7.70183, 45.0713 to 7.70284, 45.06893 to 7.69984, 45.0708 to 7.69696,
+                45.06885 to 7.69466, 45.06998 to 7.69148, 45.06673 to 7.68921, 45.06583 to 7.68856, 45.06289 to 7.6865,
+                45.0652 to 7.67915, 45.06492 to 7.67886, 45.06633 to 7.67501, 45.06459 to 7.67378,
+            ),
+            TransitStop("3743", "3743", "Manin Cap", 45.07177, 7.70284, 0, 1),
+            arsenale,
+        )
+        val waiting = bus("69", "ST1", 45.07178, 7.70275, bearing = null, speed = null)
+        val board = listOf(
+            arrival("ST1", 2.5, "Orario GTT", false),
+            arrival("ST1", 18.5, "GTT Palina", true),
+            arrival("ST1", 42.5, "Orario GTT", false),
+        )
+        for (preferred in listOf("ST1", "4")) {
+            assertEquals("selected line $preferred", listOf(18L, 42L), minutes(shown(arsenale, preferred, star1, listOf(waiting), board)))
+        }
+    }
 }

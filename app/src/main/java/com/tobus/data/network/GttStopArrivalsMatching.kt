@@ -504,6 +504,15 @@ internal object GttStopArrivalsMatching {
         }
     }
 
+    fun waitingAtOriginCount(lineKey: String): Int = if (lineKey.equals(normPref, ignoreCase = true)) {
+        prefOriginTerminusCount
+    } else {
+        otherLineContexts[lineKey]?.let { countOriginTerminusBuses(it.activeBuses, it.originPoint) } ?: 0
+    }
+
+    fun floorSecOf(lineKey: String): Long? =
+        if (lineKey.equals(normPref, ignoreCase = true)) terminusFloorSec else otherLineContexts[lineKey]?.terminusFloorSec
+
     // MaTO predicts a run without saying which vehicle makes it. Alone that proves nothing, but a vehicle parked at the
     // first stop can make it: one departure each, the earliest ones it can physically reach. Real case, 24/12/2026:
     // line 46 at stop 1411, bus 1388 waiting 100 m away left after 8 minutes, and the app hid MaTO's "6 minutes".
@@ -511,14 +520,8 @@ internal object GttStopArrivalsMatching {
         .filter { it.isRealtime && it.vehicleId.isNullOrBlank() && it.sourceLabel == "MATO Live" }
         .groupBy { it.lineCode.trim().uppercase() }
         .flatMap { (lineKey, runs) ->
-            val isPref = lineKey.equals(normPref, ignoreCase = true)
-            val otherCtx = otherLineContexts[lineKey]
-            val waiting = when {
-                isPref -> prefOriginTerminusCount
-                otherCtx != null -> countOriginTerminusBuses(otherCtx.activeBuses, otherCtx.originPoint)
-                else -> 0
-            }
-            val floorSec = (if (isPref) terminusFloorSec else otherCtx?.terminusFloorSec) ?: return@flatMap emptyList()
+            val waiting = waitingAtOriginCount(lineKey)
+            val floorSec = floorSecOf(lineKey) ?: return@flatMap emptyList()
             runs.filter { run ->
                 run.arrivalEpochSeconds - nowSec >= floorSec &&
                     verifiedLiveByLine[lineKey].orEmpty()
@@ -527,7 +530,33 @@ internal object GttStopArrivalsMatching {
         }
         .toSet()
 
+    // A run due sooner than a bus can come from the terminus is normally a phantom, but not if its vehicle is still
+    // standing there: it is late. Recorded on 24/12/2026: 22 of 24 such vehicles left within 11 minutes. Nearly always
+    // the board already predicts that bus 14-22 minutes after its timetable minute, so the run is kept only when the
+    // line has no live prediction in the next 25 minutes (line 59 at stop 1411: due 18:47, passed 18:53, not listed).
+    val lateDepartures: Set<StopArrival> = out
+        .filter { it.vehicleId.isNullOrBlank() && (!it.isRealtime || it.sourceLabel == "MATO Live") }
+        .groupBy { it.lineCode.trim().uppercase() }
+        .flatMap { (lineKey, runs) ->
+            val waiting = waitingAtOriginCount(lineKey) - runs.count { it in departuresWithAWaitingVehicle }
+            val floorSec = floorSecOf(lineKey)
+            if (waiting <= 0 || floorSec == null) return@flatMap emptyList()
+            val isPredicted = out.any { live ->
+                live.isRealtime && live.lineCode.trim().equals(lineKey, ignoreCase = true) &&
+                    (live.sourceLabel != "MATO Live" || !live.vehicleId.isNullOrBlank()) &&
+                    live.arrivalEpochSeconds - nowSec <= 25L * 60L
+            }
+            // The vehicle can still make this one on time: the earlier run is the phantom.
+            val canMakeTheNextRun = runs.any { it.arrivalEpochSeconds - nowSec in floorSec..floorSec + 240L }
+            if (isPredicted || canMakeTheNextRun) return@flatMap emptyList()
+            runs.filter { it.arrivalEpochSeconds - nowSec < floorSec }
+                .sortedByDescending { it.arrivalEpochSeconds }
+                .take(waiting)
+        }
+        .toSet()
+
     val afterPrimaryFilter = out.filter { arr ->
+        if (arr in lateDepartures) return@filter true
         val vid = arr.vehicleId?.trim()?.takeIf { it.isNotEmpty() }
         if (vid != null || arr in detachedValidArrivals) return@filter true
 
@@ -763,6 +792,14 @@ internal object GttStopArrivalsMatching {
     }
         // The vehicle has not left yet, so the time is an estimate and must not look live.
         return dedupedAfterUnlinkedLive.map { arr ->
+            if (arr in lateDepartures) {
+                val earliestPossible = nowSec + (floorSecOf(arr.lineCode.trim().uppercase()) ?: 0L)
+                return@map arr.copy(
+                    arrivalEpochSeconds = maxOf(arr.arrivalEpochSeconds, earliestPossible),
+                    isRealtime = false,
+                    sourceLabel = if (arr.isRealtime) "Orario" else arr.sourceLabel,
+                )
+            }
             val isShortTerm = arr.arrivalEpochSeconds - nowSec <= 25L * 60L
             if (isShortTerm && arr in departuresWithAWaitingVehicle) arr.copy(isRealtime = false, sourceLabel = "Orario") else arr
         }
