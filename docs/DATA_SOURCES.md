@@ -43,6 +43,8 @@ Questo documento elenca tutte le fonti dati, API, stream e servizi di mappe cont
 | `https://overpass-api.de/api/interpreter`, `https://maps.vk.com/osm/tools/overpass/api/interpreter` | `GttRealtimeHttpFeeds.kt` (`GttDepotGeometryService.kt`, `GttRouteGeometryService.kt`) | Istanze pubbliche Overpass OSM | Fallback tracciati e refresh manuale depositi GTT (non chiamato automaticamente al primo avvio grazie al file integrato) | © OpenStreetMap contributors (ODbL); `User-Agent` con email di contatto | Fallback su poligoni integrati, Nominatim OSM o cache su disco |
 | `https://nominatim.openstreetmap.org/{search,reverse}` | `GttDepotGeometryService.kt` | Servizio pubblico Nominatim OSM | Fallback ricerca/reverse lookup durante eventuale refresh manuale depositi GTT (spaziatura ≥ 1.050 ms tra richieste, stop su HTTP 403/429) | © OpenStreetMap contributors (ODbL); soggetto a Nominatim Usage Policy (`User-Agent` con contatto) | Poligoni integrati in app, cache su disco o coordinate seed di fallback |
 
+**Credito sui widget mappa.** Le mappe dei widget mostrano una riga di testo in basso a destra (`WidgetMapCredit.kt`), volutamente minima: 7 dp, senza riquadro e indipendente dalla dimensione dei caratteri di sistema. Se cambiano i server in `MapTileManager.kt`, aggiornare anche il testo.
+
 ---
 
 ## 3. Rete di servizio e aggiornamenti app
