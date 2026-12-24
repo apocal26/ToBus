@@ -44,6 +44,38 @@ import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
+ * Text of a stop widget without rows. "No departures" is a claim about GTT's service, so it is used only when
+ * the board was really read: offline with nothing saved the widget said it with a run due (24/12, stop 1949).
+ * [savedBoardTime] is the time of a saved board whose departures have all passed, null otherwise.
+ */
+internal fun stopWidgetEmptyMessage(
+    stopName: String,
+    filterLines: List<String>,
+    savedBoardTime: String?,
+    nothingRead: Boolean,
+): String = when {
+    savedBoardTime != null -> tr(
+        "I passaggi delle $savedBoardTime sono superati. Tocca ⟳ quando torna la rete.",
+        "The $savedBoardTime departures have passed. Tap ⟳ once you are back online.",
+    )
+    nothingRead -> tr(
+        "Dati non raggiungibili. Tocca ⟳ quando torna la rete.",
+        "Data unavailable. Tap ⟳ once you are back online.",
+    )
+    filterLines.isNotEmpty() -> {
+        val filterSummary = filterLines.take(4).joinToString(", ") { lineDisplayName(it) }
+        tr(
+            "Nessun passaggio imminente per L.$filterSummary a $stopName.",
+            "No upcoming departures for L.$filterSummary at $stopName.",
+        )
+    }
+    else -> tr(
+        "Nessun passaggio imminente rilevato per $stopName.",
+        "No upcoming departures detected for $stopName.",
+    )
+}
+
+/**
  * Full-board Favorite Stop Home Screen Widget ("ToBus · Fermate Live"):
  * - Focuses on ONE favorite stop per widget instance (mirroring the in-app Stop popup) so ALL
  *   incoming lines at that stop are clearly separated in a scrollable adaptive list.
@@ -346,6 +378,8 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             }
             val fetchNow = System.currentTimeMillis()
             val arrivalsByStopId: Map<String, List<StopArrival>>
+            // An empty board that comes from a failed read, not from a stop without departures
+            var couldNotRead = false
             if (stopsNeedingNetwork.isNotEmpty()) {
                 val repo = GttRealtimeRepository.getInstance(context)
                 val cached = repo.getLastCachedSnapshot()
@@ -392,13 +426,14 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 val allEmpty = arrivalsByStopId.values.all { it.isEmpty() }
                 val snapStale = snap == null || (fetchNow - snap.fetchedAtMillis > 5 * 60_000L)
                 val timedOut = anyStopTimedOut.get()
+                couldNotRead = allEmpty && (timedOut || snapStale)
                 // On a manual refresh the saved board wins too: without network "nessun arrivo" with the
                 // current time would be false. Widgets with nothing saved fall through to the empty text.
                 val hasSavedBoards = targetIds.all { id ->
                     StopWidgetRowCache.loadSnapshot(context, id)?.stopId
                         .equals(targetByWidgetId[id]?.stop?.stopId, ignoreCase = true)
                 }
-                if ((!showLoading || hasSavedBoards) && !forceThemeSync && allEmpty && (timedOut || snapStale)) {
+                if ((!showLoading || hasSavedBoards) && !forceThemeSync && couldNotRead) {
                     ToBusDiagnosticsLog.record(
                         category = DiagCategory.WIDGET,
                         message = "Stops widget preserva board precedente (timeout rete)",
@@ -456,7 +491,10 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         arrivals = filteredArrivals,
                         colorByDirection = settings.colorByDirection,
                     ).also { rows ->
-                        StopWidgetRowCache.saveRows(context, id, fav.stopId, rows, updatedAtMillis = nowMillis)
+                        // Saved, a failed read would come back later as a true "no departures" of that time
+                        if (!couldNotRead) {
+                            StopWidgetRowCache.saveRows(context, id, fav.stopId, rows, updatedAtMillis = nowMillis)
+                        }
                     }
                 } else {
                     // Saved rows, if any, belong to another stop.
@@ -464,7 +502,12 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 }
                 val savedBoardExpired = groupedRows.isEmpty() && cachedWidgetSnap?.rows?.isNotEmpty() == true
                 val widgetTimestampMillis = cachedWidgetSnap?.updatedAtMillis?.takeIf { it > 0L } ?: nowMillis
-                val timeStr = timeFormat.format(Date(widgetTimestampMillis))
+                val nothingRead = couldNotRead && cachedWidgetSnap == null
+                val timeStr = if (nothingRead) {
+                    tr("N/D", "N/A") // short: longer texts are cut in the narrow widget
+                } else {
+                    timeFormat.format(Date(widgetTimestampMillis))
+                }
 
                 val views = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
                 val padPx = ((if (widgetDensity == StopWidgetRowCache.DensityMode.NARROW) 10f else 12f) * densityPx).toInt()
@@ -495,7 +538,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         "L.$preview$extra"
                     } else {
                         when (groupedRows.size) {
-                            0 -> if (savedBoardExpired) tr("da aggiornare", "outdated") else tr("nessun arrivo", "no arrivals")
+                            0 -> if (savedBoardExpired || nothingRead) tr("da aggiornare", "outdated") else tr("nessun arrivo", "no arrivals")
                             1 -> tr("1 linea", "1 line")
                             else -> "${groupedRows.size} ${tr("linee", "lines")}"
                         }
@@ -536,23 +579,12 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 @Suppress("DEPRECATION")
                 views.setRemoteAdapter(R.id.stop_widget_list, serviceIntent)
                 views.setEmptyView(R.id.stop_widget_list, R.id.stop_widget_empty_text)
-                val emptyMessage = if (savedBoardExpired) {
-                    tr(
-                        "I passaggi delle $timeStr sono superati. Tocca ⟳ quando torna la rete.",
-                        "The $timeStr departures have passed. Tap ⟳ once you are back online.",
-                    )
-                } else if (sortedFilterLines.isNotEmpty()) {
-                    val filterSummary = sortedFilterLines.take(4).joinToString(", ") { lineDisplayName(it) }
-                    tr(
-                        "Nessun passaggio imminente per L.$filterSummary a ${shortTurinPlaceName(fav.name)}.",
-                        "No upcoming departures for L.$filterSummary at ${shortTurinPlaceName(fav.name)}.",
-                    )
-                } else {
-                    tr(
-                        "Nessun passaggio imminente rilevato per ${shortTurinPlaceName(fav.name)}.",
-                        "No upcoming departures detected for ${shortTurinPlaceName(fav.name)}.",
-                    )
-                }
+                val emptyMessage = stopWidgetEmptyMessage(
+                    stopName = shortTurinPlaceName(fav.name),
+                    filterLines = sortedFilterLines,
+                    savedBoardTime = timeStr.takeIf { savedBoardExpired },
+                    nothingRead = nothingRead,
+                )
                 views.setTextViewText(R.id.stop_widget_empty_text, emptyMessage)
 
                 // PendingIntent template for tapping any line row inside the ListView -> opens stop in ToBus
