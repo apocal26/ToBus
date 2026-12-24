@@ -33,6 +33,11 @@ internal object GttStopArrivalsParser {
 
     /** Label of runs read from GTT's own timetable (stop board or static GTFS): always an estimate, never live. */
     const val GTT_TIMETABLE_LABEL = "Orario GTT"
+
+    // Limits of [timetableRunsAlreadyLive]; the lateness is the one deduplicateArrivals already used.
+    private const val CLOSE_RUNS_SEC = 12L * 60L
+    private const val MAX_EARLY_SEC = 14L * 60L
+    private const val MAX_LATE_SEC = 7L * 60L
     private const val MATO_STOP_DOWN_COOLDOWN_MS = 3L * 60L * 1000L
     private const val MATO_STOP_UNREACHABLE_COOLDOWN_MS = 15L * 1000L
 
@@ -409,7 +414,7 @@ internal object GttStopArrivalsParser {
         val romeTz = TimeZone.getTimeZone("Europe/Rome")
         val clockCal = Calendar.getInstance(romeTz)
 
-        fun resolveClockToEpoch(rawTime: String): Pair<Long, Boolean>? {
+        fun clockToEpoch(rawTime: String): Pair<Long, Boolean>? {
             val cleaned = rawTime.trim()
             if (cleaned.isEmpty()) return null
             val hasStar = cleaned.endsWith("*")
@@ -440,9 +445,14 @@ internal object GttStopArrivalsParser {
                 clockCal.add(Calendar.DAY_OF_YEAR, -1)
                 epoch = clockCal.timeInMillis / 1000L
             }
-            if (epoch < nowSec - 60L || epoch > nowSec + STOP_ARRIVAL_HORIZON_SEC) return null
             return epoch to hasStar
         }
+
+        /** Like [clockToEpoch], but only for passages worth showing: not gone yet and within the horizon. */
+        fun resolveClockToEpoch(rawTime: String): Pair<Long, Boolean>? =
+            clockToEpoch(rawTime)?.takeIf { (epoch, _) ->
+                epoch in nowSec - 60L..nowSec + STOP_ARRIVAL_HORIZON_SEC
+            }
 
         val rootList = MinimalJsonParser.parseArray(trimmed) ?: return emptyList()
         val out = mutableListOf<StopArrival>()
@@ -481,6 +491,15 @@ internal object GttStopArrivalsParser {
                 (obj["Passaggi"] as? List<*>)?.let { addAll(it) }
                 (obj["PassaggiPR"] as? List<*>)?.let { addAll(it) }
             }
+            // Runs whose minute has gone count too: a late bus belongs to one of them, not to the next run. Real case,
+            // 24/12/2026 15:19, stop 249, line 11: the 15:23 bus was the 15:16 run, and 15:34 had to stay.
+            val runsAlreadyLive = timetableRunsAlreadyLive(
+                live = rtFromExplicitArray,
+                timetable = schedRawList
+                    .mapNotNull { clockToEpoch(it?.toString().orEmpty()) }
+                    .filter { (_, isStarRt) -> !isStarRt }
+                    .map { (epoch, _) -> epoch },
+            )
             for (t in schedRawList) {
                 val (epoch, isStarRt) = resolveClockToEpoch(t?.toString().orEmpty()) ?: continue
                 if (isStarRt) {
@@ -497,6 +516,7 @@ internal object GttStopArrivalsParser {
                         ),
                     )
                 } else {
+                    if (epoch in runsAlreadyLive) continue
                     if (rtFromExplicitArray.any { abs(it - epoch) <= 120L } ||
                         starRtEpochs.any { abs(it - epoch) <= 120L }
                     ) continue
@@ -514,6 +534,36 @@ internal object GttStopArrivalsParser {
         }
 
         return out
+    }
+
+    /**
+     * Timetable runs of one line that a live prediction of the same board already covers.
+     *
+     * The board lists predictions and timetable side by side without saying which belongs to which. In the evening
+     * buses run far ahead: on 25/12/2026 the 00:27 run of line 56 at stop 476 was predicted at 00:18, and following
+     * it along the route the lead grew steadily (3, 4, 9, 12, 13 minutes), so it was one bus, shown twice.
+     *
+     * Each vehicle takes at most one run, closest pairs first, and pairs never cross (vehicles keep their order).
+     * Measured on the boards recorded on 24-25/12/2026, by looking for an extra vehicle in the later readings:
+     * with runs more than 12 minutes apart the hidden run was a different bus 4 times out of 209 (up to 12 minutes
+     * early) and 0 out of 16 (13-14 minutes); with closer runs about half the time, so those are left alone here.
+     */
+    internal fun timetableRunsAlreadyLive(live: List<Long>, timetable: List<Long>): Set<Long> {
+        val vehicles = live.distinct().sorted()
+        val runs = timetable.distinct().sorted()
+        if (runs.zipWithNext().any { (a, b) -> b - a <= CLOSE_RUNS_SEC }) return emptySet()
+
+        val pairs = ArrayList<Pair<Long, Long>>()
+        vehicles
+            .flatMap { vehicle -> runs.map { run -> vehicle to run } }
+            .filter { (vehicle, run) -> vehicle - run in -MAX_EARLY_SEC..MAX_LATE_SEC }
+            .sortedBy { (vehicle, run) -> abs(vehicle - run) }
+            .forEach { (vehicle, run) ->
+                // Same sign on both sides: neither already taken, and in the same order as every other pair.
+                val fits = pairs.all { (v, r) -> (vehicle > v && run > r) || (vehicle < v && run < r) }
+                if (fits) pairs.add(vehicle to run)
+            }
+        return pairs.mapTo(HashSet()) { (_, run) -> run }
     }
 
     /**
