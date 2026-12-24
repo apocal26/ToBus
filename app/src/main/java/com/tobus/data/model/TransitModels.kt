@@ -478,7 +478,6 @@ data class StopSearchEntry(
     val displayName: String = shortTurinPlaceName(name)
     val headsignSummary: String? = headsigns.take(2).joinToString(" · ").takeIf { it.isNotBlank() }
     internal val searchCodeLower: String = stopCode.lowercase(java.util.Locale.ITALY)
-    internal val searchIdLower: String = stopId.lowercase(java.util.Locale.ITALY)
     internal val searchNameLower: String = name.lowercase(java.util.Locale.ITALY)
     internal val searchHeadLower: String = buildString {
         append(headsigns.joinToString(" "))
