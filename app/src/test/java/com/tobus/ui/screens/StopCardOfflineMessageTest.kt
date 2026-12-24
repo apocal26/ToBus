@@ -1,0 +1,76 @@
+package com.tobus.ui.screens
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.tobus.data.model.AppLocale
+import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.TransitStop
+import com.tobus.ui.glass.LocalToBusReducedMotion
+import com.tobus.ui.theme.ToBusTheme
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** An empty stop card must not claim "no arrivals" when nothing could be read. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-xxhdpi")
+class StopCardOfflineMessageTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Before
+    fun italian() = AppLocale.setTestLocaleOverride(true)
+
+    @After
+    fun restoreLocale() = AppLocale.setTestLocaleOverride(null)
+
+    @Test
+    fun emptyCardTellsNoDeparturesFromNoDataInBothStyles() {
+        var unreachable by mutableStateOf(false)
+        var style by mutableStateOf(AppVisualStyle.LIQUID_GLASS)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalToBusReducedMotion provides true) {
+                ToBusTheme(visualStyle = style, darkThemeOverride = true) {
+                    SelectedStopArrivalsCard(
+                        stop = TransitStop("1041", "1949", "D'Azeglio", 45.05958, 7.68749, directionId = 0),
+                        terminusName = "D'Azeglio Cap",
+                        selectedLine = "9",
+                        arrivals = emptyList(),
+                        isLoading = false,
+                        isFavorite = true,
+                        isLightBasemap = false,
+                        nowMillis = 1_798_185_600_000L,
+                        colorByDirection = true,
+                        onToggleFavorite = {},
+                        onRefresh = {},
+                        onArrivalTap = { _, _ -> },
+                        onClose = {},
+                        areFeedsUnreachable = unreachable,
+                    )
+                }
+            }
+        }
+        val none = "Nessun passaggio imminente rilevato per questa fermata."
+        val unknown = "Dati in tempo reale non raggiungibili: potrebbero esserci passaggi non mostrati."
+        for (s in listOf(AppVisualStyle.LIQUID_GLASS, AppVisualStyle.MATERIAL_EXPRESSIVE)) {
+            style = s
+            unreachable = false
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(none).assertIsDisplayed()
+            unreachable = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText(none).assertDoesNotExist()
+            composeRule.onNodeWithText(unknown).assertIsDisplayed()
+        }
+    }
+}
