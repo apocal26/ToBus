@@ -310,6 +310,8 @@ internal object BusMapWidgetUpdater {
                     detail = "netReady=false alreadyRendered=true -> JobScheduler retry",
                     severity = DiagSeverity.INFO,
                 )
+                // The map can stay as it is (it shows its own time); minutes on stop boards cannot.
+                if (stopIds.isNotEmpty()) StopArrivalsWidgetProvider.redrawSavedBoards(context)
                 return@withLock
             }
         }

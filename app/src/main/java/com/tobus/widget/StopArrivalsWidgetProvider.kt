@@ -216,6 +216,10 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             else -> StopWidgetRowCache.DensityMode.STANDARD
         }
 
+        /**
+         * [networkAllowed] = false redraws the saved boards and never touches the network: it is how a
+         * failed refresh drops passed buses and corrects the minutes instead of leaving them frozen.
+         */
         suspend fun refreshAllStopWidgets(
             context: Context,
             showLoading: Boolean,
@@ -223,6 +227,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             useCachedOnly: Boolean = false,
             forceThemeSync: Boolean = false,
             providedOptions: Bundle? = null,
+            networkAllowed: Boolean = true,
         ) {
             val manager = AppWidgetManager.getInstance(context)
             val allIds = manager.getAppWidgetIds(ComponentName(context, StopArrivalsWidgetProvider::class.java))
@@ -320,16 +325,17 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             } else {
                 targetIds.toList()
             }
-            val netReady = BusMapWidgetProvider.isNetworkReadyForWidget(context)
+            val netReady = networkAllowed && BusMapWidgetProvider.isNetworkReadyForWidget(context)
 
             if (!showLoading && !useCachedOnly && !forceThemeSync && !netReady) {
                 ToBusDiagnosticsLog.record(
                     category = DiagCategory.WIDGET,
                     message = "Stops widget skip standby/offline (${targetIds.size}w)",
-                    detail = "netReady=false -> JobScheduler retry",
+                    detail = "netReady=false -> ridisegno dai dati salvati + JobScheduler retry",
                     severity = DiagSeverity.INFO,
                 )
                 WidgetRefreshJobScheduler.scheduleNetworkRetry(context)
+                redrawSavedBoards(context, onlyWidgetId)
                 return
             }
 
@@ -386,7 +392,13 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 val allEmpty = arrivalsByStopId.values.all { it.isEmpty() }
                 val snapStale = snap == null || (fetchNow - snap.fetchedAtMillis > 5 * 60_000L)
                 val timedOut = anyStopTimedOut.get()
-                if (!showLoading && !forceThemeSync && allEmpty && (timedOut || snapStale)) {
+                // On a manual refresh the saved board wins too: without network "nessun arrivo" with the
+                // current time would be false. Widgets with nothing saved fall through to the empty text.
+                val hasSavedBoards = targetIds.all { id ->
+                    StopWidgetRowCache.loadSnapshot(context, id)?.stopId
+                        .equals(targetByWidgetId[id]?.stop?.stopId, ignoreCase = true)
+                }
+                if ((!showLoading || hasSavedBoards) && !forceThemeSync && allEmpty && (timedOut || snapStale)) {
                     ToBusDiagnosticsLog.record(
                         category = DiagCategory.WIDGET,
                         message = "Stops widget preserva board precedente (timeout rete)",
@@ -394,6 +406,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         severity = DiagSeverity.WARN,
                     )
                     WidgetRefreshJobScheduler.scheduleNetworkRetry(context)
+                    redrawSavedBoards(context, onlyWidgetId)
                     return
                 }
 
@@ -431,8 +444,10 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 StopWidgetRowCache.saveDensity(context, id, widgetDensity)
 
                 val cachedWidgetSnap = cachedRowsByWidgetId[id]
+                // Nothing saved for this stop: keep what is on screen rather than claim "no arrivals".
+                if (!networkAllowed && cachedWidgetSnap == null) continue
                 val groupedRows = if (cachedWidgetSnap != null) {
-                    cachedWidgetSnap.rows
+                    cachedWidgetSnap.rowsStillValid(nowMillis)
                 } else if (stopsNeedingNetwork.any { it.stopId == fav.stopId }) {
                     val rawArrivals = arrivalsByStopId[fav.stopId].orEmpty()
                     val filteredArrivals = filterArrivalsForWidgetConfig(rawArrivals, target.selectedLines)
@@ -444,8 +459,10 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         StopWidgetRowCache.saveRows(context, id, fav.stopId, rows, updatedAtMillis = nowMillis)
                     }
                 } else {
-                    StopWidgetRowCache.loadRows(context, id)
+                    // Saved rows, if any, belong to another stop.
+                    emptyList()
                 }
+                val savedBoardExpired = groupedRows.isEmpty() && cachedWidgetSnap?.rows?.isNotEmpty() == true
                 val widgetTimestampMillis = cachedWidgetSnap?.updatedAtMillis?.takeIf { it > 0L } ?: nowMillis
                 val timeStr = timeFormat.format(Date(widgetTimestampMillis))
 
@@ -478,7 +495,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         "L.$preview$extra"
                     } else {
                         when (groupedRows.size) {
-                            0 -> tr("nessun arrivo", "no arrivals")
+                            0 -> if (savedBoardExpired) tr("da aggiornare", "outdated") else tr("nessun arrivo", "no arrivals")
                             1 -> tr("1 linea", "1 line")
                             else -> "${groupedRows.size} ${tr("linee", "lines")}"
                         }
@@ -519,7 +536,12 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 @Suppress("DEPRECATION")
                 views.setRemoteAdapter(R.id.stop_widget_list, serviceIntent)
                 views.setEmptyView(R.id.stop_widget_list, R.id.stop_widget_empty_text)
-                val emptyMessage = if (sortedFilterLines.isNotEmpty()) {
+                val emptyMessage = if (savedBoardExpired) {
+                    tr(
+                        "I passaggi delle $timeStr sono superati. Tocca ⟳ quando torna la rete.",
+                        "The $timeStr departures have passed. Tap ⟳ once you are back online.",
+                    )
+                } else if (sortedFilterLines.isNotEmpty()) {
                     val filterSummary = sortedFilterLines.take(4).joinToString(", ") { lineDisplayName(it) }
                     tr(
                         "Nessun passaggio imminente per L.$filterSummary a ${shortTurinPlaceName(fav.name)}.",
@@ -585,6 +607,15 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 }
             }
         }
+
+        /** Redraws the boards from the saved rows, without network: passed buses go, minutes are right. */
+        internal suspend fun redrawSavedBoards(context: Context, onlyWidgetId: Int? = null) = refreshAllStopWidgets(
+            context = context,
+            showLoading = false,
+            onlyWidgetId = onlyWidgetId,
+            useCachedOnly = true,
+            networkAllowed = false,
+        )
 
         private fun buildGroupedLineRows(
             fav: FavoriteStop,
