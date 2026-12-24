@@ -11,6 +11,7 @@ import kotlin.math.abs
 internal object GttStopArrivalsMatching {
 
     const val UPSTREAM_MATCH_MAX_METERS = 22_000.0
+    private const val ACROSS_STREET_TOLERANCE_METERS = 1.0
     private val HEADSIGN_STOPWORDS = setOf(
         "LINEA", "TORINO", "CORSO", "PIAZZA", "VIALE", "STRADA", "LARGO", "BORGO",
         "CENTRO", "FERMATA", "STAZIONE", "PORTA", "CAPOLINEA", "DIREZIONE",
@@ -47,24 +48,13 @@ internal object GttStopArrivalsMatching {
         arrivalHeadsigns: List<String> = emptyList(),
     ): Int? {
         if (linePatterns.isEmpty()) return null
-        val stopKeys = setOf(
-            stop.stopId.trim().substringAfterLast(":"),
-            stop.stopCode.trim().substringAfterLast(":"),
-        ).filter { it.isNotEmpty() }.toSet()
 
-        // 1. Authoritative exact stopId / stopCode match inside pattern.stops
-        if (stopKeys.isNotEmpty()) {
-            val exactDirs = linePatterns
-                .filter { pat ->
-                    pat.stops.any { st ->
-                        st.stopId.trim().substringAfterLast(":") in stopKeys ||
-                            st.stopCode.trim().substringAfterLast(":") in stopKeys
-                    }
-                }
-                .map { it.directionId }
-                .distinct()
-            if (exactDirs.size == 1) return exactDirs.first()
-        }
+        // 1. Authoritative exact match of the same pole inside pattern.stops
+        val exactDirs = linePatterns
+            .filter { pat -> pat.stops.any { isSamePole(it, stop) } }
+            .map { it.directionId }
+            .distinct()
+        if (exactDirs.size == 1) return exactDirs.first()
 
         // 2. Same physical pole match by coordinates (<= 35m)
         val bestStopDistByDir = HashMap<Int, Double>()
@@ -77,7 +67,11 @@ internal object GttStopArrivalsMatching {
                 }
             }
         }
-        if (bestStopDistByDir.size == 1) return bestStopDistByDir.keys.first()
+        if (bestStopDistByDir.size == 1) {
+            val dir = bestStopDistByDir.keys.first()
+            // A lone pole close by is usually the opposite one, across the street
+            if (!isAcrossTheStreet(stop, linePatterns, dir)) return dir
+        }
         if (bestStopDistByDir.size >= 2) {
             val sorted = bestStopDistByDir.entries.sortedBy { it.value }
             if (sorted[0].value <= 15.0 && sorted[1].value - sorted[0].value >= 12.0) {
@@ -99,7 +93,9 @@ internal object GttStopArrivalsMatching {
         if (bestPolyDistByDir.size == 1) return bestPolyDistByDir.keys.first()
         if (bestPolyDistByDir.size >= 2) {
             val sorted = bestPolyDistByDir.entries.sortedBy { it.value }
-            if (sorted[0].value <= 40.0 && sorted[1].value - sorted[0].value >= 30.0) {
+            if (sorted[0].value <= 40.0 && sorted[1].value - sorted[0].value >= 30.0 &&
+                !isAcrossTheStreet(stop, linePatterns, sorted[0].key)
+            ) {
                 return sorted[0].key
             }
         }
@@ -127,6 +123,25 @@ internal object GttStopArrivalsMatching {
             }
         }
         return null
+    }
+
+    /** The GTFS stop_id reuses the numbers of the public codes of other stops: never compare one with the other. */
+    private fun isSamePole(a: TransitStop, b: TransitStop): Boolean {
+        val codeA = a.stopCode.trim().substringAfterLast(":")
+        val codeB = b.stopCode.trim().substringAfterLast(":")
+        if (codeA.isNotEmpty() && codeB.isNotEmpty()) return codeA.equals(codeB, ignoreCase = true)
+        val idA = a.stopId.trim().substringAfterLast(":")
+        return idA.isNotEmpty() && idA.equals(b.stopId.trim().substringAfterLast(":"), ignoreCase = true)
+    }
+
+    /** Vehicles drive and open their doors on the right: a pole on the left of a path serves the other direction. */
+    private fun isAcrossTheStreet(stop: TransitStop, linePatterns: List<RoutePattern>, directionId: Int): Boolean {
+        val nearest = linePatterns
+            .filter { it.directionId == directionId && it.points.size >= 2 }
+            .mapNotNull { GttFleetAnalyzer.projectAlongPolyline(stop.lat, stop.lon, it.points) }
+            .minByOrNull { it.perpMeters }
+            ?: return false
+        return nearest.rightOffsetMeters < -ACROSS_STREET_TOLERANCE_METERS
     }
 
     /**

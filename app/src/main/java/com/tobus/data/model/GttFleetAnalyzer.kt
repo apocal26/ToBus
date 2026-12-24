@@ -951,6 +951,8 @@ object GttFleetAnalyzer {
         val perpMeters: Double,
         val tangentBearingDeg: Double,
         val totalLengthMeters: Double,
+        /** Signed distance from the path: positive on the right of the direction of travel. */
+        val rightOffsetMeters: Double = 0.0,
     )
 
     data class BusStopApproach(
