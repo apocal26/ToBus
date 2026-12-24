@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="route_color_palette">cobalt_magenta</string>
+    <boolean name="hide_inactive_map" value="true" />
+    <string name="camera_mode">auto_fit</string>
+    <boolean name="show_vehicle_labels" value="true" />
+    <boolean name="show_depots_on_map" value="true" />
+    <long name="fixed_lat" value="4631539898130920532" />
+    <string name="seen_alert_fingerprints_v1">{&quot;id:a&quot;:1798135106618,&quot;c:b&quot;:1798135106618}</string>
+    <int name="live_poll_seconds" value="15" />
+    <string name="widget_anchor_stop_id"></string>
+    <long name="fixed_lon" value="4620340698421296470" />
+    <boolean name="show_stops_on_map" value="true" />
+    <string name="data_source_mode">auto</string>
+    <string name="selected_line">68+</string>
+    <boolean name="auto_map_style" value="false" />
+    <string name="completed_arrival_windows_v1">{&quot;r1|w&quot;:1798135106622}</string>
+    <boolean name="notify_favorite_line_alerts" value="true" />
+    <string name="map_style">satellite</string>
+    <string name="stop_arrival_alert_rules_v1">[{&quot;id&quot;:&quot;r3&quot;,&quot;enabled&quot;:true,&quot;line&quot;:&quot;STAR2&quot;,&quot;stopId&quot;:&quot;253&quot;,&quot;stopCode&quot;:&quot;1220&quot;,&quot;stopName&quot;:&quot;Pastrengo&quot;,&quot;dir&quot;:1,&quot;terminus&quot;:&quot;Campanella&quot;,&quot;lat&quot;:45.06,&quot;lon&quot;:7.67,&quot;days&quot;:[1,2,3,4,5],&quot;startMin&quot;:765,&quot;endMin&quot;:785,&quot;usePerDay&quot;:false,&quot;perDay&quot;:{},&quot;leadMin&quot;:10,&quot;allBuses&quot;:false,&quot;oneShot&quot;:true,&quot;oneShotStart&quot;:1798135106613,&quot;oneShotEnd&quot;:1798142306613},{&quot;id&quot;:&quot;r2&quot;,&quot;enabled&quot;:false,&quot;line&quot;:&quot;4&quot;,&quot;stopId&quot;:&quot;253&quot;,&quot;stopCode&quot;:&quot;1220&quot;,&quot;stopName&quot;:&quot;Pastrengo&quot;,&quot;dir&quot;:1,&quot;terminus&quot;:&quot;Campanella&quot;,&quot;lat&quot;:45.06,&quot;lon&quot;:7.67,&quot;days&quot;:[6,7],&quot;startMin&quot;:765,&quot;endMin&quot;:785,&quot;usePerDay&quot;:true,&quot;perDay&quot;:{&quot;6&quot;:{&quot;s&quot;:1380,&quot;e&quot;:1440},&quot;7&quot;:{&quot;s&quot;:0,&quot;e&quot;:30}},&quot;leadMin&quot;:10,&quot;allBuses&quot;:true,&quot;oneShot&quot;:false,&quot;oneShotStart&quot;:0,&quot;oneShotEnd&quot;:0},{&quot;id&quot;:&quot;r1&quot;,&quot;enabled&quot;:true,&quot;line&quot;:&quot;13+&quot;,&quot;stopId&quot;:&quot;253&quot;,&quot;stopCode&quot;:&quot;1220&quot;,&quot;stopName&quot;:&quot;Pastrengo&quot;,&quot;dir&quot;:1,&quot;terminus&quot;:&quot;Campanella&quot;,&quot;lat&quot;:45.06,&quot;lon&quot;:7.67,&quot;days&quot;:[1,2,3,4,5],&quot;startMin&quot;:765,&quot;endMin&quot;:785,&quot;usePerDay&quot;:false,&quot;perDay&quot;:{},&quot;leadMin&quot;:10,&quot;allBuses&quot;:false,&quot;oneShot&quot;:false,&quot;oneShotStart&quot;:0,&quot;oneShotEnd&quot;:0}]</string>
+    <boolean name="hide_inactive_widget" value="true" />
+    <boolean name="show_fav_stops_in_widget" value="true" />
+    <string name="github_dismissed_update_tag">v1.0.9</string>
+    <string name="favorite_lines_v1">[&quot;35&quot;,&quot;METRO&quot;,&quot;58B&quot;,&quot;STAR2&quot;,&quot;13+&quot;,&quot;4&quot;]</string>
+    <string name="read_alert_fingerprints_v1">{&quot;id:a&quot;:1798135106618}</string>
+    <boolean name="keep_screen_on" value="false" />
+    <string name="widget_framing_radius">balanced</string>
+    <string name="app_visual_style">material_expressive</string>
+    <string name="notify_alert_categories_v1">critical,disruption,notice,positive</string>
+    <boolean name="has_completed_onboarding" value="true" />
+    <boolean name="show_service_alerts" value="true" />
+    <boolean name="color_by_direction" value="false" />
+    <boolean name="show_route_in_widget" value="true" />
+    <int name="refresh_minutes" value="15" />
+    <long name="fixed_zoom" value="4623620557439919718" />
+    <string name="favorite_stops_v1">[{&quot;id&quot;:&quot;3634&quot;,&quot;code&quot;:&quot;8224&quot;,&quot;name&quot;:&quot;METRO PORTA NUOVA&quot;,&quot;lat&quot;:45.0614,&quot;lon&quot;:7.6789,&quot;line&quot;:&quot;METRO&quot;,&quot;dir&quot;:0,&quot;terminus&quot;:&quot;&quot;},{&quot;id&quot;:&quot;463&quot;,&quot;code&quot;:&quot;1411&quot;,&quot;name&quot;:&quot;Fermata 1411 - XVIII DICEMBRE&quot;,&quot;lat&quot;:45.07426,&quot;lon&quot;:7.66867,&quot;line&quot;:&quot;STAR1&quot;,&quot;dir&quot;:0,&quot;terminus&quot;:&quot;&quot;},{&quot;id&quot;:&quot;253&quot;,&quot;code&quot;:&quot;1220&quot;,&quot;name&quot;:&quot;Fermata 1220 - PASTRENGO&quot;,&quot;lat&quot;:45.06,&quot;lon&quot;:7.67,&quot;line&quot;:&quot;13+&quot;,&quot;dir&quot;:1,&quot;terminus&quot;:&quot;Campanella&quot;}]</string>
+    <string name="widget_direction_filter">both</string>
+    <boolean name="show_route_line" value="true" />
+    <boolean name="alert_baseline_seeded_v1" value="true" />
+</map>

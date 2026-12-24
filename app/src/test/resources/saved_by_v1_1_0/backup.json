@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "app": "ToBus",
+  "appVersion": "1.0",
+  "exportedAtMillis": 1798135106927,
+  "settings": {
+    "selectedLine": "68+",
+    "mapStyle": "satellite",
+    "autoMapStyle": false,
+    "appVisualStyle": "material_expressive",
+    "cameraMode": "auto_fit",
+    "fixedCamera": {
+      "centerLat": 45.0703,
+      "centerLon": 7.6869,
+      "zoom": 13.2
+    },
+    "showVehicleLabels": true,
+    "showRouteLine": true,
+    "showStopsOnMap": true,
+    "showDepotsOnMap": true,
+    "colorByDirection": false,
+    "routeColorPalette": "cobalt_magenta",
+    "showRouteInWidget": true,
+    "showFavoriteStopsInWidget": true,
+    "hideInactiveInWidget": true,
+    "hideInactiveOnMap": true,
+    "refreshIntervalMinutes": 15,
+    "dataSourceMode": "auto",
+    "livePollIntervalSeconds": 15,
+    "keepScreenOn": false,
+    "showServiceAlerts": true,
+    "notifyFavoriteLineAlerts": true,
+    "notifyAlertCategories": [
+      "critical",
+      "disruption",
+      "notice",
+      "positive"
+    ],
+    "widgetFramingRadius": "balanced",
+    "widgetDirectionFilter": "both",
+    "widgetAnchorStopId": "",
+    "hasCompletedOnboarding": true
+  },
+  "favoriteStops": [
+    {
+      "stopId": "3634",
+      "stopCode": "8224",
+      "name": "METRO PORTA NUOVA",
+      "lat": 45.0614,
+      "lon": 7.6789,
+      "lineCode": "METRO",
+      "directionId": 0,
+      "terminusName": ""
+    },
+    {
+      "stopId": "463",
+      "stopCode": "1411",
+      "name": "Fermata 1411 - XVIII DICEMBRE",
+      "lat": 45.07426,
+      "lon": 7.66867,
+      "lineCode": "STAR1",
+      "directionId": 0,
+      "terminusName": ""
+    },
+    {
+      "stopId": "253",
+      "stopCode": "1220",
+      "name": "Fermata 1220 - PASTRENGO",
+      "lat": 45.06,
+      "lon": 7.67,
+      "lineCode": "13+",
+      "directionId": 1,
+      "terminusName": "Campanella"
+    }
+  ],
+  "favoriteLines": [
+    "35",
+    "METRO",
+    "58B",
+    "STAR2",
+    "13+",
+    "4"
+  ],
+  "stopArrivalAlertRules": [
+    {
+      "id": "r3",
+      "enabled": true,
+      "lineCode": "STAR2",
+      "stopId": "253",
+      "stopCode": "1220",
+      "stopName": "Pastrengo",
+      "directionId": 1,
+      "terminusName": "Campanella",
+      "lat": 45.06,
+      "lon": 7.67,
+      "daysOfWeek": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "defaultWindow": {
+        "startMinuteOfDay": 765,
+        "endMinuteOfDay": 785
+      },
+      "usePerDayWindows": false,
+      "perDayWindows": {},
+      "leadMinutes": 10,
+      "notifyAllBusesInWindow": false,
+      "isOneShot": true,
+      "oneShotStartEpochMillis": 1798135106613,
+      "oneShotEndEpochMillis": 1798142306613
+    },
+    {
+      "id": "r2",
+      "enabled": false,
+      "lineCode": "4",
+      "stopId": "253",
+      "stopCode": "1220",
+      "stopName": "Pastrengo",
+      "directionId": 1,
+      "terminusName": "Campanella",
+      "lat": 45.06,
+      "lon": 7.67,
+      "daysOfWeek": [
+        6,
+        7
+      ],
+      "defaultWindow": {
+        "startMinuteOfDay": 765,
+        "endMinuteOfDay": 785
+      },
+      "usePerDayWindows": true,
+      "perDayWindows": {
+        "6": {
+          "startMinuteOfDay": 1380,
+          "endMinuteOfDay": 1440
+        },
+        "7": {
+          "startMinuteOfDay": 0,
+          "endMinuteOfDay": 30
+        }
+      },
+      "leadMinutes": 10,
+      "notifyAllBusesInWindow": true,
+      "isOneShot": false,
+      "oneShotStartEpochMillis": 0,
+      "oneShotEndEpochMillis": 0
+    },
+    {
+      "id": "r1",
+      "enabled": true,
+      "lineCode": "13+",
+      "stopId": "253",
+      "stopCode": "1220",
+      "stopName": "Pastrengo",
+      "directionId": 1,
+      "terminusName": "Campanella",
+      "lat": 45.06,
+      "lon": 7.67,
+      "daysOfWeek": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "defaultWindow": {
+        "startMinuteOfDay": 765,
+        "endMinuteOfDay": 785
+      },
+      "usePerDayWindows": false,
+      "perDayWindows": {},
+      "leadMinutes": 10,
+      "notifyAllBusesInWindow": false,
+      "isOneShot": false,
+      "oneShotStartEpochMillis": 0,
+      "oneShotEndEpochMillis": 0
+    }
+  ]
+}

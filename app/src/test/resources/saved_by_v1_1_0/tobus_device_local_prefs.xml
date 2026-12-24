@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="commuter_stop_counts_json">{&quot;253&quot;:1}</string>
+    <long name="commuter_first_seen_ms" value="1798135106619" />
+    <string name="map_widget_line_3">STAR2</string>
+    <string name="commuter_stop_names_json">{&quot;253&quot;:&quot;Pastrengo&quot;}</string>
+    <string name="map_widget_line_4">68+</string>
+    <set name="commuter_active_days_set">
+        <string>2026-12-24</string>
+    </set>
+    <string name="map_widget_line_2">13+</string>
+    <string name="map_widget_config_2">{&quot;line&quot;:&quot;13+&quot;,&quot;dir&quot;:&quot;dir_0&quot;,&quot;cam&quot;:&quot;fixed_area&quot;,&quot;rad&quot;:&quot;wide&quot;,&quot;stopId&quot;:&quot;253&quot;,&quot;theme&quot;:&quot;satellite&quot;}</string>
+    <int name="commuter_app_opens" value="1" />
+    <string name="stop_widget_config_5">{&quot;stopId&quot;:&quot;463&quot;,&quot;lines&quot;:[&quot;13+&quot;,&quot;46&quot;,&quot;STAR1&quot;]}</string>
+    <string name="map_widget_config_3">{&quot;line&quot;:&quot;STAR2&quot;,&quot;dir&quot;:&quot;both&quot;,&quot;cam&quot;:&quot;&quot;,&quot;rad&quot;:&quot;&quot;,&quot;stopId&quot;:&quot;&quot;,&quot;theme&quot;:&quot;auto&quot;}</string>
+    <string name="recent_searched_stops_v1">[{&quot;id&quot;:&quot;1041&quot;,&quot;code&quot;:&quot;1949&quot;,&quot;name&quot;:&quot;Fermata 1949 - D'AZEGLIO&quot;,&quot;lat&quot;:45.05958,&quot;lon&quot;:7.68749,&quot;lines&quot;:[&quot;9&quot;,&quot;13+&quot;,&quot;STAR2&quot;],&quot;heads&quot;:[]}]</string>
+    <boolean name="device_local_migrated_v1" value="true" />
+    <string name="commuter_line_counts_json">{&quot;13+&quot;:1,&quot;4&quot;:1}</string>
+</map>
