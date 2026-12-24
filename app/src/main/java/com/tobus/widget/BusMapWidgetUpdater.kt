@@ -781,6 +781,10 @@ internal object BusMapWidgetUpdater {
         }
         views.setTextViewText(R.id.widget_time_pill, timestampText)
 
+        val isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        WidgetMapCredit.apply(views, effectiveSettings.resolvedWidgetMapStyle(isSystemDark, effectiveWidgetConfig.themeMode))
+
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             action = BusMapWidgetProvider.ACTION_OPEN_WIDGET_LINE
             data = Uri.parse("tobus://widget/$appWidgetId/${Uri.encode(lineCode)}")

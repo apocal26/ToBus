@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -112,5 +113,25 @@
         android:text="--:--"
         android:textColor="@color/widget_glass_on_surface_variant"
         android:textSize="10.5sp" />
+
+    <!-- Map credit required by the map sources: as small as it can be while still legible.
+         Sized in dp so it never grows with the system font; the start margin keeps it off the time pill,
+         so on very narrow widgets it wraps instead of overlapping. -->
+    <TextView
+        android:id="@+id/widget_map_credit"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginStart="64dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="7dp"
+        android:fontFamily="sans-serif"
+        android:gravity="end"
+        android:importantForAccessibility="no"
+        android:includeFontPadding="false"
+        android:maxLines="2"
+        android:textColor="#8CFFFFFF"
+        android:textSize="7dp"
+        tools:ignore="SpUsage,SmallSp" />
 
 </FrameLayout>
