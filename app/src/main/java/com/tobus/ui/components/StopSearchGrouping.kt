@@ -5,6 +5,7 @@ import com.tobus.data.model.AppLocale
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.network.GtfsStaticCsvAndCalendar
 import com.tobus.data.network.GtfsStaticScheduleAndSearch
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -91,7 +92,7 @@ internal object StopSearchGrouping {
     }
 
     private fun extractQueryLineTokens(query: String): List<String> {
-        val trimmed = query.trim().lowercase(Locale.ITALY)
+        val trimmed = GtfsStaticScheduleAndSearch.joinStarLineName(query.trim().lowercase(Locale.ITALY))
         if (trimmed.isEmpty()) return emptyList()
         val tokens = ArrayList<String>(4)
         var i = 0
@@ -340,7 +341,7 @@ internal object StopSearchGrouping {
                 allKnownLinesUpper.addAll(e.searchLinesUpper)
             }
             queryLineCandidates
-                .map { normUpper(it) }
+                .map { GtfsStaticCsvAndCalendar.normalizeLineKey(it) } // "13+" typed, "13B" indexed
                 .filter { it in allKnownLinesUpper }
                 .toHashSet()
         }

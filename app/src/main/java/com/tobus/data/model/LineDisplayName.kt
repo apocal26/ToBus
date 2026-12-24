@@ -1,5 +1,7 @@
 package com.tobus.data.model
 
+import com.tobus.data.network.GtfsRtProtobufParser
+
 /**
  * Line name to show to people. Everything else (feeds, favorites, widgets, alerts, backups) keeps using the code.
  *
@@ -15,9 +17,13 @@ fun lineDisplayName(lineCode: String): String {
     }
 }
 
-/** True when what the user typed is part of the code ("ST1") or of the visible name ("star 1", "star1"). */
+/**
+ * True when what the user typed is part of the code ("ST1") or of the visible name ("star 1", "star1"), or is
+ * another way GTT writes the same line ("13+" on signs for code 13B, "17/" for 17B).
+ */
 fun lineNameContains(lineCode: String, query: String): Boolean {
     if (lineCode.contains(query, ignoreCase = true)) return true
+    if (query.isNotBlank() && GtfsRtProtobufParser.normalizeGttLineCode(query) == lineCode) return true
     val name = lineDisplayName(lineCode)
     return name != lineCode &&
         name.replace(" ", "").contains(query.filterNot { it.isWhitespace() }, ignoreCase = true)

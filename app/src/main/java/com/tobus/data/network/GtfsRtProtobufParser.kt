@@ -123,6 +123,7 @@ object GtfsRtProtobufParser {
     private val MULTI_SPACE_REGEX = Regex("\\s+")
     private val COMPACT_BARRATO_REGEX = Regex("^([0-9]+[A-Z]?)\\s*BARR(?:AT[OA])?$")
     private val LEADING_ZERO_ALPHA_NUM_REGEX = Regex("^([A-Z])0+([1-9][0-9]*[A-Z/+]*)$")
+    private val PLUS_NAMED_LINES = setOf("13B", "68B")
     private val SINGLE_ALPHA_SINGLE_DIGIT_REGEX = Regex("^([A-Z])([1-9])$")
 
     /**
@@ -130,7 +131,7 @@ object GtfsRtProtobufParser {
      * (GTFS Static `routes.txt`, GTFS-RT VehiclePositions/TripUpdates/Alerts, MaTO GraphQL,
      * MaTO MQTT, GTT Palina):
      * - Strips operator prefixes (`gtt:17BU` -> `17B`, `1:17/` -> `17B`)
-     * - Collapses GTT spacing variants (`17 /` -> `17B`, `13 +` -> `13+`, `STAR 1` -> `STAR1`,
+     * - Collapses GTT spacing variants (`17 /` -> `17B`, `13 +` -> `13B`, `STAR 1` -> `ST1`,
      *   `16 CS` -> `16CS`, `16 CD` -> `16CD`, `VE 1` -> `VE1`, `M1 S` -> `M1S`) while preserving
      *   multi-word descriptive names (`VENARIA EXPRESS`, `DORA FLY`)
      * - Unifies Turin Metro (`M1`, `M1U`, `M1F`, `METRO`, `METROPOLITANA` -> `METRO`, preserving `M1S`)
@@ -199,6 +200,16 @@ object GtfsRtProtobufParser {
             s = s.dropLast(1) + "B"
         }
 
+        // One line, two names inside GTT's own GTFS: route_id "13BU"/"68BU"/"ST1U" (used by every live feed)
+        // but route_short_name "13+"/"68+"/"STAR 1" (used by timetables, stop search and MaTO).
+        // The live code wins: with the other one, a line opened from the stop search showed no vehicles.
+        // What people read is decided separately by lineDisplayName().
+        if (s.length >= 2 && s.endsWith("+") && s.dropLast(1).all { it.isDigit() }) {
+            s = s.dropLast(1) + "B"
+        } else if (s.length > 4 && s.startsWith("STAR") && s.drop(4).all { it.isDigit() }) {
+            s = "ST" + s.drop(4)
+        }
+
         // Normalize redundant leading zeros (04 -> 4, W01 -> W1, S04 -> S4, N04 -> N4, M01 -> METRO)
         if (s.length > 1 && s.all { it.isDigit() } && s.startsWith('0')) {
             s = s.trimStart('0').ifEmpty { "0" }
@@ -213,7 +224,7 @@ object GtfsRtProtobufParser {
 
     /**
      * Alternate feed query names to try when querying MaTO GraphQL, OpenStreetMap Overpass,
-     * or MaTO MQTT if the canonical code (e.g. `17B`, `METRO`, `STAR1`, `16CS`, `W1`) is
+     * or MaTO MQTT if the canonical code (e.g. `17B`, `METRO`, `ST1`, `16CS`, `W1`) is
      * indexed under its display/padded shortName (`17/`, `M1`, `STAR 1`, `16 CS`, `W01`).
      */
     fun alternateFeedQueryCodes(canonicalLineCode: String): List<String> {
@@ -224,10 +235,12 @@ object GtfsRtProtobufParser {
             alts.add("M1")
         }
         if (code.length >= 2 && code.endsWith("B") && code.dropLast(1).any { it.isDigit() }) {
+            // "13+" and "68+" are the only two lines GTT writes with a plus instead of a slash.
+            if (code in PLUS_NAMED_LINES) alts.add(code.dropLast(1) + "+")
             alts.add(code.dropLast(1) + "/")
         }
-        if (code.startsWith("STAR") && code.length > 4 && code.drop(4).all { it.isDigit() }) {
-            alts.add("STAR ${code.drop(4)}")
+        if (code.startsWith("ST") && code.length > 2 && code.drop(2).all { it.isDigit() }) {
+            alts.add("STAR ${code.drop(2)}")
         }
         if ((code.endsWith("CS") || code.endsWith("CD")) &&
             code.length >= 3 &&

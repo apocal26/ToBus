@@ -334,7 +334,8 @@ enum class TransitLineMode {
 
 /**
  * Canonical Turin GTT tramway lines (regular and barrata routes).
- * Note: night/bus variants like 10N, 13+ and 13N are intentionally excluded because operated by bus.
+ * Note: night/bus variants like 10N, 13N and 13B (signed "13+", route_type 3 in the GTFS)
+ * are intentionally excluded because operated by bus.
  */
 val TURIN_TRAM_LINE_CODES: Set<String> = setOf(
     "3", "3B",
@@ -342,7 +343,7 @@ val TURIN_TRAM_LINE_CODES: Set<String> = setOf(
     "7",
     "9", "9B",
     "10", "10B",
-    "13", "13B",
+    "13",
     "15", "15B",
     "16", "16CS", "16CD",
 )

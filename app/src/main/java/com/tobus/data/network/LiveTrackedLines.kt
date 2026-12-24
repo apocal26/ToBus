@@ -63,19 +63,9 @@ internal class LiveTrackedLines(private val file: File) {
         canonical(vehicle.rawRouteId),
     ).filterTo(HashSet()) { it.isNotEmpty() && it != "?" }
 
-    /**
-     * GTT names three families differently in the vehicle feed (route_id) and on boards or timetables:
-     * ST1/ST2 = "STAR 1/2", 13B = "13+", 68B = "68+" (all routes of the 24/12/2026 GTFS compared).
-     * Treating them as one line avoids calling a tracked line untracked.
-     */
-    private fun canonical(lineCode: String): String {
-        val code = GtfsRtProtobufParser.normalizeGttLineCode(lineCode).trim().uppercase()
-        return when {
-            code.startsWith("STAR") -> "ST" + code.removePrefix("STAR")
-            code.endsWith("+") -> code.dropLast(1) + "B"
-            else -> code
-        }
-    }
+    /** normalizeGttLineCode already joins the two names GTT gives to 13B/"13+", 68B/"68+" and ST1/"STAR 1". */
+    private fun canonical(lineCode: String): String =
+        GtfsRtProtobufParser.normalizeGttLineCode(lineCode).trim().uppercase()
 
     private fun load(): ConcurrentHashMap<String, Long> {
         val out = ConcurrentHashMap<String, Long>()
