@@ -169,6 +169,13 @@ internal fun moveFavoriteLineByStep(
 }
 
 /**
+ * True while no line list could be loaded. The metro does not count: the app always adds it by itself, so without a
+ * connection it was the only tile and the picker said "1 lines available" instead of explaining and offering a retry.
+ */
+internal fun isLineCatalogMissing(lines: List<LineSummary>): Boolean =
+    lines.all { it.lineCode.equals(GtfsRtProtobufParser.LINE_CODE_METRO, ignoreCase = true) }
+
+/**
  * Pure velocity + distance physics gate for dismissing [LinePickerSheet] on vertical drag release:
  * - Fast downward flick dismisses once the user has pulled down past [minFlickDistancePx].
  * - Pulling past [dismissDistancePx] dismisses UNLESS the user actively flicks back upward faster
@@ -297,6 +304,7 @@ fun LinePickerSheet(
                 ?: cleanedLineQuery
         }
     }
+    val isCatalogMissing = isLineCatalogMissing(stableActiveLines)
     val matchesLineQuery: (String) -> Boolean = remember(cleanedLineQuery, normalizedLineQuery) {
         { code ->
             cleanedLineQuery.isEmpty() ||
@@ -913,7 +921,7 @@ fun LinePickerSheet(
                                                 "$activeNowCount linee attive ora · usata su mappa e widget",
                                                 "$activeNowCount active lines now · used on map & widgets",
                                             )
-                                        isInitialSetup && stableActiveLines.isNotEmpty() ->
+                                        isInitialSetup && !isCatalogMissing ->
                                             tr(
                                                 "${stableActiveLines.size} linee GTT disponibili · usata su mappa e widget",
                                                 "${stableActiveLines.size} GTT lines available · used on map & widgets",
@@ -922,7 +930,7 @@ fun LinePickerSheet(
                                             tr("Seleziona la linea da seguire su mappa e widget", "Select the line to track on map and widgets")
                                         !isGlobalLineCountsUpstreamEmpty && !areLineCountsUnknown && activeNowCount > 0 ->
                                             tr("$activeNowCount linee attive ora su Torino", "$activeNowCount active lines in Turin now")
-                                        stableActiveLines.isNotEmpty() ->
+                                        !isCatalogMissing ->
                                             tr("${stableActiveLines.size} linee GTT disponibili · tocca o cerca", "${stableActiveLines.size} GTT lines available · tap or search")
                                         else ->
                                             tr("Cerca o inserisci il numero della linea", "Search or enter the line number")
@@ -1266,7 +1274,8 @@ fun LinePickerSheet(
                     .weight(1f),
             ) {
             if (activeTab == PickerTab.LINES) {
-                if (favoriteSummaries.isEmpty() && regularLines.isEmpty()) {
+                val nothingToChoose = regularLines.isEmpty() || (isCatalogMissing && cleanedLineQuery.isEmpty())
+                if (favoriteSummaries.isEmpty() && nothingToChoose) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()

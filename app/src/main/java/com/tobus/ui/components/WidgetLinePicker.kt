@@ -253,7 +253,7 @@ fun WidgetLinePickerContent(
     val trimmedQuery = query.trim().uppercase()
     val filteredAll = remember(activeLines, trimmedQuery, favSet, favOrderMap) {
         val base = if (trimmedQuery.isEmpty()) {
-            activeLines
+            if (isLineCatalogMissing(activeLines)) emptyList() else activeLines
         } else {
             activeLines.filter { summary ->
                 lineNameContains(summary.lineCode, trimmedQuery) ||
