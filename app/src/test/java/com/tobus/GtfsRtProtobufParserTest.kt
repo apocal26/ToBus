@@ -73,6 +73,42 @@ class GtfsRtProtobufParserTest {
         assertEquals(VehicleStopStatus.STOPPED_AT, v2.status)
     }
 
+    /**
+     * Tram 8020 of line 4, 24/12/2026: standing in the centre on its way north, it sent exactly 180. Opening the
+     * app at that moment showed it going south. A few seconds later, moving again, it sent real headings.
+     */
+    @Test
+    fun ignoresExactQuarterTurnsSentByVehiclesStandingStill() {
+        fun headingOf(bearing: Float, speedMs: Float): Float? {
+            val position = buildVehiclePosition(
+                tripId = "",
+                routeId = "4U",
+                directionId = 0,
+                lat = 45.077381f,
+                lon = 7.684030f,
+                bearing = bearing,
+                speedMs = speedMs,
+                status = 2,
+                timestamp = 1798134342L,
+                vehicleId = "8020",
+                label = "8020",
+            )
+            val out = ByteArrayOutputStream()
+            writeLengthDelimited(out, 1, buildFeedHeader(1798134350L))
+            writeLengthDelimited(out, 2, buildFeedEntity("e1", 4, position))
+            return GtfsRtProtobufParser.parseFeedMessage(
+                bytes = out.toByteArray(),
+                sourceName = "GTT Ufficiale",
+                fetchedAtMillis = 1798134350_000L,
+            ).allVehicles.single().bearing
+        }
+
+        for (noise in listOf(0f, 90f, 180f, 270f, 360f)) assertEquals(null, headingOf(noise, speedMs = 0f))
+        // A real heading is kept, and so is an exact one when the speed says the vehicle is moving.
+        assertEquals(181f, headingOf(181f, speedMs = 0f) ?: -1f, 0.01f)
+        assertEquals(180f, headingOf(180f, speedMs = 6f) ?: -1f, 0.01f)
+    }
+
     @Test
     fun dropsZeroBearingSentinelWhenStoppedOrNoSpeedButPreservesMovingNorthboundZeroBearing() {
         val stoppedZero = buildVehiclePosition(
