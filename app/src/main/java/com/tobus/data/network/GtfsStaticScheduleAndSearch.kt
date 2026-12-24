@@ -1129,7 +1129,6 @@ object GtfsStaticScheduleAndSearch {
 
         for (entry in index) {
             val codeLower = entry.searchCodeLower
-            val idLower = entry.searchIdLower
             val nameLower = entry.searchNameLower
             val headLower = entry.searchHeadLower
             val linesLower = entry.searchLinesLower
@@ -1146,7 +1145,9 @@ object GtfsStaticScheduleAndSearch {
                     }
                 }
                 when {
-                    codeLower == tok || idLower == tok -> score += 120.0
+                    // Never the GTFS stop_id: nobody can read it anywhere, and for 3415 stops out of 7082 it is the
+                    // number written on a DIFFERENT stop ("#27" gave Artom, #1018, before the real 27).
+                    codeLower == tok -> score += 120.0
                     lineExact -> score += 55.0
                     nameLower.startsWith(tok) -> score += 70.0
                     codeLower.startsWith(tok) -> score += 65.0
