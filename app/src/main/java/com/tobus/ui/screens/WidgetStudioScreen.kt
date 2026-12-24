@@ -51,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
+import com.tobus.data.model.turinClockFormat
 import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -141,9 +142,7 @@ import com.tobus.ui.viewmodel.WidgetPreviewSize
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 @Composable
 fun WidgetStudioScreen(
@@ -1072,7 +1071,7 @@ private fun LiveWidgetShowcaseBand(
     onRefreshPreview: () -> Unit,
     embeddedInSection: Boolean = false,
 ) {
-    val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.ITALY) }
+    val timeFormatter = remember { turinClockFormat() }
     val timeLabel = uiState.lastUpdatedMillis?.let { timeFormatter.format(Date(it)) } ?: "--:--"
     val aspectRatio = uiState.previewSize.widthDp.toFloat() / uiState.previewSize.heightDp.toFloat()
     val isSquare = uiState.previewSize.isSquare

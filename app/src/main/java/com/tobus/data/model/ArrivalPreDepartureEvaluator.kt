@@ -333,7 +333,7 @@ internal object ArrivalPreDepartureEvaluator {
         rules: List<StopArrivalAlertRule>,
         nowMillis: Long,
         completedWindowKeys: Set<String> = emptySet(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone = TurinTimeZone,
     ): String? {
         val next = ArrivalScheduleCalculator.findNextWindowStart(rules, nowMillis, completedWindowKeys, timeZone) ?: return null
         val nowCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }

@@ -26,6 +26,7 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.data.model.turinClockFormat
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -40,9 +41,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
     internal data class MultiLineWidgetFetchBundle(
         val snapshot: LiveFeedSnapshot?,
@@ -769,7 +768,7 @@ internal object BusMapWidgetUpdater {
         }
         views.setTextViewText(R.id.widget_status_text, statusLabel)
 
-        val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALY)
+        val timeFormat = turinClockFormat()
         val formattedClock = if (effectiveTimestampMillis != null) {
             timeFormat.format(Date(effectiveTimestampMillis))
         } else {

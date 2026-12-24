@@ -40,7 +40,7 @@ object ArrivalScheduleCalculator {
     fun computeOneShotStartEpochMillis(
         minuteOfDay: Int,
         nowMillis: Long,
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone = TurinTimeZone,
     ): Long {
         val clamped = minuteOfDay.coerceIn(0, 1439)
         val targetCal = Calendar.getInstance(timeZone).apply {
@@ -100,7 +100,7 @@ object ArrivalScheduleCalculator {
         startEpochMillis: Long,
         endEpochMillis: Long,
         nowMillis: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone = TurinTimeZone,
     ): String {
         if (startEpochMillis <= 0L || endEpochMillis <= startEpochMillis) {
             return tr("Una volta", "One-shot")
@@ -255,7 +255,7 @@ object ArrivalScheduleCalculator {
     fun findActiveWindow(
         rule: StopArrivalAlertRule,
         nowMillis: Long,
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone = TurinTimeZone,
     ): ActiveWindowInstance? {
         if (!rule.enabled) return null
         if (rule.isOneShot) {
@@ -336,7 +336,7 @@ object ArrivalScheduleCalculator {
         rules: List<StopArrivalAlertRule>,
         nowMillis: Long,
         completedWindowKeys: Set<String> = emptySet(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone = TurinTimeZone,
     ): NextWindowTrigger? {
         var best: NextWindowTrigger? = null
         val baseCal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
@@ -704,7 +704,7 @@ object ArrivalScheduleCalculator {
         rules: List<StopArrivalAlertRule>,
         nowMillis: Long,
         completedWindowKeys: Set<String> = emptySet(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone = TurinTimeZone,
     ): String? = ArrivalPreDepartureEvaluator.formatNextTriggerLabel(
         rules = rules,
         nowMillis = nowMillis,

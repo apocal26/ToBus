@@ -52,6 +52,7 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.data.model.turinClockFormat
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.glassInteractive
@@ -66,7 +67,6 @@ import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 // Liquid Glass fixed-dark widget preview tokens (preserved verbatim for Liquid Glass style).
 private val WidgetTextPrimary = Color.White
@@ -362,7 +362,7 @@ internal fun StopsLiveWidgetPreviewCard(
     val activeFav = favorites.getOrNull(previewStopIdx.coerceIn(0, (favorites.size - 1).coerceAtLeast(0)))
     val refreshInt = remember { MutableInteractionSource() }
     val switchInt = remember { MutableInteractionSource() }
-    val clockFormat = remember { SimpleDateFormat("HH:mm", Locale.ITALY) }
+    val clockFormat = remember { turinClockFormat() }
 
     val groupedLines = remember(activeFav, uiState.stopWidgetPreviewByStopId) {
         if (activeFav == null) {

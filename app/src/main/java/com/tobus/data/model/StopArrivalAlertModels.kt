@@ -100,7 +100,7 @@ data class StopArrivalAlertRule(
 
     fun scheduleSummary(
         nowMillis: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone = TurinTimeZone,
     ): String {
         if (isOneShot) {
             return ArrivalScheduleCalculator.formatOneShotSummary(
