@@ -273,6 +273,13 @@ class FullAuditUiRegressionTest {
         composeRule.onNodeWithText("Linea 68 deviata").assertDoesNotExist()
         composeRule.onNodeWithText("Linea 6 deviata").assertDoesNotExist()
 
+        composeRule.onNodeWithTag("alerts_long_running_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Linea 68 deviata").assertIsDisplayed()
+        composeRule.onNodeWithTag("alerts_long_running_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Linea 68 deviata").assertDoesNotExist()
+
         composeRule.onNodeWithTag("alerts_scope_active_line").performClick()
         composeRule.mainClock.advanceTimeBy(600L)
         composeRule.waitForIdle()

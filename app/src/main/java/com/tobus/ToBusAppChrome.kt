@@ -1083,15 +1083,10 @@ internal fun GlassNavigationRail(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = label,
-                                style = if (isExpressive) {
-                                    MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
-                                } else {
-                                    MaterialTheme.typography.labelSmall
-                                },
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
                                 color = labelColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 4.dp),
                             )
                         }
                     }

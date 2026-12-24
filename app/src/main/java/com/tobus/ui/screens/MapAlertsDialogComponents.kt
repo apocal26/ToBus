@@ -49,6 +49,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -173,14 +174,42 @@ internal fun LazyListScope.longRunningAlertsBlock(
     if (alerts.isEmpty()) return
     item(key = "long_running_header") {
         val shape = RoundedCornerShape(16.dp)
+        val view = LocalView.current
+        val isExpressive = ToBusThemeTokens.isExpressive
+        val isReducedMotion = LocalToBusReducedMotion.current
+        val chevronRotation = animateFloatAsState(
+            targetValue = if (expanded) 180f else 0f,
+            animationSpec = when {
+                isReducedMotion -> snap()
+                isExpressive -> ExpressiveMotion.fastSpatial()
+                else -> LiquidGlassMotion.silkyFast()
+            },
+            label = "long_running_chevron",
+        )
         val stateLabel = if (expanded) tr("Aperto", "Expanded") else tr("Chiuso", "Collapsed")
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .background(TextSubtitle.copy(alpha = 0.10f), shape)
-                .clickable(role = Role.Button, onClick = onToggle)
+                .clickable(role = Role.Button) {
+                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
+                    onToggle()
+                }
                 .semantics { stateDescription = stateLabel }
+                .then(
+                    if (isReducedMotion) {
+                        Modifier
+                    } else {
+                        Modifier.animateContentSize(
+                            animationSpec = if (isExpressive) {
+                                ExpressiveMotion.fastSpatial()
+                            } else {
+                                LiquidGlassMotion.silkySpatial()
+                            },
+                        )
+                    },
+                )
                 .padding(horizontal = 14.dp, vertical = 12.dp)
                 .testTag("alerts_long_running_toggle"),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -200,6 +229,15 @@ internal fun LazyListScope.longRunningAlertsBlock(
                     text = if (expanded) tr("Nascondi", "Hide") else tr("Mostra", "Show"),
                     style = MaterialTheme.typography.labelMedium,
                     color = ToBusThemeTokens.secondaryAccent,
+                )
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = TextSubtitle,
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = chevronRotation.value },
                 )
             }
             if (expanded) {
@@ -228,6 +266,15 @@ internal fun LazyListScope.longRunningAlertsBlock(
             indexInGroup = idx,
             groupSize = alerts.size,
             validityOverride = alert.activeSinceLabel(nowSec),
+            modifier = if (LocalToBusReducedMotion.current) {
+                Modifier
+            } else {
+                Modifier.animateItem(
+                    fadeInSpec = LiquidGlassMotion.silkyEffects(),
+                    placementSpec = null,
+                    fadeOutSpec = null,
+                )
+            },
         )
     }
 }
