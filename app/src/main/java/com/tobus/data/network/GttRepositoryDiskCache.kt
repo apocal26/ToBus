@@ -279,7 +279,12 @@ internal class GttRepositoryDiskCache(
     }
 
     companion object {
-        const val ACTIVE_LINES_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
+        /**
+         * How long a "N vehicles on this line" count can be shown as current. It was 24 hours: opening
+         * the app offline in the morning listed last night's counts as "active now". After this time
+         * only the list of lines is reused, never the numbers.
+         */
+        const val ACTIVE_LINES_CACHE_TTL_MS = 5L * 60L * 1000L
         const val MOVEMENT_STATE_DISK_TTL_MS = 45L * 60L * 1000L
         private const val MOVEMENT_STATE_SAVE_INTERVAL_MS = 30_000L
     }

@@ -1,0 +1,60 @@
+package com.tobus.ui.viewmodel
+
+import com.tobus.data.model.AppLocale
+import com.tobus.data.model.LineSummary
+import com.tobus.data.network.GttRepositoryDiskCache
+import com.tobus.ui.components.formatLineTileCountLabel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** Without network the app must not show old or invented vehicle counts as current. */
+class OfflineLineCountsTest {
+
+    private val now = 1_798_149_600_000L
+    private val minute = 60_000L
+    private val lines = listOf(
+        LineSummary("4", setOf("4U"), activeVehicleCount = 5),
+        LineSummary("35", setOf("35U"), activeVehicleCount = 0),
+    )
+
+    @Before
+    fun italian() = AppLocale.setTestLocaleOverride(true)
+
+    @After
+    fun restoreLocale() = AppLocale.setTestLocaleOverride(null)
+
+    @Test
+    fun shortDropKeepsTheCounts() {
+        assertEquals(lines, withoutExpiredCounts(lines, countsAtMillis = now - 2 * minute, nowMillis = now))
+    }
+
+    @Test
+    fun expiredOrNeverReadCountsAreDroppedButLinesStay() {
+        for (countsAt in listOf(now - 6 * minute, 0L)) {
+            val shown = withoutExpiredCounts(lines, countsAt, now)
+            assertEquals(listOf("4", "35"), shown.map { it.lineCode })
+            assertTrue(shown.all { it.activeVehicleCount == 0 })
+        }
+    }
+
+    @Test
+    fun countsSavedLastNightAreNotReusedInTheMorning() {
+        // It was 24 hours: 23:00 counts were shown as "active now" at 7:00
+        assertTrue(areLineCountsExpired(now - 8 * 60 * minute, now))
+        assertTrue(GttRepositoryDiskCache.ACTIVE_LINES_CACHE_TTL_MS <= 10 * minute)
+        assertFalse(areLineCountsExpired(now, now))
+    }
+
+    @Test
+    fun unknownCountIsNotZero() {
+        val line35 = lines[1]
+        assertEquals("N/D", formatLineTileCountLabel(line35, false, false, areCountsUnknown = true))
+        assertEquals("0 mezzi", formatLineTileCountLabel(line35, false, false))
+        // The followed line can still have a live count from MaTO
+        assertEquals("5 tram", formatLineTileCountLabel(lines[0], false, false, areCountsUnknown = true))
+    }
+}

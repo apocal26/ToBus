@@ -216,6 +216,7 @@ fun LinePickerSheet(
     lineCatalogError: String? = null,
     userLocation: UserLocationState?,
     isGlobalLineCountsUpstreamEmpty: Boolean = false,
+    areLineCountsUnknown: Boolean = false,
     onSelectLine: (String) -> Unit,
     onToggleFavoriteLine: (String) -> Unit = {},
     onReorderFavoriteLines: (List<String>) -> Unit = {},
@@ -383,7 +384,7 @@ fun LinePickerSheet(
     // (0 live-tracked lines total), display the catalog directly.
     val hasActiveAny = activeRegularLines.any { it.activeVehicleCount > 0 } ||
         favoriteSummaries.any { it.activeVehicleCount > 0 }
-    val collapseZeroCountLines = hasActiveAny && !isGlobalLineCountsUpstreamEmpty
+    val collapseZeroCountLines = hasActiveAny && !isGlobalLineCountsUpstreamEmpty && !areLineCountsUnknown
     val primaryRegularLines = if (collapseZeroCountLines) activeRegularLines else regularLines
     val bottomInactiveLines = if (collapseZeroCountLines) inactiveRegularLines else emptyList()
     val isLineQueryActive = cleanedLineQuery.isNotEmpty()
@@ -907,7 +908,7 @@ fun LinePickerSheet(
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = when {
-                                        isInitialSetup && !isGlobalLineCountsUpstreamEmpty && activeNowCount > 0 ->
+                                        isInitialSetup && !isGlobalLineCountsUpstreamEmpty && !areLineCountsUnknown && activeNowCount > 0 ->
                                             tr(
                                                 "$activeNowCount linee attive ora · usata su mappa e widget",
                                                 "$activeNowCount active lines now · used on map & widgets",
@@ -919,7 +920,7 @@ fun LinePickerSheet(
                                             )
                                         isInitialSetup ->
                                             tr("Seleziona la linea da seguire su mappa e widget", "Select the line to track on map and widgets")
-                                        !isGlobalLineCountsUpstreamEmpty && activeNowCount > 0 ->
+                                        !isGlobalLineCountsUpstreamEmpty && !areLineCountsUnknown && activeNowCount > 0 ->
                                             tr("$activeNowCount linee attive ora su Torino", "$activeNowCount active lines in Turin now")
                                         stableActiveLines.isNotEmpty() ->
                                             tr("${stableActiveLines.size} linee GTT disponibili · tocca o cerca", "${stableActiveLines.size} GTT lines available · tap or search")
@@ -1397,13 +1398,13 @@ fun LinePickerSheet(
                                 .toInt()
                                 .coerceIn(minColumns, maxColumns)
                         }
-                        val favoriteRows = remember(favoriteSummaries, columnCount, isGlobalLineCountsUpstreamEmpty) {
+                        val favoriteRows = remember(favoriteSummaries, columnCount, isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown) {
                             favoriteSummaries.chunked(columnCount).mapIndexed { rowIdx, row ->
                                 val nonLive = row.map {
                                     GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) && it.activeVehicleCount == 0
                                 }
                                 val labels = row.mapIndexed { idx, item ->
-                                    formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty)
+                                    formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown)
                                 }
                                 LineRowItems(
                                     key = "fav_row_$rowIdx",
@@ -1413,13 +1414,13 @@ fun LinePickerSheet(
                                 )
                             }
                         }
-                        val regularRows = remember(primaryRegularLines, columnCount, isGlobalLineCountsUpstreamEmpty) {
+                        val regularRows = remember(primaryRegularLines, columnCount, isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown) {
                             primaryRegularLines.chunked(columnCount).map { row ->
                                 val nonLive = row.map {
                                     GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) && it.activeVehicleCount == 0
                                 }
                                 val labels = row.mapIndexed { idx, item ->
-                                    formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty)
+                                    formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown)
                                 }
                                 LineRowItems(
                                     key = "reg_row_${row.first().lineCode}",
@@ -1429,7 +1430,7 @@ fun LinePickerSheet(
                                 )
                             }
                         }
-                        val inactiveRows = remember(bottomInactiveLines, columnCount, isInactiveExpanded, isGlobalLineCountsUpstreamEmpty) {
+                        val inactiveRows = remember(bottomInactiveLines, columnCount, isInactiveExpanded, isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown) {
                             if (!isInactiveExpanded) {
                                 emptyList()
                             } else {
@@ -1438,7 +1439,7 @@ fun LinePickerSheet(
                                         GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) && it.activeVehicleCount == 0
                                     }
                                     val labels = row.mapIndexed { idx, item ->
-                                        formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty)
+                                        formatLineTileCountLabel(item, nonLive[idx], isGlobalLineCountsUpstreamEmpty, areLineCountsUnknown)
                                     }
                                     LineRowItems(
                                         key = "inact_row_${row.first().lineCode}",

@@ -202,6 +202,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             preferences.recordCommuterAppOpen()
             val cachedLines = repository.getCachedActiveLinesFast()
             if (cachedLines.isNotEmpty()) {
+                if (cachedLines.any { it.activeVehicleCount > 0 }) lineCountsAtMillis = System.currentTimeMillis()
                 _uiState.update { state ->
                     if (state.allActiveLines.size <= 1) state.copy(allActiveLines = cachedLines) else state
                 }
@@ -267,6 +268,10 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         updateCoordinator.scheduleStartupCheck()
     }
 
+    /** Last time the citywide feeds (GTT or BusOne) gave the vehicles per line; 0 = never. */
+    @Volatile
+    internal var lineCountsAtMillis: Long = 0L
+
     internal fun syncLinePickerState() {
         val s = _uiState.value
         val next = LinePickerUiState(
@@ -286,6 +291,7 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                 sourceStatuses = s.sourceStatuses,
                 dataSourceMode = s.settings.dataSourceMode,
             ),
+            areLineCountsUnknown = areLineCountsExpired(lineCountsAtMillis, System.currentTimeMillis()),
         )
         if (_linePickerState.value != next) {
             _linePickerState.value = next
@@ -399,11 +405,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
                                 },
                             )
                         },
-                        onFailure = { err ->
+                        onFailure = {
                             state.copy(
                                 isLoadingLines = false,
                                 lineCatalogError = if (state.allActiveLines.isEmpty()) {
-                                    err.message ?: tr("Impossibile caricare la lista linee", "Unable to load line list")
+                                    tr("Impossibile caricare la lista linee", "Unable to load line list")
                                 } else {
                                     null
                                 },

@@ -5,6 +5,7 @@ import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceMode
 import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.tr
@@ -12,6 +13,7 @@ import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.data.network.GttRealtimeRepository
+import com.tobus.data.network.GttRepositoryDiskCache
 import com.tobus.data.network.GttRouteGeometryService
 import com.tobus.data.network.ToBusDiagnosticsLog
 import com.tobus.notifications.FavoriteAlertNotifier
@@ -21,6 +23,26 @@ import com.tobus.widget.FavoriteAlertsWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** Feeds that cover the whole city, the only ones that can tell how many vehicles each line has. */
+private val CITYWIDE_FEED_IDS = setOf("gtt_official", "busone_proxy")
+
+/** True when the vehicles-per-line counts are too old (or never read) to be shown as current. */
+internal fun areLineCountsExpired(countsAtMillis: Long, nowMillis: Long): Boolean =
+    countsAtMillis <= 0L || nowMillis - countsAtMillis > GttRepositoryDiskCache.ACTIVE_LINES_CACHE_TTL_MS
+
+/**
+ * Keeps the list of lines but drops the counts once expired, so "5 trams" read before losing the
+ * network is not still there an hour later.
+ */
+internal fun withoutExpiredCounts(
+    lines: List<LineSummary>,
+    countsAtMillis: Long,
+    nowMillis: Long,
+): List<LineSummary> {
+    if (!areLineCountsExpired(countsAtMillis, nowMillis) || lines.none { it.activeVehicleCount > 0 }) return lines
+    return lines.map { if (it.activeVehicleCount > 0) it.copy(activeVehicleCount = 0) else it }
+}
 
 internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
     val refreshSeq = ++liveRefreshSeq
@@ -115,6 +137,10 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                         stateForCamera.camera
                     }
 
+                    // Vehicles per line come only from the citywide feeds: MaTO alone knows the selected line
+                    if (snapshot.sourceStatuses.any { it.isOnline && it.id in CITYWIDE_FEED_IDS }) {
+                        lineCountsAtMillis = evalNowMillis
+                    }
                     _uiState.update { state ->
                         if (state.lineSelectionEpoch != epochAtStart) return@update state
                         val updatedExternal = state.focusedExternalVehicle?.let { ext ->
@@ -127,7 +153,11 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             snapshot.availableLines.size <= 1 && state.allActiveLines.size > 1 ->
                                 GttRealtimeRepository.mergeLineSummariesWithCatalog(
                                     liveSummaries = snapshot.availableLines,
-                                    catalogSummaries = state.allActiveLines,
+                                    catalogSummaries = withoutExpiredCounts(
+                                        lines = state.allActiveLines,
+                                        countsAtMillis = lineCountsAtMillis,
+                                        nowMillis = evalNowMillis,
+                                    ),
                                 )
                             snapshot.availableLines.none { it.activeVehicleCount == 0 } &&
                                 state.allActiveLines.any { it.activeVehicleCount == 0 } ->
@@ -227,7 +257,7 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                         refreshSelectedStopArrivals(silent = true)
                     }
                 },
-                onFailure = { err ->
+                onFailure = {
                     consecutivePollFailures++
                     val now = System.currentTimeMillis()
                     val outageReport = repository.getCurrentOutageReport()
@@ -245,14 +275,20 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
                             isLoadingFeed = false,
                             isRefreshing = false,
                             errorMessage = if (showOfflineBanner) {
-                                err.message ?: tr("Errore di connessione ai feed GTT", "Connection error to GTT feeds")
+                                // The technical reason is in the app's own log (debug menu), never on screen
+                                tr(
+                                    "Dati in tempo reale non raggiungibili. Controlla la connessione.",
+                                    "Real-time data unreachable. Check your connection.",
+                                )
                             } else {
                                 state.errorMessage
                             },
+                            allActiveLines = withoutExpiredCounts(state.allActiveLines, lineCountsAtMillis, now),
                             gttDataOutage = outageReport,
                             isGttOutageDismissed = outageDismissed,
                         )
                     }
+                    syncLinePickerState()
                     regenerateWidgetPreview()
                 },
             )

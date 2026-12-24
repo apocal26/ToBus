@@ -847,6 +847,8 @@ internal fun LineFavoritesSettingsSection(
                                         "La linea ${lineDisplayName(settings.selectedLine)} non viene tracciata in tempo reale",
                                         "Line ${lineDisplayName(settings.selectedLine)} is not tracked in real time",
                                     )
+                                uiState.errorMessage != null && activeReliableCount == 0 ->
+                                    tr("Dati in tempo reale non raggiungibili", "Real-time data unreachable")
                                 uiState.lineVehicles.isEmpty() ->
                                     if (isSelectedTram) tr("Nessun tram attivo ora", "No active trams now") else tr("Nessun mezzo attivo ora", "No active buses now")
                                 activeReliableCount == 0 -> "${uiState.lineVehicles.size} ${tr("in deposito o fermi", "in depot or stopped")} · $sourcesCountLabel"

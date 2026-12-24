@@ -487,6 +487,8 @@ Column(
                                     uiState.isLoadingFeed -> tr("Connessione…", "Connecting…")
                                     isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
                                         tr("Orari", "Schedule")
+                                    // Feeds unreachable: "No trams" would be a claim we cannot make
+                                    uiState.errorMessage != null && activeReliableCount == 0 -> tr("Dati assenti", "No data")
                                     uiState.lineVehicles.isEmpty() ->
                                         if (isSelectedTramLine) tr("Nessun tram", "No trams") else tr("Nessun mezzo", "No buses")
                                     activeReliableCount == 0 && depotCount > 0 -> tr("$depotCount in deposito", "$depotCount in depot")

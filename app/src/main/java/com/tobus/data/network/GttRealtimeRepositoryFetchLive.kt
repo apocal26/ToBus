@@ -692,7 +692,7 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                         GttRealtimeRepository.mergeLiveSummariesWithStaticCatalog(rawSummaries, staticCatalog)
                     rawSummaries.size <= 5 -> {
                         val catalogFallback = staticCatalog
-                            .ifEmpty { getCachedActiveLinesFast(maxAgeMillis = Long.MAX_VALUE) }
+                            .ifEmpty { getCachedActiveLinesFast() }
                         GttRealtimeRepository.mergeLineSummariesWithCatalog(rawSummaries, catalogFallback)
                     }
                     else -> GttRealtimeRepository.mergeLiveSummariesWithStaticCatalog(rawSummaries, listOf(GttRealtimeRepository.METRO_LINE_SUMMARY))

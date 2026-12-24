@@ -643,7 +643,7 @@ class GttRealtimeRepository private constructor(context: Context) {
                 return@coroutineScope Result.success(combined)
             }
 
-            val cachedFallback = getCachedActiveLinesFast(maxAgeMillis = Long.MAX_VALUE)
+            val cachedFallback = getCachedActiveLinesFast()
             if (cachedFallback.isNotEmpty()) {
                 return@coroutineScope Result.success(mergeLineSummariesWithCatalog(liveSummaries, cachedFallback))
             }

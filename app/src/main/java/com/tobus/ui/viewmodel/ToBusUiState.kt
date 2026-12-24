@@ -69,6 +69,8 @@ data class LinePickerUiState(
     val lineCatalogError: String? = null,
     val userLocation: UserLocationState? = null,
     val isGlobalLineCountsUpstreamEmpty: Boolean = false,
+    /** No recent citywide feed: a line without a count is "unknown", not "0 vehicles". */
+    val areLineCountsUnknown: Boolean = false,
 )
 
 @androidx.compose.runtime.Immutable
