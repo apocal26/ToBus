@@ -1293,7 +1293,22 @@ private object ToBusHapticSynthesizer {
  * [View.performHapticFeedback] fallbacks while automatically respecting system settings.
  */
 fun performLightHaptic(view: View, kind: LightHapticKind) {
+    lightHapticRequests++
     ToBusHapticSynthesizer.play(view, kind)
+}
+
+/** Haptics asked so far, even if the phone has them off. Main thread only, like every tap. */
+internal var lightHapticRequests: Int = 0
+    private set
+
+/**
+ * Runs a tap and vibrates softly only if the tap did not already vibrate: no button stays mute, and
+ * those with their own feeling (favorites, bus selection) are never felt twice.
+ */
+internal fun runTapWithHaptic(view: View, onClick: () -> Unit) {
+    val before = lightHapticRequests
+    onClick()
+    if (lightHapticRequests == before) performLightHaptic(view, LightHapticKind.TAP_SOFT)
 }
 
 /**

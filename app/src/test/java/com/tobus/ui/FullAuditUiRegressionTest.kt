@@ -53,6 +53,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import com.tobus.ui.glass.glassInteractive
+import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -574,5 +576,48 @@ class FullAuditUiRegressionTest {
         } finally {
             com.tobus.data.model.AppLocale.setTestLocaleOverride(null)
         }
+    }
+
+    /** Buttons without a feeling of their own were mute; those that have one must not vibrate twice. */
+    @Test
+    fun everyTapVibratesExactlyOnce() {
+        composeRule.setContent {
+            ToBusTheme {
+                val view = androidx.compose.ui.platform.LocalView.current
+                androidx.compose.foundation.layout.Column {
+                    TapBox("mute") {}
+                    TapBox("own") {
+                        com.tobus.ui.glass.performLightHaptic(view, com.tobus.ui.glass.LightHapticKind.TOGGLE_ON)
+                    }
+                }
+                com.tobus.ui.components.UpdateAvailableDialog(
+                    update = com.tobus.data.network.AppUpdateInfo("v9.9.9", "ToBus", "", "https://example.org", null),
+                    installState = com.tobus.data.network.UpdateInstallState.Idle,
+                    onDownloadClick = {},
+                    onCancelDownload = {},
+                    onOpenInstallPermission = {},
+                    onInstallNow = {},
+                    onOpenBrowserFallback = {},
+                    onDismissLater = {},
+                    onIgnoreVersion = {},
+                )
+            }
+        }
+        for (tag in listOf("mute", "own", "update_later_button")) {
+            val before = com.tobus.ui.glass.lightHapticRequests
+            composeRule.onNodeWithTag(tag).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            org.junit.Assert.assertEquals(tag, before + 1, com.tobus.ui.glass.lightHapticRequests)
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun TapBox(tag: String, onClick: () -> Unit) {
+        val interaction = androidx.compose.runtime.remember {
+            androidx.compose.foundation.interaction.MutableInteractionSource()
+        }
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.glassInteractive(interaction, onClick = onClick).testTag(tag),
+        )
     }
 }
