@@ -96,6 +96,7 @@ import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isGenericDirectionLabel
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -338,7 +339,7 @@ internal fun StopArrivalLineCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = lineCode,
+                    text = lineDisplayName(lineCode),
                     style = MaterialTheme.typography.labelMedium,
                     color = when {
                         isExpressive && isTrackedLine -> colorScheme.onPrimary
@@ -398,13 +399,13 @@ internal fun StopArrivalLineCard(
                 }
                 val bellContentDescription = if (activeOneShot != null) {
                     tr(
-                        "Gestisci avviso rapido linea $lineCode",
-                        "Manage quick alert for line $lineCode",
+                        "Gestisci avviso rapido linea ${lineDisplayName(lineCode)}",
+                        "Manage quick alert for line ${lineDisplayName(lineCode)}",
                     )
                 } else {
                     tr(
-                        "Avviso rapido per linea $lineCode",
-                        "Quick alert for line $lineCode",
+                        "Avviso rapido per linea ${lineDisplayName(lineCode)}",
+                        "Quick alert for line ${lineDisplayName(lineCode)}",
                     )
                 }
                 val view = LocalView.current
@@ -893,7 +894,7 @@ private fun StopLineTimetableEntryChip(
                 },
             )
             .padding(horizontal = 10.dp, vertical = 7.dp)
-            .semantics { contentDescription = "$cdText $lineCode" }
+            .semantics { contentDescription = "$cdText ${lineDisplayName(lineCode)}" }
             .testTag("line_timetable_chip_$lineCode"),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {

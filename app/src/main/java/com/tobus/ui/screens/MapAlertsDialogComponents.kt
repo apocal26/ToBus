@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import com.tobus.data.model.lineDisplayName
 import com.tobus.ui.components.FastWrapChipRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -219,7 +220,7 @@ internal fun LazyListScope.longRunningAlertsBlock(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = tr("Linea $selectedLine · in corso da tempo", "Line $selectedLine · long-running") +
+                    text = tr("Linea ${lineDisplayName(selectedLine)} · in corso da tempo", "Line ${lineDisplayName(selectedLine)} · long-running") +
                         " (${alerts.size})",
                     style = MaterialTheme.typography.labelLarge,
                     color = TextBody,
@@ -979,7 +980,7 @@ internal fun AlertItemCard(
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
                         Text(
-                            text = if (isFavLine && !isSelectedLineChip) "★ $line" else line,
+                            text = if (isFavLine && !isSelectedLineChip) "★ ${lineDisplayName(line)}" else lineDisplayName(line),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (isSelectedLineChip || isFavLine) FontWeight.SemiBold else FontWeight.Medium,
                             ),

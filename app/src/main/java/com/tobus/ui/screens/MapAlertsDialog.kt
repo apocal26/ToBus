@@ -76,6 +76,8 @@ import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.highestAlertCategory
+import com.tobus.data.model.lineDisplayName
+import com.tobus.data.model.lineNameContains
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.AccentIconBadge
 import com.tobus.ui.glass.GlassModalDialog
@@ -241,7 +243,7 @@ internal fun GttAlertsDialog(
     ): Boolean {
         if (category != null && (categoryByAlert[alert] ?: alert.classifyCategory()) != category) return false
         if (normalizedQuery.isEmpty()) return true
-        if (alert.affectedLines.any { it.equals(rawQueryUpper, ignoreCase = true) || it.contains(rawQueryUpper, ignoreCase = true) }) {
+        if (alert.affectedLines.any { lineNameContains(it, rawQueryUpper) }) {
             return true
         }
         if (alert.affectedLines.isEmpty() && (
@@ -319,8 +321,8 @@ internal fun GttAlertsDialog(
                 add(
                     AlertsScopeOption(
                         scope = AlertsScopeFilter.ACTIVE_LINE,
-                        fullLabel = "${tr("Linea", "Line")} $normalizedSelected",
-                        compactLabel = "L. $normalizedSelected",
+                        fullLabel = "${tr("Linea", "Line")} ${lineDisplayName(normalizedSelected)}",
+                        compactLabel = "L. ${lineDisplayName(normalizedSelected)}",
                         count = organized.selectedLineAlerts.size,
                         accent = highestHeaderStyle?.accent ?: primaryAccent,
                         testTag = "alerts_scope_active_line",
@@ -779,7 +781,7 @@ internal fun GttAlertsDialog(
                                             text = if (normalizedQuery.isNotEmpty()) {
                                                 tr("Nessun avviso trovato per \"$searchQuery\".", "No alerts found for \"$searchQuery\".")
                                             } else if (target.scope == AlertsScopeFilter.ACTIVE_LINE) {
-                                                tr("Nessun avviso specifico attivo per la Linea $normalizedSelected.", "No specific active alerts for Line $normalizedSelected.")
+                                                tr("Nessun avviso specifico attivo per la Linea ${lineDisplayName(normalizedSelected)}.", "No specific active alerts for Line ${lineDisplayName(normalizedSelected)}.")
                                             } else {
                                                 tr("Nessun avviso corrisponde ai filtri selezionati.", "No alerts match the selected filters.")
                                             },
@@ -980,7 +982,7 @@ internal fun GttAlertsDialog(
                                             if (targetSelected.isNotEmpty()) {
                                                 alertSectionBlock(
                                                     sectionKey = "sec_active",
-                                                    title = "${tr("Linea", "Line")} $normalizedSelected",
+                                                    title = "${tr("Linea", "Line")} ${lineDisplayName(normalizedSelected)}",
                                                     countLabel = tr("Linea attiva", "Active line"),
                                                     accent = highestHeaderStyle?.accent ?: secondaryAccent,
                                                     alerts = targetSelected,

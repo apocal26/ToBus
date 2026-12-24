@@ -79,6 +79,7 @@ import com.tobus.data.model.VehicleFreshness
 import com.tobus.data.model.VehicleHealthAssessment
 import com.tobus.data.model.isTurinMetroLine
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.ui.components.StopSearchGrouping
 import androidx.compose.animation.core.animateDpAsState
@@ -243,7 +244,7 @@ internal fun StartupGlassLoadingOverlay(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = selectedLine,
+                                    text = lineDisplayName(selectedLine),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = onPrimaryAccent,
                                     maxLines = 1,

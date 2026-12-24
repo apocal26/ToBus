@@ -29,6 +29,8 @@ Questo documento elenca tutte le fonti dati, API, stream e servizi di mappe cont
 
 Gli avvisi di arrivo seguono solo mezzi con posizione dal vivo: su queste linee non possono partire. L'editor e l'avviso rapido lo dicono prima (`looksWithoutLivePositions`), e un avviso rapido che finisce non afferma più che "la linea è senza mezzi in servizio". L'avvertimento compare solo se il registro conosce almeno 40 linee, per non accusare linee semplicemente ferme (di notte o appena installata l'app).
 
+**Nome mostrato e codice della linea.** I feed chiamano ST1 e ST2 le linee che paline e tabelle indicano come STAR 1 e STAR 2. L'app mostra sempre il nome per esteso (`lineDisplayName`) e la ricerca accetta entrambi, ma chiavi, preferiti, widget, avvisi e backup restano sul codice del feed. Ogni nuovo testo che mostra una linea deve passare da `lineDisplayName`.
+
 **Regola per gli arrivi in fermata.** Se la palina GTT dà passaggi in tempo reale per una linea, per quella linea gli arrivi live di MaTO sono ignorati: prevedono gli stessi mezzi a distanza di minuti e senza matricola, quindi comparirebbero come mezzi in più (fermata 40, linea 33, 24/12/2026 ore 14:50: 6 arrivi live invece di 3). MaTO è usato per intero se la palina non risponde e completa le linee per cui la palina non ha passaggi in tempo reale.
 
 ---

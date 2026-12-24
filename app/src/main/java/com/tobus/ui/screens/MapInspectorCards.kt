@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import com.tobus.data.model.lineDisplayName
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -298,7 +299,7 @@ internal fun SelectedBusInspectorCard(
                                         .testTag("switch_to_external_line_button"),
                                 ) {
                                     Text(
-                                        text = tr("Passa a ${bus.lineCode} ↗", "Switch to ${bus.lineCode} ↗"),
+                                        text = tr("Passa a ${lineDisplayName(bus.lineCode)} ↗", "Switch to ${lineDisplayName(bus.lineCode)} ↗"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colorScheme.onTertiaryContainer,
                                         maxLines = 1,
@@ -328,7 +329,7 @@ internal fun SelectedBusInspectorCard(
                                         .testTag("selected_bus_line_badge"),
                                 ) {
                                     Text(
-                                        text = tr("Linea ${bus.lineCode}", "Line ${bus.lineCode}"),
+                                        text = tr("Linea ${lineDisplayName(bus.lineCode)}", "Line ${lineDisplayName(bus.lineCode)}"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else colorScheme.onPrimary,
                                         maxLines = 1,
@@ -516,7 +517,7 @@ internal fun SelectedBusInspectorCard(
                                         .testTag("switch_to_external_line_button"),
                                 ) {
                                     Text(
-                                        text = tr("Passa a ${bus.lineCode} ↗", "Switch to ${bus.lineCode} ↗"),
+                                        text = tr("Passa a ${lineDisplayName(bus.lineCode)} ↗", "Switch to ${lineDisplayName(bus.lineCode)} ↗"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
                                         maxLines = 1,
@@ -540,7 +541,7 @@ internal fun SelectedBusInspectorCard(
                                         .padding(horizontal = 8.dp, vertical = 1.5.dp),
                                 ) {
                                     Text(
-                                        text = tr("Linea ${bus.lineCode}", "Line ${bus.lineCode}"),
+                                        text = tr("Linea ${lineDisplayName(bus.lineCode)}", "Line ${lineDisplayName(bus.lineCode)}"),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isHistoricCard) HistoricTramPalette.AntiqueGoldBright else badgeAccent,
                                         maxLines = 1,

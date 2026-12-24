@@ -97,6 +97,7 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.isTurinMetroLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -534,8 +535,8 @@ internal fun SelectedStopArrivalsCard(
                                     )
                                     Text(
                                         text = tr(
-                                            "Orari programmati · Linea $fallbackLine",
-                                            "Scheduled timetable · Line $fallbackLine",
+                                            "Orari programmati · Linea ${lineDisplayName(fallbackLine)}",
+                                            "Scheduled timetable · Line ${lineDisplayName(fallbackLine)}",
                                         ),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (isExpressiveEmpty) cs.onPrimaryContainer else TextPrimary,

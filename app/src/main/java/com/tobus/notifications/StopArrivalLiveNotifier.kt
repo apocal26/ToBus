@@ -26,6 +26,7 @@ import com.tobus.data.model.ActiveLiveTrackState
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.preferences.ToBusPreferences
@@ -243,9 +244,9 @@ object StopArrivalLiveNotifier {
             else -> tr("Tra $etaMinutes min · $stopLabel", "In $etaMinutes min · $stopLabel")
         }
         val subText = if (isPreDeparture) {
-            tr("Linea ${rule.lineCode} · Al capolinea", "Line ${rule.lineCode} · At terminus")
+            tr("Linea ${lineDisplayName(rule.lineCode)} · Al capolinea", "Line ${lineDisplayName(rule.lineCode)} · At terminus")
         } else {
-            tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
+            tr("Linea ${lineDisplayName(rule.lineCode)} · Live GPS", "Line ${lineDisplayName(rule.lineCode)} · Live GPS")
         }
         val distanceText = formatDistanceCompact(trackState.lastRemainingMeters)
         val stopsText = when {
@@ -376,7 +377,7 @@ object StopArrivalLiveNotifier {
 
         val isTramLine = isTurinTramLine(rule.lineCode)
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
-        val title = tr("Linea ${rule.lineCode} in arrivo · $stopLabel", "Line ${rule.lineCode} arriving · $stopLabel")
+        val title = tr("Linea ${lineDisplayName(rule.lineCode)} in arrivo · $stopLabel", "Line ${lineDisplayName(rule.lineCode)} arriving · $stopLabel")
         val contentText = when {
             rule.isOneShot -> if (isTramLine) {
                 tr(
@@ -412,7 +413,7 @@ object StopArrivalLiveNotifier {
                 )
             }
         }
-        val subText = tr("Linea ${rule.lineCode} · Live GPS", "Line ${rule.lineCode} · Live GPS")
+        val subText = tr("Linea ${lineDisplayName(rule.lineCode)} · Live GPS", "Line ${lineDisplayName(rule.lineCode)} · Live GPS")
         val contentIntent = buildOpenStopPendingIntent(context, rule, vehicleLabel)
 
         val notification = if (Build.VERSION.SDK_INT >= 36) {
@@ -462,15 +463,15 @@ object StopArrivalLiveNotifier {
         val isTramLine = isTurinTramLine(rule.lineCode)
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
         val title = if (lineWithoutLivePositions) {
-            tr("Posizione non disponibile · Linea ${rule.lineCode}", "No live position · Line ${rule.lineCode}")
+            tr("Posizione non disponibile · Linea ${lineDisplayName(rule.lineCode)}", "No live position · Line ${lineDisplayName(rule.lineCode)}")
         } else if (reasonEmptyLine) {
             if (isTramLine) {
-                tr("Nessun tram attivo · Linea ${rule.lineCode}", "No active trams · Line ${rule.lineCode}")
+                tr("Nessun tram attivo · Linea ${lineDisplayName(rule.lineCode)}", "No active trams · Line ${lineDisplayName(rule.lineCode)}")
             } else {
-                tr("Nessun bus attivo · Linea ${rule.lineCode}", "No active buses · Line ${rule.lineCode}")
+                tr("Nessun bus attivo · Linea ${lineDisplayName(rule.lineCode)}", "No active buses · Line ${lineDisplayName(rule.lineCode)}")
             }
         } else {
-            tr("Avviso rapido concluso · Linea ${rule.lineCode}", "Quick alert ended · Line ${rule.lineCode}")
+            tr("Avviso rapido concluso · Linea ${lineDisplayName(rule.lineCode)}", "Quick alert ended · Line ${lineDisplayName(rule.lineCode)}")
         }
         // "No buses in service" would be false here: they may well be running, GTT just does not publish them.
         val contentText = if (lineWithoutLivePositions) {

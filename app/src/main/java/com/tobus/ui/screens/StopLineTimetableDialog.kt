@@ -86,6 +86,7 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopLineTimetableRequest
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -425,7 +426,7 @@ internal fun StopLineTimetableContent(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = request.lineCode,
+                                text = lineDisplayName(request.lineCode),
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -933,8 +934,8 @@ internal fun StopLineTimetableContent(
                         TimetableEmptyStateCard(
                             title = tr("Nessuna corsa programmata", "No scheduled trips"),
                             body = tr(
-                                "Il tabellone GTT non prevede passaggi della linea ${request.lineCode} da questa fermata in questa giornata.",
-                                "The official GTT timetable shows no scheduled trips for line ${request.lineCode} at this stop on this day.",
+                                "Il tabellone GTT non prevede passaggi della linea ${lineDisplayName(request.lineCode)} da questa fermata in questa giornata.",
+                                "The official GTT timetable shows no scheduled trips for line ${lineDisplayName(request.lineCode)} at this stop on this day.",
                             ),
                             actionLabel = if (selectedDay == TimetableDayTab.TODAY) {
                                 tr("Vedi orari di domani", "View tomorrow's timetable")

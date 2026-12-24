@@ -102,6 +102,7 @@ import androidx.compose.ui.zIndex
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.MapStyle
 import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.glass.AmbientGlowBackground
@@ -678,7 +679,7 @@ private fun OnboardingStepAnimatedBody(
                 val summaryLinesText = if (ticketFavoriteLines.isEmpty()) {
                     tr("Tutta la rete", "Full network")
                 } else {
-                    val top = ticketFavoriteLines.take(3).joinToString(" · ")
+                    val top = ticketFavoriteLines.take(3).joinToString(" · ") { lineDisplayName(it) }
                     if (ticketFavoriteLines.size > 3) "$top +${ticketFavoriteLines.size - 3}" else top
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -23,6 +23,7 @@ import com.tobus.R
 import com.tobus.data.model.ServiceAlertCategory
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.data.preferences.ToBusPreferences
 import java.security.MessageDigest
@@ -475,14 +476,14 @@ object FavoriteAlertNotifier {
                     .flatMap { it.matchedLines }
                     .firstOrNull { it != NETWORK_WIDE_MATCH_TOKEN }
                     .orEmpty()
-                val linesLabel = allLines.take(5).joinToString(", ") + if (allLines.size > 5) "…" else ""
+                val linesLabel = allLines.take(5).joinToString(", ") { lineDisplayName(it) } + if (allLines.size > 5) "…" else ""
                 val title = "${matches.size} ${tr("nuovi avvisi GTT", "new GTT alerts")} · $linesLabel"
                 val previewLines = matches.take(4).joinToString("\n") { m ->
                     val isNetwork = m.matchedLines.size == 1 && m.matchedLines.first() == NETWORK_WIDE_MATCH_TOKEN
                     val prefix = if (isNetwork) {
                         tr("Rete GTT", "GTT Network")
                     } else {
-                        "${tr("Linea", "Line")} ${m.matchedLines.take(2).joinToString("/")}"
+                        "${tr("Linea", "Line")} ${m.matchedLines.take(2).joinToString("/") { lineDisplayName(it) }}"
                     }
                     val header = m.alert.headerText.ifBlank { m.alert.descriptionText }.trim()
                     "• $prefix: $header"
@@ -506,12 +507,12 @@ object FavoriteAlertNotifier {
                     val linesPrefix = when {
                         isNetworkWide -> tr("Avviso Rete GTT", "GTT Network Alert")
                         match.matchedLines.size == 1 -> tr(
-                            "Avviso Linea ${match.matchedLines.first()}",
-                            "Line ${match.matchedLines.first()} Alert",
+                            "Avviso Linea ${lineDisplayName(match.matchedLines.first())}",
+                            "Line ${lineDisplayName(match.matchedLines.first())} Alert",
                         )
                         else -> tr(
-                            "Avviso Linee ${match.matchedLines.take(4).joinToString(", ")}",
-                            "Lines ${match.matchedLines.take(4).joinToString(", ")} Alert",
+                            "Avviso Linee ${match.matchedLines.take(4).joinToString(", ") { lineDisplayName(it) }}",
+                            "Lines ${match.matchedLines.take(4).joinToString(", ") { lineDisplayName(it) }} Alert",
                         )
                     }
                     val header = match.alert.headerText.trim()

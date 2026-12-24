@@ -81,6 +81,7 @@ import com.tobus.R
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.WidgetStopConfig
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.ui.expressive.ExpressiveMotion
@@ -417,11 +418,11 @@ fun WidgetStopConfigurator(
                                 add("#${stop.displayCode}")
                                 val stopLines = availableLinesByStopId[stop.stopId].orEmpty()
                                 if (stopLines.isNotEmpty()) {
-                                    val preview = stopLines.take(4).joinToString(", ")
+                                    val preview = stopLines.take(4).joinToString(", ") { lineDisplayName(it) }
                                     val extra = if (stopLines.size > 4) " +${stopLines.size - 4}" else ""
                                     add(tr("Linee $preview$extra", "Lines $preview$extra"))
                                 } else if (stop.lineCode.isNotBlank()) {
-                                    add(tr("Linea ${stop.lineCode}", "Line ${stop.lineCode}"))
+                                    add(tr("Linea ${lineDisplayName(stop.lineCode)}", "Line ${lineDisplayName(stop.lineCode)}"))
                                 }
                             }
                             StopOptionRow(
@@ -723,7 +724,7 @@ fun WidgetStopConfigurator(
                                                     )
                                                 }
                                                 Text(
-                                                    text = lineCode,
+                                                    text = lineDisplayName(lineCode),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     color = chipFg,
                                                 )
@@ -1119,7 +1120,7 @@ private fun EmptyFavoritesStopPickerCard(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        val lineHint = entry.lines.take(5).joinToString(", ")
+                                        val lineHint = entry.lines.take(5).joinToString(", ") { lineDisplayName(it) }
                                         Text(
                                             text = "#${entry.stopCode.ifBlank { entry.stopId }}" +
                                                 if (lineHint.isNotBlank()) " · $lineHint" else "",

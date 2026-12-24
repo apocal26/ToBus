@@ -20,6 +20,7 @@ import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.WidgetStopConfig
 import com.tobus.data.model.isGenericDirectionLabel
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.DiagCategory
@@ -473,7 +474,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     "#${fav.stopCode} · $timeStr"
                 } else {
                     val lineInfoPart = if (sortedFilterLines.isNotEmpty()) {
-                        val preview = sortedFilterLines.take(3).joinToString(",")
+                        val preview = sortedFilterLines.take(3).joinToString(",") { lineDisplayName(it) }
                         val extra = if (sortedFilterLines.size > 3) "+${sortedFilterLines.size - 3}" else ""
                         "L.$preview$extra"
                     } else {
@@ -520,7 +521,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 views.setRemoteAdapter(R.id.stop_widget_list, serviceIntent)
                 views.setEmptyView(R.id.stop_widget_list, R.id.stop_widget_empty_text)
                 val emptyMessage = if (sortedFilterLines.isNotEmpty()) {
-                    val filterSummary = sortedFilterLines.take(4).joinToString(", ")
+                    val filterSummary = sortedFilterLines.take(4).joinToString(", ") { lineDisplayName(it) }
                     tr(
                         "Nessun passaggio imminente per L.$filterSummary a ${shortTurinPlaceName(fav.name)}.",
                         "No upcoming departures for L.$filterSummary at ${shortTurinPlaceName(fav.name)}.",

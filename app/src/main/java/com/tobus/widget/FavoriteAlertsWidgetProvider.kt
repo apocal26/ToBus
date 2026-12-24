@@ -18,6 +18,7 @@ import com.tobus.MainActivity
 import com.tobus.R
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
@@ -186,7 +187,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
         ): String {
             if (favorites.isEmpty()) return timeStr
             val maxLines = if (isNarrow) 2 else 4
-            val preview = favorites.take(maxLines).joinToString(", ") +
+            val preview = favorites.take(maxLines).joinToString(", ") { lineDisplayName(it) } +
                 if (favorites.size > maxLines) "…" else ""
             val prefix = when {
                 isNarrow -> "L. "
@@ -513,7 +514,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 timeStr = timeStr,
                 isNarrow = profile.isNarrowWidth,
             )
-            val favFullList = favorites.take(4).joinToString(", ") + if (favorites.size > 4) "…" else ""
+            val favFullList = favorites.take(4).joinToString(", ") { lineDisplayName(it) } + if (favorites.size > 4) "…" else ""
 
             val hasAlerts = rows.isNotEmpty()
             val topCategory = rows.maxByOrNull { it.category.priority }?.category

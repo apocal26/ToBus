@@ -9,6 +9,7 @@ import android.widget.RemoteViewsService
 import com.tobus.R
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.ServiceAlertCategory
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.notifications.FavoriteAlertNotifier
 import org.json.JSONArray
@@ -233,7 +234,7 @@ private class FavoriteAlertsRemoteViewsFactory(
                 views.setViewVisibility(pillIds[i], View.GONE)
             } else {
                 views.setViewVisibility(pillIds[i], View.VISIBLE)
-                views.setTextViewText(pillIds[i], line)
+                views.setTextViewText(pillIds[i], lineDisplayName(line))
                 visiblePillIds.add(pillIds[i])
             }
         }

@@ -8,6 +8,7 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.tobus.R
 import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.data.preferences.ToBusPreferences
 import org.json.JSONArray
@@ -223,12 +224,12 @@ private class StopArrivalsRemoteViewsFactory(
         val expressive = isExpressive
         val activeDensity = density
 
-        views.setTextViewText(R.id.widget_line_badge, row.lineCode)
+        views.setTextViewText(R.id.widget_line_badge, lineDisplayName(row.lineCode))
 
         val headsignLabel = if (row.headsign.isNotBlank()) {
             "→ ${row.headsign}"
         } else {
-            "${tr("Linea", "Line")} ${row.lineCode}"
+            "${tr("Linea", "Line")} ${lineDisplayName(row.lineCode)}"
         }
         views.setTextViewText(R.id.widget_line_headsign, headsignLabel)
 

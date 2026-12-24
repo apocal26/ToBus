@@ -98,6 +98,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tobus.BuildConfig
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.icons.ToBusIcons
@@ -1857,7 +1858,7 @@ private fun TicketPrintedLineBadge(
             modifier = Modifier.size(12.dp),
         )
         Text(
-            text = lineCode,
+            text = lineDisplayName(lineCode),
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.ExtraBold,
             ),

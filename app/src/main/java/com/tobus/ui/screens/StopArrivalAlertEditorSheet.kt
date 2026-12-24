@@ -72,6 +72,8 @@ import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.formatTurinLabel
+import com.tobus.data.model.lineDisplayName
+import com.tobus.data.model.lineNameContains
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -279,10 +281,10 @@ internal fun StopArrivalAlertEditorSheet(
                 .asSequence()
                 .map { it.lineCode.trim().uppercase() }
                 .filter { it.isNotEmpty() && !GtfsRtProtobufParser.isNonLiveTrackedLine(it) }
-                .filter { it.contains(trimmedLineQuery, ignoreCase = true) }
+                .filter { lineNameContains(it, trimmedLineQuery) }
                 .toList()
             val favMatches = nonMetroFavoriteLines.filter {
-                it.contains(trimmedLineQuery, ignoreCase = true)
+                lineNameContains(it, trimmedLineQuery)
             }
             (favMatches + catalogMatches)
                 .distinctBy { it.uppercase() }
@@ -436,7 +438,7 @@ internal fun StopArrivalAlertEditorSheet(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "L.${fav.lineCode} · ${shortTurinPlaceName(fav.name)}",
+                                            text = "L.${lineDisplayName(fav.lineCode)} · ${shortTurinPlaceName(fav.name)}",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (isExpressive && isChosen) cs.onPrimaryContainer else TextPrimary,
                                             maxLines = 1,
@@ -505,7 +507,7 @@ internal fun StopArrivalAlertEditorSheet(
                             )
                             Text(
                                 text = if (selectedLine.isNotEmpty()) {
-                                    tr("Linea $selectedLine", "Line $selectedLine")
+                                    tr("Linea ${lineDisplayName(selectedLine)}", "Line ${lineDisplayName(selectedLine)}")
                                 } else {
                                     tr("Tocca per cercare o scegliere una linea", "Tap to search or choose a line")
                                 },
@@ -561,8 +563,8 @@ internal fun StopArrivalAlertEditorSheet(
                             if (isLineWithoutLivePositions) {
                                 LineNotTrackedWarning(
                                     title = tr(
-                                        "La linea $selectedLine non trasmette la posizione",
-                                        "Line $selectedLine does not share its position",
+                                        "La linea ${lineDisplayName(selectedLine)} non trasmette la posizione",
+                                        "Line ${lineDisplayName(selectedLine)} does not share its position",
                                     ),
                                     message = tr(
                                         "Gli avvisi seguono i mezzi dal vivo: su questa linea potrebbero non arrivare. Controlla gli orari della fermata.",

@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tobus.data.model.lineDisplayName
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import com.tobus.R
@@ -427,7 +428,7 @@ Column(
                             label = "top_pill_line_code",
                         ) { lineLabel ->
                             Text(
-                                text = lineLabel,
+                                text = lineDisplayName(lineLabel),
                                 style = if (isExpressive && lineLabel.length <= 2) {
                                     MaterialTheme.typography.titleMedium
                                 } else {
@@ -994,7 +995,7 @@ Column(
                                     .padding(horizontal = 6.dp, vertical = 1.dp),
                             ) {
                                 Text(
-                                    text = fav.lineCode,
+                                    text = lineDisplayName(fav.lineCode),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isExpressiveChips) {
                                         if (isSelectedFav) chipColorScheme.onPrimary else chipColorScheme.onSecondaryContainer

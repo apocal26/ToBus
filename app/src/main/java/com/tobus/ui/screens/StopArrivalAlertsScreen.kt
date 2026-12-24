@@ -69,6 +69,7 @@ import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.formatTurinLabel
 import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.notifications.StopArrivalAlertScheduler
@@ -446,7 +447,7 @@ private fun DeleteArrivalRuleConfirmDialog(
                     color = TextPrimary,
                 )
                 Text(
-                    text = "L.${rule.lineCode} · ${formatTurinLabel(rule.stopName)} (#${rule.stopCode})",
+                    text = "L.${lineDisplayName(rule.lineCode)} · ${formatTurinLabel(rule.stopName)} (#${rule.stopCode})",
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSubtitle,
                     maxLines = 1,
@@ -908,7 +909,7 @@ private fun StopArrivalRuleCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = rule.lineCode,
+                        text = lineDisplayName(rule.lineCode),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                         color = when {
                             isExpressive && rule.enabled -> colorScheme.onPrimaryContainer
