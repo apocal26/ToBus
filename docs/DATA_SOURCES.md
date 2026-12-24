@@ -33,7 +33,7 @@ Gli avvisi di arrivo seguono solo mezzi con posizione dal vivo: su queste linee 
 
 **Ora di Torino.** Orari di palina, tabellone, fasce degli avvisi, widget e date delle comunicazioni sono sempre in ora di Torino (`TurinTime.kt`), anche con il telefono su un altro fuso. Solo log e diagnostica seguono il telefono.
 
-**Avvisi di arrivo solo dal vivo.** Scelta di prodotto: gli avvisi non ripiegano sull'orario programmato nelle linee senza posizione.
+**Avvisi di arrivo solo dal vivo.** Scelta di prodotto: gli avvisi non ripiegano sull'orario programmato nelle linee senza posizione. Se il mezzo seguito smette di trasmettere per 110 secondi a più di 380 m dalla fermata, l'avviso continua a cercare fino alla fine della fascia: di solito il mezzo non è ancora passato (in 110-150 secondi il 60% di quelli in movimento percorre meno di 500 m, feed GTT del 24/12/2026).
 
 **Regola per gli arrivi in fermata.** Se la palina GTT dà passaggi in tempo reale per una linea, per quella linea gli arrivi live di MaTO sono ignorati: prevedono gli stessi mezzi a distanza di minuti e senza matricola, quindi comparirebbero come mezzi in più (fermata 40, linea 33, 24/12/2026 ore 14:50: 6 arrivi live invece di 3). MaTO è usato per intero se la palina non risponde e completa le linee per cui la palina non ha passaggi in tempo reale.
 
