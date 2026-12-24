@@ -287,6 +287,7 @@ private fun ExpressiveAmbientCanvas(
 /**
  * GPU-accelerated press & hover feedback modifier with elastic spring rebound.
  * Uses bouncy M3 Expressive spatial physics when Expressive mode is active.
+ * With no [hapticKind] the tap still vibrates softly, unless [onClick] vibrates by itself.
  */
 fun Modifier.glassInteractive(
     interactionSource: MutableInteractionSource,
@@ -329,8 +330,10 @@ fun Modifier.glassInteractive(
             onClick = {
                 if (hapticKind != null) {
                     performLightHaptic(view, hapticKind)
+                    onClick()
+                } else {
+                    runTapWithHaptic(view, onClick)
                 }
-                onClick()
             },
         )
 }

@@ -113,6 +113,7 @@ import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.glassSpring
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.runTapWithHaptic
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentGold
@@ -1059,6 +1060,7 @@ internal fun ActiveBusChipsBar(
     onSelectVehicle: (BusVehicle) -> Unit,
     onSelectDataSourceMode: (DataSourceMode) -> Unit,
 ) {
+    val view = LocalView.current
 if (sortedVehicles.isNotEmpty()) {
     val palettePrimary = Color(uiState.settings.routeColorPalette.primaryArgb)
     val paletteSecondary = Color(uiState.settings.routeColorPalette.secondaryArgb)
@@ -1300,7 +1302,7 @@ if (sortedVehicles.isNotEmpty()) {
                 if (isFilteredDirectionEmpty) {
                     Spacer(modifier = Modifier.width(6.dp))
                     TextButton(
-                        onClick = onClearDirectionFilter,
+                        onClick = { runTapWithHaptic(view, onClearDirectionFilter) },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
@@ -1318,7 +1320,7 @@ if (sortedVehicles.isNotEmpty()) {
                 } else if (isFixedMato) {
                     Spacer(modifier = Modifier.width(6.dp))
                     TextButton(
-                        onClick = { onSelectDataSourceMode(DataSourceMode.AUTO) },
+                        onClick = { runTapWithHaptic(view) { onSelectDataSourceMode(DataSourceMode.AUTO) } },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
