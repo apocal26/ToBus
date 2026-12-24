@@ -750,7 +750,7 @@ internal object GttFleetRouteMatcher {
         for (pattern in routePatterns) {
             for (seg in pattern.segments) {
                 if (seg.size < 2) continue
-                val proj = projectAlongPolyline(bus.latitude, bus.longitude, seg) ?: continue
+                val proj = RoutePassMatcher.projectVehicle(bus, seg) ?: continue
                 if (bestAny == null || proj.perpMeters < bestAny.perpMeters) {
                     bestAny = proj
                 }
