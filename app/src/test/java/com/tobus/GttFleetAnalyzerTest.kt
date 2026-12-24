@@ -1093,6 +1093,21 @@ class GttFleetAnalyzerTest {
             com.tobus.data.model.AppLocale.setOverrideMode(com.tobus.data.model.DebugLocaleMode.AUTO)
         }
     }
+
+    @Test
+    fun standingNoticeStaysVisibleDuringItsFirstDaysAndThenExpires() {
+        // GTT alert feed, 24/12/2026: works on line 35 started three days earlier, still in force.
+        val startSec = 1_797_820_200L
+        val line35 = ServiceAlertInfo(
+            id = "6b294e2822bb480c37805ed9",
+            headerText = "Linea 35 capolinea spostato",
+            descriptionText = "Dalle ore 11.00 di lunedi’ 21 dicembre 2026 e sino a nuove comunicazioni. " +
+                "Causa lavori stradali in via Artom.",
+            affectedLines = setOf("35"),
+            activePeriods = listOf(AlertTimeRange(startSec, 1_829_426_340L)),
+        )
+
+        assertTrue(line35.isCurrentOrUpcoming(1_798_122_000L))
+        assertFalse(line35.isCurrentOrUpcoming(startSec + 12L * 86_400L))
+    }
 }
-
-
