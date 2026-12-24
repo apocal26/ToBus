@@ -180,6 +180,15 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /** "22:03", or "23/12 22:03" when the last read is not of today: the time alone would look fresh. */
+        internal fun formatReadTime(readAtMillis: Long, nowMillis: Long): String {
+            fun format(pattern: String, millis: Long) = SimpleDateFormat(pattern, Locale.ITALY).apply {
+                timeZone = TimeZone.getTimeZone("Europe/Rome")
+            }.format(Date(millis))
+            val sameDay = format("yyyyMMdd", readAtMillis) == format("yyyyMMdd", nowMillis)
+            return format(if (sameDay) "HH:mm" else "dd/MM HH:mm", readAtMillis)
+        }
+
         internal fun formatMonitoredLinesSubtitle(
             favorites: List<String>,
             timeStr: String,
@@ -241,6 +250,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 val cleanHeader = alert.headerText.trim().replace(Regex("\\s+"), " ")
                 val cleanBody = alert.descriptionText.trim().replace(Regex("\\s+"), " ")
                 val title = cleanHeader.ifBlank { cleanBody.ifBlank { tr("Avviso GTT", "GTT Alert") } }
+                val periodEnds = alert.activePeriods.map { it.endEpochSeconds?.takeIf { end -> end > 0L } }
                 val body = if (cleanBody.equals(title, ignoreCase = true)) "" else cleanBody
 
                 out.add(
@@ -253,6 +263,8 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                         statusLabel = statusLabel,
                         isActiveNow = isActiveNow,
                         category = category,
+                        // One open-ended period is enough to never expire.
+                        endsAtEpochSeconds = if (null in periodEnds) null else periodEnds.filterNotNull().maxOrNull(),
                     ),
                 )
             }
@@ -310,6 +322,8 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
             forceThemeSync: Boolean = false,
             providedOptions: Bundle? = null,
         ) {
+            @Suppress("NAME_SHADOWING")
+            var useCachedOnly = useCachedOnly
             val manager = AppWidgetManager.getInstance(context)
             val allIds = manager.getAppWidgetIds(ComponentName(context, FavoriteAlertsWidgetProvider::class.java))
             if (allIds.isEmpty()) return
@@ -365,7 +379,8 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                     severity = DiagSeverity.INFO,
                 )
                 WidgetRefreshJobScheduler.scheduleNetworkRetry(context)
-                return
+                // Go on with what is known, so detours that have ended meanwhile disappear.
+                useCachedOnly = true
             }
 
             val repo = GttRealtimeRepository.getInstance(context)
@@ -458,9 +473,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            val timeStr = SimpleDateFormat("HH:mm", Locale.ITALY).apply {
-                timeZone = TimeZone.getTimeZone("Europe/Rome")
-            }.format(Date(nowMillis))
+            val timeStr = formatReadTime(readAtMillis = nowMillis, nowMillis = System.currentTimeMillis())
             val primaryOpenLine = rows.firstOrNull()?.primaryLine ?: favorites.firstOrNull().orEmpty()
 
             for (id in targetIds) {

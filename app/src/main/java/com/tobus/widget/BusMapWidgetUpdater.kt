@@ -312,6 +312,8 @@ internal object BusMapWidgetUpdater {
                 )
                 // The map can stay as it is (it shows its own time); minutes on stop boards cannot.
                 if (stopIds.isNotEmpty()) StopArrivalsWidgetProvider.redrawSavedBoards(context)
+                // Without network this only drops the alerts that have ended.
+                if (alertIds.isNotEmpty()) FavoriteAlertsWidgetProvider.refreshAllAlertWidgets(context, showLoading = false)
                 return@withLock
             }
         }
