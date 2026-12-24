@@ -271,9 +271,10 @@ class RefactoringRegressionSafetyTest {
             set(Calendar.MILLISECOND, 0)
         }
         val nowMs = cal.timeInMillis
+        // 00:25 and not 00:15: ten minutes after a live bus it would be that same bus running early (EarlyRunShownOnceTest).
         val palinaJson = """
             [
-              {"Linea": "4", "Direzione": "FALCHERA", "PassaggiRT": ["23:58*", "00:05*"], "PassaggiPR": ["00:15"]},
+              {"Linea": "4", "Direzione": "FALCHERA", "PassaggiRT": ["23:58*", "00:05*"], "PassaggiPR": ["00:25"]},
               {"Linea": "17/", "Direzione": "OSPEDALE", "PassaggiRT": [], "PassaggiPR": ["00:10"]}
             ]
         """.trimIndent()
