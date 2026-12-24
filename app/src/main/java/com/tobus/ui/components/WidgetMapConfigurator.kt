@@ -964,7 +964,7 @@ fun WidgetMapConfigStep(
                     hideInactive = settings.hideInactiveInWidget,
                     directionFilter = directionFilter,
                     nowMillis = nowMillis,
-                ).size
+                ).let { WidgetMapCameraAndScale.countActiveVehicles(it, patterns, nowMillis) }
             }
             val timeFormatter = remember { turinClockFormat() }
             val previewTimeLabel = previewTimestampMillis?.let { timeFormatter.format(Date(it)) } ?: "--:--"

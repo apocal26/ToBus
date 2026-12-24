@@ -651,6 +651,7 @@ internal object BusMapWidgetUpdater {
             nowMillis = nowMillis,
         )
         val displayedVehiclesCount = displayedVehicles.size
+        val activeVehiclesCount = WidgetMapCameraAndScale.countActiveVehicles(displayedVehicles, patterns, nowMillis)
         val widgetUserLocation = if (effectiveCameraMode == WidgetCameraMode.AROUND_ME) {
             WidgetMapCameraAndScale.resolveBestLastKnownTurinLocation(context, prefs, nowMillis)
         } else {
@@ -674,7 +675,7 @@ internal object BusMapWidgetUpdater {
         ToBusDiagnosticsLog.record(
             category = DiagCategory.WIDGET,
             message = "Map #$appWidgetId L.${lineCode.ifEmpty { "-" }} [$triggerTag${if (compactVisual) ",sq" else ",wide"},${effectiveDirection.id},${effectiveCameraMode.id}] → $displayedVehiclesCount mezzi",
-            detail = "raw=$rawLineCount kept=${vehicles.size} shown=$displayedVehiclesCount onlineSrc=$onlineSourceCount officialOk=${snapshot?.healthyOfficialGtfsOnline ?: false} fail=$failed diskCache=$usedDiskCacheFallback pat=${patterns.size}$dropDetail$uiHideDetail",
+            detail = "raw=$rawLineCount kept=${vehicles.size} shown=$displayedVehiclesCount active=$activeVehiclesCount onlineSrc=$onlineSourceCount officialOk=${snapshot?.healthyOfficialGtfsOnline ?: false} fail=$failed diskCache=$usedDiskCacheFallback pat=${patterns.size}$dropDetail$uiHideDetail",
             severity = if (failed && !usedDiskCacheFallback) DiagSeverity.WARN else DiagSeverity.OK,
             timestampMillis = nowMillis,
         )
@@ -749,17 +750,17 @@ internal object BusMapWidgetUpdater {
         } else {
             null
         }
+        val numberOnly = compactVisual || targetDpW < WidgetMapCameraAndScale.MIN_WIDTH_FOR_STATUS_TEXT_DP
         val baseStatusLabel = when {
-            lineCode.isEmpty() -> if (compactVisual) "—" else tr("Scegli linea", "Choose line")
+            lineCode.isEmpty() -> if (numberOnly) "—" else tr("Scegli linea", "Choose line")
             failed && snapshot == null && !usedDiskCacheFallback -> tr("Offline", "Offline")
-            compactVisual -> if (isNonLiveLine && displayedVehiclesCount == 0) "M1" else "$displayedVehiclesCount"
-            isNonLiveLine && displayedVehiclesCount == 0 -> tr("Orari stimati", "Scheduled")
-            isTramLine && displayedVehiclesCount == 0 -> tr("Nessun tram", "No trams")
-            isTramLine && displayedVehiclesCount == 1 -> tr("1 tram", "1 tram")
-            isTramLine -> "$displayedVehiclesCount ${tr("tram", "trams")}"
-            displayedVehiclesCount == 0 -> tr("Nessun mezzo", "No buses")
-            displayedVehiclesCount == 1 -> tr("1 mezzo", "1 bus")
-            else -> "$displayedVehiclesCount ${tr("mezzi", "buses")}"
+            else -> WidgetMapCameraAndScale.vehicleStatusLabel(
+                activeCount = activeVehiclesCount,
+                shownCount = displayedVehiclesCount,
+                isTram = isTramLine,
+                isNonLiveLine = isNonLiveLine,
+                numberOnly = numberOnly,
+            )
         }
         val statusLabel = if (!compactVisual && filteredTerminusShort != null && lineCode.isNotEmpty() && !(failed && snapshot == null && !usedDiskCacheFallback)) {
             "$baseStatusLabel · → $filteredTerminusShort"
