@@ -36,6 +36,27 @@ internal data class StopWidgetCachedSnapshot(
     val rows: List<WidgetStopLineRow>,
 )
 
+/** Same limit the app uses to accept vehicles from the disk cache. */
+private const val LIVE_ROWS_MAX_AGE_MS = 5L * 60_000L
+
+/**
+ * What a saved board can still honestly show at [nowMillis]. The widget is redrawn from saved rows
+ * when there is no network, on resize and on theme change, even hours later: buses that already
+ * passed must go, and an old forecast is no longer "Live" (24/12, stop 1949 offline for 40 minutes:
+ * the widget kept saying "● 16 min" for a bus gone 23 minutes before).
+ * The 60 seconds of grace are the ones used for the arrivals in the app.
+ */
+internal fun StopWidgetCachedSnapshot.rowsStillValid(nowMillis: Long): List<WidgetStopLineRow> {
+    val oldestValidSec = nowMillis / 1000L - 60L
+    val canBeLive = nowMillis - updatedAtMillis <= LIVE_ROWS_MAX_AGE_MS
+    return rows.mapNotNull { row ->
+        val upcoming = row.arrivals
+            .filter { it.arrivalEpochSeconds >= oldestValidSec }
+            .map { if (canBeLive) it else it.copy(isRealtime = false) }
+        if (upcoming.isEmpty()) null else row.copy(arrivals = upcoming)
+    }
+}
+
 /**
  * Lightweight synchronized persistence for rendered stop widget lines and per-widget responsive
  * width tiers so [StopArrivalsWidgetService] renders rows in <2ms without blocking binder threads.
@@ -106,9 +127,6 @@ internal object StopWidgetRowCache {
             .getInt(densityKey(appWidgetId), DensityMode.STANDARD.id)
         return DensityMode.fromId(id)
     }
-
-    fun loadRows(context: Context, appWidgetId: Int): List<WidgetStopLineRow> =
-        loadSnapshot(context, appWidgetId)?.rows ?: emptyList()
 
     fun loadSnapshot(context: Context, appWidgetId: Int): StopWidgetCachedSnapshot? {
         val raw = context.applicationContext
@@ -202,7 +220,9 @@ private class StopArrivalsRemoteViewsFactory(
     }
 
     private fun reloadState() {
-        rows = StopWidgetRowCache.loadRows(context, appWidgetId)
+        rows = StopWidgetRowCache.loadSnapshot(context, appWidgetId)
+            ?.rowsStillValid(System.currentTimeMillis())
+            .orEmpty()
         density = StopWidgetRowCache.loadDensity(context, appWidgetId)
         val settings = ToBusPreferences.getInstance(context).currentSettings()
         palette = settings.routeColorPalette
