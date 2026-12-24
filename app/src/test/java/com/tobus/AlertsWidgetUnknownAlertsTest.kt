@@ -108,4 +108,13 @@ class AlertsWidgetUnknownAlertsTest {
         }
         assertFalse(FavoriteAlertsWidgetCache.hasSavedRows(app))
     }
+
+    /** With the server blocked the widget kept the old alerts but showed the current time. */
+    @Test
+    fun theTimeShownIsThatOfTheLastSuccessfulRead() {
+        val readAt = System.currentTimeMillis() - 20 * 60_000L
+        repo.lastAlertsFetchMillis = readAt
+        refreshFromKnownAlerts()
+        assertEquals(readAt, FavoriteAlertsWidgetCache.loadUpdatedAtMillis(app))
+    }
 }
