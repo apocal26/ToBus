@@ -50,6 +50,21 @@ class EarlyRunShownOnceTest {
     }
 
     @Test
+    fun `a very late bus does not hide the next run`() {
+        // Stop 1946, line 61: 15:44 is 11 minutes after the 15:33 run and 13 before the 15:57 one. Nobody can tell
+        // which one it is, so both stay: a repeated estimate is better than a bus that is not listed.
+        assertEquals(
+            listOf("~15:33", "15:44", "~15:57"),
+            shown("2026-12-24T15:23:00", listOf("15:44"), listOf("15:33", "15:57", "16:21")),
+        )
+        // Same delay as above, but the bus is nearer to the next run: on the recorded boards it was always that one.
+        assertEquals(
+            listOf("~22:38", "22:58", "23:28"),
+            shown("2026-12-24T22:38:00", listOf("22:58", "23:28"), listOf("22:38", "23:08")),
+        )
+    }
+
+    @Test
     fun `an extra bus does not hide a run that has its own vehicle`() {
         // Stop 3210, line 55: three buses for the first three runs; the 15:42 run got its own bus (15:44) later on.
         val rows = shown(
