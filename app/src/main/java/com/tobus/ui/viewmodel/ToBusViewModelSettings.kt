@@ -635,7 +635,10 @@ internal fun ToBusViewModel.inspectConfigurationBackupUriImpl(
     }
 }
 
-internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusConfigBackup) {
+internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(
+    backup: ToBusConfigBackup,
+    onApplied: () -> Unit,
+) {
     viewModelScope.launch {
         val previousState = _uiState.value
         val previousLine = previousState.settings.selectedLine.trim()
@@ -767,6 +770,7 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(backup: ToBusCo
             includeAlerts = true,
             rescheduleInterval = updated.refreshInterval,
         )
+        onApplied()
     }
 }
 

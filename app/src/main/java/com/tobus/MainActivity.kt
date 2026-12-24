@@ -1021,7 +1021,13 @@ private fun ToBusApp(
                     onClearAppCaches = viewModel::clearAppCaches,
                     onExportConfigBackup = viewModel::exportConfigurationToUri,
                     onInspectConfigBackup = viewModel::inspectConfigurationBackupUri,
-                    onApplyConfigBackup = viewModel::applyImportedConfigurationBackup,
+                    onApplyConfigBackup = { backup ->
+                        // Ask only after the restore is saved: a refusal turns the favorite line
+                        // notifications off, and the restore must not switch them back on.
+                        viewModel.applyImportedConfigurationBackup(backup) {
+                            if (backup.needsNotificationPermission) ensureNotificationPermissionThen {}
+                        }
+                    },
                     onDebugStateChanged = viewModel::syncOutageStateFromRepository,
                     onRequestPinMapWidget = { previewSize ->
                         performLightHaptic(rootView, LightHapticKind.SHEET_OPEN)
