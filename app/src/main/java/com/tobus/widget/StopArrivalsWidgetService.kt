@@ -34,7 +34,17 @@ internal data class StopWidgetCachedSnapshot(
     val stopId: String,
     val updatedAtMillis: Long,
     val rows: List<WidgetStopLineRow>,
-)
+    /** Line filter of the widget when the board was read; null = saved by v1.1.0, which did not store it. */
+    val selectedLines: Set<String>? = null,
+) {
+    /** A widget keeps one board only: after changing stop or lines the saved one is about something else. */
+    fun isFor(wantedStopId: String, wantedLines: Set<String>): Boolean =
+        stopId.equals(wantedStopId, ignoreCase = true) &&
+            (selectedLines == null || selectedLines == lineFilterKey(wantedLines))
+}
+
+internal fun lineFilterKey(lines: Set<String>): Set<String> =
+    lines.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
 
 /** Same limit the app uses to accept vehicles from the disk cache. */
 private const val LIVE_ROWS_MAX_AGE_MS = 5L * 60_000L
@@ -79,6 +89,7 @@ internal object StopWidgetRowCache {
         appWidgetId: Int,
         stopId: String,
         rows: List<WidgetStopLineRow>,
+        selectedLines: Set<String>,
         updatedAtMillis: Long = System.currentTimeMillis(),
     ) {
         val arr = JSONArray()
@@ -105,6 +116,7 @@ internal object StopWidgetRowCache {
             .put("stopId", stopId)
             .put("ts", updatedAtMillis)
             .put("rows", arr)
+            .put("lines", JSONArray(lineFilterKey(selectedLines)))
             .toString()
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -137,7 +149,10 @@ internal object StopWidgetRowCache {
             val obj = JSONObject(raw)
             val stopId = obj.optString("stopId", "")
             val updatedAt = obj.optLong("ts", 0L)
-            val arr = obj.optJSONArray("rows") ?: return StopWidgetCachedSnapshot(stopId, updatedAt, emptyList())
+            val lines = obj.optJSONArray("lines")?.let { saved ->
+                (0 until saved.length()).map { saved.optString(it) }.toSet()
+            }
+            val arr = obj.optJSONArray("rows") ?: return StopWidgetCachedSnapshot(stopId, updatedAt, emptyList(), lines)
             val out = ArrayList<WidgetStopLineRow>(arr.length())
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
@@ -165,8 +180,29 @@ internal object StopWidgetRowCache {
                     ),
                 )
             }
-            StopWidgetCachedSnapshot(stopId = stopId, updatedAtMillis = updatedAt, rows = out)
+            StopWidgetCachedSnapshot(stopId = stopId, updatedAtMillis = updatedAt, rows = out, selectedLines = lines)
         }.getOrNull()
+    }
+
+    /**
+     * The board to show when a new read failed: the saved one, if it is about the same stop and lines.
+     * Otherwise it is deleted, because the list on screen is always filled from here: after switching
+     * from stop A to B without network, the buses of A were listed under the name of B.
+     */
+    fun boardAfterFailedRead(
+        context: Context,
+        appWidgetId: Int,
+        stopId: String,
+        selectedLines: Set<String>,
+    ): StopWidgetCachedSnapshot? {
+        val saved = loadSnapshot(context, appWidgetId) ?: return null
+        if (saved.isFor(stopId, selectedLines)) return saved
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(keyForWidget(appWidgetId))
+            .apply()
+        return null
     }
 
     fun clearWidget(context: Context, appWidgetId: Int) {
