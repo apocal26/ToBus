@@ -418,14 +418,18 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                         timestampMillis = nowMillis,
                     )
                 } else {
-                    nowMillis = System.currentTimeMillis()
+                    val redrawMillis = System.currentTimeMillis()
+                    // The widget shows when GTT last answered: known alerts may be redrawn long after.
+                    nowMillis = repo.lastAlertsFetchMillis
+                        .takeIf { it > 0L && fetchedAlerts != null && favorites.isNotEmpty() }
+                        ?: redrawMillis
                     if (preloadedAlerts == null && !useCachedOnly && fetchedAlerts != null && settings.notifyFavoriteLineAlerts) {
                         prefs.setLastFavoriteAlertCheckMillis(nowMillis)
                         FavoriteAlertNotifier.processFetchedAlerts(
                             context = context,
                             alerts = fetchedAlerts,
                             postNotifications = true,
-                            nowMillis = nowMillis,
+                            nowMillis = redrawMillis,
                         )
                     }
                     rows = if (favorites.isEmpty()) {
@@ -434,7 +438,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                         buildAlertRows(
                             alerts = fetchedAlerts.orEmpty(),
                             favoriteLines = favorites,
-                            nowEpochSeconds = nowMillis / 1000L,
+                            nowEpochSeconds = redrawMillis / 1000L,
                         )
                     }
                     isOfflineError = fetchedAlerts == null && favorites.isNotEmpty()
@@ -444,7 +448,7 @@ class FavoriteAlertsWidgetProvider : AppWidgetProvider() {
                         message = "Alerts widget aggiornato (${targetIds.size}w) → ${rows.size} avvisi preferite",
                         detail = "favs=${favorites.size} rawAlerts=${fetchedAlerts?.size ?: -1} src=${if (preloadedAlerts != null || useCachedOnly) "sync" else "net/cache"}",
                         severity = if (isOfflineError) DiagSeverity.WARN else DiagSeverity.OK,
-                        timestampMillis = nowMillis,
+                        timestampMillis = redrawMillis,
                     )
 
                     // Saving the empty rows of a failed read would show "all clear" on the next redraw.
