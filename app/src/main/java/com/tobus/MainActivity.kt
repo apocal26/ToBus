@@ -311,6 +311,7 @@ private fun ToBusApp(
     onConsumedArrivalAlertTarget: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val longRunningAlerts by viewModel.longRunningAlerts.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     val appContext = LocalContext.current
     // Observe device configuration and debug locale override so language changes recompose cleanly
@@ -915,6 +916,7 @@ private fun ToBusApp(
             val renderMapScreen: @Composable (Boolean) -> Unit = { mapForegroundActive ->
                 MapScreen(
                     uiState = uiState,
+                    longRunningAlerts = longRunningAlerts,
                     pollProgressFlow = viewModel.pollProgress,
                     isForegroundActive = mapForegroundActive,
                     isWideScreen = useNavigationRail,

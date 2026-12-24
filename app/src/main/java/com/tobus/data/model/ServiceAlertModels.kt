@@ -201,6 +201,55 @@ data class ServiceAlertInfo(
         return true
     }
 
+    /**
+     * Notice that [isCurrentOrUpcoming] hides because it started long ago, but that GTT still publishes as in force
+     * and whose text backs it up: its last date has not passed yet, or it is a detour valid "sino a nuove
+     * comunicazioni". GTT forgets to close some of these, so notices older than a year are left out and the rest must
+     * only be shown as "may no longer apply", never as fresh alerts, badges, notifications or widget rows.
+     */
+    fun isLongRunning(nowEpochSeconds: Long = System.currentTimeMillis() / 1000L): Boolean {
+        val start = activeStartSeconds(nowEpochSeconds) ?: return false
+        if (affectedLines.isEmpty() || nowEpochSeconds - start > 365L * 86_400L) return false
+        if (isSingleVehicleCapacityNotice() || isCurrentOrUpcoming(nowEpochSeconds)) return false
+
+        val fullText = "$headerText $descriptionText"
+        val lowerText = fullText.lowercase(java.util.Locale.ITALY)
+        if (CLOSED_NOTICE_PHRASES.any { it in lowerText }) return false
+        if (OPEN_ENDED_NOTICE_REGEX.containsMatchIn(lowerText)) {
+            val category = classifyCategory()
+            return category == ServiceAlertCategory.DISRUPTION || category == ServiceAlertCategory.CRITICAL
+        }
+        val lastTextDate = (
+            extractItalianDatesEpochSeconds(fullText) +
+                extractItalianMonthDatesEpochSeconds(fullText, nowEpochSeconds)
+            ).maxOrNull() ?: return false
+        return lastTextDate + 86_399L >= nowEpochSeconds
+    }
+
+    /** "Dal 16/09/2026": tells how old a long-running notice is, so readers can judge it. */
+    fun activeSinceLabel(nowEpochSeconds: Long = System.currentTimeMillis() / 1000L): String? {
+        // GTT often sets the period start to the publication time: prefer the start date written in the text.
+        val fullText = "$headerText $descriptionText"
+        val textStart = (
+            extractItalianDatesEpochSeconds(fullText) +
+                extractItalianMonthDatesEpochSeconds(fullText, nowEpochSeconds)
+            ).minOrNull()?.takeIf { it <= nowEpochSeconds }
+        val start = textStart ?: activeStartSeconds(nowEpochSeconds) ?: return null
+        val fmt = java.text.SimpleDateFormat("dd/MM/yyyy", AppLocale.currentLocale()).apply {
+            timeZone = java.util.TimeZone.getTimeZone("Europe/Rome")
+        }
+        val dateStr = fmt.format(java.util.Date(start * 1000L))
+        return tr("Dal $dateStr", "Since $dateStr")
+    }
+
+    private fun activeStartSeconds(nowEpochSeconds: Long): Long? = activePeriods
+        .filter { p ->
+            val end = p.endEpochSeconds?.takeIf { it > 0L }
+            end == null || end >= nowEpochSeconds
+        }
+        .mapNotNull { it.startEpochSeconds?.takeIf { s -> s in 1L..nowEpochSeconds } }
+        .maxOrNull()
+
     fun isActiveNow(nowEpochSeconds: Long = System.currentTimeMillis() / 1000L): Boolean {
         if (activePeriods.isEmpty()) return true
         return activePeriods.any { p ->
@@ -620,6 +669,17 @@ data class ServiceAlertInfo(
         )
     }
 }
+
+/** Tolerates GTT typos such as "fino a nuove a comunicazioni". */
+private val OPEN_ENDED_NOTICE_REGEX =
+    Regex("nuov[ae] (?:a )?comunicazion[ei]|[fs]ino al termine|tempo indeterminato|cessate esigenze")
+
+/** Back to normal, or a permanent change that is now the regular route: not a detour any more. */
+private val CLOSED_NOTICE_PHRASES = listOf(
+    "ripristino percorso",
+    "ripristino capolinea",
+    "modifica definitiva",
+)
 
 private val FOUR_DIGIT_YEAR_REGEX = Regex("\\b(20\\d{2})\\b")
 private val ITALIAN_NUMERIC_DATE_REGEX = Regex("\\b([0-3]?\\d)[/\\-.]([01]?\\d)[/\\-.](20\\d{2})\\b")

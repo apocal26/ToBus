@@ -164,6 +164,21 @@ object ServiceAlertOrganizer {
         rawAlerts: List<ServiceAlertInfo>,
         nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
         maxHorizonDays: Int = 7,
+    ): List<ServiceAlertInfo> = cleanAndMerge(rawAlerts, nowEpochSeconds) {
+        it.isCurrentOrUpcoming(nowEpochSeconds = nowEpochSeconds, maxHorizonDays = maxHorizonDays)
+    }
+
+    /** Old notices GTT still publishes, newest first. See [ServiceAlertInfo.isLongRunning]. */
+    fun longRunning(
+        rawAlerts: List<ServiceAlertInfo>,
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
+    ): List<ServiceAlertInfo> = cleanAndMerge(rawAlerts, nowEpochSeconds) { it.isLongRunning(nowEpochSeconds) }
+        .sortedBy { it.earliestRelevantStartSeconds(nowEpochSeconds) }
+
+    private fun cleanAndMerge(
+        rawAlerts: List<ServiceAlertInfo>,
+        nowEpochSeconds: Long,
+        keep: (ServiceAlertInfo) -> Boolean,
     ): List<ServiceAlertInfo> {
         if (rawAlerts.isEmpty()) return emptyList()
 
@@ -191,10 +206,7 @@ object ServiceAlertOrganizer {
                 descriptionText = effectiveDesc,
                 affectedLines = cleanLines,
             )
-            if (!candidate.isCurrentOrUpcoming(nowEpochSeconds = nowEpochSeconds, maxHorizonDays = maxHorizonDays)) {
-                return@mapNotNull null
-            }
-            candidate
+            candidate.takeIf(keep)
         }
 
         if (sanitized.isEmpty()) return emptyList()

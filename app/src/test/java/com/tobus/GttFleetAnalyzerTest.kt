@@ -1110,4 +1110,36 @@ class GttFleetAnalyzerTest {
         assertTrue(line35.isCurrentOrUpcoming(1_798_122_000L))
         assertFalse(line35.isCurrentOrUpcoming(startSec + 12L * 86_400L))
     }
+
+    @Test
+    fun oldDetoursStillInForceAreKeptApartFromRecentAlerts() {
+        // Reduced from the GTT alert feed of 24/12/2026.
+        val nowSec = 1_798_122_000L
+        val day = 86_400L
+        fun alert(id: String, line: String, header: String, desc: String, ageDays: Long) = ServiceAlertInfo(
+            id = id,
+            headerText = header,
+            descriptionText = desc,
+            affectedLines = setOf(line),
+            activePeriods = listOf(AlertTimeRange(nowSec - ageDays * day, nowSec + 300L * day)),
+        )
+        val feed = listOf(
+            alert("35new", "35", "Linea 35 capolinea spostato", "Dalle ore 11.00 di lunedi’ 21 dicembre 2026 e sino a nuove comunicazioni. Causa lavori stradali.", 3),
+            alert("35old", "35", "Linea 35 capolinea arretrato via Artom.", "Lunedi' 16 Marzo 2026 dalle ore 9:00 e sino a nuove comunicazioni. Causa lavori stradali", 284),
+            alert("68", "68", "Linea 68 deviata in entrambe le direzioni.", "Da mercoledi' 16 settembre 2026 dalle ore 10 e sino a nuove comunicazioni.", 100),
+            alert("75", "75", "Linea 75 limitata in corso Gabetti angolo piazza Hermada.", "Dalle ore 9.00 di martedi’ 15 settembre 2026 fino a nuove a comunicazioni. Causa lavori.", 101),
+            alert("st2", "ST2", "Linea Star 2 deviata in direzione corso Massimo d’Azeglio", "Da sabato 07 novembre 2026 a domenica 10 gennaio 2027.", 49),
+            alert("4108", "4108", "Fermata sospesa n. 11132 (cascina Savonera)", "da mercoledì 11 giugno 2025 e sino a nuove comunicazioni", 561),
+            alert("ended", "10", "Linea 10 deviata", "Da sabato 7 novembre 2026 a domenica 22 novembre 2026.", 47),
+            alert("restored", "14", "Linea 14 ripristino percorso", "Da martedi' 7 luglio e sino a nuove comunicazioni", 170),
+        )
+
+        val recent = com.tobus.data.model.ServiceAlertOrganizer.cleanAndDeduplicate(feed, nowSec)
+        val longRunning = com.tobus.data.model.ServiceAlertOrganizer.longRunning(feed, nowSec)
+
+        assertEquals(listOf("35new"), recent.map { it.id })
+        assertEquals(listOf("st2", "68", "75", "35old"), longRunning.map { it.id })
+        // The feed period starts at publication time (a day off here): the date in the text wins.
+        assertTrue(longRunning.first { it.id == "68" }.activeSinceLabel(nowSec)!!.endsWith("16/09/2026"))
+    }
 }

@@ -27,6 +27,7 @@ internal data class TripUpdatesSourceResult(
 internal data class AlertsSourceResult(
     val alerts: List<ServiceAlertInfo>?,
     val status: DataSourceStatus,
+    val longRunning: List<ServiceAlertInfo> = emptyList(),
 )
 
 /**
@@ -194,6 +195,7 @@ internal class GttRealtimeHttpFeeds(
                             itemCount = list.size,
                             detail = "${list.size} avvisi attuali",
                         ),
+                        longRunning = ServiceAlertOrganizer.longRunning(rawList, nowSec),
                     )
                 }
             } catch (e: CancellationException) {

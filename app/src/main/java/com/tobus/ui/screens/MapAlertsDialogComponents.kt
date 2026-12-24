@@ -82,6 +82,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -155,6 +157,77 @@ internal fun LazyListScope.alertSectionBlock(
             indexInGroup = idx,
             groupSize = alerts.size,
             precomputedCategory = categoryByAlert[alert],
+        )
+    }
+}
+
+/** One quiet row for the old notices of the selected line; the cards appear only when it is open. */
+internal fun LazyListScope.longRunningAlertsBlock(
+    alerts: List<ServiceAlertInfo>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    selectedLine: String,
+    favoriteSet: Set<String>,
+    nowSec: Long,
+) {
+    if (alerts.isEmpty()) return
+    item(key = "long_running_header") {
+        val shape = RoundedCornerShape(16.dp)
+        val stateLabel = if (expanded) tr("Aperto", "Expanded") else tr("Chiuso", "Collapsed")
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(TextSubtitle.copy(alpha = 0.10f), shape)
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = stateLabel }
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("alerts_long_running_toggle"),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = tr("Linea $selectedLine · in corso da tempo", "Line $selectedLine · long-running") +
+                        " (${alerts.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextBody,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (expanded) tr("Nascondi", "Hide") else tr("Mostra", "Show"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ToBusThemeTokens.secondaryAccent,
+                )
+            }
+            if (expanded) {
+                Text(
+                    text = tr(
+                        "GTT li pubblica ancora, ma alcuni potrebbero non essere più validi.",
+                        "GTT still publishes these, but some may no longer apply.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSubtitle,
+                )
+            }
+        }
+    }
+    if (!expanded) return
+    itemsIndexed(
+        items = alerts,
+        key = { _, it -> "long_running_${it.id}_${it.headerText.hashCode()}" },
+    ) { idx, alert ->
+        AlertItemCard(
+            alert = alert,
+            selectedLine = selectedLine,
+            favoriteSet = favoriteSet,
+            nowSec = nowSec,
+            highlightForLine = false,
+            indexInGroup = idx,
+            groupSize = alerts.size,
+            validityOverride = alert.activeSinceLabel(nowSec),
         )
     }
 }
@@ -645,6 +718,7 @@ internal fun AlertItemCard(
     indexInGroup: Int = 0,
     groupSize: Int = 1,
     precomputedCategory: ServiceAlertCategory? = null,
+    validityOverride: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -668,7 +742,8 @@ internal fun AlertItemCard(
         else -> Color(0x18FFFFFF)
     }
     val isItalian = AppLocale.isItalian()
-    val validity = remember(alert, nowSec, isItalian) { alert.validityLabel(nowSec) }
+    val validity = validityOverride
+        ?: remember(alert, nowSec, isItalian) { alert.validityLabel(nowSec) }
     val activeNow = remember(alert, nowSec) { alert.isActiveNow(nowSec) }
     var hasTextOverflow by remember(alert.id, alert.headerText, alert.descriptionText) { mutableStateOf(false) }
     var isExpanded by remember(alert.id, alert.headerText) { mutableStateOf(false) }

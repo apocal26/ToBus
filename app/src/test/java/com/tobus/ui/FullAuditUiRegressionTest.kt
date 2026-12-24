@@ -238,6 +238,49 @@ class FullAuditUiRegressionTest {
     }
 
     @Test
+    fun gttAlertsDialog_foldsLongRunningNoticesAndLimitsThemToTheSelectedLine() {
+        val nowSec = System.currentTimeMillis() / 1000L
+        fun old(line: String) = ServiceAlertInfo(
+            id = "old$line",
+            headerText = "Linea $line deviata",
+            descriptionText = "Sino a nuove comunicazioni.",
+            affectedLines = setOf(line),
+            activePeriods = listOf(AlertTimeRange(nowSec - 100L * 86_400L, nowSec + 200L * 86_400L)),
+        )
+        val recentOther = ServiceAlertInfo(
+            id = "recent15",
+            headerText = "Deviazione linea 15",
+            descriptionText = "Manifestazione in centro.",
+            affectedLines = setOf("15"),
+            activePeriods = listOf(AlertTimeRange(nowSec - 3600L, nowSec + 7200L)),
+        )
+
+        composeRule.setContent {
+            ToBusTheme {
+                GttAlertsDialog(
+                    selectedLine = "68",
+                    favoriteLines = emptyList(),
+                    lineAlerts = emptyList(),
+                    allAlerts = listOf(recentOther),
+                    longRunningAlerts = listOf(old("68"), old("6")),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("alerts_long_running_toggle").assertIsDisplayed()
+        composeRule.onNodeWithText("Linea 68 deviata").assertDoesNotExist()
+        composeRule.onNodeWithText("Linea 6 deviata").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("alerts_scope_active_line").performClick()
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Linea 68 deviata").assertIsDisplayed()
+        composeRule.onNodeWithText("Linea 6 deviata").assertDoesNotExist()
+    }
+
+    @Test
     fun stopArrivalAlertsScreen_togglesRuleAndConfirmsDeleteDialog() {
         val rule = StopArrivalAlertRule(
             id = "rule_1",

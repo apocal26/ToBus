@@ -138,6 +138,7 @@ internal fun GttAlertsDialog(
     favoriteLines: List<String>,
     lineAlerts: List<ServiceAlertInfo>,
     allAlerts: List<ServiceAlertInfo>,
+    longRunningAlerts: List<ServiceAlertInfo> = emptyList(),
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -172,6 +173,11 @@ internal fun GttAlertsDialog(
             favoriteLines = favoriteLines,
             nowEpochSeconds = nowSec,
         )
+    }
+
+    // Old notices only for the line on screen, and never counted in tabs or header.
+    val lineLongRunning = remember(longRunningAlerts, normalizedSelected) {
+        longRunningAlerts.filter { ServiceAlertOrganizer.matchesLine(it, normalizedSelected) }
     }
 
     val allFavoritesCount = remember(deduplicatedAll, favoriteSet) {
@@ -256,10 +262,14 @@ internal fun GttAlertsDialog(
         effectiveCategory,
         organized,
         scopeAlerts,
+        lineLongRunning,
         normalizedQuery,
         rawQueryUpper,
     ) {
-        if (effectiveScope == AlertsScopeFilter.ALL) {
+        val showsLongRunning = effectiveScope == AlertsScopeFilter.ALL || effectiveScope == AlertsScopeFilter.ACTIVE_LINE
+        if (showsLongRunning && lineLongRunning.any { matchesAlert(it, effectiveCategory) }) {
+            true
+        } else if (effectiveScope == AlertsScopeFilter.ALL) {
             organized.selectedLineAlerts.any { matchesAlert(it, effectiveCategory) } ||
                 organized.favoriteLineAlerts.any { matchesAlert(it, effectiveCategory) } ||
                 organized.networkWideAlerts.any { matchesAlert(it, effectiveCategory) } ||
@@ -871,6 +881,24 @@ internal fun GttAlertsDialog(
                                     }
                                 }
 
+                                val targetLongRunning = remember(
+                                    target.scope,
+                                    target.category,
+                                    lineLongRunning,
+                                    normalizedQuery,
+                                    rawQueryUpper,
+                                ) {
+                                    when (target.scope) {
+                                        AlertsScopeFilter.ALL, AlertsScopeFilter.ACTIVE_LINE ->
+                                            lineLongRunning.filter { matchesAlert(it, target.category) }
+                                        else -> emptyList()
+                                    }
+                                }
+                                // Folded among all alerts, open when the user asks for this line
+                                var longRunningExpanded by rememberSaveable(target.scope, normalizedSelected) {
+                                    mutableStateOf(target.scope == AlertsScopeFilter.ACTIVE_LINE)
+                                }
+
                                 // Fresh LazyListState per scope/category guarantees every switch opens cleanly at index 0
                                 val listState = rememberLazyListState()
                                 val canScrollUp by remember(listState) {
@@ -966,6 +994,15 @@ internal fun GttAlertsDialog(
                                                 )
                                                 isFirstSection = false
                                             }
+                                            if (targetLongRunning.isNotEmpty()) isFirstSection = false
+                                            longRunningAlertsBlock(
+                                                alerts = targetLongRunning,
+                                                expanded = longRunningExpanded,
+                                                onToggle = { longRunningExpanded = !longRunningExpanded },
+                                                selectedLine = normalizedSelected,
+                                                favoriteSet = favoriteSet,
+                                                nowSec = nowSec,
+                                            )
                                             if (targetFavorites.isNotEmpty()) {
                                                 alertSectionBlock(
                                                     sectionKey = "sec_favorites",
@@ -1033,6 +1070,14 @@ internal fun GttAlertsDialog(
                                                     precomputedCategory = categoryByAlert[alert],
                                                 )
                                             }
+                                            longRunningAlertsBlock(
+                                                alerts = targetLongRunning,
+                                                expanded = longRunningExpanded,
+                                                onToggle = { longRunningExpanded = !longRunningExpanded },
+                                                selectedLine = normalizedSelected,
+                                                favoriteSet = favoriteSet,
+                                                nowSec = nowSec,
+                                            )
                                         }
                                     }
 

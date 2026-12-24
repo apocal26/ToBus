@@ -342,6 +342,7 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                 if (alertsRes != null) {
                     if (alertsRes.alerts != null) {
                         cachedAlerts = alertsRes.alerts
+                        longRunningAlertsFlow.value = alertsRes.longRunning
                         lastAlertsFetchMillis = nowMillis
                     }
                     statuses.add(alertsRes.status)

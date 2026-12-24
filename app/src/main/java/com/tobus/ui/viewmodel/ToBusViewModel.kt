@@ -86,6 +86,9 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
 
     // Isolated 1Hz poll countdown flow so RefreshProgressGlassButton animates independently
     // without forcing full-screen recompositions on MapScreen / LinePickerSheet every second.
+    val longRunningAlerts: StateFlow<List<com.tobus.data.model.ServiceAlertInfo>> =
+        repository.longRunningAlertsFlow.asStateFlow()
+
     internal val _pollProgress = MutableStateFlow(0f)
     val pollProgress: StateFlow<Float> = _pollProgress.asStateFlow()
 

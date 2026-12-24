@@ -283,6 +283,10 @@ class GttRealtimeRepository private constructor(context: Context) {
     @Volatile
     internal var cachedAlerts: List<ServiceAlertInfo> = emptyList()
 
+    /** Kept apart from [cachedAlerts] so badges, notifications and widgets never see them. */
+    internal val longRunningAlertsFlow =
+        kotlinx.coroutines.flow.MutableStateFlow<List<ServiceAlertInfo>>(emptyList())
+
     @Volatile
     internal var lastAlertsFetchMillis: Long = 0L
 
@@ -646,6 +650,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         val alerts = result.alerts
         if (alerts != null) {
             cachedAlerts = alerts
+            longRunningAlertsFlow.value = result.longRunning
             lastAlertsFetchMillis = System.currentTimeMillis()
         }
         alerts
