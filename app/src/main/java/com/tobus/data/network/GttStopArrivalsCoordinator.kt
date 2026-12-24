@@ -36,6 +36,7 @@ internal class GttStopArrivalsCoordinator(
     private val onTripUpdatesRefreshed: (List<TripDelayInfo>, Long) -> Unit,
     private val lastPoolVehiclesProvider: () -> List<BusVehicle>,
     private val onLastSummaryUpdated: (String) -> Unit,
+    private val liveTrackedLines: LiveTrackedLines,
 ) {
     private data class CachedSingleLineVehicles(
         val fetchedAtMillis: Long,
@@ -207,6 +208,7 @@ internal class GttStopArrivalsCoordinator(
         }
 
         val allLivePool: List<BusVehicle> = mergeLivePool(liveVehicles)
+        liveTrackedLines.record(allLivePool, nowMillis)
         val vehicleByTrip = allLivePool.mapNotNull { v ->
             GtfsRtProtobufParser.normalizeTripId(v.tripId)?.let { it to v }
         }.toMap()
@@ -534,6 +536,7 @@ internal class GttStopArrivalsCoordinator(
             rawArrivals = finalPreArrivals,
             nowMillis = nowMillis,
             otherLinePatterns = otherLinePatterns,
+            isLineTracked = { line -> liveTrackedLines.isTracked(line, nowMillis) },
         )
 
         return GttStopArrivalsParser.deduplicateArrivals(reconciled)

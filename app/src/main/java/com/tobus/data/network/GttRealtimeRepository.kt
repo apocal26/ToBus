@@ -118,6 +118,9 @@ class GttRealtimeRepository private constructor(context: Context) {
     internal val movementTracker: GttMovementTracker by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttMovementTracker(diskCache = diskCache, depotGeometryService = depotGeometryService)
     }
+    private val liveTrackedLines: LiveTrackedLines by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LiveTrackedLines(java.io.File(appContext.cacheDir, LiveTrackedLines.FILE_NAME))
+    }
     private val stopArrivalsCoordinator: GttStopArrivalsCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttStopArrivalsCoordinator(
             matoFastHttpClient = matoFastHttpClient,
@@ -135,6 +138,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             },
             lastPoolVehiclesProvider = { lastSnapshot?.allVehicles.orEmpty() },
             onLastSummaryUpdated = { summary -> lastStopArrivalsSummary = summary },
+            liveTrackedLines = liveTrackedLines,
         )
     }
 
@@ -493,6 +497,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         stopNameMemoryCache.clear()
         movementTracker.clear()
         verifiedDropoutGraceCache.clear()
+        liveTrackedLines.clear()
         var deleted = routeGeometryService.clearCaches()
         deleted += depotGeometryService.clearCache()
         com.tobus.data.model.GttFleetAnalyzer.resetDepotsToDefault()

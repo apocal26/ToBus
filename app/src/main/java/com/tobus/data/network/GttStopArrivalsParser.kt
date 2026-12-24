@@ -30,6 +30,9 @@ internal object GttStopArrivalsParser {
 
     private const val TAG = "GttStopArrivalsParser"
     const val STOP_ARRIVAL_HORIZON_SEC = 50L * 60L
+
+    /** Label of runs read from GTT's own timetable (stop board or static GTFS): always an estimate, never live. */
+    const val GTT_TIMETABLE_LABEL = "Orario GTT"
     private const val MATO_STOP_DOWN_COOLDOWN_MS = 3L * 60L * 1000L
     private const val MATO_STOP_UNREACHABLE_COOLDOWN_MS = 15L * 1000L
 
@@ -503,7 +506,7 @@ internal object GttStopArrivalsParser {
                             headsign = headsign,
                             arrivalEpochSeconds = epoch,
                             isRealtime = false,
-                            sourceLabel = "Orario GTT",
+                            sourceLabel = GTT_TIMETABLE_LABEL,
                         ),
                     )
                 }

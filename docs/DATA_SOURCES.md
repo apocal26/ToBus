@@ -25,6 +25,8 @@ Questo documento elenca tutte le fonti dati, API, stream e servizi di mappe cont
 
 **Direzione di una fermata.** Se la fermata è sul percorso caricato vale la direzione di quel percorso. Se manca (variante), la sola vicinanza inganna: di solito il palo più vicino è quello sul lato opposto della strada. La direzione si accetta solo se la fermata sta a destra del senso di marcia, altrimenti resta sconosciuta. Verificato sul GTFS del 24/12/2026, 13.978 coppie fermata-linea: errori da 486 a 22.
 
+**Corse programmate senza mezzi in circolazione.** Se una linea non ha nessun mezzo live in città, le sue corse entro 15 minuti sono nascoste come probabili fantasmi. La regola vale solo per le linee che pubblicano posizioni: molte (40, 70, 41, 1510 e altre) non lo fanno mai, e le loro corse sparivano poco prima del passaggio. L'app impara quali linee sono tracciate dal feed (`LiveTrackedLines.kt`, memoria di 14 giorni); per le altre mostra l'orario ufficiale GTT, sempre come "Stimato". Misura del 24/12/2026, ore 14:50-15:30, 80 rilevazioni: 34 linee con corse in corso e mai un mezzo; linee tracciate rimaste senza mezzi in 4 casi su 6161. Limite: per le linee non tracciate nessuna fonte conferma che la corsa sia davvero partita.
+
 **Regola per gli arrivi in fermata.** Se la palina GTT dà passaggi in tempo reale per una linea, per quella linea gli arrivi live di MaTO sono ignorati: prevedono gli stessi mezzi a distanza di minuti e senza matricola, quindi comparirebbero come mezzi in più (fermata 40, linea 33, 24/12/2026 ore 14:50: 6 arrivi live invece di 3). MaTO è usato per intero se la palina non risponde e completa le linee per cui la palina non ha passaggi in tempo reale.
 
 ---
