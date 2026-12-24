@@ -1,5 +1,6 @@
 package com.tobus
 
+import com.tobus.data.model.AppLocale
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.FavoriteStop
@@ -220,14 +221,21 @@ class WidgetFramingAndScalingTest {
 
     @Test
     fun widgetStatus_neverContradictsTheMapAndFitsNarrowWidgets() {
-        fun label(active: Int, shown: Int, numberOnly: Boolean = false, nonLive: Boolean = false) =
-            WidgetMapCameraAndScale.vehicleStatusLabel(active, shown, true, nonLive, numberOnly)
+        // The CI server is not in Italian: fix the language and put it back.
+        val previousLocale = AppLocale.getTestLocaleOverride()
+        AppLocale.setTestLocaleOverride(true)
+        try {
+            fun label(active: Int, shown: Int, numberOnly: Boolean = false, nonLive: Boolean = false) =
+                WidgetMapCameraAndScale.vehicleStatusLabel(active, shown, true, nonLive, numberOnly)
 
-        assertEquals("8 tram", label(active = 8, shown = 11))
-        assertEquals("8", label(active = 8, shown = 11, numberOnly = true))
-        assertEquals("3 fuori linea", label(active = 0, shown = 3))
-        assertEquals("Nessun tram", label(active = 0, shown = 0))
-        assertEquals("M1", label(active = 0, shown = 0, numberOnly = true, nonLive = true))
+            assertEquals("8 tram", label(active = 8, shown = 11))
+            assertEquals("8", label(active = 8, shown = 11, numberOnly = true))
+            assertEquals("3 fuori linea", label(active = 0, shown = 3))
+            assertEquals("Nessun tram", label(active = 0, shown = 0))
+            assertEquals("M1", label(active = 0, shown = 0, numberOnly = true, nonLive = true))
+        } finally {
+            AppLocale.setTestLocaleOverride(previousLocale)
+        }
     }
 
     @Test
