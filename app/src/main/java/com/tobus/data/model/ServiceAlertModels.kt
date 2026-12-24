@@ -309,7 +309,12 @@ data class ServiceAlertInfo(
      * - [ServiceAlertCategory.POSITIVE]: extra buses/trains, service boosts, extended hours, reopenings
      * - [ServiceAlertCategory.INFO]: general announcements, timetables, fares, informational notices
      */
-    fun classifyCategory(): ServiceAlertCategory {
+    fun classifyCategory(): ServiceAlertCategory = category
+
+    // Asked several times per notice (sorting, counters, colours) and depends only on fields that never change.
+    private val category: ServiceAlertCategory by lazy(LazyThreadSafetyMode.PUBLICATION) { computeCategory() }
+
+    private fun computeCategory(): ServiceAlertCategory {
         val text = "$headerText $descriptionText".lowercase(java.util.Locale.ITALY)
 
         val isFacilityOrAccessibility = FACILITY_KEYWORDS.any { text.contains(it) }
