@@ -1,0 +1,109 @@
+package com.tobus.data.network
+
+import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.StopArrival
+import com.tobus.data.model.TransitStop
+import com.tobus.data.model.VehicleStopStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * Real case, 24/12/2026 16:41, stop 1829: the GTT board listed line 40 at 16:55, 17:16 and 17:37, but the app
+ * started from 17:16. Line 40 never publishes positions, and that was read as "the run is not operating".
+ */
+class LiveTrackedLinesTest {
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val nowMillis = 1_798_126_860_000L // 24/12/2026 16:41 in Turin
+    private val nowSec = nowMillis / 1000L
+    private val dayMillis = 86_400_000L
+    private val stop1829 = TransitStop("1829", "1829", "Carrera Est", 45.0790, 7.6350, directionId = 0)
+
+    private fun bus(id: Int, line: String) = BusVehicle(
+        entityId = "e$id",
+        vehicleId = "$id",
+        label = "$id",
+        lineCode = line,
+        rawRouteId = "${line}U",
+        tripId = null,
+        latitude = 45.0400 + id % 100 * 0.0005,
+        longitude = 7.6800,
+        bearing = 0f,
+        speedKmh = 18f,
+        directionId = 0,
+        timestampSeconds = nowSec - 5L,
+        stopId = null,
+        status = VehicleStopStatus.IN_TRANSIT_TO,
+    )
+
+    /** Enough vehicles for the app to consider the city-wide feed working; none of them is a line 40. */
+    private val cityWithoutLine40 = (3001..3030).map { bus(it, "4") }
+
+    private fun run(minutes: Long, live: Boolean = false, label: String = GttStopArrivalsParser.GTT_TIMETABLE_LABEL) =
+        StopArrival("40", "Caio Mario", nowSec + minutes * 60L, isRealtime = live, sourceLabel = label)
+
+    private fun minutesShown(arrivals: List<StopArrival>, tracked: Boolean): List<Long> {
+        val shown = GttStopArrivalsReconciler.reconcileLiveVehiclesWithArrivals(
+            stop = stop1829,
+            preferredLine = "68",
+            liveVehicles = emptyList(),
+            allLivePool = cityWithoutLine40,
+            routePatterns = emptyList(),
+            rawArrivals = arrivals,
+            nowMillis = nowMillis,
+            isLineTracked = { tracked },
+        )
+        assertTrue("A timetable run must never look live", shown.none { it.isRealtime })
+        return shown.map { (it.arrivalEpochSeconds - nowSec) / 60L }
+    }
+
+    @Test
+    fun nextRunOfALineWithoutGpsStaysVisibleAsAnEstimate() {
+        assertEquals(listOf(14L, 35L), minutesShown(listOf(run(14), run(35)), tracked = false))
+    }
+
+    @Test
+    fun runWithoutAnyVehicleIsStillAPhantomOnATrackedLine() {
+        assertEquals(listOf(35L), minutesShown(listOf(run(14), run(35)), tracked = true))
+    }
+
+    @Test
+    fun onlyTheGttTimetableIsTrustedForLinesWithoutGps() {
+        val others = listOf(run(8, label = "Orario MATO"), run(12, live = true, label = "MATO Live"))
+        assertEquals(emptyList<Long>(), minutesShown(others, tracked = false))
+    }
+
+    @Test
+    fun linesAreLearntFromTheFeedAndSurviveARestart() {
+        val file = folder.newFile()
+        LiveTrackedLines(file).record(cityWithoutLine40 + bus(5001, "72B"), nowMillis)
+
+        val afterRestart = LiveTrackedLines(file)
+        assertTrue(afterRestart.isTracked("4", nowMillis))
+        assertTrue(afterRestart.isTracked("72b", nowMillis))
+        assertFalse(afterRestart.isTracked("40", nowMillis))
+    }
+
+    @Test
+    fun aLineNoLongerSeenIsForgottenAfterTwoWeeks() {
+        val lines = LiveTrackedLines(folder.newFile())
+        lines.record(cityWithoutLine40, nowMillis)
+        assertTrue(lines.isTracked("4", nowMillis + 14 * dayMillis))
+        assertFalse(lines.isTracked("4", nowMillis + 15 * dayMillis))
+    }
+
+    @Test
+    fun aDamagedFileIsIgnored() {
+        val file = folder.newFile().apply { writeText("not a table\n4\tabc\n\n") }
+        val lines = LiveTrackedLines(file)
+        assertFalse(lines.isTracked("4", nowMillis))
+        lines.record(cityWithoutLine40, nowMillis)
+        assertTrue(LiveTrackedLines(file).isTracked("4", nowMillis))
+    }
+}

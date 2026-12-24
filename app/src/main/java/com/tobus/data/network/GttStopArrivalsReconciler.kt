@@ -58,6 +58,9 @@ internal object GttStopArrivalsReconciler {
      * 4. Links exact verified `vehicleId` onto BOTH [preferredLine] and other-line arrivals using
      *    each line's TRUE direction and polyline at this stop.
      * 5. Drops physically impossible unlinked phantom arrivals on BOTH [preferredLine] and other lines.
+     *
+     * [isLineTracked] tells whether GTT publishes positions for a line; without that knowledge every line is
+     * treated as tracked, so a run with no vehicle around is dropped.
      */
     fun reconcileLiveVehiclesWithArrivals(
         stop: TransitStop,
@@ -68,6 +71,7 @@ internal object GttStopArrivalsReconciler {
         rawArrivals: List<StopArrival>,
         nowMillis: Long,
         otherLinePatterns: Map<String, List<RoutePattern>> = emptyMap(),
+        isLineTracked: (String) -> Boolean = { true },
     ): List<StopArrival> {
         val nowSec = nowMillis / 1000L
         val normPref = preferredLine.trim().uppercase()
@@ -523,6 +527,7 @@ internal object GttStopArrivalsReconciler {
             prefRecentlyPassed = prefRecentlyPassed,
             otherLineContexts = otherLineContexts,
             reliableLiveByLine = reliableLiveByLine,
+            isLineTracked = isLineTracked,
         )
 
         return dedupedAfterUnlinkedLive.map { arr ->

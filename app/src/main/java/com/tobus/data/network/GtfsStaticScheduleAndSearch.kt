@@ -349,7 +349,7 @@ object GtfsStaticScheduleAndSearch {
                         arrivalEpochSeconds = epochSec,
                         isRealtime = false,
                         tripId = tid,
-                        sourceLabel = "Orario GTT",
+                        sourceLabel = GttStopArrivalsParser.GTT_TIMETABLE_LABEL,
                     )
                 }
                 .distinctBy { "${it.lineCode}_${it.arrivalEpochSeconds / 60L}" }

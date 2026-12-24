@@ -432,6 +432,7 @@ internal object GttStopArrivalsMatching {
         prefRecentlyPassed: List<GttFleetAnalyzer.BusStopApproach>,
         otherLineContexts: Map<String, OtherLineContext>,
         reliableLiveByLine: Map<String, List<BusVehicle>>,
+        isLineTracked: (String) -> Boolean,
     ): List<StopArrival> {
     val verifiedLiveByLine = out
         .filter { it.isRealtime && !it.vehicleId.isNullOrBlank() }
@@ -626,7 +627,13 @@ internal object GttStopArrivalsMatching {
                 }
                 if (!anyReachable) return@filter false
             } else if (otherBuses.isEmpty() && hasCityWideLiveFeed && feedEtaSec <= 15L * 60L) {
-                return@filter false
+                // No vehicle of this line in the whole city: a phantom on a tracked line, but meaningless on a
+                // line that never publishes positions (see LiveTrackedLines). Only GTT's own timetable for
+                // today is trusted here; the arrival stays an estimate and is never shown as live.
+                val isRunOfUntrackedLine = !arr.isRealtime &&
+                    arr.sourceLabel == GttStopArrivalsParser.GTT_TIMETABLE_LABEL &&
+                    !isLineTracked(lineKey)
+                if (!isRunOfUntrackedLine) return@filter false
             }
         }
 
