@@ -44,7 +44,8 @@ internal class LiveTrackedLines(private val file: File) {
      * True when arrival alerts, which follow only vehicles with a live position, cannot work on this line.
      *
      * Needs a normal daytime picture first: right after installing, or at night, few lines are known and "never seen"
-     * would wrongly accuse lines that are simply not running (82 lines had vehicles on 24/12/2026 afternoon).
+     * would wrongly accuse lines that are simply not running. Measured on 24/12/2026: 76-82 lines had vehicles until
+     * 20:15, then 54 at 21:10 and 42 at 00:15; opening the app for the first time then would accuse up to 41 of them.
      */
     fun looksUntracked(lineCode: String, nowMillis: Long): Boolean {
         if (lineCode.isBlank() || isTracked(lineCode, nowMillis)) return false
@@ -95,6 +96,6 @@ internal class LiveTrackedLines(private val file: File) {
         const val FILE_NAME = "live_tracked_lines_v1.tsv"
         private const val DAY_MILLIS = 86_400_000L
         private const val RETENTION_DAYS = 14L
-        private const val MIN_KNOWN_LINES = 40
+        private const val MIN_KNOWN_LINES = 75
     }
 }
