@@ -29,8 +29,8 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.data.model.turinClockFormat
 import com.tobus.data.preferences.ToBusPreferences
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -261,7 +261,7 @@ object StopArrivalLiveNotifier {
             nowMillis + etaSeconds * 1000L
         }
         val etaClockText = if (!isArrivingNow) {
-            SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(targetEtaMillis)) + " · "
+            turinClockFormat().format(Date(targetEtaMillis)) + " · "
         } else {
             ""
         }

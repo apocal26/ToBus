@@ -10,12 +10,11 @@ import com.tobus.R
 import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.tr
+import com.tobus.data.model.turinClockFormat
 import com.tobus.data.preferences.ToBusPreferences
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 internal data class WidgetEtaChip(
     val arrivalEpochSeconds: Long,
@@ -192,7 +191,7 @@ private class StopArrivalsRemoteViewsFactory(
     private var palette: RouteColorPalette = RouteColorPalette.TURIN_GOLD
     @Volatile
     private var isExpressive: Boolean = false
-    private val clockFormat = SimpleDateFormat("HH:mm", Locale.ITALY)
+    private val clockFormat = turinClockFormat()
 
     override fun onCreate() {
         reloadState()

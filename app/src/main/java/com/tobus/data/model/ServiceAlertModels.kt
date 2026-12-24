@@ -189,9 +189,7 @@ data class ServiceAlertInfo(
         } else if (activePeriods.isEmpty()) {
             // No active_period and no parseable date: reject old past years or undated standing notices
             if (isIndefiniteOrStandingNotice) return false
-            val calYear = java.util.Calendar.getInstance().apply {
-                timeInMillis = nowEpochSeconds * 1000L
-            }.get(java.util.Calendar.YEAR)
+            val calYear = turinCalendar(nowEpochSeconds * 1000L).get(java.util.Calendar.YEAR)
             val years = FOUR_DIGIT_YEAR_REGEX
                 .findAll(fullText)
                 .mapNotNull { it.groupValues[1].toIntOrNull() }
@@ -274,7 +272,7 @@ data class ServiceAlertInfo(
 
     fun validityLabel(nowEpochSeconds: Long = System.currentTimeMillis() / 1000L): String? {
         if (activePeriods.isEmpty()) return tr("Attivo ora", "Active now")
-        val fmt = java.text.SimpleDateFormat("dd/MM", AppLocale.currentLocale())
+        val fmt = java.text.SimpleDateFormat("dd/MM", AppLocale.currentLocale()).apply { timeZone = TurinTimeZone }
         val activeNowPeriod = activePeriods.firstOrNull { p ->
             val s = p.startEpochSeconds?.takeIf { it > 0L }
             val e = p.endEpochSeconds?.takeIf { it > 0L }

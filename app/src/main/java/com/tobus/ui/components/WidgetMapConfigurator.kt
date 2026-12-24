@@ -94,6 +94,7 @@ import com.tobus.data.model.WidgetThemeMode
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.data.model.turinClockFormat
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.map.TransitMapBitmapRenderer
@@ -125,9 +126,7 @@ import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * Maps each [WidgetCameraMode] to a distinct Material Symbol icon across Settings and per-widget config.
@@ -967,7 +966,7 @@ fun WidgetMapConfigStep(
                     nowMillis = nowMillis,
                 ).size
             }
-            val timeFormatter = remember { SimpleDateFormat("HH:mm", Locale.ITALY) }
+            val timeFormatter = remember { turinClockFormat() }
             val previewTimeLabel = previewTimestampMillis?.let { timeFormatter.format(Date(it)) } ?: "--:--"
             val previewTerminusShort = when (directionFilter) {
                 WidgetDirectionFilter.DIR_0 -> dir0Name?.let(::shortTurinPlaceName)

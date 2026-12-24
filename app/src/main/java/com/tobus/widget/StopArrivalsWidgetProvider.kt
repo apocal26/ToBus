@@ -23,6 +23,7 @@ import com.tobus.data.model.isGenericDirectionLabel
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.data.model.turinClockFormat
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GttRealtimeRepository
@@ -39,9 +40,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -415,7 +414,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             }
 
             val nowMillis = System.currentTimeMillis()
-            val timeFormat = SimpleDateFormat("HH:mm", Locale.ITALY)
+            val timeFormat = turinClockFormat()
             val densityPx = context.resources.displayMetrics.density
 
             for (id in targetIds) {

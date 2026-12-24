@@ -60,6 +60,7 @@ import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.data.model.turinCalendar
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.glass.AccentIconBadge
@@ -422,12 +423,10 @@ internal fun QuickOneShotAlertDialog(
     }
     val defaultScheduledMinute = remember(stop.stopId, lineCode, preselectedArrivalEpochSeconds) {
         if (initialSuggestedEpoch != null) {
-            val cal = Calendar.getInstance().apply { timeInMillis = initialSuggestedEpoch }
+            val cal = turinCalendar(initialSuggestedEpoch)
             cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         } else {
-            val cal = Calendar.getInstance().apply {
-                timeInMillis = nowMillis + 10L * 60L * 1000L
-            }
+            val cal = turinCalendar(nowMillis + 10L * 60L * 1000L)
             val totalMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
             val roundedUp = ((totalMin + 14) / 15) * 15
             roundedUp % 1440
@@ -467,7 +466,7 @@ internal fun QuickOneShotAlertDialog(
 
     val effectiveScheduledMinute = remember(dynamicPreselectedStartEpoch, scheduledMinuteOfDay) {
         if (dynamicPreselectedStartEpoch != null) {
-            val cal = Calendar.getInstance().apply { timeInMillis = dynamicPreselectedStartEpoch }
+            val cal = turinCalendar(dynamicPreselectedStartEpoch)
             cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         } else {
             scheduledMinuteOfDay
@@ -482,8 +481,8 @@ internal fun QuickOneShotAlertDialog(
         TimeWindow.formatMinuteOfDay(effectiveScheduledMinute)
     }
     val isScheduledTomorrow = remember(scheduledStartEpoch, nowMillis) {
-        val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
-        val targetCal = Calendar.getInstance().apply { timeInMillis = scheduledStartEpoch }
+        val nowCal = turinCalendar(nowMillis)
+        val targetCal = turinCalendar(scheduledStartEpoch)
         nowCal.get(Calendar.YEAR) != targetCal.get(Calendar.YEAR) ||
             nowCal.get(Calendar.DAY_OF_YEAR) != targetCal.get(Calendar.DAY_OF_YEAR)
     }
