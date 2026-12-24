@@ -53,6 +53,14 @@ data class ToBusConfigBackup(
             alertRulesCount = stopArrivalAlertRules.size,
             selectedLine = settings.selectedLine,
         )
+
+    /**
+     * True when the restored configuration can only work with notifications allowed.
+     * A backup is mostly restored on a new phone, where the permission was never asked: without
+     * asking, the alerts look enabled and never ring.
+     */
+    val needsNotificationPermission: Boolean
+        get() = settings.notifyFavoriteLineAlerts || stopArrivalAlertRules.any { it.enabled }
 }
 
 /**

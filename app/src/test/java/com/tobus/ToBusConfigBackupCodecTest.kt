@@ -509,4 +509,40 @@ class ToBusConfigBackupCodecTest {
         val parsedLegacy = ToBusConfigBackupCodec.parseFromJson(legacyJsonWithoutField, nowMillis = nowMillis).getOrThrow()
         assertTrue(parsedLegacy.settings.hasCompletedOnboarding)
     }
+
+    /** Restored on a new phone, an enabled alert never rings unless the app asks for notifications. */
+    @Test
+    fun onlyBackupsWithSomethingToNotifyNeedThePermission() {
+        val nowMillis = 1_760_000_000_000L
+        val rule = StopArrivalAlertRule(
+            id = "r1",
+            enabled = true,
+            lineCode = "9",
+            stopId = "1041",
+            stopCode = "1949",
+            stopName = "D'AZEGLIO",
+            directionId = 0,
+            terminusName = null,
+            lat = 45.05958,
+            lon = 7.68749,
+            daysOfWeek = setOf(1, 2, 3),
+            defaultWindow = TimeWindow(480, 540),
+        )
+
+        fun needs(notifyLines: Boolean, rules: List<StopArrivalAlertRule>): Boolean {
+            val json = ToBusConfigBackupCodec.encodeToJson(
+                settings = UserWidgetSettings(selectedLine = "4", notifyFavoriteLineAlerts = notifyLines),
+                favoriteStops = emptyList(),
+                favoriteLines = listOf("4"),
+                stopArrivalAlertRules = rules,
+                nowMillis = nowMillis,
+            )
+            return ToBusConfigBackupCodec.parseFromJson(json, nowMillis).getOrThrow().needsNotificationPermission
+        }
+
+        assertTrue(needs(notifyLines = false, rules = listOf(rule)))
+        assertTrue(needs(notifyLines = true, rules = emptyList()))
+        assertFalse(needs(notifyLines = false, rules = listOf(rule.copy(enabled = false))))
+        assertFalse(needs(notifyLines = false, rules = emptyList()))
+    }
 }

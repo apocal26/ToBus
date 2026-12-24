@@ -675,8 +675,9 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     fun inspectConfigurationBackupUri(uri: Uri, onParsed: (ToBusConfigBackup) -> Unit) =
         inspectConfigurationBackupUriImpl(uri, onParsed)
 
-    fun applyImportedConfigurationBackup(backup: ToBusConfigBackup) =
-        applyImportedConfigurationBackupImpl(backup)
+    /** [onApplied] runs on the main thread once the backup is saved, and only if it was. */
+    fun applyImportedConfigurationBackup(backup: ToBusConfigBackup, onApplied: () -> Unit = {}) =
+        applyImportedConfigurationBackupImpl(backup, onApplied)
 
     fun setPreviewSize(size: WidgetPreviewSize) = widgetCoordinator.setPreviewSize(size)
 
