@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.io.IOException
 import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicInteger
@@ -30,6 +31,7 @@ internal object GttStopArrivalsParser {
     private const val TAG = "GttStopArrivalsParser"
     const val STOP_ARRIVAL_HORIZON_SEC = 50L * 60L
     private const val MATO_STOP_DOWN_COOLDOWN_MS = 3L * 60L * 1000L
+    private const val MATO_STOP_UNREACHABLE_COOLDOWN_MS = 15L * 1000L
 
     private val preferredMatoEndpointIdx = AtomicInteger(0)
     private val preferredMatoPrefixIdx = AtomicInteger(0)
@@ -126,6 +128,7 @@ internal object GttStopArrivalsParser {
         val prefEp = preferredMatoEndpointIdx.get().coerceIn(0, endpoints.lastIndex)
         val orderedEndpointIndices = listOf(prefEp) + endpoints.indices.filter { it != prefEp }
         var anyValidGraphQlResponse = false
+        var anyConnectionError = false
 
         for (epIdx in orderedEndpointIndices) {
             val endpoint = endpoints[epIdx]
@@ -273,13 +276,16 @@ internal object GttStopArrivalsParser {
                         throw e
                     } catch (e: Exception) {
                         endpointFailed = true
+                        if (e is IOException) anyConnectionError = true
                         Log.d(TAG, "MATO stop arrivals skip ($endpoint, $gtfsStopId): ${e.message}")
                     }
                 }
             }
         }
         if (!anyValidGraphQlResponse) {
-            matoStopDownUntilMillis.set(nowMillis + MATO_STOP_DOWN_COOLDOWN_MS)
+            // A connection error is usually the phone briefly offline, not MaTO being down.
+            val cooldownMs = if (anyConnectionError) MATO_STOP_UNREACHABLE_COOLDOWN_MS else MATO_STOP_DOWN_COOLDOWN_MS
+            matoStopDownUntilMillis.set(nowMillis + cooldownMs)
         }
         return emptyList()
     }

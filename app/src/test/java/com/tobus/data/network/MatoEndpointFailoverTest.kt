@@ -118,6 +118,17 @@ class MatoEndpointFailoverTest {
     }
 
     @Test
+    fun stopBoardRecoversSoonAfterAMomentWithoutNetwork() = runBlocking {
+        val lostAtMillis = capturedAtMillis + 60_000L
+        val offline = OkHttpClient.Builder().addInterceptor { throw IOException("offline") }.build()
+        assertTrue(arrivals(offline, lostAtMillis).isEmpty())
+
+        val online = client { host -> if (host.startsWith("plan.")) 200 to STOP_40 else 403 to "Forbidden" }
+
+        assertTrue(arrivals(online, lostAtMillis + 25_000L).isNotEmpty())
+    }
+
+    @Test
     fun geometryDoesNotUseTheMultiOperatorEndpoint() {
         assertTrue(GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS.isNotEmpty())
         assertTrue(GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS.none { it.contains("//plan.") })
