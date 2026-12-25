@@ -179,11 +179,10 @@ fun LiquidGlassSwitch(
             Brush.verticalGradient(listOf(trackTopColor, trackBottomColor))
         }
         val rimBrush = remember(checked, rimBottomColor) {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = if (checked) 0.65f else 0.36f),
-                    rimBottomColor,
-                ),
+            glassRim(
+                lit = Color.White.copy(alpha = if (checked) 0.78f else 0.46f),
+                side = rimBottomColor,
+                thrown = Color.White.copy(alpha = if (checked) 0.34f else 0.20f),
             )
         }
         Box(
@@ -533,11 +532,10 @@ fun LiquidGlassCheckbox(
         )
     }
     val rimBrush = remember(isActive, rimBottomColor) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (isActive) 0.78f else 0.40f),
-                rimBottomColor,
-            ),
+        glassRim(
+            lit = Color.White.copy(alpha = if (isActive) 0.88f else 0.50f),
+            side = rimBottomColor,
+            thrown = Color.White.copy(alpha = if (isActive) 0.36f else 0.20f),
         )
     }
 

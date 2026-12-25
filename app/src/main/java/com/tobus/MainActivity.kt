@@ -97,6 +97,7 @@ import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.onboarding.ToBusOnboardingScreen
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
+import com.tobus.ui.glass.glassBackdropSource
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.DarkScrims
 import com.tobus.ui.glass.LightHapticKind
@@ -1108,7 +1109,7 @@ private fun ToBusApp(
                             fadeOut(tween(150)) +
                                 slideOutVertically(tween(190)) { it / 22 }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().glassBackdropSource(isPage = true),
                     ) {
                         Box(
                             modifier = Modifier

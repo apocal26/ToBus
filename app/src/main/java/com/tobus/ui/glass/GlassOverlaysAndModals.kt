@@ -109,18 +109,16 @@ private val ModalGlassSurfaceBrush = Brush.verticalGradient(
 )
 
 /**
- * Vertical specular border brush reminiscent of Apple Liquid Glass edge refraction.
+ * Rim of a neutral glass: brightest where the light hits it, on the top left (see [GlassLightBrush]).
  */
 fun liquidGlassRimBrush(
     topAlpha: Float = 0.44f,
     midAlpha: Float = 0.14f,
     bottomAlpha: Float = 0.24f,
-): Brush = Brush.verticalGradient(
-    colors = listOf(
-        Color.White.copy(alpha = topAlpha),
-        Color.White.copy(alpha = midAlpha),
-        Color.White.copy(alpha = bottomAlpha),
-    ),
+): Brush = glassRim(
+    lit = Color.White.copy(alpha = (topAlpha * 1.35f).coerceAtMost(1f)),
+    side = Color.White.copy(alpha = midAlpha),
+    thrown = Color.White.copy(alpha = (bottomAlpha * 1.45f).coerceAtMost(1f)),
 )
 
 /**
@@ -442,12 +440,10 @@ fun GlassModalDialog(
         }
 
         val borderBrush = remember(accentTint) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accentTint?.copy(alpha = 0.55f) ?: Color(0x52FFFFFF),
-                    Color(0x24FFFFFF),
-                    Color(0x14FFFFFF),
-                ),
+            glassRim(
+                lit = accentTint?.copy(alpha = 0.70f) ?: Color(0x80FFFFFF),
+                side = Color(0x24FFFFFF),
+                thrown = accentTint?.copy(alpha = 0.34f) ?: Color(0x3DFFFFFF),
             )
         }
         val accentWashBrush = remember(accentTint, isExpressive) {

@@ -114,6 +114,7 @@ import com.tobus.ui.components.HiddenDebugMenuDialog
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.ExpressiveSettingsHeroHeader
 import com.tobus.ui.expressive.ExpressiveSettingsSectionHeader
+import com.tobus.ui.glass.glassRim
 import com.tobus.ui.glass.GlassBand
 import com.tobus.ui.glass.HeroEntranceText
 import com.tobus.ui.glass.LightHapticKind
@@ -1239,12 +1240,10 @@ private fun PinWidgetActionButton(
             )
         }
         val specularRimBrush = remember(accent, pressed) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accent.copy(alpha = if (pressed) 0.86f else 0.68f),
-                    Color.White.copy(alpha = if (pressed) 0.28f else 0.18f),
-                    accent.copy(alpha = if (pressed) 0.50f else 0.34f),
-                ),
+            glassRim(
+                lit = accent.copy(alpha = if (pressed) 0.95f else 0.80f),
+                side = Color.White.copy(alpha = if (pressed) 0.28f else 0.18f),
+                thrown = accent.copy(alpha = if (pressed) 0.58f else 0.44f),
             )
         }
         Modifier
