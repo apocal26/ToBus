@@ -211,7 +211,7 @@ internal fun TimetableServiceNotice(
                     text = worst.headerText.trim(),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = TextPrimary,
-                    maxLines = if (isOpen) 4 else if (isShortWindow) 1 else 2,
+                    maxLines = if (isOpen) Int.MAX_VALUE else if (isShortWindow) 2 else 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (showsFirstWords && !isOpen && worst.descriptionText.isNotBlank()) {
