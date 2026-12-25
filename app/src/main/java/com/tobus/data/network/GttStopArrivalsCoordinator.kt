@@ -49,7 +49,14 @@ internal class GttStopArrivalsCoordinator(
         val activePatterns: List<RoutePattern>,
         val otherLinePatterns: Map<String, List<RoutePattern>>,
         val extraSingleLineVehicles: List<BusVehicle>,
+        val placement: StopPlacement,
     )
+
+    /**
+     * Where the stop stands on the selected line. [runsDirection] is set only when the drawn path does not tell it;
+     * without [isProven] no vehicle may be attributed to the stop.
+     */
+    private data class StopPlacement(val runsDirection: Int?, val isProven: Boolean)
 
     private val singleLineLiveCache = ConcurrentHashMap<String, CachedSingleLineVehicles>()
     private val stopArrivalsCache = ConcurrentHashMap<String, CachedStopArrivals>()
@@ -122,6 +129,7 @@ internal class GttStopArrivalsCoordinator(
             .ifEmpty { cached.activePatterns }
         return reconcileAndFinalize(
             stop = stop,
+            placement = cached.placement,
             normPref = normPref,
             liveVehicles = liveVehicles,
             allLivePool = allLivePool,
@@ -154,6 +162,7 @@ internal class GttStopArrivalsCoordinator(
                     .ifEmpty { cached.activePatterns }
                 return@withContext reconcileAndFinalize(
                     stop = stop,
+            placement = cached.placement,
                     normPref = normPref,
                     liveVehicles = liveVehicles,
                     allLivePool = allLivePool,
@@ -400,8 +409,11 @@ internal class GttStopArrivalsCoordinator(
             }
         }
 
+        // matoArrivals too: only MaTO gives trip ids, and dedupedPre drops its rows where the palina answers
+        val placement = placeStopOnLine(stop, normPref, matoArrivals + dedupedPre, resolvedActivePatterns)
         val finalArrivals = reconcileAndFinalize(
             stop = stop,
+            placement = placement,
             normPref = normPref,
             liveVehicles = liveVehicles,
             allLivePool = allLivePool,
@@ -419,7 +431,12 @@ internal class GttStopArrivalsCoordinator(
         ToBusDiagnosticsLog.record(
             category = DiagCategory.STOP,
             message = "Fermata #${stop.displayCode} (${stop.name.take(24)})",
-            detail = "out=${finalArrivals.size} (RT=$rtCount GPS=$linkedGps) · Palina=${palinaArrivals.size} MaTO=${matoArrivals.size} extraBus=${extraSingleLineVehicles.size} pat=${otherLinePatterns.size}/${otherLineCodes.size}",
+            detail = "out=${finalArrivals.size} (RT=$rtCount GPS=$linkedGps) · Palina=${palinaArrivals.size} MaTO=${matoArrivals.size} extraBus=${extraSingleLineVehicles.size} pat=${otherLinePatterns.size}/${otherLineCodes.size}" +
+                when {
+                    placement.runsDirection != null -> " · verso ${placement.runsDirection} dalle corse"
+                    !placement.isProven -> " · verso ignoto"
+                    else -> ""
+                },
             severity = if (finalArrivals.isNotEmpty()) DiagSeverity.OK else DiagSeverity.INFO,
         )
         if (dedupedPre.isNotEmpty() && !patternsTimedOut) {
@@ -429,6 +446,7 @@ internal class GttStopArrivalsCoordinator(
                 activePatterns = resolvedActivePatterns,
                 otherLinePatterns = otherLinePatterns,
                 extraSingleLineVehicles = extraSingleLineVehicles,
+                placement = placement,
             )
             if (stopArrivalsCache.size > 40) {
                 val cutoff = nowMillis - STOP_ARRIVALS_RECONCILE_CACHE_TTL_MS * 2L
@@ -460,8 +478,29 @@ internal class GttStopArrivalsCoordinator(
         return byCanon.values.toList()
     }
 
+    /** Reads the runs only for a stop missing from the drawn path of [line]: it costs a scan of trips.txt, then cached. */
+    private suspend fun placeStopOnLine(
+        stop: TransitStop,
+        line: String,
+        arrivals: List<StopArrival>,
+        patterns: List<RoutePattern>,
+    ): StopPlacement {
+        if (patterns.distinctBy { it.directionId }.size < 2 ||
+            GttStopArrivalsMatching.resolveStopDirectionOnLinePatterns(stop, patterns) != null
+        ) {
+            return StopPlacement(runsDirection = null, isProven = true)
+        }
+        val direction = GttStopArrivalsMatching.directionOfRunsAtStop(
+            line = line,
+            arrivals = arrivals,
+            tripDirections = staticRouteStore.getTripDirectionsForLineIfZipReady(line),
+        )
+        return StopPlacement(runsDirection = direction, isProven = direction != null)
+    }
+
     private fun reconcileAndFinalize(
         stop: TransitStop,
+        placement: StopPlacement,
         normPref: String,
         liveVehicles: List<BusVehicle>,
         allLivePool: List<BusVehicle>,
@@ -528,7 +567,8 @@ internal class GttStopArrivalsCoordinator(
         }
 
         val reconciled = GttStopArrivalsReconciler.reconcileLiveVehiclesWithArrivals(
-            stop = stop,
+            stop = stop.copy(directionId = placement.runsDirection ?: stop.directionId),
+            isStopDirectionProven = placement.isProven,
             preferredLine = normPref,
             liveVehicles = enrichedPrefVehicles,
             allLivePool = enrichedAllLivePool,

@@ -114,6 +114,10 @@ internal object GttStopArrivalsReconciler {
      *
      * [isLineTracked] tells whether GTT publishes positions for a line; without that knowledge every line is
      * treated as tracked, so a run with no vehicle around is dropped.
+     *
+     * [isStopDirectionProven] is false when neither the drawn path nor the runs of the day place [stop] on
+     * [preferredLine]: usually the line does not call there today and only drives past, so none of its vehicles is an
+     * arrival (179 stop-line pairs on 25/12/2026 could show one as live). The rows of the board stay.
      */
     fun reconcileLiveVehiclesWithArrivals(
         stop: TransitStop,
@@ -125,6 +129,7 @@ internal object GttStopArrivalsReconciler {
         nowMillis: Long,
         otherLinePatterns: Map<String, List<RoutePattern>> = emptyMap(),
         isLineTracked: (String) -> Boolean = { true },
+        isStopDirectionProven: Boolean = true,
     ): List<StopArrival> {
         val nowSec = nowMillis / 1000L
         val normPref = preferredLine.trim().uppercase()
@@ -156,14 +161,16 @@ internal object GttStopArrivalsReconciler {
         unifiedById.values.removeAll { nowMillis - it.fetchedAtMillis > POSITIONS_MAX_AGE_MS }
         val unifiedPool = unifiedById.values.toList()
 
-        val resolvedPrefDir = resolveStopDirectionOnLinePatterns(
+        val provenPrefDir = resolveStopDirectionOnLinePatterns(
             stop = stop,
             linePatterns = routePatterns,
             arrivalHeadsigns = headsignsByLine[normPref].orEmpty(),
-        ) ?: stop.directionId
+        ) ?: stop.directionId.takeIf { isStopDirectionProven }
+        val resolvedPrefDir = provenPrefDir ?: stop.directionId
         val stopForPref = stop.copy(directionId = resolvedPrefDir)
 
-        val dirPattern = routePatterns
+        // No proven direction, no path: its terminus and its distance from the origin would judge the arrivals below
+        val dirPattern = routePatterns.takeIf { provenPrefDir != null }.orEmpty()
             .filter { it.directionId == resolvedPrefDir && it.points.size >= 2 }
             .firstOrNull { pat ->
                 pat.stops.any {
@@ -171,7 +178,7 @@ internal object GttStopArrivalsReconciler {
                         it.stopCode.equals(stop.stopCode, ignoreCase = true)
                 }
             }
-            ?: routePatterns.firstOrNull { it.directionId == resolvedPrefDir && it.points.size >= 2 }
+            ?: routePatterns.firstOrNull { it.directionId == provenPrefDir && it.points.size >= 2 }
         val dirTerminus = dirPattern?.terminusName()
         val stopAlongMeters = dirPattern?.let { pat ->
             RoutePassMatcher.projectStop(stop, pat)
@@ -193,7 +200,7 @@ internal object GttStopArrivalsReconciler {
             nowMillis = nowMillis,
         )
         val approachByVehicleId = LinkedHashMap<String, GttFleetAnalyzer.BusStopApproach>()
-        for (bus in prefLineVehicles) {
+        for (bus in if (provenPrefDir != null) prefLineVehicles else emptyList()) {
             val approach = GttFleetAnalyzer.estimateBusApproachToStop(
                 bus = bus,
                 stop = stopForPref,
