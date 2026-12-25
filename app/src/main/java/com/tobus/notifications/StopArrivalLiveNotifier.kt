@@ -277,7 +277,8 @@ object StopArrivalLiveNotifier {
         val hasPhysicalVehicleLabel = trackState.vehicleLabel.isNotBlank() &&
             !trackState.vehicleLabel.startsWith(ArrivalScheduleCalculator.PRE_DEPARTURE_SYNTHETIC_VEHICLE_PREFIX) &&
             trackState.vehicleLabel != ArrivalScheduleCalculator.PRE_DEPARTURE_DISPLAY_LABEL
-        val contentText = if (isPreDeparture) {
+        val stopNotice = StopNoticeStore.saved(context, rule.stopCode, nowMillis)?.notificationPrefix.orEmpty()
+        val contentText = stopNotice + if (isPreDeparture) {
             val busTag = if (hasPhysicalVehicleLabel) " · #${trackState.vehicleLabel}" else ""
             val phaseText = if (isOverdueAtCapolinea) {
                 tr("In partenza dal capolinea", "Departing from terminus")
@@ -384,7 +385,8 @@ object StopArrivalLiveNotifier {
         val isTramLine = isTurinTramLine(rule.lineCode)
         val stopLabel = shortTurinPlaceName(rule.stopName).ifBlank { rule.stopName.trim() }
         val title = tr("Linea ${lineDisplayName(rule.lineCode)} in arrivo · $stopLabel", "Line ${lineDisplayName(rule.lineCode)} arriving · $stopLabel")
-        val contentText = when {
+        val stopNotice = StopNoticeStore.saved(context, rule.stopCode, System.currentTimeMillis())?.notificationPrefix.orEmpty()
+        val contentText = stopNotice + when {
             rule.isOneShot -> if (isTramLine) {
                 tr(
                     "Tram #$vehicleLabel in arrivo · Avviso rapido concluso",

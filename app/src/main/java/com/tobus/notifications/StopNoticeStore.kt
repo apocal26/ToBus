@@ -1,7 +1,6 @@
-package com.tobus.widget
+package com.tobus.notifications
 
 import android.content.Context
-import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.tr
 import com.tobus.data.network.GttRealtimeRepository
@@ -11,13 +10,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
- * What the stop widget says of a stop GTT has suspended or moved, in the one word it has room for.
+ * What the stop widget and the arrival notifications say of a stop GTT has suspended or moved: there is room for a word or two.
  *
  * On 25/12/2026 stop 1276 was suspended and moved to another block, yet GTT's own board still gave line 46 live at 17:14: the
- * widget showed it as at any other stop. The arrivals stay, as in the app's card (GTT may be late in closing a notice), but the
- * user is told, and a tap opens the card with the whole text.
+ * widget showed it as at any other stop, and so would have an arrival alert. The arrivals stay, as in the app's card (GTT may be
+ * late in closing a notice), but the user is told, and a tap opens the card with the whole text.
  */
-internal enum class StopWidgetNotice {
+internal enum class StopNoticeKind {
     SUSPENDED,
     MOVED,
 
@@ -32,14 +31,12 @@ internal enum class StopWidgetNotice {
             OTHER -> tr("avviso GTT", "GTT notice")
         }
 
-    val emptyMessage: String
+    /** Opens the text of an arrival notification: its end gets cut when the notification is closed. */
+    val notificationPrefix: String
         get() = when (this) {
-            SUSPENDED -> tr("Fermata sospesa secondo GTT. Tocca per i dettagli.", "GTT says this stop is suspended. Tap for details.")
-            MOVED -> tr("Fermata spostata secondo GTT. Tocca per sapere dove.", "GTT says this stop has moved. Tap to see where.")
-            OTHER -> tr(
-                "Nessun passaggio imminente. C'è un avviso GTT su questa fermata: tocca per leggerlo.",
-                "No upcoming departures. GTT has a notice about this stop: tap to read it.",
-            )
+            SUSPENDED -> tr("⚠\uFE0E Fermata sospesa · ", "⚠\uFE0E Stop suspended · ")
+            MOVED -> tr("⚠\uFE0E Fermata spostata · ", "⚠\uFE0E Stop moved · ")
+            OTHER -> tr("⚠\uFE0E Avviso GTT sulla fermata · ", "⚠\uFE0E GTT stop notice · ")
         }
 
     companion object {
@@ -48,7 +45,7 @@ internal enum class StopWidgetNotice {
         private val SUSPENDED_REGEX = Regex("\\b(?:sospes|soppress)[ae]\\b")
 
         /** [notices] are those of one stop, already in force: see [stopNotices]. Null when there are none. */
-        fun of(notices: List<ServiceAlertInfo>): StopWidgetNotice? = notices.map { notice ->
+        fun of(notices: List<ServiceAlertInfo>): StopNoticeKind? = notices.map { notice ->
             val text = "${notice.headerText} ${notice.descriptionText}".lowercase()
             when {
                 SOME_DAYS_REGEX.containsMatchIn(text) -> OTHER
@@ -61,17 +58,9 @@ internal enum class StopWidgetNotice {
     }
 }
 
-/** Second line of the widget. In the narrow one the notice takes all the room: the time after it was cut to "·…". */
-internal fun stopWidgetSubtitle(stopCode: String, lines: String, time: String, notice: StopWidgetNotice?, isNarrow: Boolean): String = when {
-    notice != null && isNarrow -> "⚠\uFE0E ${notice.word}"
-    notice != null -> "#$stopCode · ⚠\uFE0E ${notice.word} · $time"
-    isNarrow -> "#$stopCode · $time"
-    else -> "#$stopCode · $lines · $time"
-}
-
-/** The notices of the favourite stops, saved because most refreshes find the process just started, or no network. */
-internal object StopWidgetNotices {
-    private const val PREFS_NAME = "tobus_stop_widget_notices_v1"
+/** The notices of the stops followed by a widget or an alert, saved because most refreshes find the process just started. */
+internal object StopNoticeStore {
+    private const val PREFS_NAME = "tobus_stop_notices_v1"
     private const val KEY_READ_AT = "read_at"
     private const val KEY_NOTICES = "notices"
 
@@ -83,39 +72,49 @@ internal object StopWidgetNotices {
 
     private const val READ_TIMEOUT_MILLIS = 4_000L
 
+    /** An alert refreshes every few seconds: with GTT's server down it must not try each time. */
+    private const val TRY_AGAIN_AFTER_MILLIS = 5 * 60_000L
+
+    @Volatile
+    private var lastTryMillis = 0L
+
     /** Reads GTT's notices when the saved ones are old. After a failure those stay. */
-    suspend fun refreshIfOld(context: Context, favorites: List<FavoriteStop>) {
+    suspend fun refreshIfOld(context: Context, stopNumbers: Collection<String>) {
         val now = System.currentTimeMillis()
         val saved = prefs(context)
         val isRecent = now - saved.getLong(KEY_READ_AT, 0L) in 0 until READ_AGAIN_AFTER_MILLIS
-        // A stop made favourite after the last reading has not been looked up yet
-        if (isRecent && favorites.all { knownStops(context).has(it.displayCode) }) return
+        // A stop chosen after the last reading has not been looked up yet
+        val known = knownStops(context)
+        if (isRecent && stopNumbers.all { known.has(it) }) return
         val repo = GttRealtimeRepository.getInstance(context)
         val inMemory = repo.lastKnownAlertsOrNull()?.takeIf { now - repo.lastAlertsFetchMillis in 0 until READ_AGAIN_AFTER_MILLIS }
+        if (inMemory == null && now - lastTryMillis in 0 until TRY_AGAIN_AFTER_MILLIS) return
+        lastTryMillis = now
         val alerts = inMemory ?: withTimeoutOrNull(READ_TIMEOUT_MILLIS) {
             runSuspendCatching { repo.fetchServiceAlertsNow() }.getOrNull()
         } ?: return
-        save(context, favorites, alerts, repo.longRunningAlertsFlow.value, now)
+        save(context, stopNumbers, alerts, repo.longRunningAlertsFlow.value, now)
     }
 
     fun save(
         context: Context,
-        favorites: List<FavoriteStop>,
+        stopNumbers: Collection<String>,
         alerts: List<ServiceAlertInfo>,
         older: List<ServiceAlertInfo>,
         nowMillis: Long,
     ) {
         val notices = JSONObject()
-        for (stop in favorites) {
-            notices.put(stop.displayCode, StopWidgetNotice.of(stopNotices(alerts, older, stop.displayCode, nowMillis))?.name.orEmpty())
+        // Widgets and alerts follow different stops: those of the other stay, brought up to date too
+        for (number in knownStops(context).keys().asSequence().toSet() + stopNumbers) {
+            notices.put(number, StopNoticeKind.of(stopNotices(alerts, older, number, nowMillis))?.name.orEmpty())
         }
         prefs(context).edit().putLong(KEY_READ_AT, nowMillis).putString(KEY_NOTICES, notices.toString()).apply()
     }
 
-    fun saved(context: Context, stopCode: String, nowMillis: Long): StopWidgetNotice? {
+    fun saved(context: Context, stopNumber: String, nowMillis: Long): StopNoticeKind? {
         if (nowMillis - prefs(context).getLong(KEY_READ_AT, 0L) !in 0 until FORGET_AFTER_MILLIS) return null
-        val name = knownStops(context).optString(stopCode)
-        return StopWidgetNotice.entries.firstOrNull { it.name == name }
+        val name = knownStops(context).optString(stopNumber)
+        return StopNoticeKind.entries.firstOrNull { it.name == name }
     }
 
     private fun knownStops(context: Context): JSONObject =
