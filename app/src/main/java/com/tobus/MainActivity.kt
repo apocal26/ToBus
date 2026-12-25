@@ -71,14 +71,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,6 +98,7 @@ import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.AmbientGlowBackground
 import com.tobus.ui.glass.DarkScrims
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.hiddenFromTalkBack
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.performLightHaptic
@@ -1050,6 +1047,8 @@ private fun ToBusApp(
                 )
             }
 
+            // Screens drawn over the tabs. Toasts are left out on purpose: TalkBack must still read them.
+            val isCoveredByScreen = showArrivalAlertsScreen || showOnboarding
             Box(modifier = Modifier.fillMaxSize()) {
                 if (isLowRamDevice) {
                     // Low-RAM path: unmount MapScreen when switching to Settings to minimize memory footprint
@@ -1072,6 +1071,7 @@ private fun ToBusApp(
                                     )
                             }
                         },
+                        modifier = Modifier.hiddenFromTalkBack(isCoveredByScreen),
                         label = "app_tab_transition",
                     ) { destination ->
                         when (destination) {
@@ -1083,16 +1083,11 @@ private fun ToBusApp(
                     // Standard/high-RAM path: keep MapView mounted (pausing GL cleanly via isForegroundActive)
                     // so returning from Settings to Map is instant with zero style/sprite reload.
                     val isSettingsOverlayVisible = currentTab == AppDestination.WIDGET
-                    @OptIn(ExperimentalComposeUiApi::class)
-                    val mapContainerModifier = if (isSettingsOverlayVisible || showOnboarding) {
-                        Modifier
+                    Box(
+                        modifier = Modifier
                             .fillMaxSize()
-                            .focusProperties { canFocus = false }
-                            .clearAndSetSemantics { invisibleToUser() }
-                    } else {
-                        Modifier.fillMaxSize()
-                    }
-                    Box(modifier = mapContainerModifier) {
+                            .hiddenFromTalkBack(isSettingsOverlayVisible || isCoveredByScreen),
+                    ) {
                         renderMapScreen(isForegroundActive && !isSettingsOverlayVisible && !showLinePicker && !showOnboarding)
                     }
 
@@ -1116,6 +1111,7 @@ private fun ToBusApp(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .hiddenFromTalkBack(isCoveredByScreen)
                                 .background(GlassRootBlack),
                         ) {
                             // Sibling touch-blocker behind Settings so stray touches never pass through
@@ -1144,7 +1140,9 @@ private fun ToBusApp(
                         selected = currentTab,
                         onSelect = { currentTab = it },
                         isLightMapVisible = isLightMapVisible,
-                        modifier = Modifier.align(Alignment.CenterStart),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .hiddenFromTalkBack(isCoveredByScreen),
                     )
                 } else {
                     // Unified Dynamic Island Morphing Pill <-> Map Pop-up Dock on Smartphone
@@ -1172,6 +1170,7 @@ private fun ToBusApp(
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .hiddenFromTalkBack(isCoveredByScreen)
                             .navigationBarsPadding()
                             .padding(bottom = 14.dp),
                     )
