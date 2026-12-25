@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -145,6 +146,33 @@ import com.tobus.widget.FavoriteAlertsWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
 import java.util.Date
 
+internal const val MAX_SAVED_BACKUP_JSON_BYTES = 100 * 1024
+
+// Android caps saved instance state; drop oversized JSON rather than risking TransactionTooLargeException.
+internal val PendingImportBackupSaver = Saver<ToBusConfigBackup?, String>(
+    save = { backup ->
+        backup?.let {
+            runCatching {
+                ToBusConfigBackupCodec.encodeToJson(
+                    settings = it.settings,
+                    favoriteStops = it.favoriteStops,
+                    favoriteLines = it.favoriteLines,
+                    stopArrivalAlertRules = it.stopArrivalAlertRules,
+                    nowMillis = it.exportedAtMillis,
+                    appVersion = it.appVersion,
+                )
+            }.getOrNull()?.takeIf { json ->
+                json.toByteArray(Charsets.UTF_8).size <= MAX_SAVED_BACKUP_JSON_BYTES
+            }
+        }
+    },
+    restore = { savedJson ->
+        runCatching {
+            ToBusConfigBackupCodec.parseFromJson(savedJson).getOrNull()
+        }.getOrNull()
+    },
+)
+
 @Composable
 fun WidgetStudioScreen(
     uiState: ToBusUiState,
@@ -197,7 +225,9 @@ fun WidgetStudioScreen(
     var showCreditsDialog by rememberSaveable { mutableStateOf(false) }
     var showPassEasterEgg by rememberSaveable { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
-    var pendingImportBackup by remember { mutableStateOf<ToBusConfigBackup?>(null) }
+    var pendingImportBackup by rememberSaveable(stateSaver = PendingImportBackupSaver) {
+        mutableStateOf<ToBusConfigBackup?>(null)
+    }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),

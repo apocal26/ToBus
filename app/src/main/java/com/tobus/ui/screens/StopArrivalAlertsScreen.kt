@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -148,7 +149,16 @@ fun StopArrivalAlertsScreen(
     var editingRule by rememberSaveable(stateSaver = ruleSaver) { mutableStateOf<StopArrivalAlertRule?>(null) }
     var lastEditedRule by rememberSaveable(stateSaver = ruleSaver) { mutableStateOf<StopArrivalAlertRule?>(null) }
     var isCreatingNew by rememberSaveable { mutableStateOf(false) }
-    var pendingDeleteRule by remember { mutableStateOf<StopArrivalAlertRule?>(null) }
+    // Keep only the rule id across rotation so deleting can never target a stale snapshot.
+    var pendingDeleteRuleId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingDeleteRule = remember(pendingDeleteRuleId, rules) {
+        pendingDeleteRuleId?.let { id -> rules.firstOrNull { it.id == id } }
+    }
+    LaunchedEffect(pendingDeleteRuleId, pendingDeleteRule) {
+        if (pendingDeleteRuleId != null && pendingDeleteRule == null) {
+            pendingDeleteRuleId = null
+        }
+    }
     var canPostPromoted by remember {
         mutableStateOf(StopArrivalLiveNotifier.canPostPromotedLiveUpdates(context))
     }
@@ -178,7 +188,7 @@ fun StopArrivalAlertsScreen(
     val isEditorVisible = isCreatingNew || editingRule != null
     BackHandler {
         when {
-            pendingDeleteRule != null -> pendingDeleteRule = null
+            pendingDeleteRule != null -> pendingDeleteRuleId = null
             isEditorVisible -> {
                 isCreatingNew = false
                 editingRule = null
@@ -361,7 +371,7 @@ fun StopArrivalAlertsScreen(
                                 }
                             },
                             onStopLive = { onStopLiveTracking(rule.id) },
-                            onDelete = { pendingDeleteRule = rule },
+                            onDelete = { pendingDeleteRuleId = rule.id },
                         )
                     }
 
@@ -427,10 +437,10 @@ fun StopArrivalAlertsScreen(
                 rule = ruleToDelete,
                 onConfirmDelete = {
                     val id = ruleToDelete.id
-                    pendingDeleteRule = null
+                    pendingDeleteRuleId = null
                     onDeleteRule(id)
                 },
-                onDismiss = { pendingDeleteRule = null },
+                onDismiss = { pendingDeleteRuleId = null },
             )
         }
     }

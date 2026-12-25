@@ -48,6 +48,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -528,7 +529,7 @@ internal fun StopHubAccordionCard(
     val primaryAccent = styleCache.primaryAccent
     val secondaryAccent = styleCache.secondaryAccent
     val accentTint = if (hub.hasActiveLine) primaryAccent else secondaryAccent
-    var showAllPoles by remember(hub.groupKey, hub.poles.size) { mutableStateOf(false) }
+    var showAllPoles by rememberSaveable(hub.groupKey, hub.poles.size) { mutableStateOf(false) }
     var selectedHubLine by remember(hub.groupKey) { mutableStateOf<String?>(null) }
     var hasToggled by remember(hub.groupKey) { mutableStateOf(false) }
 

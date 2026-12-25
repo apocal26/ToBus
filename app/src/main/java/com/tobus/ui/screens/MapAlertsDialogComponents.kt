@@ -65,6 +65,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -781,7 +782,7 @@ internal fun AlertItemCard(
         ?: remember(alert, nowSec, isItalian) { alert.validityLabel(nowSec) }
     val activeNow = remember(alert, nowSec) { alert.isActiveNow(nowSec) }
     var hasTextOverflow by remember(alert.id, alert.headerText, alert.descriptionText) { mutableStateOf(false) }
-    var isExpanded by remember(alert.id, alert.headerText) { mutableStateOf(false) }
+    var isExpanded by rememberSaveable(alert.id, alert.headerText) { mutableStateOf(false) }
     val canExpand = isExpanded || hasTextOverflow
 
     val sortedLines = remember(alert.affectedLines, selectedLine, favoriteSet) {
