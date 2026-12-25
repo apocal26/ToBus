@@ -64,3 +64,17 @@
   - Non visti su schermo (coperti solo dai test geometrici): `BusMapWidgetSquareProvider` nativo posizionato sul launcher a 110×110 / 160×160 dp, linee 15 / 13 / 16 / M1 su widget reale, e dispositivo fisico.
   - Alla chiusura, emulatore riportato in Liquid Glass + Night mode `yes` e spento correttamente.
 - **Follow-up suggerito al revisore:** se si vuole un pulsante aggiorna visivamente più compatto (< 36 dp) con area toccabile ≥ 48 dp, aggiornare insieme `widget_bus_map_square.xml`, `widget/BusMapWidgetUpdater.kt` (bind del click su un contenitore `48×48dp`), `widget/WidgetExpressiveTheme.kt` (sfondo applicato al layer visibile interno) e `WidgetExpressiveStyleTest.kt`.
+
+## Compito 4 — Bozza delle note di rilascio 1.2.0
+
+- **Commit:** `abd9daa` (`docs: draft 1.2.0 release notes`)
+- **File creato:** `docs/NOTE_RILASCIO_1.2.0.md` (nessuna release e nessun tag creati).
+- **Fonte letta:** `git log --no-merges --reverse origin/main..HEAD` (214 commit non-merge, inclusi i corpi dei commit, salvati temporaneamente in `/tmp/compito4_gitlog.txt` e mai tracciati).
+- **Struttura e controlli automatici eseguiti:**
+  - Apertura di 3 righe orientata al passeggero, 4 sezioni (*Dati più affidabili*, *Avvisi e notifiche*, *Aspetto e animazioni*, *Widget*) da 6 punti ciascuna.
+  - Commenti HTML con i riferimenti ai commit accanto a ogni punto: **173 citazioni (172 hash unici)**, tutti verificati presenti in `origin/main..HEAD` (0 mancanti).
+  - Nessun nome di classe, protocollo, backend interno o indirizzo di server; nessuna percentuale o promessa generica; nessun riferimento al disegno del percorso delle deviazioni sulla mappa.
+  - Presenti le righe su continuità dalla 1.1.0 (`<!-- ab78ccd -->`) e licenza **GPL-3.0** dalla 1.2.0 con versioni fino alla 1.1.0 in MIT (`<!-- 69438fb -->`).
+- **Nota sul controllo automatico:** la prima scansione per sottostringhe ha segnalato `mato`, che corrispondeva soltanto alla parola italiana `"stimato"` (con verifica su confine di parola `\bmato\b`: 0 occorrenze). L'hash `f115c88` è citato intenzionalmente sia in *Aspetto e animazioni* (foto aeree 2024 della Regione Piemonte) sia in *Widget* (mappe vettoriali libere).
+- **Non verificato / limiti:** bozza redazionale da rileggere con l'altro agente prima della pubblicazione della release; nessuna modifica al codice dell'app.
+- **Dubbi / difetti notati ma non toccati:** nessuno.
