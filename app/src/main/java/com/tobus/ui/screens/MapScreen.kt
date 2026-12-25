@@ -698,6 +698,7 @@ fun MapScreen(
                 WideInspectorCardSlot(
                     wideInspectorTarget = wideInspectorTarget,
                     uiState = uiState,
+                    longRunningAlerts = longRunningAlerts,
                     isLightBasemap = isLightBasemap,
                     maxViewportHeight = maxViewportHeight,
                     isFollowingSelectedBus = isFollowingSelectedBus,

@@ -159,6 +159,7 @@ internal fun StopLineTimetableDialog(
     onDismiss: () -> Unit,
     colorByDirection: Boolean = true,
     serviceAlerts: List<ServiceAlertInfo> = emptyList(),
+    olderAlerts: List<ServiceAlertInfo> = emptyList(),
 ) {
     val view = LocalView.current
     val primaryAccent = ToBusThemeTokens.primaryAccent
@@ -192,6 +193,7 @@ internal fun StopLineTimetableDialog(
             onClosePanel = { animatedDismiss() },
             colorByDirection = colorByDirection,
             serviceAlerts = serviceAlerts,
+            olderAlerts = olderAlerts,
             isInlineWidePanel = false,
             dragDismissModifier = dragDismissModifier,
             modifier = Modifier.fillMaxSize(),
@@ -215,6 +217,7 @@ internal fun StopLineTimetableContent(
     onClosePanel: () -> Unit,
     colorByDirection: Boolean = true,
     serviceAlerts: List<ServiceAlertInfo> = emptyList(),
+    olderAlerts: List<ServiceAlertInfo> = emptyList(),
     isInlineWidePanel: Boolean = false,
     onBackToStop: (() -> Unit)? = null,
     dragDismissModifier: Modifier = Modifier,
@@ -589,11 +592,12 @@ internal fun StopLineTimetableContent(
         // 2. Day switcher, unless it is already in the header
         if (!isShortWindow) daySwitcher(Modifier.padding(horizontal = 18.dp))
 
-        val notices = remember(serviceAlerts, request.lineCode, selectedDay, nowMinuteBucket) {
-            timetableNotices(serviceAlerts, request.lineCode, selectedDay.offset, nowMillis)
+        val notices = remember(serviceAlerts, olderAlerts, request.lineCode, selectedDay, nowMinuteBucket) {
+            timetableNotices(serviceAlerts, request.lineCode, selectedDay.offset, nowMillis, olderAlerts)
         }
         TimetableServiceNotice(
             notices = notices,
+            nowSec = nowSec,
             isShortWindow = isShortWindow,
             modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = if (isShortWindow) 2.dp else 10.dp),
         )

@@ -67,7 +67,7 @@ class TimetableServiceNoticeTest {
 
     @Test
     fun aTapOpensTheTextInPlace() {
-        composeRule.setContent { ToBusTheme { TimetableServiceNotice(listOf(suspended), isShortWindow = false) } }
+        composeRule.setContent { ToBusTheme { TimetableServiceNotice(listOf(suspended), now, isShortWindow = false) } }
         composeRule.onNodeWithText("Il giorno 25 dicembre 2026.", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithTag("timetable_service_notice").performClick()
         composeRule.onNodeWithText("Il giorno 25 dicembre 2026.", useUnmergedTree = true).assertIsDisplayed()
@@ -93,5 +93,20 @@ class TimetableServiceNoticeTest {
         composeRule.onNodeWithTag("line_notice_mark_9").assertDoesNotExist()
         composeRule.onNodeWithTag("line_notice_mark_4154").performClick()
         assertEquals(listOf("4154"), opened)
+    }
+
+    /** Line 68 on 25/12/2026: a detour open since September comes after the fresh ones and says it may be over. */
+    @Test
+    fun anOldDetourComesLastAndSaysItMayBeOver() {
+        val old = notice(
+            "Linea 68 deviata in entrambe le direzioni.",
+            "Da mercoledi' 16 settembre 2026 dalle ore 10 e sino a nuove comunicazioni.", "68", now - 100 * 86_400L, null,
+        )
+        val fresh = notice("Linea 68 deviata", "Causa mercato.", "68", now - 3600, midnight)
+        val shown = timetableNotices(listOf(fresh), "68", 0, now * 1000, older = listOf(old, tomorrow))
+        assertEquals(listOf(fresh.headerText, old.headerText), shown.map { it.headerText })
+
+        composeRule.setContent { ToBusTheme { TimetableServiceNotice(listOf(old), now, isShortWindow = false) } }
+        composeRule.onNodeWithText("16/09/2026", substring = true, useUnmergedTree = true).assertIsDisplayed()
     }
 }
