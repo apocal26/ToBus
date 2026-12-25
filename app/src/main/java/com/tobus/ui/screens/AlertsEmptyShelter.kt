@@ -47,7 +47,6 @@ import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.glass.performResistanceCreakHaptic
 import com.tobus.ui.glass.performRubberSnapBackHaptic
 import com.tobus.ui.theme.ToBusThemeTokens
-import com.tobus.ui.theme.expressiveDirectionColors
 import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -77,14 +76,10 @@ private const val PULL_SOFTNESS = 60f
 @Composable
 internal fun AlertsEmptyShelter(modifier: Modifier = Modifier) {
     val isExpressive = ToBusThemeTokens.isExpressive
-    val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val isReducedMotion = LocalToBusReducedMotion.current
     val accent = ToBusThemeTokens.primaryAccent
     val signAccent = ToBusThemeTokens.secondaryAccent
     val cs = MaterialTheme.colorScheme
-    val amberInk = ToBusThemeTokens.amberInk
-    val orangeInk = ToBusThemeTokens.orangeInk
-    val redInk = ToBusThemeTokens.redInk
     val view = LocalView.current
     val scope = rememberCoroutineScope()
 
@@ -134,21 +129,7 @@ internal fun AlertsEmptyShelter(modifier: Modifier = Modifier) {
         if (!hasArrived && !isReducedMotion) trip[0] = scope.launch { arrive() }
     }
 
-    val palette = remember(isExpressive, isDarkSurface, accent, cs, amberInk, orangeInk, redInk) {
-        resolveIsoVehiclePalette(
-            isExpressive = isExpressive,
-            isDarkSurface = isDarkSurface,
-            badgeAccent = accent,
-            dirColors = if (isExpressive) expressiveDirectionColors(accent, cs.surfaceContainerLow, isDarkSurface) else null,
-            colorScheme = cs,
-            motionState = VehicleBadgeMotionState.MOVING,
-            showCrowdedAccent = false,
-            amberInk = amberInk,
-            orangeInk = orangeInk,
-            redInk = redInk,
-            isInDepot = false,
-        )
-    }
+    val palette = rememberMiniaturePalette(accent)
     val roadColor = if (isExpressive) cs.surfaceContainerHighest else Color.White.copy(alpha = 0.11f)
     val pavement = if (isExpressive) cs.outlineVariant else Color.White.copy(alpha = 0.20f)
     val signInk = if (isExpressive) cs.onSecondary else Color(0xFF10151F)
