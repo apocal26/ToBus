@@ -69,6 +69,8 @@ class AlertStopNamesTest {
 
         composeRule.onNodeWithTag("arrival_rule_edit_rule_1").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_chosen_stop").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("editor_stop_row_40").performScrollTo().assertTextContains("Carlo Felice")
         composeRule.onNodeWithTag("editor_stop_row_40").assertTextContains("#40")
         composeRule.onAllNodesWithText("Fermata 39", substring = true).fetchSemanticsNodes().let { assertEquals(0, it.size) }
