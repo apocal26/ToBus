@@ -98,6 +98,14 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
     private val inFlightStopTimetables =
         ConcurrentHashMap<String, CompletableDeferred<StopLineDayTimetable>>()
 
+    // The card of a stop with no runs asks again at every refresh: the file is read once a day per stop
+    private val stopDayCacheLock = Any()
+    private val stopDayCache = object : LinkedHashMap<String, GtfsStaticScheduleAndSearch.StopDaySchedule>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, GtfsStaticScheduleAndSearch.StopDaySchedule>?): Boolean {
+            return size > 6
+        }
+    }
+
     private val tripDirectionsCacheLock = Any()
     private val tripDirectionsCache = object : LinkedHashMap<String, Map<String, Int>>(20, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Int>>?): Boolean {
@@ -266,7 +274,11 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
             ensureGtfsZipReady() ?: return@withContext emptyList()
         }
         try {
-            extractScheduledArrivalsFromZip(zipFile, stop.stopId, preferredLine, nowMillis)
+            val key = "${zipFile.lastModified()}_${zipFile.length()}|${GtfsStaticScheduleAndSearch.stopDayKey(nowMillis)}|${stop.stopId.trim()}"
+            val schedule = synchronized(stopDayCacheLock) { stopDayCache[key] }
+                ?: GtfsStaticScheduleAndSearch.extractStopDaySchedule(zipFile, stop.stopId, nowMillis)
+                    .also { synchronized(stopDayCacheLock) { stopDayCache[key] = it } }
+            GtfsStaticScheduleAndSearch.upcomingArrivals(schedule, preferredLine, nowMillis)
         } catch (e: Exception) {
             Log.d(TAG, "Orari statici non disponibili per fermata ${stop.stopId}: ${e.message}")
             emptyList()
