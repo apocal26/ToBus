@@ -43,11 +43,15 @@ private const val BLUR_FLAGS = WindowManager.LayoutParams.FLAG_BLUR_BEHIND or Wi
 internal fun windowBlurRadius(amount: Float): Int =
     (amount.coerceIn(0f, 1f) * BLUR_STEPS).roundToInt() * WINDOW_BLUR_PX / BLUR_STEPS
 
-/** Smoke of a window whose background is blurred: lets the colours behind through, but keeps white text over 10:1 on a white map. */
+/**
+ * Smoke of a window whose background is blurred: lets the colours behind through, but keeps white text over 10:1 on a white map.
+ * About one start in fourteen (emulator, Android 16) the system says the blur is on and never draws it, and the app cannot know:
+ * the smoke must be dense enough to read on a sharp map too. The window's own blur (setBackgroundBlurRadius) draws nothing here.
+ */
 internal val BlurredWindowBrush = Brush.verticalGradient(
-    listOf(Color(0xB81A2131), Color(0xC4111622), Color(0xCC0B0F18)),
+    listOf(Color(0xD01A2131), Color(0xD8111622), Color(0xE00B0F18)),
 )
-internal val BlurredWindowBottom = Color(0xCC0B0F18)
+internal val BlurredWindowBottom = Color(0xE00B0F18)
 
 /**
  * Real glass for windows. A window cannot draw the one below it as [realGlass] does on the map, so the system blurs it (Android 12
