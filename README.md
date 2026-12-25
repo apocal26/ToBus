@@ -205,7 +205,7 @@ La posizione viene usata solo quando la chiedi tu, per centrare la mappa, trovar
 ### Fonti dati e attribuzioni
 
 - Dati dei trasporti e orari: **GTT S.p.A.** ([gtt.to.it](https://www.gtt.to.it), uso non commerciale), con endpoint pubblici di **5T / Muoversi a Torino (MaTO)** e [**BusOne Proxy**](https://busone.app) (uso non commerciale, fonte originale GTT). Nessuna affiliazione ufficiale.
-- Mappe: **© OpenStreetMap contributors** (licenza [ODbL](https://www.openstreetmap.org/copyright)), tile e font via [**OpenFreeMap**](https://openfreemap.org) e [**OpenMapTiles**](https://openmaptiles.org), immagini satellitari **Tiles © Esri**.
+- Mappe: **© OpenStreetMap contributors** (licenza [ODbL](https://www.openstreetmap.org/copyright)), tile e font via [**OpenFreeMap**](https://openfreemap.org) e [**OpenMapTiles**](https://openmaptiles.org), ortofoto **© Regione Piemonte, AGEA 2024** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.it)).
 - Librerie: **MapLibre Native Android** (BSD-2-Clause), **OkHttp**, **Kotlin**, **Coroutines** e **Jetpack Compose** (Apache-2.0), font **Outfit** e **Bricolage Grotesque** (SIL OFL 1.1).
 - Elenco completo degli endpoint: [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md).
 

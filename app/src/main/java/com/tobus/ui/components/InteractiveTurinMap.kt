@@ -1,5 +1,7 @@
 package com.tobus.ui.components
 
+import org.maplibre.android.geometry.LatLngBounds
+import com.tobus.map.ServiceArea
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.util.Log
@@ -533,6 +535,9 @@ fun InteractiveTurinMap(
             runCatching {
                 map.setMinZoomPreference(MIN_ML_ZOOM)
                 map.setMaxZoomPreference(MAX_ML_ZOOM)
+                map.setLatLngBoundsForCameraTarget(
+                    LatLngBounds.from(ServiceArea.NORTH, ServiceArea.EAST, ServiceArea.SOUTH, ServiceArea.WEST),
+                )
                 map.uiSettings.apply {
                     isCompassEnabled = false
                     isRotateGesturesEnabled = false

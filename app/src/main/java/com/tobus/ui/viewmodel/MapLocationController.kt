@@ -1,5 +1,6 @@
 package com.tobus.ui.viewmodel
 
+import com.tobus.map.ServiceArea
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -98,7 +99,9 @@ internal class MapLocationController(
             loc.lat,
             loc.lon,
         )
-        if (distFromCenter > 85.0 || state.camera.zoom < 14.5) {
+        // Far from GTT's area the map cannot get there: the second tap turns the position off, as when it is centred
+        val isReachable = ServiceArea.contains(loc.lat, loc.lon)
+        if (isReachable && (distFromCenter > 85.0 || state.camera.zoom < 14.5)) {
             flyCameraToUser(loc, announceNearestStop = true)
         } else {
             stopLocationUpdates()
@@ -257,10 +260,14 @@ internal class MapLocationController(
     }
 
     private fun flyCameraToUser(loc: UserLocationState, announceNearestStop: Boolean) {
+        if (!ServiceArea.contains(loc.lat, loc.lon)) {
+            uiState.update { it.copy(statusToast = tr("Sei fuori dall'area servita da GTT", "You are outside the area served by GTT")) }
+            return
+        }
         val currentZoom = uiState.value.camera.zoom
         val target = CameraState(
-            centerLat = loc.lat.coerceIn(44.85, 45.30),
-            centerLon = loc.lon.coerceIn(7.35, 8.05),
+            centerLat = loc.lat,
+            centerLon = loc.lon,
             zoom = currentZoom.coerceAtLeast(15.6).coerceAtMost(CameraState.MAX_ZOOM),
         )
         val nearestToast = if (announceNearestStop) {

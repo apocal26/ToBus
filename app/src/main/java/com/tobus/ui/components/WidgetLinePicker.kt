@@ -538,7 +538,7 @@ fun WidgetLinePickerContent(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 16.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp + if (applyStatusBarPadding) 0.dp else navigationBarHeight()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (favoriteSummaries.isNotEmpty()) {

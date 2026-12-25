@@ -37,7 +37,7 @@ import kotlin.math.sin
 
 /**
  * Renders ultra-clean, uncluttered Dark Translucent Glass map bitmaps for Home Screen Widgets:
- * - Uses keyless Esri Dark/Light Gray Canvas (ZERO giant neighborhood/district names)
+ * - Uses the background without words of [PlainMapPainter]
  * - Frames the ENTIRE route geometry cleanly so the line is never clipped
  * - Clean directional bus markers WITHOUT noisy fleet number pills
  * - Automatically hides or dims depot/stale ghost buses
@@ -481,7 +481,7 @@ object TransitMapBitmapRenderer {
         style: MapStyle,
     ) {
         val bg = when (style) {
-            // Harmonize with Esri Dark Gray Canvas (#2E3033 composited at alpha 215)
+            // Close to the ground colour of PlainMapPainter composited at alpha 215,
             // so even total-offline rendering never shows a harsh black strip.
             MapStyle.DARK -> 0xFF22252A.toInt()
             MapStyle.POSITRON -> 0xFFECEFF3.toInt()

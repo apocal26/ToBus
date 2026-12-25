@@ -1,5 +1,6 @@
 package com.tobus.ui.components
 
+import com.tobus.map.PiedmontOrthophoto
 import com.tobus.data.model.MapStyle
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,13 +21,13 @@ import org.json.JSONObject
 internal object TurinVectorStyleBuilder {
 
     const val VECTOR_SOURCE_ID = "openmaptiles"
-    const val SATELLITE_SOURCE_ID = "esri_world_imagery"
+    const val SATELLITE_SOURCE_ID = "piedmont_orthophoto"
     const val TILEJSON_URL = "https://tiles.openfreemap.org/planet"
     const val GLYPHS_URL = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf"
-    val SATELLITE_TILE_URLS = listOf(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    )
+
+    /** 512 px squares: as sharp as the usual 256 px ones, with a quarter of the requests to a public service. */
+    private const val SATELLITE_TILE_PX = 512
+    val SATELLITE_TILE_URL = PiedmontOrthophoto.template(SATELLITE_TILE_PX)
 
     private data class Palette(
         val background: String,
@@ -222,8 +223,10 @@ internal object TurinVectorStyleBuilder {
                         JSONObject()
                             .put("raster-opacity", 1.0)
                             .put("raster-fade-duration", 180)
-                            .put("raster-contrast", 0.04)
-                            .put("raster-saturation", 0.05),
+                            // A summer photo is bright: kept a little darker, the line and the white names stand out
+                            .put("raster-brightness-max", 0.78)
+                            .put("raster-contrast", 0.10)
+                            .put("raster-saturation", 0.10),
                     )
                 },
             )
@@ -809,19 +812,15 @@ internal object TurinVectorStyleBuilder {
                 .put("url", TILEJSON_URL),
         )
         if (isSatellite) {
-            val tilesArr = JSONArray()
-            SATELLITE_TILE_URLS.forEach { tilesArr.put(it) }
             sourcesObj.put(
                 SATELLITE_SOURCE_ID,
                 JSONObject()
                     .put("type", "raster")
-                    .put("tiles", tilesArr)
-                    .put("tileSize", 256)
+                    .put("tiles", JSONArray().put(SATELLITE_TILE_URL))
+                    .put("tileSize", SATELLITE_TILE_PX)
+                    .put("bounds", JSONArray(PiedmontOrthophoto.BOUNDS.toList()))
                     .put("maxzoom", 18)
-                    .put(
-                        "attribution",
-                        "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
-                    ),
+                    .put("attribution", "© ${PiedmontOrthophoto.CREDIT} (CC BY 4.0)"),
             )
         }
 

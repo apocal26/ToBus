@@ -1,5 +1,7 @@
 package com.tobus.ui.components
 
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import com.tobus.ui.glass.isRealGlass
 import com.tobus.ui.glass.realGlass
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -35,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -359,7 +360,7 @@ internal fun WidgetConfiguratorModalSheet(
                     }
                 }
                 .drawBehind {
-                    if (dragOffsetY < 0f) {
+                    if (dragOffsetY < 0f && !isGlass) {
                         val skirtHeight = (-dragOffsetY + 8.dp.toPx()).coerceAtMost(maxUpwardStretchPx + 12.dp.toPx())
                         drawRect(
                             color = sheetSurfaceColor,
@@ -370,11 +371,14 @@ internal fun WidgetConfiguratorModalSheet(
                 }
                 .then(
                     if (isGlass) {
-                        // The glass is rounded all around, the sheet only at the top: smoke fills the two corners at the bottom
-                        Modifier.drawBehind {
-                            val corner = 28.dp.toPx()
-                            drawRect(SheetGlassVeil, topLeft = Offset(0f, size.height - corner), size = Size(size.width, corner))
-                        }.realGlass(corner = { 28.dp }, veil = SheetGlassVeil, blur = 16.dp, isOverPages = true, isClipped = true)
+                        Modifier.realGlass(
+                            corner = { 28.dp },
+                            veil = SheetGlassVeil,
+                            blur = 16.dp,
+                            isOverPages = true,
+                            isClipped = true,
+                            sinksBy = SheetGlassSink,
+                        )
                     } else {
                         Modifier.background(sheetSurfaceColor, activeSheetShape)
                     },
@@ -401,7 +405,7 @@ internal fun WidgetConfiguratorModalSheet(
                     indication = null,
                     onClick = {},
                 )
-                .navigationBarsPadding()
+                // The system bar is left to the content: a list ends behind it instead of being cut above it
                 .imePadding()
                 .testTag(sheetTestTag),
         ) {
@@ -560,3 +564,7 @@ internal fun <S> AnimatedContentTransitionScope<S>.widgetConfiguratorStepTransit
             fadeOut(animationSpec = tween(durationMillis = 130)),
     )
 }
+
+/** Room to leave at the end of a list that goes on behind the system bar. */
+@Composable
+internal fun navigationBarHeight(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
