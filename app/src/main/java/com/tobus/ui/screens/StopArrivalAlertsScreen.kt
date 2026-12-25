@@ -90,6 +90,7 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
+import com.tobus.ui.glass.hiddenFromTalkBack
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.AccentEmerald
 import com.tobus.ui.theme.AccentOrange
@@ -185,6 +186,7 @@ fun StopArrivalAlertsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .hiddenFromTalkBack(isEditorVisible)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .widthIn(max = 640.dp)
