@@ -869,7 +869,7 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
             try {
                 val reqBuilder = Request.Builder()
                     .url(url)
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", TOBUS_USER_AGENT)
                     .header("Accept", "application/zip, application/octet-stream, */*")
                 val isBusOne = url.contains("busone.app")
                 val refusedEtag = if (isBusOne) {
@@ -981,7 +981,6 @@ class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = 
 
     companion object {
         private const val TAG = "GttStaticRouteStore"
-        private const val USER_AGENT = "ToBusTorino/2.0 (Android Transit Widget)"
         private const val MIN_VALID_ZIP_BYTES = 10_000L
         private const val GTFS_TTL_MS = 7L * 24L * 60L * 60L * 1000L
 

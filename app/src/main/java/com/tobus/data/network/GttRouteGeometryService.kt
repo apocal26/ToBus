@@ -651,7 +651,6 @@ internal class GttRouteGeometryService(
                         .post(payload.toRequestBody(mediaType))
                         .header("User-Agent", userAgent)
                         .header("Accept", "application/json")
-                        .header("Origin", "https://mato.muoversiatorino.it")
                         .build()
 
                     currentCoroutineContext().ensureActive()

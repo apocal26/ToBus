@@ -14,6 +14,13 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 
+internal fun matoSocketRequest(profile: MatoMqttCodec.HandshakeProfile): Request = Request.Builder()
+    .url(profile.url)
+    .header("Host", "mapi.5t.torino.it")
+    .header("User-Agent", TOBUS_USER_AGENT)
+    .apply { profile.subProtocol?.let { header("Sec-WebSocket-Protocol", it) } }
+    .build()
+
 internal fun MatoMqttLiveClient.openSocketImpl() {
     val myGen: Long
     val previousSocket: WebSocket?
@@ -58,15 +65,7 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
     }
     previousSocket?.cancel()
 
-    val reqBuilder = Request.Builder()
-        .url(profile.url)
-        .header("Origin", "https://mato.muoversiatorino.it")
-        .header("Host", "mapi.5t.torino.it")
-        .header("User-Agent", MatoMqttLiveClient.BROWSER_USER_AGENT)
-    if (profile.subProtocol != null) {
-        reqBuilder.header("Sec-WebSocket-Protocol", profile.subProtocol)
-    }
-    val request = reqBuilder.build()
+    val request = matoSocketRequest(profile)
 
     val accumulator = MatoMqttLiveClient.MqttFrameAccumulator()
     var listenerTerminated = false
@@ -87,7 +86,7 @@ internal fun MatoMqttLiveClient.openSocketImpl() {
                     webSocket.close(1000, "Superseded")
                     return
                 }
-                val clientId = "mato_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+                val clientId = "tobus_${UUID.randomUUID().toString().replace("-", "").take(12)}"
                 val connectBytes = MatoMqttLiveClient.encodeConnectPacket(
                     clientId = clientId,
                     keepAliveSec = 45,

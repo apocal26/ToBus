@@ -82,7 +82,7 @@ class GttRealtimeRepository private constructor(context: Context) {
             routeHttpClientProvider = { routeHttpClient },
             staticRouteStoreProvider = { staticRouteStore },
             stopNameCache = stopNameMemoryCache,
-            userAgent = USER_AGENT,
+            userAgent = TOBUS_USER_AGENT,
             matoEndpoints = GttRealtimeHttpFeeds.MATO_GEOMETRY_ENDPOINTS,
             overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
         )
@@ -91,7 +91,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         GttDepotGeometryService(
             cacheFileProvider = { File(appContext.cacheDir, GttDepotGeometryService.CACHE_FILE_NAME) },
             httpClientProvider = { routeHttpClient },
-            userAgent = USER_AGENT,
+            userAgent = TOBUS_USER_AGENT,
             overpassEndpoints = GttRealtimeHttpFeeds.OVERPASS_ENDPOINTS,
             bundledDepotsJsonProvider = {
                 runCatching {
@@ -105,7 +105,7 @@ class GttRealtimeRepository private constructor(context: Context) {
     internal val matoGraphQlClient: GttMatoGraphQlClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttMatoGraphQlClient(
             httpClientProvider = { matoFastHttpClient },
-            userAgent = USER_AGENT,
+            userAgent = TOBUS_USER_AGENT,
             catalogEndpoints = GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS,
         )
     }
@@ -113,7 +113,7 @@ class GttRealtimeRepository private constructor(context: Context) {
         GttRepositoryDiskCache(appContext.cacheDir)
     }
     internal val httpFeeds: GttRealtimeHttpFeeds by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        GttRealtimeHttpFeeds(httpClient = httpClient, userAgent = USER_AGENT)
+        GttRealtimeHttpFeeds(httpClient = httpClient, userAgent = TOBUS_USER_AGENT)
     }
     internal val movementTracker: GttMovementTracker by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttMovementTracker(diskCache = diskCache, depotGeometryService = depotGeometryService)
@@ -124,7 +124,7 @@ class GttRealtimeRepository private constructor(context: Context) {
     private val stopArrivalsCoordinator: GttStopArrivalsCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         GttStopArrivalsCoordinator(
             matoFastHttpClient = matoFastHttpClient,
-            userAgent = USER_AGENT,
+            userAgent = TOBUS_USER_AGENT,
             routeGeometryService = routeGeometryService,
             staticRouteStore = staticRouteStore,
             movementTracker = movementTracker,
@@ -796,7 +796,6 @@ class GttRealtimeRepository private constructor(context: Context) {
         depotGeometryService.fetchOrLoadDepots(forceRefresh = forceRefresh)
 
     companion object {
-        private const val USER_AGENT = "ToBusTorino/2.0 (Android Transit Widget)"
         private const val SIMULATED_CROWDING_ALERT_ID = "debug_sim_crowding"
         internal const val ALERTS_TTL_MS = 35_000L
         private const val TRIP_UPDATES_CACHE_TTL_MS = 4L * 60L * 1000L
