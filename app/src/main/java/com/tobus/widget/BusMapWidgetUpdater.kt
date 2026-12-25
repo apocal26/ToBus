@@ -236,6 +236,10 @@ internal object BusMapWidgetUpdater {
     internal fun isMapOutdated(shownDataMillis: Long, nowMillis: Long): Boolean =
         shownDataMillis > 0L && nowMillis - shownDataMillis > OUTDATED_AFTER_MS
 
+    /** The green dot means "live": not next to "Offline", as after a restart without network, nor next to old data. */
+    internal fun liveDotVisibility(isOffline: Boolean, isOutdated: Boolean): Int =
+        if (isOffline || isOutdated) View.GONE else View.VISIBLE
+
     private fun outdatedLabel(numberOnly: Boolean): String =
         if (numberOnly) tr("N/D", "N/A") else tr("Non aggiornato", "Not updated")
 
@@ -816,9 +820,10 @@ internal object BusMapWidgetUpdater {
         val isOutdated = lineCode.isNotEmpty() &&
             !isNonLiveLine &&
             isMapOutdated(effectiveTimestampMillis ?: 0L, nowMillis)
+        val isOffline = lineCode.isNotEmpty() && failed && snapshot == null && !usedDiskCacheFallback
         val baseStatusLabel = when {
             lineCode.isEmpty() -> if (numberOnly) "—" else tr("Scegli linea", "Choose line")
-            failed && snapshot == null && !usedDiskCacheFallback -> tr("Offline", "Offline")
+            isOffline -> tr("Offline", "Offline")
             isOutdated -> outdatedLabel(numberOnly)
             else -> WidgetMapCameraAndScale.vehicleStatusLabel(
                 activeCount = activeVehiclesCount,
@@ -828,14 +833,14 @@ internal object BusMapWidgetUpdater {
                 numberOnly = numberOnly,
             )
         }
-        val statusLabel = if (!compactVisual && filteredTerminusShort != null && lineCode.isNotEmpty() && !(failed && snapshot == null && !usedDiskCacheFallback)) {
+        val statusLabel = if (!compactVisual && filteredTerminusShort != null && lineCode.isNotEmpty() && !isOffline) {
             "$baseStatusLabel · → $filteredTerminusShort"
         } else {
             baseStatusLabel
         }
         views.setTextViewText(R.id.widget_status_text, statusLabel)
         // Always set: the launcher reuses the views, so a hidden dot would never come back by itself
-        views.setViewVisibility(R.id.widget_live_dot, if (isOutdated) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.widget_live_dot, liveDotVisibility(isOffline, isOutdated))
 
         val timeFormat = turinClockFormat()
         val formattedClock = if (effectiveTimestampMillis != null) {
