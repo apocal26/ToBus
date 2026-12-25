@@ -419,6 +419,9 @@ enum class RouteColorPalette(
     private val enLabel: String,
     val primaryHex: String,
     val secondaryHex: String,
+    /** Same hues, deeper, for the line on light maps: there the bright ones fade (contrast 1.6-1.9) and sky blue is the colour of the rivers. */
+    val primaryOnLightHex: String,
+    val secondaryOnLightHex: String,
     val primaryGlowRgba: String,
     val secondaryGlowRgba: String,
     val primaryArgb: Int,
@@ -432,6 +435,8 @@ enum class RouteColorPalette(
         enLabel = "Classic",
         primaryHex = "#FFB300",
         secondaryHex = "#38BDF8",
+        primaryOnLightHex = "#F59300",
+        secondaryOnLightHex = "#0B78D1",
         primaryGlowRgba = "rgba(255, 179, 0, 0.24)",
         secondaryGlowRgba = "rgba(56, 189, 248, 0.24)",
         primaryArgb = 0xFFFFB300.toInt(),
@@ -445,6 +450,8 @@ enum class RouteColorPalette(
         enLabel = "Emerald",
         primaryHex = "#10B981",
         secondaryHex = "#A78BFA",
+        primaryOnLightHex = "#05875C",
+        secondaryOnLightHex = "#7C4DDB",
         primaryGlowRgba = "rgba(16, 185, 129, 0.24)",
         secondaryGlowRgba = "rgba(167, 139, 250, 0.24)",
         primaryArgb = 0xFF10B981.toInt(),
@@ -458,6 +465,8 @@ enum class RouteColorPalette(
         enLabel = "Coral",
         primaryHex = "#FB7185",
         secondaryHex = "#2DD4BF",
+        primaryOnLightHex = "#E03E5C",
+        secondaryOnLightHex = "#0B8A80",
         primaryGlowRgba = "rgba(251, 113, 133, 0.24)",
         secondaryGlowRgba = "rgba(45, 212, 191, 0.24)",
         primaryArgb = 0xFFFB7185.toInt(),
@@ -471,6 +480,8 @@ enum class RouteColorPalette(
         enLabel = "Cobalt",
         primaryHex = "#5294FF",
         secondaryHex = "#EC4899",
+        primaryOnLightHex = "#1F66E0",
+        secondaryOnLightHex = "#CF1F7C",
         primaryGlowRgba = "rgba(82, 148, 255, 0.28)",
         secondaryGlowRgba = "rgba(236, 72, 153, 0.26)",
         primaryArgb = 0xFF5294FF.toInt(),
@@ -481,6 +492,11 @@ enum class RouteColorPalette(
 
     val labelIt: String
         get() = tr(itLabel, enLabel)
+
+    fun lineHex(directionId: Int, isDarkBasemap: Boolean): String = when {
+        directionId == 1 -> if (isDarkBasemap) secondaryHex else secondaryOnLightHex
+        else -> if (isDarkBasemap) primaryHex else primaryOnLightHex
+    }
 
     companion object {
         fun fromId(id: String?): RouteColorPalette {
