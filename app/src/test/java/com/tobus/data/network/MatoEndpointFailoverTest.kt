@@ -241,10 +241,10 @@ class MatoEndpointFailoverTest {
 
     /**
      * Stop 200, 25/12/2026 14:06, service starting again after the Christmas break. GTT's board had only line 19, MaTO was
-     * already following the 11 that called at 14:28, and lines 4 and 27 were due before the 19.
+     * already following the 11 that called at 14:28. Of its timetable rows, the 4 of 14:31 came and the 27 of 14:37 did not.
      */
     @Test
-    fun linesMissingFromThePalinaComeFromMato() {
+    fun liveRunsOfLinesMissingFromThePalinaComeFromMato() {
         val nowMillis = 1_798_204_006_000L
         val midnight = 1_798_153_200L
         val palina = GttStopArrivalsParser.parseGttPalinaJson(
@@ -263,7 +263,7 @@ class MatoEndpointFailoverTest {
 
         val board = GttStopArrivalsParser.combinePalinaAndMato(palina, mato).sortedBy { it.arrivalEpochSeconds }
 
-        assertEquals(listOf("11", "4", "27", "19"), board.map { it.lineCode })
+        assertEquals("Timetable rows of absent lines stay out: too many never come", listOf("11", "19"), board.map { it.lineCode })
         assertEquals("Only the vehicle MaTO follows is live", listOf("11"), board.filter { it.isRealtime }.map { it.lineCode })
     }
 
