@@ -765,6 +765,7 @@ internal fun ToBusViewModel.applyImportedConfigurationBackupImpl(
             )
             // A v1.1.0 backup brings back the directions it had guessed
             runSuspendCatching { alertCoordinator.correctSavedAlertDirections() }
+            runSuspendCatching { alertCoordinator.correctSavedFavoriteDirections() }
         }
         requestWidgetUpdatesAsync(
             includeMap = true,

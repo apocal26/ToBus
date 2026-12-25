@@ -444,6 +444,26 @@ class ToBusPreferences private constructor(context: Context) {
         }
     }
 
+    /** Only if the user has not removed or saved again [expected] meanwhile. Its place in the list does not change. */
+    fun replaceFavoriteStop(expected: FavoriteStop, replacement: FavoriteStop): Boolean {
+        synchronized(settingsLock) {
+            val current = readFavoriteStops()
+            if (expected !in current) return false
+            val updated = current.map { if (it == expected) replacement else it }
+            saveFavoriteStops(updated)
+            _favoriteStops.value = updated
+            return true
+        }
+    }
+
+    /** Favourites whose direction has been checked. Outside the backup, like [checkedAlertDirections]. */
+    fun checkedFavoriteDirections(): Set<String> =
+        deviceLocalPrefs.getStringSet(KEY_CHECKED_FAVORITE_DIRECTIONS, null).orEmpty().toSet()
+
+    fun saveCheckedFavoriteDirections(keys: Set<String>) {
+        deviceLocalPrefs.edit().putStringSet(KEY_CHECKED_FAVORITE_DIRECTIONS, keys).apply()
+    }
+
     fun currentRecentSearchedStops(): List<StopSearchEntry> = readRecentSearchedStops()
 
     fun recordRecentSearchedStop(entry: StopSearchEntry): List<StopSearchEntry> {
@@ -1250,6 +1270,7 @@ class ToBusPreferences private constructor(context: Context) {
         private const val PREFS_NAME = "tobus_torino_prefs"
         private const val DEVICE_LOCAL_PREFS_NAME = "tobus_device_local_prefs"
         private const val KEY_CHECKED_ALERT_DIRECTIONS = "checked_alert_directions"
+        private const val KEY_CHECKED_FAVORITE_DIRECTIONS = "checked_favorite_directions"
         private const val KEY_DEVICE_LOCAL_MIGRATED = "device_local_migrated_v1"
         private const val KEY_NEXT_FAV_ALERT_ALARM_AT_MS = "next_fav_alert_alarm_at_ms"
         private const val KEY_NEXT_WIDGET_PERIODIC_ALARM_AT_MS = "next_widget_periodic_alarm_at_ms"
