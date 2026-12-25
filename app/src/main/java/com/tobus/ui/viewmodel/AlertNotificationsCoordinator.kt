@@ -497,10 +497,12 @@ internal class AlertNotificationsCoordinator(
                     uiState.update { state ->
                         state.copy(
                             isRefreshingAlerts = false,
-                            statusToast = tr(
-                                "Impossibile aggiornare gli avvisi GTT ora",
-                                "Unable to refresh GTT alerts right now",
-                            ),
+                            // With no notice ever read, the alerts window says it itself, with its own "Riprova"
+                            statusToast = if (state.alertsKnown) {
+                                tr("Impossibile aggiornare gli avvisi GTT ora", "Unable to refresh GTT alerts right now")
+                            } else {
+                                state.statusToast
+                            },
                         )
                     }
                 }

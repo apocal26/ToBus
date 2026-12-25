@@ -129,6 +129,7 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.viewmodel.ToBusUiState
 import com.tobus.data.model.VehicleHealthAssessment
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -345,22 +346,7 @@ internal fun MapOutageBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .background(
-                                color = onContainerColor.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(12.dp),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = ToBusIcons.WarningAmber,
-                            contentDescription = tr("Avviso disservizio dati GTT", "GTT data outage warning"),
-                            tint = onContainerColor,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    SignalLight(outageSignal(report.kind))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -462,7 +448,7 @@ internal fun MapOutageBanner(
     LiquidGlassOverlaySurface(
         isLightBasemap = isLightBasemap,
         accentTint = accent,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         modifier = animatedContainerModifier.testTag("gtt_outage_banner"),
     ) {
         Column(
@@ -476,27 +462,7 @@ internal fun MapOutageBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .background(
-                            color = accent.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = accent.copy(alpha = 0.34f),
-                            shape = RoundedCornerShape(12.dp),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = ToBusIcons.WarningAmber,
-                        contentDescription = tr("Avviso disservizio dati GTT", "GTT data outage warning"),
-                        tint = accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                SignalLight(outageSignal(report.kind))
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -614,6 +580,13 @@ internal fun MapOutageBanner(
     }
 }
 
+/** How long the green light of a [MapErrorBanner] stays before it leaves. */
+private const val DATA_BACK_SHOWN_MS = 1_300L
+
+/**
+ * Says that the live data do not arrive. The traffic light flashes amber while the app asks again; when the data are back it
+ * turns green for a moment before the banner leaves.
+ */
 @Composable
 internal fun MapErrorBanner(
     errorMessage: String?,
@@ -622,105 +595,78 @@ internal fun MapErrorBanner(
     isLightBasemap: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    isRetrying: Boolean = false,
+    lastUpdatedMillis: Long? = null,
 ) {
-AnimatedVisibility(
-    visible = errorMessage != null && !hasVisibleOutage,
-    enter = if (isWideScreen) {
-        fadeIn() + slideInHorizontally(animationSpec = glassSpring()) { it / 2 }
-    } else {
-        fadeIn() + slideInVertically { it / 2 }
-    },
-    exit = if (isWideScreen) {
-        fadeOut() + slideOutHorizontally { it / 2 }
-    } else {
-        fadeOut() + slideOutVertically { it / 2 }
-    },
-) {
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val view = LocalView.current
-    val cs = MaterialTheme.colorScheme
-    if (isExpressive) {
-        Surface(
-            modifier = modifier,
+    // The message is kept while the banner leaves: without it the banner emptied and shrank before going away
+    var shownMessage by remember { mutableStateOf(errorMessage) }
+    var updatedDuringError by remember { mutableStateOf(lastUpdatedMillis) }
+    var isBack by remember { mutableStateOf(false) }
+    LaunchedEffect(errorMessage, lastUpdatedMillis) {
+        if (errorMessage != null) {
+            shownMessage = errorMessage
+            updatedDuringError = lastUpdatedMillis
+        }
+    }
+    LaunchedEffect(errorMessage) {
+        isBack = shownMessage != null && isDataBack(errorMessage, updatedDuringError, lastUpdatedMillis)
+        if (isBack) {
+            delay(DATA_BACK_SHOWN_MS)
+            isBack = false
+            shownMessage = null
+        }
+    }
+    // Stays true through the exit, or the words would change back to the error while they fade
+    var wasBack by remember { mutableStateOf(false) }
+    LaunchedEffect(isBack, errorMessage) { if (isBack) wasBack = true else if (errorMessage != null) wasBack = false }
+    var words by remember { mutableStateOf("") }
+    val message = errorMessage ?: shownMessage
+    if (message != null) words = message
+
+    AnimatedVisibility(
+        visible = (errorMessage != null || isBack) && !hasVisibleOutage,
+        enter = if (isWideScreen) {
+            fadeIn() + slideInHorizontally(animationSpec = glassSpring()) { it / 2 }
+        } else {
+            fadeIn() + slideInVertically(animationSpec = glassSpring()) { it / 2 }
+        },
+        exit = if (isWideScreen) {
+            fadeOut() + slideOutHorizontally { it / 2 }
+        } else {
+            fadeOut() + slideOutVertically { it / 2 }
+        },
+    ) {
+        val isGreen = isBack || (wasBack && errorMessage == null)
+        LiquidGlassOverlaySurface(
+            isLightBasemap = isLightBasemap,
             shape = RoundedCornerShape(24.dp),
-            color = cs.errorContainer,
-            shadowElevation = 9.dp,
+            modifier = modifier.testTag("map_error_banner"),
         ) {
             Row(
-                modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = ToBusIcons.WarningAmber,
-                    contentDescription = null,
-                    tint = cs.onErrorContainer,
-                    modifier = Modifier.size(20.dp),
-                )
+                SignalLight(signalOf(isBack = isGreen, isRetrying = isRetrying))
                 Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = errorMessage.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onErrorContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                        onRefresh()
-                    },
-                    shape = RoundedCornerShape(999.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.error,
-                        contentColor = cs.onError,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    // "What happened. What to do": the first sentence is the title
                     Text(
-                        text = tr("Riprova", "Retry"),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = if (isGreen) tr("Dati di nuovo in arrivo", "Live data is back") else words.substringBefore(". ").removeSuffix("."),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextHero,
                     )
+                    val advice = words.substringAfter(". ", "")
+                    if (!isGreen && advice.isNotEmpty()) {
+                        Text(text = advice, style = MaterialTheme.typography.bodySmall, color = TextSubtitle)
+                    }
+                }
+                if (!isGreen) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    RetryPill(onClick = onRefresh)
                 }
             }
         }
-        return@AnimatedVisibility
     }
-
-    val redInk = ToBusThemeTokens.redInk
-    LiquidGlassOverlaySurface(
-        isLightBasemap = isLightBasemap,
-        accentTint = redInk,
-        shape = RoundedCornerShape(20.dp),
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = ToBusIcons.WarningAmber,
-                contentDescription = null,
-                tint = redInk,
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = errorMessage.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextBody,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = {
-                    performLightHaptic(view, LightHapticKind.TAP_SOFT)
-                    onRefresh()
-                },
-            ) {
-                Text(tr("Riprova", "Retry"), color = ToBusThemeTokens.secondaryAccent)
-            }
-        }
-    }
-}
 }
 
 @Composable
