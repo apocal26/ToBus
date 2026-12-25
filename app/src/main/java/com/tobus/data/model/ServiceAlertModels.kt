@@ -315,11 +315,17 @@ data class ServiceAlertInfo(
     private fun computeCategory(): ServiceAlertCategory {
         val text = "$headerText $descriptionText".lowercase(java.util.Locale.ITALY)
 
-        val isFacilityOrAccessibility = FACILITY_KEYWORDS.any { text.contains(it) }
+        val header = headerText.trim().lowercase(java.util.Locale.ITALY)
+
+        // A detour may turn at a "parcheggio" (36N, 5145): it is about streets, not about a facility.
+        val isFacilityOrAccessibility = DETOUR_TITLE_KEYWORDS.none { header.contains(it) } &&
+            FACILITY_KEYWORDS.any { text.contains(it) }
         val hasHardCritical = gtfsCause == GTFS_CAUSE_STRIKE ||
+            LINE_SUSPENDED_TITLE_REGEX.containsMatchIn(header) ||
             CRITICAL_KEYWORDS.any { text.contains(it) }
         val isSingleVehicleOrCrowding = isSingleVehicleOrCrowdingNotice(text)
-        val hasDisruption = DISRUPTION_KEYWORDS.any { text.contains(it) }
+        val hasDisruption = DISRUPTION_KEYWORDS.any { text.contains(it) } ||
+            RUN_OR_STOP_SUSPENDED_TITLE_REGEX.containsMatchIn(header)
         val hasPositiveBoost = gtfsEffect == GTFS_EFFECT_ADDITIONAL_SERVICE ||
             POSITIVE_BOOST_KEYWORDS.any { text.contains(it) }
         val hasPositiveRestore = POSITIVE_RESTORE_KEYWORDS.any { text.contains(it) }
@@ -683,6 +689,18 @@ private val CLOSED_NOTICE_PHRASES = listOf(
     "ripristino capolinea",
     "modifica definitiva",
 )
+
+private val DETOUR_TITLE_KEYWORDS = listOf("deviat", "deviazion")
+
+/**
+ * "Linea 4154 temporaneamente sospesa": GTT publishes these with effect "other", so only the title tells. The whole
+ * line must be the subject: "Linea 2014 corse sospese" is about some runs, see [RUN_OR_STOP_SUSPENDED_TITLE_REGEX].
+ */
+private val LINE_SUSPENDED_TITLE_REGEX =
+    Regex("^line[ae]\\b(?!.*\\b(?:cors[ae]|fermat[ae]|capolinea)\\b).*\\bsospes[ae]\\b")
+
+private val RUN_OR_STOP_SUSPENDED_TITLE_REGEX =
+    Regex("\\b(?:cors[ae]|fermat[ae])\\b.*\\b(?:sospes|soppress)[ae]\\b")
 
 private val FOUR_DIGIT_YEAR_REGEX = Regex("\\b(20\\d{2})\\b")
 private val ITALIAN_NUMERIC_DATE_REGEX = Regex("\\b([0-3]?\\d)[/\\-.]([01]?\\d)[/\\-.](20\\d{2})\\b")
