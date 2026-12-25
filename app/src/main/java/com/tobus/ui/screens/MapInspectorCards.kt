@@ -1430,7 +1430,7 @@ internal fun SelectedBusInspectorCard(
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .padding(start = 4.dp, top = 2.dp, bottom = 2.dp)
+                                .padding(start = 4.dp, top = 7.dp, bottom = 2.dp)
                                 .testTag("historic_tram_detail_text"),
                         )
                     }
