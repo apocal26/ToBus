@@ -11,6 +11,7 @@ import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.LiveBusMatchResult
+import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.network.GttRealtimeRepository
@@ -77,6 +78,21 @@ class AlertSilentVehicleTest {
         return shadowOf(manager).allNotifications.singleOrNull()
     }
 
+    /** A real stop of line 12 and a vehicle on its path at [metersBefore] it, both from the timetable inside the app. */
+    private fun busOnLine12(metersBefore: ClosedRange<Double>): Triple<BusVehicle, StopArrivalAlertRule, RoutePattern> {
+        val path = runBlocking { GttRealtimeRepository.getInstance(app).fetchRoutePatterns("12") }.first { it.directionId == 0 }
+        fun along(lat: Double, lon: Double) = GttFleetAnalyzer.projectAlongPolyline(lat, lon, path.points)!!.alongMeters
+        val (stop, point) = path.stops.drop(path.stops.size / 2).firstNotNullOf { stop ->
+            path.points.firstOrNull { along(stop.lat, stop.lon) - along(it.lat, it.lon) in metersBefore }?.let { stop to it }
+        }
+        val bus = otherBus.copy(
+            vehicleId = "7", label = "7", rawRouteId = "12U", lineCode = "12", latitude = point.lat, longitude = point.lon,
+        )
+        val realRule = rule.copy(stopId = stop.stopId, stopCode = stop.stopCode, lat = stop.lat, lon = stop.lon)
+        prefs.upsertStopArrivalAlertRule(realRule)
+        return Triple(bus, realRule, path)
+    }
+
     private fun Notification.text(key: String) = extras.getCharSequence(key).toString()
 
     @Test
@@ -114,17 +130,7 @@ class AlertSilentVehicleTest {
     /** The feed goes on sending the last position of a silent vehicle: near the stop that silence must end like any other. */
     @Test
     fun `a position repeated near the stop does not hold back the arriving notice`() {
-        // A real stop of line 12 and a vehicle on its path 300 m before it, both from the timetable inside the app
-        val path = runBlocking { GttRealtimeRepository.getInstance(app).fetchRoutePatterns("12") }.first { it.directionId == 0 }
-        fun along(lat: Double, lon: Double) = GttFleetAnalyzer.projectAlongPolyline(lat, lon, path.points)!!.alongMeters
-        val (stop, point) = path.stops.drop(path.stops.size / 2).firstNotNullOf { stop ->
-            path.points.firstOrNull { along(stop.lat, stop.lon) - along(it.lat, it.lon) in 280.0..330.0 }?.let { stop to it }
-        }
-        val bus = otherBus.copy(
-            vehicleId = "7", label = "7", rawRouteId = "12U", lineCode = "12", latitude = point.lat, longitude = point.lon,
-        )
-        val realRule = rule.copy(stopId = stop.stopId, stopCode = stop.stopCode, lat = stop.lat, lon = stop.lon)
-        prefs.upsertStopArrivalAlertRule(realRule)
+        val (bus, realRule, path) = busOnLine12(280.0..330.0)
         val match = ArrivalScheduleCalculator.selectBestApproachingLiveBus(realRule, listOf(bus), listOf(path), "7", start)
         val approach = (match as LiveBusMatchResult.Approaching).approach
         assertTrue("${approach.remainingMeters} m", approach.remainingMeters in 200.0..380.0)
@@ -136,6 +142,29 @@ class AlertSilentVehicleTest {
 
         notificationAfter(111, bus)
         assertNull("announced and closed", prefs.getActiveLiveTrackState(rule.id))
+    }
+
+    /**
+     * Seen on 25/12/2026 with line 33 and the network off: reading the same position again for two minutes made the bus look
+     * stopped, and "Estimate, no GPS" turned back into "Traffic · Live GPS". A vehicle that really stands still renews the
+     * time of its position every 28 s (GTT feed of that day, 15,340 readings: 99% within 50 s).
+     */
+    @Test
+    fun `an old position read again is not a bus stopped in traffic`() {
+        val (seen, realRule, path) = busOnLine12(1_000.0..1_200.0)
+        val bus = seen.copy(stationarySinceMillis = start)
+        val match = ArrivalScheduleCalculator.selectBestApproachingLiveBus(realRule, listOf(bus), listOf(path), "7", start + 125_000L)
+        val approach = (match as LiveBusMatchResult.Approaching).approach
+        assertTrue("it looks stopped", approach.isTrafficPaused)
+        prefs.upsertActiveLiveTrackState(track.copy(lastRemainingMeters = approach.remainingMeters))
+
+        val silent = notificationAfter(125, bus)!!
+        assertEquals("Linea 12 · Stima, GPS assente", silent.text(Notification.EXTRA_SUB_TEXT))
+        assertFalse(silent.text(Notification.EXTRA_TEXT), "Traffico" in silent.text(Notification.EXTRA_TEXT))
+
+        val stopped = notificationAfter(135, bus.copy(timestampSeconds = start / 1_000L + 120L))!!
+        assertEquals("Linea 12 · Live GPS", stopped.text(Notification.EXTRA_SUB_TEXT))
+        assertTrue(stopped.text(Notification.EXTRA_TEXT), "Traffico" in stopped.text(Notification.EXTRA_TEXT))
     }
 
     @Test
