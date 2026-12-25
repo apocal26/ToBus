@@ -7,9 +7,13 @@ import android.app.NotificationManager
 import android.content.Context
 import com.tobus.data.model.ActiveLiveTrackState
 import com.tobus.data.model.AppLocale
+import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.BusVehicle
+import com.tobus.data.model.GttFleetAnalyzer
+import com.tobus.data.model.LiveBusMatchResult
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.preferences.ToBusPreferences
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -63,9 +67,9 @@ class AlertSilentVehicleTest {
         AppLocale.setTestLocaleOverride(null)
     }
 
-    private fun notificationAfter(seconds: Long): Notification? {
+    private fun notificationAfter(seconds: Long, bus: BusVehicle = otherBus): Notification? {
         runBlocking {
-            StopArrivalAlertEngine.refreshActiveFromForegroundSnapshot(app, listOf(otherBus), "TEST", start + seconds * 1_000L)
+            StopArrivalAlertEngine.refreshActiveFromForegroundSnapshot(app, listOf(bus), "TEST", start + seconds * 1_000L)
         }
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         return shadowOf(manager).allNotifications.singleOrNull()
@@ -86,6 +90,33 @@ class AlertSilentVehicleTest {
 
         notificationAfter(111)
         assertNull("given up as before", prefs.getActiveLiveTrackState(rule.id))
+    }
+
+    /** The feed goes on sending the last position of a silent vehicle: near the stop that silence must end like any other. */
+    @Test
+    fun `a position repeated near the stop does not hold back the arriving notice`() {
+        // A real stop of line 12 and a vehicle on its path 300 m before it, both from the timetable inside the app
+        val path = runBlocking { GttRealtimeRepository.getInstance(app).fetchRoutePatterns("12") }.first { it.directionId == 0 }
+        fun along(lat: Double, lon: Double) = GttFleetAnalyzer.projectAlongPolyline(lat, lon, path.points)!!.alongMeters
+        val (stop, point) = path.stops.drop(path.stops.size / 2).firstNotNullOf { stop ->
+            path.points.firstOrNull { along(stop.lat, stop.lon) - along(it.lat, it.lon) in 280.0..330.0 }?.let { stop to it }
+        }
+        val bus = otherBus.copy(
+            vehicleId = "7", label = "7", rawRouteId = "12U", lineCode = "12", latitude = point.lat, longitude = point.lon,
+        )
+        val realRule = rule.copy(stopId = stop.stopId, stopCode = stop.stopCode, lat = stop.lat, lon = stop.lon)
+        prefs.upsertStopArrivalAlertRule(realRule)
+        val match = ArrivalScheduleCalculator.selectBestApproachingLiveBus(realRule, listOf(bus), listOf(path), "7", start)
+        val approach = (match as LiveBusMatchResult.Approaching).approach
+        assertTrue("${approach.remainingMeters} m", approach.remainingMeters in 200.0..380.0)
+        val near = track.copy(lastRemainingMeters = approach.remainingMeters, lastEtaSeconds = 90L)
+        prefs.upsertActiveLiveTrackState(near)
+
+        notificationAfter(30, bus)
+        assertEquals("too early to say it is arriving", near, prefs.getActiveLiveTrackState(rule.id))
+
+        notificationAfter(111, bus)
+        assertNull("announced and closed", prefs.getActiveLiveTrackState(rule.id))
     }
 
     @Test
