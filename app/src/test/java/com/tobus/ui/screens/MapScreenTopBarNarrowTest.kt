@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.DataSourceStatus
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.ui.theme.ToBusTheme
 import com.tobus.ui.viewmodel.ToBusUiState
@@ -58,7 +59,27 @@ class MapScreenTopBarNarrowTest {
     fun `the full status stays where it fits`() =
         assertStatus(AppVisualStyle.MATERIAL_EXPRESSIVE, fontScale = 1f, widthDp = 411, expected = "Nessun tram")
 
-    private fun assertStatus(style: AppVisualStyle, fontScale: Float, widthDp: Int, expected: String) {
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun `no trams is not claimed while GTT and BusOne do not answer`() = assertStatus(
+        AppVisualStyle.LIQUID_GLASS, fontScale = 1f, widthDp = 411, expected = "Dati assenti",
+        sources = listOf("mato_live" to true, "gtt_official" to false, "busone_proxy" to false),
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xhdpi")
+    fun `one official feed that answers is enough to claim it`() = assertStatus(
+        AppVisualStyle.LIQUID_GLASS, fontScale = 1f, widthDp = 411, expected = "Nessun tram",
+        sources = listOf("mato_live" to true, "gtt_official" to true, "busone_proxy" to false),
+    )
+
+    private fun assertStatus(
+        style: AppVisualStyle,
+        fontScale: Float,
+        widthDp: Int,
+        expected: String,
+        sources: List<Pair<String, Boolean>> = emptyList(),
+    ) {
         composeRule.setContent {
             ToBusTheme(visualStyle = style, darkThemeOverride = true) {
                 val density = LocalDensity.current.density
@@ -68,6 +89,7 @@ class MapScreenTopBarNarrowTest {
                             uiState = ToBusUiState(
                                 settings = UserWidgetSettings(selectedLine = "9"),
                                 isLoadingFeed = false,
+                                sourceStatuses = sources.map { (id, online) -> DataSourceStatus(id, id, online, 0L, 0, "") },
                             ),
                             pollProgressFlow = MutableStateFlow(0f),
                             isForegroundActive = true,

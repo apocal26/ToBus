@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.tobus.data.model.BusVehicle
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.DataSourceStatus
+import com.tobus.data.model.officialFeedsUnreachable
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.GttDataOutageReport
 import com.tobus.data.model.GttDepot
@@ -143,6 +144,10 @@ data class ToBusUiState(
 
     val onlineSourcesCount: Int
         get() = sourceStatuses.count { it.isOnline }
+
+    /** With no active vehicle to show, whether the reason is missing data: "No trams" would then be a false claim. */
+    val isVehicleDataMissing: Boolean
+        get() = errorMessage != null || (lineVehicles.isEmpty() && sourceStatuses.officialFeedsUnreachable())
 
     fun crowdingAlertFor(bus: BusVehicle, nowMillis: Long = this.nowMillis): ServiceAlertInfo? =
         ServiceAlertOrganizer.findCrowdingAlertForVehicle(

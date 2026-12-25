@@ -1254,6 +1254,8 @@ if (sortedVehicles.isNotEmpty()) {
                                     }
                                 }
                             }
+                            uiState.isVehicleDataMissing ->
+                                tr("Dati in tempo reale non raggiungibili", "Real-time data unreachable")
                             isFixedMato ->
                                 if (isSelectedTramLine) {
                                     tr(

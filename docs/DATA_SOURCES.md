@@ -78,3 +78,8 @@ Gli avvisi di arrivo seguono solo mezzi con posizione dal vivo: su queste linee 
 | `https://connectivitycheck.gstatic.com/generate_204`, `https://clients3.google.com/generate_204` | `GttServiceOutageDetector.kt` | Google Connectivity Check | Verifica se l'assenza di mezzi dipende da rete assente del dispositivo o da un disservizio GTT | Nessun dato utente inviato (`GET /generate_204`) | Segnala assenza connettività invece di falso outage GTT |
 | `https://api.github.com/repos/{owner}/{repo}/releases?per_page=20` (fallback `/releases/latest`) | `AppUpdateChecker.kt` | GitHub REST API | Controllo opzionale nuove release stabili o beta (max 1 volta ogni 24h o su richiesta manuale) | Solo lettura release pubbliche | Ignora silenziosamente se offline o rate-limitato |
 | `https://github.com/...`, `https://objects.githubusercontent.com/...`, `https://release-assets.githubusercontent.com/...` | `AppUpdateChecker.kt`, `AppUpdateDownloader.kt` | GitHub Releases CDN | Download in-app dell'APK (solo se avviato dall'utente), con verifica intera catena redirect HTTPS, dimensione attesa, header ZIP/APK (`PK\x03\x04`), `packageName`, blocco downgrade (`versionCode`) e firma certificato SHA-256 | Avvia il normale installer di sistema tramite `FileProvider` (cache `apk_updates/`) | Mostra errore esplicito e ripulisce file temporanei `.part` / `.verify.apk` |
+
+
+**"No trams" needs an answer.** Zero vehicles is shown as "No trams" only when GTT or BusOne answered, even with an
+empty feed (every night). When both are unreachable and MaTO is connected but silent, app and map widget say "No data"
+(`officialFeedsUnreachable`): seen on 25/12/2026 by blocking the two hosts.
