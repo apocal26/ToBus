@@ -719,6 +719,7 @@ internal object BusMapWidgetUpdater {
         )
         val displayedVehiclesCount = displayedVehicles.size
         val activeVehiclesCount = WidgetMapCameraAndScale.countActiveVehicles(displayedVehicles, patterns, nowMillis)
+        val (depotCount, offRouteCount) = WidgetMapCameraAndScale.countIdleVehicles(displayedVehicles, patterns, nowMillis)
         val widgetUserLocation = if (effectiveCameraMode == WidgetCameraMode.AROUND_ME) {
             WidgetMapCameraAndScale.resolveBestLastKnownTurinLocation(context, prefs, nowMillis)
         } else {
@@ -834,6 +835,8 @@ internal object BusMapWidgetUpdater {
             else -> WidgetMapCameraAndScale.vehicleStatusLabel(
                 activeCount = activeVehiclesCount,
                 shownCount = displayedVehiclesCount,
+                depotCount = depotCount,
+                offRouteCount = offRouteCount,
                 isTram = isTramLine,
                 isNonLiveLine = isNonLiveLine,
                 numberOnly = numberOnly,

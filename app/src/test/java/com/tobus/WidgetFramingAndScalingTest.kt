@@ -217,6 +217,17 @@ class WidgetFramingAndScalingTest {
 
         assertEquals("It stays on the map", listOf("8035", "8029"), shown.map { it.vehicleId })
         assertEquals(1, WidgetMapCameraAndScale.countActiveVehicles(shown, patterns, now))
+        assertEquals(0 to 1, WidgetMapCameraAndScale.countIdleVehicles(shown, patterns, now))
+    }
+
+    @Test
+    fun aTramWithAnOldPositionIsNeitherInDepotNorOffRoute() {
+        val now = 1_750_000_000_000L
+        val patterns = sampleNorthSouthLine4Patterns()
+        val silent = sampleVehicle("8035", directionId = 0, nowMillis = now - 20 * 60_000L)
+
+        assertEquals(0, WidgetMapCameraAndScale.countActiveVehicles(listOf(silent), patterns, now))
+        assertEquals(0 to 0, WidgetMapCameraAndScale.countIdleVehicles(listOf(silent), patterns, now))
     }
 
     @Test
@@ -225,12 +236,14 @@ class WidgetFramingAndScalingTest {
         val previousLocale = AppLocale.getTestLocaleOverride()
         AppLocale.setTestLocaleOverride(true)
         try {
-            fun label(active: Int, shown: Int, numberOnly: Boolean = false, nonLive: Boolean = false) =
-                WidgetMapCameraAndScale.vehicleStatusLabel(active, shown, true, nonLive, numberOnly)
+            fun label(active: Int, shown: Int, depot: Int = 0, offRoute: Int = 0, numberOnly: Boolean = false, nonLive: Boolean = false) =
+                WidgetMapCameraAndScale.vehicleStatusLabel(active, shown, depot, offRoute, true, nonLive, numberOnly)
 
             assertEquals("8 tram", label(active = 8, shown = 11))
             assertEquals("8", label(active = 8, shown = 11, numberOnly = true))
-            assertEquals("3 fuori linea", label(active = 0, shown = 3))
+            assertEquals("3 fuori linea", label(active = 0, shown = 3, offRoute = 3))
+            assertEquals("Same words as the app", "2 in deposito", label(active = 0, shown = 3, depot = 2, offRoute = 1))
+            assertEquals("An old position is not a detour", "0 attivi", label(active = 0, shown = 1))
             assertEquals("Nessun tram", label(active = 0, shown = 0))
             assertEquals("M1", label(active = 0, shown = 0, numberOnly = true, nonLive = true))
         } finally {
