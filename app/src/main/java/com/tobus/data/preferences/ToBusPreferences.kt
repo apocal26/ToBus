@@ -120,6 +120,25 @@ class ToBusPreferences private constructor(context: Context) {
         }
     }
 
+    /** Only if the user has not edited or deleted [expected] meanwhile. */
+    fun replaceStopArrivalAlertRule(expected: StopArrivalAlertRule, replacement: StopArrivalAlertRule) {
+        synchronized(arrivalAlertsLock) {
+            val current = readStopArrivalAlertRules()
+            if (expected !in current) return
+            val updated = current.map { if (it == expected) replacement else it }
+            saveStopArrivalAlertRules(updated)
+            _stopArrivalAlertRules.value = updated
+        }
+    }
+
+    /** Alerts whose direction has been checked. Outside the backup: a restored alert must be checked again. */
+    fun checkedAlertDirections(): Set<String> =
+        deviceLocalPrefs.getStringSet(KEY_CHECKED_ALERT_DIRECTIONS, null).orEmpty().toSet()
+
+    fun saveCheckedAlertDirections(keys: Set<String>) {
+        deviceLocalPrefs.edit().putStringSet(KEY_CHECKED_ALERT_DIRECTIONS, keys).apply()
+    }
+
     fun setStopArrivalAlertRuleEnabled(ruleId: String, enabled: Boolean): List<StopArrivalAlertRule> {
         synchronized(arrivalAlertsLock) {
             val updated = readStopArrivalAlertRules().map { r ->
@@ -1230,6 +1249,7 @@ class ToBusPreferences private constructor(context: Context) {
     companion object {
         private const val PREFS_NAME = "tobus_torino_prefs"
         private const val DEVICE_LOCAL_PREFS_NAME = "tobus_device_local_prefs"
+        private const val KEY_CHECKED_ALERT_DIRECTIONS = "checked_alert_directions"
         private const val KEY_DEVICE_LOCAL_MIGRATED = "device_local_migrated_v1"
         private const val KEY_NEXT_FAV_ALERT_ALARM_AT_MS = "next_fav_alert_alarm_at_ms"
         private const val KEY_NEXT_WIDGET_PERIODIC_ALARM_AT_MS = "next_widget_periodic_alarm_at_ms"

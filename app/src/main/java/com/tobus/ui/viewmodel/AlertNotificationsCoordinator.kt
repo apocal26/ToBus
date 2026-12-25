@@ -72,6 +72,25 @@ internal class AlertNotificationsCoordinator(
             pathsThrough(patterns, stop).distinctBy { it.directionId }.size != 1
 
         /**
+         * [rule] with the only direction that serves its stop: the one of the drawn paths or, for a stop they miss,
+         * [runsDirection]. Where both directions call, the one the user chose stays.
+         */
+        internal fun withDirection(
+            rule: StopArrivalAlertRule,
+            patterns: List<RoutePattern>,
+            runsDirection: Int?,
+        ): StopArrivalAlertRule {
+            val onPath = pathsThrough(patterns, rule.toTransitStop()).map { it.directionId }.distinct()
+            val direction = (if (onPath.isEmpty()) runsDirection else onPath.singleOrNull()) ?: return rule
+            if (direction == rule.directionId) return rule
+            // A terminus read from the wrong path goes with it; one that came from an arrival was already right
+            val wrongTermini = patterns.filter { it.directionId == rule.directionId }.mapNotNull { it.terminusName() }
+            val terminus = rule.terminusName?.takeIf { saved -> wrongTermini.none { it.equals(saved, ignoreCase = true) } }
+                ?: patterns.firstOrNull { it.directionId == direction }?.terminusName()
+            return rule.copy(directionId = direction, terminusName = terminus)
+        }
+
+        /**
          * Direction and terminus an alert must follow. It is the only thing the alert trusts: a wrong direction
          * announces the vehicles going the other way and never the right ones.
          *
@@ -479,7 +498,7 @@ internal class AlertNotificationsCoordinator(
 
     fun saveStopArrivalAlertRule(rule: StopArrivalAlertRule) {
         scope.launch(Dispatchers.IO) {
-            val updated = preferences.upsertStopArrivalAlertRule(withDirectionFromRuns(rule))
+            val updated = preferences.upsertStopArrivalAlertRule(withProvenDirection(rule) ?: rule)
             uiState.update {
                 it.copy(
                     stopArrivalAlertRules = updated,
@@ -493,14 +512,41 @@ internal class AlertNotificationsCoordinator(
         }
     }
 
-    /** A favourite may carry a guessed direction. A stop picked from the drawn path keeps the one the user chose. */
-    private suspend fun withDirectionFromRuns(rule: StopArrivalAlertRule): StopArrivalAlertRule {
+    /** `null` when it cannot be told now (no patterns, no timetable on the phone, no run in the next days). */
+    private suspend fun withProvenDirection(rule: StopArrivalAlertRule): StopArrivalAlertRule? {
         val stop = rule.toTransitStop()
         val patterns = loadRoutePatternsForAlertEditor(rule.lineCode)
-        if (patterns.isEmpty() || pathsThrough(patterns, stop).isNotEmpty()) return rule
-        val direction = repository.directionOfScheduledRuns(stop, rule.lineCode, headsign = null) ?: return rule
-        return rule.copy(directionId = direction)
+        if (patterns.isEmpty()) return null
+        val runsDirection = if (pathsThrough(patterns, stop).isEmpty()) {
+            // The first days the alert works on: a Mon-Fri one saved on a Sunday has no run "today". Three, because
+            // each costs a scan of the timetable and holidays come at most two in a row
+            ArrivalScheduleCalculator.nextDayOffsets(rule.daysOfWeek, System.currentTimeMillis()).take(3)
+                .firstNotNullOfOrNull { repository.directionOfScheduledRuns(stop, rule.lineCode, headsign = null, it) }
+                ?: return null
+        } else {
+            null
+        }
+        return withDirection(rule, patterns, runsDirection)
     }
+
+    /**
+     * Corrects the direction of the recurring alerts saved by v1.1.0 or restored from its backups: a wrong one never
+     * announces the right vehicles. Each alert is checked once; one that cannot be checked is retried at next start.
+     */
+    suspend fun correctSavedAlertDirections() {
+        val rules = preferences.currentStopArrivalAlertRules().filter { !it.isOneShot }
+        val alreadyChecked = preferences.checkedAlertDirections()
+        val checked = rules.mapNotNull { rule ->
+            if (directionCheckKey(rule) in alreadyChecked) return@mapNotNull directionCheckKey(rule)
+            val proven = withProvenDirection(rule) ?: return@mapNotNull null
+            if (proven != rule) preferences.replaceStopArrivalAlertRule(expected = rule, replacement = proven)
+            directionCheckKey(proven)
+        }.toSet()
+        if (checked != alreadyChecked) preferences.saveCheckedAlertDirections(checked)
+    }
+
+    private fun directionCheckKey(rule: StopArrivalAlertRule) =
+        "${rule.id}|${rule.lineCode}|${rule.stopId}|${rule.directionId}"
 
     fun toggleStopArrivalAlertRule(ruleId: String, enabled: Boolean) {
         scope.launch(Dispatchers.IO) {

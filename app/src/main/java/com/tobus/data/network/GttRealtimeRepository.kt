@@ -285,13 +285,18 @@ class GttRealtimeRepository private constructor(context: Context) {
         staticRouteStore.getStopLineDayTimetable(stop, lineCode, dayOffset, nowMillis)
 
     /**
-     * Direction of today's runs of [lineCode] at [stop], from the GTFS already on the phone (no download: `null`).
+     * Direction of the runs of [lineCode] at [stop], [dayOffset] days from today, from the GTFS already on the phone (no download: `null`).
      * See [GttStopArrivalsMatching.directionOfScheduledRuns].
      */
-    suspend fun directionOfScheduledRuns(stop: TransitStop, lineCode: String, headsign: String?): Int? {
+    suspend fun directionOfScheduledRuns(
+        stop: TransitStop,
+        lineCode: String,
+        headsign: String?,
+        dayOffset: Int = 0,
+    ): Int? {
         if (!staticRouteStore.hasCachedGtfsZip()) return null
         return GttStopArrivalsMatching.directionOfScheduledRuns(
-            departures = staticRouteStore.getStopLineDayTimetable(stop, lineCode, dayOffset = 0).departures,
+            departures = staticRouteStore.getStopLineDayTimetable(stop, lineCode, dayOffset).departures,
             headsign = headsign,
             tripDirections = staticRouteStore.getTripDirectionsForLineIfZipReady(lineCode),
         )

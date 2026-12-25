@@ -220,6 +220,8 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             delay(2_500L)
             repository.prefetchStaticGtfsInBackground()
+            // On its own: it may scan the timetable and must not delay the line catalogue
+            launch { runSuspendCatching { alertCoordinator.correctSavedAlertDirections() } }
             val staticCatalog = runSuspendCatching { repository.getKnownStaticLineCatalog() }.getOrDefault(emptyList())
             if (staticCatalog.isNotEmpty()) {
                 _uiState.update { state ->

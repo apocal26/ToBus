@@ -452,6 +452,13 @@ object ArrivalScheduleCalculator {
         return maxOf(previousMaxPermille.coerceIn(0, PROGRESS_MAX), floored)
     }
 
+    /** Days from today (0..7) that fall on [isoDays], in the calendar of Turin. */
+    fun nextDayOffsets(isoDays: Set<Int>, nowMillis: Long): List<Int> {
+        val today = Calendar.getInstance(TurinTimeZone).apply { timeInMillis = nowMillis }.get(Calendar.DAY_OF_WEEK)
+        val isoToday = if (today == Calendar.SUNDAY) 7 else today - 1
+        return (0..7).filter { (isoToday - 1 + it) % 7 + 1 in isoDays }
+    }
+
     /**
      * Selects or updates the strictly LIVE GPS-tracked vehicle approaching [rule]'s stop.
      * Never uses scheduled-only timetables.
