@@ -593,6 +593,8 @@ internal suspend fun GttRealtimeRepository.fetchLiveVehiclesImpl(
                         targetLine = normFocus,
                         tripDirections = staticTripDirs,
                         routePatterns = cachedFocusPatterns,
+                        activeTripUpdates = activeTripUpdates,
+                        nowMillis = commitNowMillis,
                     )
                 } else {
                     enrichedMovement

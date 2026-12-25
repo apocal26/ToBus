@@ -51,6 +51,8 @@ data class TripDelayInfo(
     val timestampSeconds: Long,
     val stopPredictions: List<StopTimePrediction> = emptyList(),
     val directionId: Int? = null,
+    /** Planned departure of the run from its terminus, to tell the current run from the next one. */
+    val startEpochSeconds: Long? = null,
 )
 
 private val WHITESPACE_COLLAPSE_REGEX = Regex("\\s+")

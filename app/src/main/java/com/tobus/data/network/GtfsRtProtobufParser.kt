@@ -10,6 +10,8 @@ import com.tobus.data.model.StopTimePrediction
 import com.tobus.data.model.TripDelayInfo
 import com.tobus.data.model.VehicleStopStatus
 import java.nio.charset.StandardCharsets
+import java.util.Calendar
+import java.util.TimeZone
 
 /**
  * Pure-Kotlin Protocol Buffers wire-format parser for standard GTFS-Realtime feeds:
@@ -608,6 +610,8 @@ object GtfsRtProtobufParser {
         var routeId: String? = null
         var directionId: Int? = null
         var tripScheduleRel = 0
+        var startTime: String? = null
+        var startDate: String? = null
         var vehicleId: String? = null
         var vehicleLabel: String? = null
         var delay: Int? = null
@@ -628,6 +632,8 @@ object GtfsRtProtobufParser {
                         val tWire = tTag and 0x07
                         when {
                             tField == 1 && tWire == WIRE_LENGTH_DELIMITED -> tripId = sub.readString()
+                            tField == 2 && tWire == WIRE_LENGTH_DELIMITED -> startTime = sub.readString()
+                            tField == 3 && tWire == WIRE_LENGTH_DELIMITED -> startDate = sub.readString()
                             tField == 4 && tWire == WIRE_VARINT -> tripScheduleRel = sub.readVarint32()
                             tField == 5 && tWire == WIRE_LENGTH_DELIMITED -> routeId = sub.readString()
                             tField == 6 && tWire == WIRE_VARINT -> directionId = sub.readVarint32().takeIf { it == 0 || it == 1 }
@@ -735,7 +741,19 @@ object GtfsRtProtobufParser {
             timestampSeconds = ts,
             stopPredictions = predictions,
             directionId = directionId,
+            startEpochSeconds = tripStartEpochSeconds(startDate, startTime),
         )
+    }
+
+    /** GTFS counts the hours from noon minus 12, so "25:10:00" is after midnight and the clock-change days are right. */
+    internal fun tripStartEpochSeconds(startDate: String?, startTime: String?): Long? {
+        val day = startDate?.trim()?.takeIf { it.length == 8 }?.toIntOrNull() ?: return null
+        val parts = startTime?.trim()?.split(':')?.map { it.toIntOrNull() ?: return null }?.takeIf { it.size == 3 } ?: return null
+        val noon = Calendar.getInstance(TimeZone.getTimeZone("Europe/Rome")).apply {
+            clear()
+            set(day / 10_000, day / 100 % 100 - 1, day % 100, 12, 0, 0)
+        }
+        return noon.timeInMillis / 1000L - 12L * 3_600L + parts[0] * 3_600L + parts[1] * 60L + parts[2]
     }
 
     private fun parseFeedEntityAlert(reader: ProtoReader): ServiceAlertInfo? {
