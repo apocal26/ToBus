@@ -98,6 +98,7 @@ import com.tobus.data.model.RouteColorPalette
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.boardRows
 import com.tobus.data.model.isTurinMetroLine
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
@@ -208,12 +209,10 @@ internal fun SelectedStopArrivalsCard(
             arrivals.any { isTurinMetroLine(it.lineCode) }
     }
 
-    // Group arrivals cleanly by line (tracked line first, then by earliest arrival)
+    // Group arrivals cleanly by board row (tracked line first, then by earliest arrival)
     val groupedLines = remember(arrivals, selectedLine) {
-        arrivals
-            .groupBy { it.lineCode.trim().uppercase() }
-            .entries
-            .map { (line, list) -> line to list.sortedBy { it.arrivalEpochSeconds }.take(4) }
+        boardRows(arrivals)
+            .map { (line, list) -> line to list.take(4) }
             .sortedWith(
                 compareByDescending<Pair<String, List<StopArrival>>> {
                     it.first.equals(selectedLine, ignoreCase = true)
@@ -731,7 +730,8 @@ internal fun SelectedStopArrivalsCard(
                                 verticalArrangement = Arrangement.spacedBy(if (isExpressiveScroll) 6.dp else 8.dp),
                             ) {
                                 groupedLines.forEachIndexed { lineIdx, (lineCode, lineArrivals) ->
-                                    key(lineCode) {
+                                    // A line has two rows where it calls both ways
+                                    key(lineCode, groupedLines.take(lineIdx).count { it.first == lineCode }) {
                                         StopArrivalLineCard(
                                             stop = stop,
                                             lineCode = lineCode,

@@ -229,6 +229,8 @@ data class StopArrival(
     val vehicleId: String? = null,
     val tripId: String? = null,
     val sourceLabel: String = "GTT Live",
+    /** Set only at a stop where the line calls both ways: the direction this vehicle takes. See [boardRows]. */
+    val directionAtSharedStop: Int? = null,
 ) {
     fun minutesUntil(nowMillis: Long): Int {
         val diffMs = (arrivalEpochSeconds * 1000L) - nowMillis
@@ -368,6 +370,27 @@ fun isTurinMetroLine(lineCode: String?): Boolean {
     return com.tobus.data.network.GtfsRtProtobufParser.normalizeGttLineCode(raw) ==
         com.tobus.data.network.GtfsRtProtobufParser.LINE_CODE_METRO
 }
+
+/**
+ * Arrivals of a stop as the rows of its board: one per line, or one per destination where the line calls both ways at the
+ * same stop. That is every metro station (one code for both platforms) and a few bus stops: under a single heading the
+ * passenger could not tell which train goes where. Elsewhere headsigns are not compared, because the sources give
+ * different names to the same direction ("Gorizia Cap" and "Rivalta, Transita San Luigi").
+ */
+fun boardRows(arrivals: List<StopArrival>): List<Pair<String, List<StopArrival>>> = arrivals
+    .groupBy { arrival ->
+        val line = arrival.lineCode.trim().uppercase()
+        val destination = when {
+            isTurinMetroLine(line) -> metroDestination(arrival)
+            else -> arrival.directionAtSharedStop?.toString()
+        }
+        line to destination
+    }
+    .map { (row, rowArrivals) -> row.first to rowArrivals.sortedBy { it.arrivalEpochSeconds } }
+
+/** Destination of a metro train, `null` if the source does not name it. */
+fun metroDestination(arrival: StopArrival): String? =
+    arrival.headsign.takeUnless(::isGenericDirectionLabel)?.let(::shortTurinPlaceName)?.uppercase()
 
 fun transitLineMode(lineCode: String?): TransitLineMode = when {
     isTurinMetroLine(lineCode) -> TransitLineMode.METRO

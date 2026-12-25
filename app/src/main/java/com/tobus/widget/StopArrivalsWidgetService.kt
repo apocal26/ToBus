@@ -388,7 +388,7 @@ private class StopArrivalsRemoteViewsFactory(
 
     override fun getItemId(position: Int): Long {
         val r = rows.getOrNull(position) ?: return position.toLong()
-        return "${r.stopId}_${r.lineCode}".hashCode().toLong()
+        return "${r.stopId}_${r.lineCode}_${r.headsign}".hashCode().toLong()
     }
 
     override fun hasStableIds(): Boolean = true
