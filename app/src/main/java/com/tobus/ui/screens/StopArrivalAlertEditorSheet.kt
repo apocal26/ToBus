@@ -98,6 +98,7 @@ import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.TransitStopSaver
 import com.tobus.ui.theme.GlassRowActiveBorder
@@ -662,6 +663,7 @@ internal fun StopArrivalAlertEditorSheet(
                                                         selectedStop = null
                                                     }
                                                 }
+                                                .selectedForAccessibility(isChosen)
                                                 .testTag("editor_direction_$dirId"),
                                             shape = RoundedCornerShape(dirCorner),
                                             color = dirBg,
@@ -862,6 +864,7 @@ internal fun StopArrivalAlertEditorSheet(
                                                             },
                                                         )
                                                         .padding(horizontal = 12.dp, vertical = 10.dp)
+                                                        .selectedForAccessibility(isChosen, longList = true)
                                                         .testTag("editor_stop_row_${st.stopCode}"),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {

@@ -66,6 +66,7 @@ import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
 import com.tobus.ui.theme.GlassRowBorder
@@ -334,6 +335,7 @@ internal fun GlassTimePickerDialog(
                                 interactionSource = chipInt,
                                 hapticKind = LightHapticKind.WHEEL_TICK,
                             ) { snapMinuteTo(minPreset) }
+                            .selectedForAccessibility(isSelected)
                             .testTag("time_preset_min_$minPreset"),
                         contentAlignment = Alignment.Center,
                     ) {
