@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -379,6 +380,12 @@ internal class GttStopArrivalsCoordinator(
                     }
                 }
             }
+            // Read by withRunDirections below. A few ms per line, once; on a slow phone the lines left out come at the next refresh
+            launch {
+                withTimeoutOrNull(TRIP_DIRECTIONS_TIMEOUT_MS) {
+                    (listOf(normPref) + otherLineCodes).forEach { staticRouteStore.getTripDirectionsForLineIfZipReady(it) }
+                }
+            }
             val extraVehiclesDeferred = async {
                 if (linesNeedingMatoLive.isEmpty()) {
                     emptyList()
@@ -481,6 +488,25 @@ internal class GttStopArrivalsCoordinator(
         return byCanon.values.toList()
     }
 
+    /**
+     * Direction of the vehicles of every line on the card. The fetch gives it only to the line open on the map: on the
+     * others it was guessed from the heading, and a vehicle leaving the stop could be announced there as live.
+     */
+    private fun withRunDirections(
+        vehicles: List<BusVehicle>,
+        linePatterns: Map<String, List<RoutePattern>>,
+        nowMillis: Long,
+    ): List<BusVehicle> = linePatterns.entries.fold(vehicles) { pool, (line, patterns) ->
+        GttVehicleMergeEngine.enrichMissingDirectionsFromStaticTrips(
+            vehicles = pool,
+            targetLine = line,
+            tripDirections = staticRouteStore.getTripDirectionsFastIfInRam(line).orEmpty(),
+            routePatterns = patterns,
+            activeTripUpdates = tripUpdatesProvider(),
+            nowMillis = nowMillis,
+        )
+    }
+
     /** Reads the runs only for a stop missing from the drawn path of [line]: it costs a scan of trips.txt, then cached. */
     private suspend fun placeStopOnLine(
         stop: TransitStop,
@@ -569,12 +595,13 @@ internal class GttStopArrivalsCoordinator(
             dedupedPre
         }
 
+        val linePatterns = otherLinePatterns + (normPref to resolvedActivePatterns)
         val reconciled = GttStopArrivalsReconciler.reconcileLiveVehiclesWithArrivals(
             stop = stop.copy(directionId = placement.runsDirection ?: stop.directionId),
             isStopDirectionProven = placement.isProven,
             preferredLine = normPref,
-            liveVehicles = enrichedPrefVehicles,
-            allLivePool = enrichedAllLivePool,
+            liveVehicles = withRunDirections(enrichedPrefVehicles, linePatterns, nowMillis),
+            allLivePool = withRunDirections(enrichedAllLivePool, linePatterns, nowMillis),
             routePatterns = resolvedActivePatterns,
             rawArrivals = finalPreArrivals,
             nowMillis = nowMillis,
@@ -601,6 +628,7 @@ internal class GttStopArrivalsCoordinator(
         private const val SINGLE_LINE_LIVE_CACHE_TTL_MS = 25_000L
         private const val SINGLE_LINE_EMPTY_CACHE_TTL_MS = 10_000L
         private const val STOP_ARRIVALS_CACHE_TTL_MS = 12_000L
+        private const val TRIP_DIRECTIONS_TIMEOUT_MS = 800L
         private const val STOP_ARRIVALS_RECONCILE_CACHE_TTL_MS = 35_000L
     }
 }
