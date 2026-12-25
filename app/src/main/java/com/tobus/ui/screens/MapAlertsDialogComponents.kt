@@ -1,5 +1,8 @@
 package com.tobus.ui.screens
 
+import com.tobus.ui.glass.dragsTheDrop
+import com.tobus.ui.glass.slidingDrop
+import com.tobus.ui.glass.rememberSlidingDrop
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -366,57 +369,39 @@ internal fun AlertsSlidingScopeBar(
             .padding(3.5.dp),
     ) {
         val density = LocalDensity.current
-        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val slotWidth = maxWidth / options.size
         val slotWidthPx = with(density) { slotWidth.toPx() }
         val useCompactLabels = slotWidth < 86.dp
-        val indicatorOffsetState = animateFloatAsState(
-            targetValue = slotWidthPx * selectedIndex,
-            animationSpec = when {
-                isReducedMotion -> snap()
-                isExpressive -> ExpressiveMotion.defaultSpatial()
-                else -> LiquidGlassMotion.silkySpatial()
-            },
-            label = "alerts_scope_indicator_x",
-        )
+        val drop = rememberSlidingDrop(selectedIndex, options.size)
 
-        // Elastic sliding capsule driven purely on GPU translationX (RTL-aware)
         Box(
             modifier = Modifier
-                .graphicsLayer {
-                    val offset = indicatorOffsetState.value
-                    translationX = if (isRtl) -offset else offset
-                }
-                .width(slotWidth)
-                .fillMaxHeight()
-                .then(
-                    if (isExpressive) {
-                        Modifier.background(cs.primaryContainer, pillShape)
+                .fillMaxSize()
+                .slidingDrop(
+                    state = drop,
+                    fills = if (isExpressive) {
+                        listOf(SolidColor(cs.primaryContainer))
                     } else {
-                        Modifier
-                            .background(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        selectedAccent.copy(alpha = 0.24f),
-                                        GlassSliderMid,
-                                        GlassSliderBottom,
-                                    ),
-                                ),
-                                shape = pillShape,
-                            )
-                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, pillShape)
-                            .border(
-                                width = 1.dp,
-                                brush = indicatorRimBrush,
-                                shape = pillShape,
-                            )
+                        listOf(
+                            Brush.verticalGradient(
+                                colors = listOf(selectedAccent.copy(alpha = 0.24f), GlassSliderMid, GlassSliderBottom),
+                            ),
+                            LiquidGlassBrushes.PillSpecularSheenBrush,
+                        )
                     },
+                    rim = if (isExpressive) null else indicatorRimBrush,
+                    stepPx = slotWidthPx,
+                    isLiquid = !isExpressive,
                 ),
         )
 
-        Row(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .dragsTheDrop(drop, slotWidthPx) { onSelect(options[it].scope) },
+        ) {
             options.forEachIndexed { idx, option ->
-                val isSelected = idx == selectedIndex
+                val isSelected = idx == drop.shownIndex
                 val interaction = remember(option.testTag) { MutableInteractionSource() }
                 val pressed by interaction.collectIsPressedAsState()
                 val labelScaleState = animateFloatAsState(
@@ -458,7 +443,7 @@ internal fun AlertsSlidingScopeBar(
                         .clip(pillShape)
                         .testTag(option.testTag)
                         .selectable(
-                            selected = isSelected,
+                            selected = idx == selectedIndex,
                             interactionSource = interaction,
                             indication = null,
                             role = Role.Tab,
