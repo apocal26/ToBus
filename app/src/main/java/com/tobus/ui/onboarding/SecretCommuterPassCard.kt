@@ -1316,8 +1316,8 @@ private fun SecretPassBackFace(
                             letterSpacing = 0.4.sp,
                         ),
                         color = colors.textMuted,
-                        maxLines = 1,
-                        softWrap = false,
+                        // Wraps onto two lines at large font scale (e.g. "HISTORIC\nTRAMS" in English at 1.5x)
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(
