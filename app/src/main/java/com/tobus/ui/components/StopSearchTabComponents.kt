@@ -40,6 +40,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,6 +105,26 @@ private val RecentChipShape = RoundedCornerShape(13.dp)
 private val FavoriteCardShape = RoundedCornerShape(17.dp)
 private val FilterChipShape = RoundedCornerShape(999.dp)
 private val EmptyCardShape = RoundedCornerShape(20.dp)
+
+internal val ExpandedByHubKeySaver: Saver<Map<String, Boolean>, Any> = listSaver(
+    save = { map ->
+        buildList(map.size * 2) {
+            map.forEach { (key, expanded) ->
+                add(key)
+                add(if (expanded) "1" else "0")
+            }
+        }
+    },
+    restore = { saved ->
+        buildMap(saved.size / 2) {
+            var i = 0
+            while (i + 1 < saved.size) {
+                put(saved[i], saved[i + 1] == "1")
+                i += 2
+            }
+        }
+    },
+)
 
 @Composable
 internal fun StopSearchTabContent(
@@ -182,11 +205,14 @@ internal fun StopSearchTabContent(
     }
     val isGroupingStops = stopSearchResults.isNotEmpty() && hubs.isEmpty()
 
-    // Track per-hub expand state on phone; when searching, auto-expand the #1 top multi-pole hub
-    // so the user immediately sees both sides of the street with zero extra taps!
-    var expandedByHubKey by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
-    LaunchedEffect(trimmedQuery, activeFilter) {
-        expandedByHubKey = emptyMap()
+    // Track per-hub expand state on phone; keying rememberSaveable by query/filter resets on new searches
+    // while keeping manual toggles intact across rotation (unlike a LaunchedEffect that would wipe on restore).
+    var expandedByHubKey by rememberSaveable(
+        trimmedQuery,
+        activeFilter.name,
+        stateSaver = ExpandedByHubKeySaver,
+    ) {
+        mutableStateOf<Map<String, Boolean>>(emptyMap())
     }
     val autoExpandedTopKey = remember(hubs, isQueryEmpty) {
         if (!isQueryEmpty) {
