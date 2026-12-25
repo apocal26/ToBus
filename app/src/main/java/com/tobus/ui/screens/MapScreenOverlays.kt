@@ -1067,7 +1067,7 @@ if (sortedVehicles.isNotEmpty()) {
             )
         }
     }
-} else if (uiState.settings.hasSelectedLine && !uiState.isLoadingFeed && uiState.errorMessage == null) {
+} else if (uiState.settings.hasSelectedLine && !uiState.isLoadingFeed && uiState.mapErrorMessage == null) {
     val isFilteredDirectionEmpty = focusedDirectionFilter != null && uiState.lineVehicles.isNotEmpty()
     val isNonLiveLine = com.tobus.data.network.GtfsRtProtobufParser.isNonLiveTrackedLine(
         uiState.settings.selectedLine,
