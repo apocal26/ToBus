@@ -117,7 +117,8 @@ internal object GttStopArrivalsReconciler {
      *
      * [isStopDirectionProven] is false when neither the drawn path nor the runs of the day place [stop] on
      * [preferredLine]: usually the line does not call there today and only drives past, so none of its vehicles is an
-     * arrival (179 stop-line pairs on 25/12/2026 could show one as live). The rows of the board stay.
+     * arrival (179 stop-line pairs on 25/12/2026 could show one as live). The rows of the board stay. A stop drawn on both
+     * paths is not one of those: see [GttStopArrivalsMatching.directionsCallingAt].
      */
     fun reconcileLiveVehiclesWithArrivals(
         stop: TransitStop,
@@ -200,16 +201,23 @@ internal object GttStopArrivalsReconciler {
             nowMillis = nowMillis,
         )
         val approachByVehicleId = LinkedHashMap<String, GttFleetAnalyzer.BusStopApproach>()
-        for (bus in if (provenPrefDir != null) prefLineVehicles else emptyList()) {
-            val approach = GttFleetAnalyzer.estimateBusApproachToStop(
-                bus = bus,
-                stop = stopForPref,
-                routePatterns = routePatterns,
-                nowMillis = nowMillis,
-                allowTrafficPaused = true,
-            ) ?: continue
+        // A pole that both directions serve (a loop through a town) has no single direction: each vehicle has its own
+        val servedDirections = provenPrefDir?.let(::listOf)
+            ?: GttStopArrivalsMatching.directionsCallingAt(stop, routePatterns)
+        val directionByVehicleId = HashMap<String, Int>()
+        for (bus in prefLineVehicles) {
+            val (direction, approach) = servedDirections.firstNotNullOfOrNull { direction ->
+                GttFleetAnalyzer.estimateBusApproachToStop(
+                    bus = bus,
+                    stop = stop.copy(directionId = direction),
+                    routePatterns = routePatterns,
+                    nowMillis = nowMillis,
+                    allowTrafficPaused = true,
+                )?.let { direction to it }
+            } ?: continue
             val canonVid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             approachByVehicleId[canonVid] = approach
+            directionByVehicleId[canonVid] = direction
         }
         val approachingUpstream = approachByVehicleId.values
             .filter { !it.alreadyPassed && it.remainingMeters <= GttStopArrivalsMatching.UPSTREAM_MATCH_MAX_METERS }
@@ -468,7 +476,10 @@ internal object GttStopArrivalsReconciler {
         for (approach in approachingUpstream) {
             val cid = GtfsRtProtobufParser.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
             if (cid in coveredVehicleIds) continue
-            if (isWaitingAtOrigin(approach, stopForPref, routePatterns, nowMillis)) continue
+            val vehicleDirection = directionByVehicleId[cid] ?: resolvedPrefDir
+            if (isWaitingAtOrigin(approach, stop.copy(directionId = vehicleDirection), routePatterns, nowMillis)) continue
+            val vehicleTerminus = dirTerminus
+                ?: routePatterns.firstOrNull { it.directionId == vehicleDirection }?.terminusName()
             val existingCloseIdx = out.withIndex()
                 .filter { (_, existing) ->
                     if (!existing.lineCode.equals(normPref, ignoreCase = true) || existing.vehicleId != null) {
@@ -503,7 +514,7 @@ internal object GttStopArrivalsReconciler {
                     vehicleId = approach.bus.vehicleId,
                     tripId = existing.tripId ?: approach.bus.tripId,
                     headsign = existing.headsign.takeUnless { it.startsWith("Linea ", true) }
-                        ?: dirTerminus
+                        ?: vehicleTerminus
                         ?: existing.headsign,
                     sourceLabel = if (shouldUpdateEta) "GPS Live" else existing.sourceLabel,
                 )
@@ -519,7 +530,7 @@ internal object GttStopArrivalsReconciler {
                 out.add(
                     StopArrival(
                         lineCode = normPref,
-                        headsign = dirTerminus ?: "Linea $normPref",
+                        headsign = vehicleTerminus ?: "Linea $normPref",
                         arrivalEpochSeconds = nowSec + approach.estimatedEtaSeconds,
                         isRealtime = true,
                         delaySeconds = approach.bus.delaySeconds,

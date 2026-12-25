@@ -129,6 +129,15 @@ internal object GttStopArrivalsMatching {
     }
 
     /**
+     * Directions whose drawn path calls at [stop] and goes on. More than one only where both run the same way through a
+     * loop (line 45 in Santena, 43 at San Luigi). The last stop does not count: nobody boards a bus that ends there.
+     */
+    fun directionsCallingAt(stop: TransitStop, linePatterns: List<RoutePattern>): List<Int> = linePatterns
+        .filter { pat -> pat.stops.dropLast(1).any { isSamePole(it, stop) } }
+        .map { it.directionId }
+        .distinct()
+
+    /**
      * Direction of the runs of [line] listed on the board, read from the GTFS ([tripDirections]: trip id to direction).
      * For the stops [resolveStopDirectionOnLinePatterns] cannot place: the app then used direction 0 and, where that
      * was wrong, showed as live a vehicle going the other way (96 stop-line pairs with runs on Tuesday 29/12/2026).
