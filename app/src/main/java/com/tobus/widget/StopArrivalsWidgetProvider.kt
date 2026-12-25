@@ -45,7 +45,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Date
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Text of a stop widget without rows. "No departures" is a claim about GTT's service, so it is used only when
@@ -87,6 +86,18 @@ internal fun stopWidgetEmptyMessage(
         "No upcoming departures detected for $stopName.",
     )
 }
+
+/**
+ * Stops whose empty board comes from a failed read: too slow, nobody answered, or no positions from the last 5 minutes.
+ * Judged one by one: a widget with departures does not vouch for the empty one next to it.
+ */
+internal fun stopsNotRead(
+    fetched: Map<String, List<StopArrival>?>,
+    arePositionsOld: Boolean,
+    isUnanswered: (stopId: String) -> Boolean,
+): Set<String> = fetched.filter { (stopId, arrivals) ->
+    arrivals == null || (arrivals.isEmpty() && (arePositionsOld || isUnanswered(stopId)))
+}.keys
 
 /** Second line of the widget. In the narrow one the notice takes all the room: the time after it was cut to "·…". */
 internal fun stopWidgetSubtitle(stopCode: String, lines: String, time: String, notice: StopNoticeKind?, isNarrow: Boolean): String = when {
@@ -401,8 +412,8 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             }
             val fetchNow = System.currentTimeMillis()
             val arrivalsByStopId: Map<String, List<StopArrival>>
-            // An empty board that comes from a failed read, not from a stop without departures
-            var couldNotRead = false
+            // Their board is empty because of a failed read, not for lack of departures
+            var notReadStopIds = emptySet<String>()
             if (stopsNeedingNetwork.isNotEmpty()) {
                 val repo = GttRealtimeRepository.getInstance(context)
                 val cached = repo.getLastCachedSnapshot()
@@ -422,8 +433,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     cached
                 }
 
-                val anyStopTimedOut = AtomicBoolean(false)
-                arrivalsByStopId = coroutineScope {
+                val fetchedByStopId = coroutineScope {
                     launch { StopNoticeStore.refreshIfOld(context, favorites.map { it.displayCode }) }
                     stopsNeedingNetwork.map { fav ->
                         async {
@@ -439,35 +449,38 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                                     )
                                 }.getOrNull()
                             }
-                            if (fetchedOrNull == null) {
-                                anyStopTimedOut.set(true)
-                            }
-                            fav.stopId to fetchedOrNull.orEmpty()
+                            fav.stopId to fetchedOrNull
                         }
                     }.awaitAll().toMap()
                 }
 
+                arrivalsByStopId = fetchedByStopId.mapValues { it.value.orEmpty() }
+
                 val allEmpty = arrivalsByStopId.values.all { it.isEmpty() }
                 val snapStale = snap == null || (fetchNow - snap.fetchedAtMillis > 5 * 60_000L)
-                val timedOut = anyStopTimedOut.get()
-                couldNotRead = allEmpty && (timedOut || snapStale)
-                // On a manual refresh the saved board wins too: without network "nessun arrivo" with the
-                // current time would be false. Widgets with nothing saved fall through to the empty text.
+                notReadStopIds = stopsNotRead(fetchedByStopId, arePositionsOld = snapStale) { stopId ->
+                    stopsNeedingNetwork.any { it.stopId == stopId && repo.isStopBoardUnanswered(it.toTransitStop()) }
+                }
+                // The saved board wins, on a manual refresh too: without network "nessun arrivo" with the current time
+                // would be false. Widgets with nothing saved go on and say that the data cannot be reached: a new one
+                // would otherwise stay on "updating…".
                 val hasSavedBoards = targetIds.all { id ->
                     val target = targetByWidgetId[id]
                     target != null &&
                         StopWidgetRowCache.loadSnapshot(context, id)?.isFor(target.stop.stopId, target.selectedLines) == true
                 }
-                if ((!showLoading || hasSavedBoards) && !forceThemeSync && couldNotRead) {
+                if (!forceThemeSync && allEmpty && notReadStopIds.isNotEmpty()) {
                     ToBusDiagnosticsLog.record(
                         category = DiagCategory.WIDGET,
-                        message = "Stops widget preserva board precedente (timeout rete)",
-                        detail = "stops=${stopsNeedingNetwork.joinToString(",") { it.stopCode }} timedOut=$timedOut snapStale=$snapStale -> JobScheduler retry",
+                        message = "Stops widget: lettura non riuscita",
+                        detail = "stops=${stopsNeedingNetwork.joinToString(",") { it.stopCode }} notRead=${notReadStopIds.size} snapStale=$snapStale saved=$hasSavedBoards -> JobScheduler retry",
                         severity = DiagSeverity.WARN,
                     )
                     WidgetRefreshJobScheduler.scheduleNetworkRetry(context)
-                    redrawSavedBoards(context, onlyWidgetId)
-                    return
+                    if (hasSavedBoards) {
+                        redrawSavedBoards(context, onlyWidgetId)
+                        return
+                    }
                 }
 
                 val stopsSummary = stopsNeedingNetwork.joinToString(" ") { fav ->
@@ -503,6 +516,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 val widgetDensity = resolveDensity(widthDp)
                 StopWidgetRowCache.saveDensity(context, id, widgetDensity)
 
+                val couldNotRead = fav.stopId in notReadStopIds
                 val cachedWidgetSnap = cachedRowsByWidgetId[id] ?: if (couldNotRead) {
                     StopWidgetRowCache.boardAfterFailedRead(context, id, fav.stopId, target.selectedLines)
                 } else {
