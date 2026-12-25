@@ -398,6 +398,7 @@ internal fun ToBusAppOverlays(
             StopLineTimetableDialog(
                 request = req,
                 serviceAlerts = uiState.allAlerts,
+                olderAlerts = viewModel.longRunningAlerts.collectAsStateWithLifecycle().value,
                 nowMillis = uiState.nowMillis,
                 existingOneShotRule = existingRule,
                 isExistingOneShotLive = existingRule != null && existingRule.id in uiState.activeLiveAlertRuleIds,

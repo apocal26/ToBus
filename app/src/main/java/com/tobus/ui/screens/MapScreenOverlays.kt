@@ -95,6 +95,7 @@ import com.tobus.data.model.GttDataOutageReport
 import com.tobus.data.model.GttFleetAnalyzer
 import com.tobus.data.model.GttOutageKind
 import com.tobus.data.model.MapStyle
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.StopLineTimetableRequest
@@ -724,6 +725,7 @@ AnimatedVisibility(
 internal fun WideInspectorCardSlot(
     wideInspectorTarget: MapInspectorTarget,
     uiState: ToBusUiState,
+    longRunningAlerts: List<ServiceAlertInfo> = emptyList(),
     isLightBasemap: Boolean,
     maxViewportHeight: Dp,
     isFollowingSelectedBus: Boolean,
@@ -1013,6 +1015,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                         StopLineTimetableContent(
                             request = req,
                             serviceAlerts = uiState.allAlerts,
+                            olderAlerts = longRunningAlerts,
                             nowMillis = uiState.nowMillis,
                             existingOneShotRule = existingRule,
                             isExistingOneShotLive = existingRule != null &&

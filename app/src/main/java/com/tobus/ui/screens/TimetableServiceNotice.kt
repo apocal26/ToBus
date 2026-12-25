@@ -57,6 +57,7 @@ import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
+import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.visualStyle
 import java.util.Calendar
@@ -67,8 +68,17 @@ import java.util.TimeZone
  *
  * The timetable cannot tell them: on 25/12/2026 the GTFS still had 51 of the 58 evening runs that GTT's notices call
  * suspended on 31 December. The times are left as published, the reader is told.
+ *
+ * [older] are the detours open for more than two weeks ([ServiceAlertInfo.isLongRunning]): real ones like that of line 68
+ * since 16/09/2026, but also some GTT forgot to close. They come last and only the timetable passes them.
  */
-internal fun timetableNotices(alerts: List<ServiceAlertInfo>, line: String, dayOffset: Int, nowMillis: Long): List<ServiceAlertInfo> {
+internal fun timetableNotices(
+    alerts: List<ServiceAlertInfo>,
+    line: String,
+    dayOffset: Int,
+    nowMillis: Long,
+    older: List<ServiceAlertInfo> = emptyList(),
+): List<ServiceAlertInfo> {
     val nowSec = nowMillis / 1000L
     fun midnight(days: Int): Long = Calendar.getInstance(TimeZone.getTimeZone("Europe/Rome")).apply {
         timeInMillis = nowMillis
@@ -81,7 +91,7 @@ internal fun timetableNotices(alerts: List<ServiceAlertInfo>, line: String, dayO
 
     val from = maxOf(nowSec, midnight(dayOffset))
     val to = midnight(dayOffset + 1)
-    val ofTheDay = alerts.filter { alert ->
+    fun List<ServiceAlertInfo>.ofTheDay() = filter { alert ->
         ServiceAlertOrganizer.matchesLine(alert, line) &&
             alert.classifyCategory().let { it == ServiceAlertCategory.CRITICAL || it == ServiceAlertCategory.DISRUPTION } &&
             (
@@ -90,8 +100,8 @@ internal fun timetableNotices(alerts: List<ServiceAlertInfo>, line: String, dayO
                 }
                 )
     }
-    return ServiceAlertOrganizer.cleanAndDeduplicate(ofTheDay, nowEpochSeconds = nowSec)
-        .sortedByDescending { it.classifyCategory().priority }
+    return ServiceAlertOrganizer.cleanAndDeduplicate(alerts.ofTheDay(), nowEpochSeconds = nowSec)
+        .sortedByDescending { it.classifyCategory().priority } + older.ofTheDay()
 }
 
 /**
@@ -125,14 +135,23 @@ internal fun LineNoticeMark(notice: ServiceAlertInfo, lineCode: String, playHapt
 
 /** One quiet row above the times with the title of the worst notice; a tap opens GTT's text in place. */
 @Composable
-internal fun TimetableServiceNotice(notices: List<ServiceAlertInfo>, isShortWindow: Boolean, modifier: Modifier = Modifier) {
+internal fun TimetableServiceNotice(
+    notices: List<ServiceAlertInfo>,
+    nowSec: Long,
+    isShortWindow: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val worst = notices.firstOrNull() ?: return
     val isExpressive = ToBusThemeTokens.isExpressive
     val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val isReducedMotion = LocalToBusReducedMotion.current
     val category = worst.classifyCategory()
     val style = remember(category, isDarkSurface) { category.visualStyle(isDarkSurface = isDarkSurface) }
-    val rim = remember(style.accent) { liquidGlassTintedRimBrush(style.accent) }
+    // Same wording and caution as the "older notices" of the alerts sheet: never shown as a fresh alert
+    val isOld = remember(worst, nowSec) { worst.isLongRunning(nowSec) }
+    val accent = if (isOld) TextSubtitle else style.accent
+    val ink = if (isOld) TextSubtitle else style.softText
+    val rim = remember(accent) { liquidGlassTintedRimBrush(accent) }
     val shape = RoundedCornerShape(if (isExpressive) 20.dp else 14.dp)
     val interaction = remember { MutableInteractionSource() }
     var isOpen by rememberSaveable(worst.id) { mutableStateOf(false) }
@@ -151,7 +170,7 @@ internal fun TimetableServiceNotice(notices: List<ServiceAlertInfo>, isShortWind
                 hapticKind = if (isOpen) LightHapticKind.TOGGLE_OFF else LightHapticKind.TOGGLE_ON,
             ) { isOpen = !isOpen }
             .clip(shape)
-            .background(style.accent.copy(alpha = if (isDarkSurface) 0.16f else 0.10f))
+            .background(accent.copy(alpha = if (isDarkSurface) 0.16f else 0.10f))
             .then(if (isExpressive) Modifier else Modifier.border(0.95.dp, rim, shape))
             .semantics(mergeDescendants = true) { stateDescription = state }
             .testTag("timetable_service_notice"),
@@ -164,22 +183,24 @@ internal fun TimetableServiceNotice(notices: List<ServiceAlertInfo>, isShortWind
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(style.icon, contentDescription = category.label, tint = style.softText, modifier = Modifier.size(18.dp))
-            Text(
-                text = worst.headerText.trim(),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = TextPrimary,
-                maxLines = if (isOpen) 4 else if (isShortWindow) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            Icon(style.icon, contentDescription = category.label, tint = ink, modifier = Modifier.size(18.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = worst.headerText.trim(),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = TextPrimary,
+                    maxLines = if (isOpen) 4 else if (isShortWindow) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                OldNoticeLabel(worst, nowSec)
+            }
             if (notices.size > 1 && !isOpen) {
-                Text("+${notices.size - 1}", style = MaterialTheme.typography.labelMedium, color = style.softText)
+                Text("+${notices.size - 1}", style = MaterialTheme.typography.labelMedium, color = ink)
             }
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
-                tint = style.softText,
+                tint = ink,
                 modifier = Modifier
                     .size(20.dp)
                     .graphicsLayer { rotationZ = turn },
@@ -204,6 +225,7 @@ internal fun TimetableServiceNotice(notices: List<ServiceAlertInfo>, isShortWind
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = TextPrimary,
                         )
+                        OldNoticeLabel(notice, nowSec)
                     }
                     if (notice.descriptionText.isNotBlank() && notice.descriptionText != notice.headerText) {
                         Text(notice.descriptionText.trim(), style = MaterialTheme.typography.bodySmall, color = TextBody)
@@ -212,4 +234,15 @@ internal fun TimetableServiceNotice(notices: List<ServiceAlertInfo>, isShortWind
             }
         }
     }
+}
+
+@Composable
+private fun OldNoticeLabel(notice: ServiceAlertInfo, nowSec: Long) {
+    if (!remember(notice, nowSec) { notice.isLongRunning(nowSec) }) return
+    val doubt = tr("potrebbe non valere più", "may no longer apply")
+    Text(
+        text = listOfNotNull(notice.activeSinceLabel(nowSec), doubt).joinToString(" · "),
+        style = MaterialTheme.typography.labelSmall,
+        color = TextSubtitle,
+    )
 }
