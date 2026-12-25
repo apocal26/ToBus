@@ -369,18 +369,13 @@ internal fun StopsLiveWidgetPreviewCard(
             emptyList()
         } else {
             val savedLine = activeFav.lineCode.trim().uppercase()
-            uiState.stopWidgetPreviewByStopId[activeFav.stopId]
-                .orEmpty()
-                .groupBy { it.lineCode.trim().uppercase() }
-                .entries
+            com.tobus.data.model.boardRows(uiState.stopWidgetPreviewByStopId[activeFav.stopId].orEmpty())
                 .sortedWith(
-                    compareByDescending<Map.Entry<String, List<StopArrival>>> {
-                        savedLine.isNotEmpty() && it.key.equals(savedLine, ignoreCase = true)
-                    }.thenBy { entry ->
-                        entry.value.minOfOrNull { it.arrivalEpochSeconds } ?: Long.MAX_VALUE
-                    },
+                    compareByDescending<Pair<String, List<StopArrival>>> { (line, _) ->
+                        savedLine.isNotEmpty() && line.equals(savedLine, ignoreCase = true)
+                    }.thenBy { (_, list) -> list.first().arrivalEpochSeconds },
                 )
-                .map { (code, list) -> code to list.sortedBy { it.arrivalEpochSeconds }.take(3) }
+                .map { (line, list) -> line to list.take(3) }
         }
     }
 
@@ -442,10 +437,11 @@ internal fun StopsLiveWidgetPreviewCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val lineCountPart = when (groupedLines.size) {
+                val lineCount = groupedLines.distinctBy { it.first }.size
+                val lineCountPart = when (lineCount) {
                     0 -> tr("nessun arrivo", "no arrivals")
                     1 -> tr("1 linea", "1 line")
-                    else -> "${groupedLines.size} ${tr("linee", "lines")}"
+                    else -> "$lineCount ${tr("linee", "lines")}"
                 }
                 Text(
                     text = if (activeFav != null) {

@@ -627,10 +627,17 @@ internal object GttStopArrivalsReconciler {
             val otherCtx = otherLineContexts[lineKey]
             val served = if (isPref) servedDirections else otherCtx?.servedDirections.orEmpty()
             if (served.size < 2) return row
-            val vehicleId = GtfsRtProtobufParser.canonicalFleetId(row.vehicleId).ifBlank { return row }
-            val direction = (if (isPref) directionByVehicleId else otherCtx?.directionByVehId)?.get(vehicleId) ?: return row
+            val vehicleId = GtfsRtProtobufParser.canonicalFleetId(row.vehicleId)
             val patterns = if (isPref) routePatterns else otherCtx?.patterns.orEmpty()
-            return row.copy(headsign = GttStopArrivalsMatching.headsignOfVehicle(row.headsign, direction, patterns))
+            val direction = (if (isPref) directionByVehicleId else otherCtx?.directionByVehId)?.get(vehicleId)
+                // No vehicle to follow: the destination left on the board's row is all there is
+                ?: return row.copy(
+                    directionAtSharedStop = GttStopArrivalsMatching.directionsNamedBy(row.headsign, patterns).singleOrNull(),
+                )
+            return row.copy(
+                headsign = GttStopArrivalsMatching.headsignOfVehicle(row.headsign, direction, patterns),
+                directionAtSharedStop = direction,
+            )
         }
 
         val hasPrefLiveTelemetry = prefLineVehicles.isNotEmpty() && terminusFloorSec != null

@@ -3,6 +3,8 @@ package com.tobus.data.network
 import android.util.Log
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.isTurinMetroLine
+import com.tobus.data.model.metroDestination
 import com.tobus.util.awaitResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -642,7 +644,15 @@ internal object GttStopArrivalsParser {
                     existing.sourceLabel == "GTT Palina" &&
                     item.sourceLabel == "GTT Palina" &&
                     existing.arrivalEpochSeconds != item.arrivalEpochSeconds
+                // Two metro trains to Fermi and Bengasi 2 minutes apart are two trains. They were taken for one: on
+                // 25/12/2026 Massaua showed none to Fermi (on 29/12, 5274 trains missing at 23 stations).
+                val oppositeMetroTrains = sameLine &&
+                    isTurinMetroLine(item.lineCode) &&
+                    metroDestination(existing) != null &&
+                    metroDestination(item) != null &&
+                    metroDestination(existing) != metroDestination(item)
                 val sameTimeSlot = sameLine &&
+                    !oppositeMetroTrains &&
                     !bothHaveDistinctVehicles &&
                     !bothHaveDistinctTrips &&
                     !distinctBunchedPalinaLive &&
@@ -653,6 +663,7 @@ internal object GttStopArrivalsParser {
                     existing.isRealtime &&
                     !item.isRealtime &&
                     itemVeh == null &&
+                    !oppositeMetroTrains &&
                     !bothHaveDistinctTrips &&
                     !scheduledHeadwayIsShort &&
                     (existing.arrivalEpochSeconds - item.arrivalEpochSeconds) in -180L..420L

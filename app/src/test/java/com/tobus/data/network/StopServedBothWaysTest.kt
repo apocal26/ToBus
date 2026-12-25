@@ -6,6 +6,7 @@ import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleStopStatus
+import com.tobus.data.model.boardRows
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -141,6 +142,8 @@ class StopServedBothWaysTest {
             // Each bus says where it goes, whatever destination was left on the board's row
             assertEquals(listOf(true, false), result.take(2).map { "MONCALIERI" in it.headsign.uppercase() })
             assertEquals(listOf(false, true), result.take(2).map { "RIVALTA" in it.headsign.uppercase() })
+            // On the card each destination has its own row
+            assertEquals(listOf(listOf("2416"), listOf("2407", null, null)), boardRows(result).map { row -> row.second.map { it.vehicleId } })
         }
     }
 }

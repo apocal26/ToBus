@@ -553,10 +553,11 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         val extra = if (sortedFilterLines.size > 3) "+${sortedFilterLines.size - 3}" else ""
                         "L.$preview$extra"
                     } else {
-                        when (groupedRows.size) {
+                        val lineCount = groupedRows.distinctBy { it.lineCode }.size
+                        when (lineCount) {
                             0 -> if (savedBoardExpired || nothingRead) tr("da aggiornare", "outdated") else tr("nessun arrivo", "no arrivals")
                             1 -> tr("1 linea", "1 line")
-                            else -> "${groupedRows.size} ${tr("linee", "lines")}"
+                            else -> "$lineCount ${tr("linee", "lines")}"
                         }
                     }
                     "#${fav.stopCode} · $lineInfoPart · $timeStr"
@@ -705,18 +706,14 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             val savedLine = fav.lineCode.trim().uppercase()
             val savedTerminus = fav.terminusName?.takeIf { it.isNotBlank() }?.let(::shortTurinPlaceName)
 
-            return arrivals
-                .groupBy { it.lineCode.trim().uppercase() }
-                .entries
+            return com.tobus.data.model.boardRows(arrivals)
                 .sortedWith(
-                    compareByDescending<Map.Entry<String, List<StopArrival>>> {
-                        savedLine.isNotEmpty() && it.key.equals(savedLine, ignoreCase = true)
-                    }.thenBy { entry ->
-                        entry.value.minOfOrNull { it.arrivalEpochSeconds } ?: Long.MAX_VALUE
-                    },
+                    compareByDescending<Pair<String, List<StopArrival>>> { (line, _) ->
+                        savedLine.isNotEmpty() && line.equals(savedLine, ignoreCase = true)
+                    }.thenBy { (_, list) -> list.first().arrivalEpochSeconds },
                 )
                 .map { (lineCode, lineList) ->
-                    val sorted = lineList.sortedBy { it.arrivalEpochSeconds }.take(3)
+                    val sorted = lineList.take(3)
                     val isPrimary = savedLine.isNotEmpty() && lineCode.equals(savedLine, ignoreCase = true)
                     val headsign = sorted
                         .firstOrNull { !isGenericDirectionLabel(it.headsign) }

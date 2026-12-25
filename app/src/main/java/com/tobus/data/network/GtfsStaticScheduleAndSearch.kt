@@ -3,6 +3,8 @@ package com.tobus.data.network
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopSearchEntry
 import com.tobus.data.model.TerminusDepartureInfo
+import com.tobus.data.model.isTurinMetroLine
+import com.tobus.data.model.metroDestination
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -352,7 +354,11 @@ object GtfsStaticScheduleAndSearch {
                         sourceLabel = GttStopArrivalsParser.GTT_TIMETABLE_LABEL,
                     )
                 }
-                .distinctBy { "${it.lineCode}_${it.arrivalEpochSeconds / 60L}" }
+                .distinctBy {
+                    // One code for both platforms: a train each way in the same minute is not a duplicate
+                    val metroTowards = if (isTurinMetroLine(it.lineCode)) metroDestination(it) else null
+                    Triple(it.lineCode, it.arrivalEpochSeconds / 60L, metroTowards)
+                }
                 .sortedWith(
                     compareByDescending<StopArrival> {
                         GtfsStaticCsvAndCalendar.normalizeLineKey(it.lineCode) == normPref

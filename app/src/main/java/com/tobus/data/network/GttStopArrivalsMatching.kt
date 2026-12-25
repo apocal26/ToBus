@@ -424,13 +424,20 @@ internal object GttStopArrivalsMatching {
      * board, which does not say which of its times goes where: it is replaced only when it names the other direction.
      */
     fun headsignOfVehicle(headsign: String, directionId: Int, patterns: List<RoutePattern>): String {
+        val named = directionsNamedBy(headsign, patterns)
+        if (named.isEmpty() || directionId in named) return headsign
+        return patterns.firstOrNull { it.directionId == directionId }?.terminusName() ?: headsign
+    }
+
+    /** Directions whose terminus or name shares a distinctive word with [headsign]. */
+    fun directionsNamedBy(headsign: String, patterns: List<RoutePattern>): Set<Int> {
         val named = extractDistinctiveHeadsignTokens(headsign)
-        fun isNamedBy(pat: RoutePattern) =
-            (extractDistinctiveHeadsignTokens(pat.terminusName()) + extractDistinctiveHeadsignTokens(pat.name))
-                .any { it in named }
-        val (own, opposite) = patterns.partition { it.directionId == directionId }
-        if (own.any(::isNamedBy) || opposite.none(::isNamedBy)) return headsign
-        return own.firstOrNull()?.terminusName() ?: headsign
+        return patterns
+            .filter { pat ->
+                (extractDistinctiveHeadsignTokens(pat.terminusName()) + extractDistinctiveHeadsignTokens(pat.name))
+                    .any { it in named }
+            }
+            .mapTo(HashSet()) { it.directionId }
     }
 
     fun buildOtherLineContexts(
