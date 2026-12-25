@@ -4,10 +4,18 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.tobus.data.model.GeoPoint
+import com.tobus.data.model.LineSummary
+import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ServiceAlertOrganizer
+import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TransitStop
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.ui.screens.SelectedStopArrivalsCard
+import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.screens.stopNotices
 import com.tobus.ui.screens.timetableNotices
 import com.tobus.ui.theme.ToBusTheme
@@ -79,5 +87,53 @@ class StopNoticeTest {
         }
         composeRule.onNodeWithTag("timetable_service_notice").assertIsDisplayed()
         composeRule.onNodeWithText("21/06/2026", substring = true, useUnmergedTree = true).assertExists()
+    }
+
+    /** An alert could be saved on a suspended stop without a word. It is told, and saving stays possible. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun theAlertEditorTellsItForTheChosenStop() {
+        val stops = listOf(
+            TransitStop("320", "1276", "Vercelli", 45.1115, 7.7060, 0, 1),
+            TransitStop("2", "1949", "D'Azeglio", 45.0500, 7.6800, 0, 2),
+        )
+        val rule = StopArrivalAlertRule(
+            id = "r", lineCode = "46", stopId = "2", stopCode = "1949", stopName = "D'Azeglio", directionId = 0,
+            terminusName = "Porta Susa", lat = 45.05, lon = 7.68, daysOfWeek = setOf(1),
+        )
+        var saved: StopArrivalAlertRule? = null
+        composeRule.setContent {
+            ToBusTheme {
+                StopArrivalAlertsScreen(
+                    rules = listOf(rule),
+                    activeLiveRuleIds = emptySet(),
+                    allLines = listOf(LineSummary("46", setOf("46"), 3)),
+                    favoriteStops = emptyList(),
+                    isLoadingLines = false,
+                    onEnsureLinesLoaded = {},
+                    onLoadRoutePatternsForLine = {
+                        listOf(RoutePattern("p", "Porta Susa", 0, listOf(stops.map { GeoPoint(it.lat, it.lon) }), stops))
+                    },
+                    noticesAtStop = { stopNotices(fresh, older, it, nowSec * 1000) },
+                    onSaveRule = { saved = it },
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onStopLiveTracking = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("arrival_rule_edit_r").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("timetable_service_notice").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("editor_stop_search").performScrollTo().performTextInput("vercelli")
+        composeRule.onNodeWithTag("editor_stop_row_1276").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("temporaneamente sospesa", substring = true).assertExists()
+
+        composeRule.onNodeWithTag("editor_save_rule_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("1276", saved?.stopCode)
     }
 }

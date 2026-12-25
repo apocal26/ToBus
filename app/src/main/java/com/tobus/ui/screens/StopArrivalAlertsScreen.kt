@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.FavoriteStop
@@ -123,6 +124,8 @@ fun StopArrivalAlertsScreen(
     onLoadRoutePatternsForLine: suspend (String) -> List<RoutePattern>,
     onLoadLineStopsByDirection: suspend (String) -> Map<Int, List<TransitStop>> = { emptyMap() },
     onCheckLineWithoutLivePositions: suspend (String) -> Boolean = { false },
+    /** What GTT says about the stop with this number on its pole, see [stopNotices]. */
+    noticesAtStop: (String) -> List<ServiceAlertInfo> = { emptyList() },
     onSaveRule: (StopArrivalAlertRule) -> Unit,
     onToggleRule: (String, Boolean) -> Unit,
     onDeleteRule: (String) -> Unit,
@@ -401,6 +404,7 @@ fun StopArrivalAlertsScreen(
                 onLoadRoutePatternsForLine = onLoadRoutePatternsForLine,
                 onLoadLineStopsByDirection = onLoadLineStopsByDirection,
                 onCheckLineWithoutLivePositions = onCheckLineWithoutLivePositions,
+                noticesAtStop = noticesAtStop,
                 onSave = { savedRule ->
                     onSaveRule(savedRule)
                     isCreatingNew = false

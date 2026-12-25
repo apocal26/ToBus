@@ -129,6 +129,7 @@ import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.screens.StopLineTimetableDialog
 import com.tobus.ui.screens.buildQuickAlertRequestFromTimetable
 import com.tobus.ui.screens.findActiveOneShotRuleForStopLine
+import com.tobus.ui.screens.stopNotices
 import com.tobus.ui.viewmodel.WidgetPreviewSize
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
@@ -273,6 +274,7 @@ internal fun ToBusAppOverlays(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
+        val longRunningAlerts by viewModel.longRunningAlerts.collectAsStateWithLifecycle()
         StopArrivalAlertsScreen(
             rules = uiState.stopArrivalAlertRules,
             activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
@@ -284,6 +286,7 @@ internal fun ToBusAppOverlays(
             onLoadRoutePatternsForLine = viewModel::loadRoutePatternsForAlertEditor,
             onLoadLineStopsByDirection = viewModel::loadLineStopsByDirection,
             onCheckLineWithoutLivePositions = viewModel::looksWithoutLivePositions,
+            noticesAtStop = { number -> stopNotices(uiState.allAlerts, longRunningAlerts, number, uiState.nowMillis) },
             onSaveRule = { rule ->
                 if (rule.enabled) {
                     ensureNotificationPermissionThen { viewModel.saveStopArrivalAlertRule(rule) }
