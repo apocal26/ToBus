@@ -3,6 +3,7 @@ package com.tobus.data.network
 import com.tobus.data.model.ScheduledStopDeparture
 import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.shortTurinPlaceName
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -376,16 +377,18 @@ internal object GtfsStaticStopTimetableExtractor {
             }
             if (rawDepartures.isEmpty()) return emptyResult()
 
-            // Deduplicate exact same-minute departures (preferring non-blank headsign), sort chronologically
-            val byMinute = LinkedHashMap<Long, ScheduledStopDeparture>(rawDepartures.size)
+            // One cell per minute and destination, sorted chronologically. Two runs of a line can leave together for
+            // different places (stop 2641 at 05:22: a 26 to Stura and one to Borgaro) and both must be listed; with the
+            // same destination on screen they would look like a repeated time. A run without headsign adds nothing.
+            val byMinute = LinkedHashMap<Long, LinkedHashMap<String, ScheduledStopDeparture>>(rawDepartures.size)
             for (dep in rawDepartures.sortedBy { it.epochSeconds }) {
-                val minuteKey = dep.epochSeconds / 60L
-                val existing = byMinute[minuteKey]
-                if (existing == null || (existing.headsign.isNullOrBlank() && !dep.headsign.isNullOrBlank())) {
-                    byMinute[minuteKey] = dep
-                }
+                val destination = dep.headsign?.let(::shortTurinPlaceName)?.trim()?.uppercase().orEmpty()
+                val sameMinute = byMinute.getOrPut(dep.epochSeconds / 60L) { LinkedHashMap(2) }
+                if (destination.isEmpty() && sameMinute.isNotEmpty()) continue
+                if (destination.isNotEmpty()) sameMinute.remove("")
+                sameMinute.putIfAbsent(destination, dep)
             }
-            val finalDepartures = byMinute.values.toList()
+            val finalDepartures = byMinute.values.flatMap { it.values }
 
             val primaryHeadsign = finalDepartures
                 .mapNotNull { it.headsign?.trim()?.takeIf { h -> h.isNotEmpty() } }

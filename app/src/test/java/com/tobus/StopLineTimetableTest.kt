@@ -384,4 +384,53 @@ class StopLineTimetableTest {
         assertEquals(listOf("08:14"), times("gtt:253", "1220"))
         assertEquals(listOf("08:11"), times("1687", "253"))
     }
+
+    /** Line 26 at stop 2641 on 13/01/2027 (GTT): at 05:22 two buses leave, one per terminus. Only one was listed. */
+    @Test
+    fun runsLeavingTogetherForDifferentPlacesAreBothListed() {
+        val zip = createSyntheticGtfsZip(
+            mapOf(
+                "stops.txt" to """
+                    stop_id,stop_code,stop_name,stop_lat,stop_lon
+                    1700,2641,BORGATA VILLARETTO,45.1300,7.6900
+                """.trimIndent(),
+                "routes.txt" to """
+                    route_id,route_short_name
+                    26U,26
+                """.trimIndent(),
+                "calendar.txt" to """
+                    service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+                    FER,1,1,1,1,1,0,0,20270101,20270131
+                """.trimIndent(),
+                "trips.txt" to """
+                    route_id,service_id,trip_id,trip_headsign
+                    26U,FER,28664425U,"STURA, CORSO VERCELLI"
+                    26U,FER,28664480U,"BORGARO TORINESE, VIA ITALIA"
+                    26U,FER,DOPPIA,"STURA, CORSO VERCELLI"
+                    26U,FER,SENZA_NOME,
+                    26U,FER,DOPO,"STURA, CORSO VERCELLI"
+                """.trimIndent(),
+                "stop_times.txt" to """
+                    trip_id,arrival_time,departure_time,stop_id,stop_sequence
+                    SENZA_NOME,05:22:00,05:22:00,1700,1
+                    28664425U,05:22:00,05:22:00,1700,1
+                    28664480U,05:22:30,05:22:30,1700,1
+                    DOPPIA,05:22:40,05:22:40,1700,1
+                    DOPO,05:42:00,05:42:00,1700,1
+                """.trimIndent(),
+            ),
+        )
+        val timetable = GtfsStaticStopTimetableExtractor.extractStopLineDayTimetableFromZip(
+            zipFile = zip,
+            stop = TransitStop("1700", "2641", "BORGATA VILLARETTO", 45.13, 7.69, directionId = 0),
+            lineCode = "26",
+            dayOffset = 0,
+            nowMillis = romeEpochMillis(2027, 1, 13, 4, 0),
+        )
+        // The second run to Stura in the same minute and the one without a destination add nothing for the reader
+        assertEquals(
+            listOf("28664425U" to "05:22", "28664480U" to "05:22", "DOPO" to "05:42"),
+            timetable.departures.map { it.tripId to it.clockTime },
+        )
+    }
 }
