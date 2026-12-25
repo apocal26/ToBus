@@ -161,8 +161,6 @@ internal fun OnboardingWelcomeStepContent(
     onFeatureCardPulse: (Color) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val isExpressive = ToBusThemeTokens.isExpressive
-    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val liveEmerald = ToBusThemeTokens.liveEmerald
@@ -189,16 +187,15 @@ internal fun OnboardingWelcomeStepContent(
             color = TextSubtitle,
         )
         Spacer(modifier = Modifier.height(2.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // No boxes around these rows: the pass is the only card of the step, three equal rectangles competed with it
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             WelcomeFeatureHighlightRow(
                 index = 0,
                 icon = ToBusIcons.DirectionsBus,
                 accent = primaryAccent,
                 title = tr("Mezzi live su mappa", "Live vehicles on map"),
-                subtitle = tr("Più fonti live, capolinea e capienza", "Multi-source live GPS & crowding"),
-                isExpressive = isExpressive,
+                subtitle = tr("Vedi dove sono bus e tram in questo momento", "See where buses and trams are right now"),
                 isReducedMotion = isReducedMotion,
-                containerColor = if (isExpressive) colorScheme.surfaceContainerLow else GlassCardFill,
                 onClick = {
                     haptics.playFeatureCardPop(0)
                     onFeatureCardPulse(primaryAccent)
@@ -208,11 +205,9 @@ internal fun OnboardingWelcomeStepContent(
                 index = 1,
                 icon = ToBusIcons.Schedule,
                 accent = secondaryAccent,
-                title = tr("Fermate, tabelloni e alert", "Stops, timetables & alerts"),
-                subtitle = tr("Passaggi in tempo reale e avvisi di arrivo", "Real-time arrivals and stop arrival alerts"),
-                isExpressive = isExpressive,
+                title = tr("Arrivi e avvisi in fermata", "Stop arrivals & alerts"),
+                subtitle = tr("Quanto manca al mezzo, e un avviso quando arriva", "Minutes to go, and an alert when it is coming"),
                 isReducedMotion = isReducedMotion,
-                containerColor = if (isExpressive) colorScheme.surfaceContainerLow else GlassCardFill,
                 onClick = {
                     haptics.playFeatureCardPop(1)
                     onFeatureCardPulse(secondaryAccent)
@@ -222,11 +217,9 @@ internal fun OnboardingWelcomeStepContent(
                 index = 2,
                 icon = ToBusIcons.Widgets,
                 accent = liveEmerald,
-                title = tr("Widget sempre aggiornati", "Always-live Home widgets"),
+                title = tr("Widget sulla Home", "Home screen widgets"),
                 subtitle = tr("Mappa, fermate preferite e deviazioni GTT", "Map, favorite stops & GTT diversions"),
-                isExpressive = isExpressive,
                 isReducedMotion = isReducedMotion,
-                containerColor = if (isExpressive) colorScheme.surfaceContainerLow else GlassCardFill,
                 onClick = {
                     haptics.playFeatureCardPop(2)
                     onFeatureCardPulse(liveEmerald)
@@ -243,12 +236,9 @@ private fun WelcomeFeatureHighlightRow(
     accent: Color,
     title: String,
     subtitle: String,
-    isExpressive: Boolean,
     isReducedMotion: Boolean,
-    containerColor: Color,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
     val interaction = remember(index) { MutableInteractionSource() }
     val scope = rememberCoroutineScope()
 
@@ -297,32 +287,24 @@ private fun WelcomeFeatureHighlightRow(
                     }
                 }
             }
-            .background(containerColor, shape)
-            .then(
-                if (isExpressive) {
-                    Modifier
-                } else {
-                    Modifier.border(1.dp, GlassCardBorder, shape)
-                },
-            )
-            .padding(horizontal = 13.dp, vertical = 10.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(44.dp)
                 .graphicsLayer {
                     rotationZ = iconWiggle.value
                 }
-                .background(accent.copy(alpha = 0.16f), RoundedCornerShape(11.dp)),
+                .background(accent.copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(23.dp),
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -337,7 +319,7 @@ private fun WelcomeFeatureHighlightRow(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSubtitle,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -440,9 +422,7 @@ internal fun OnboardingStyleStepContent(
             )
         }
 
-        // Calm Style Highlights panel summarizing the chosen aesthetic (balances vertical rhythm)
-        val highlightsShape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp)
-        val highlightsBg = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerLow else GlassCardFill
+        // Notes about the chosen style, without a box: they describe the card above, they are not a third choice
         val highlightsAccent = if (isExpressive) MaterialTheme.colorScheme.primary else ToBusThemeTokens.primaryAccent
         AnimatedContent(
             targetState = selectedStyle,
@@ -471,18 +451,8 @@ internal fun OnboardingStyleStepContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(highlightsBg, highlightsShape)
-                    .border(
-                        width = 1.dp,
-                        color = if (isExpressive) {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
-                        } else {
-                            GlassCardBorder
-                        },
-                        shape = highlightsShape,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 points.forEach { point ->
                     Row(
