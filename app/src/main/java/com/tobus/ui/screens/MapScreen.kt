@@ -687,11 +687,12 @@ fun MapScreen(
                     isWideScreen = isWideScreen,
                     isLightBasemap = isLightBasemap,
                     onDismissGttOutage = onDismissGttOutage,
+                    isRetrying = uiState.isRefreshing || uiState.isLoadingFeed,
                     onRefresh = onRefresh,
                     modifier = Modifier.widthIn(max = 408.dp).fillMaxWidth(),
                 )
                 MapErrorBanner(
-                    errorMessage = uiState.errorMessage,
+                    errorMessage = uiState.mapErrorMessage,
                     isRetrying = uiState.isRefreshing || uiState.isLoadingFeed,
                     lastUpdatedMillis = uiState.lastUpdatedMillis,
                     hasVisibleOutage = visibleOutage != null,
@@ -812,7 +813,7 @@ fun MapScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = if (!isInspectingCard && (visibleOutage != null || uiState.errorMessage != null)) 8.dp else 0.dp),
+                            .padding(bottom = if (!isInspectingCard && (visibleOutage != null || uiState.mapErrorMessage != null)) 8.dp else 0.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         bottomToastSlot()
@@ -837,11 +838,12 @@ fun MapScreen(
                             isWideScreen = isWideScreen,
                             isLightBasemap = isLightBasemap,
                             onDismissGttOutage = onDismissGttOutage,
+                            isRetrying = uiState.isRefreshing || uiState.isLoadingFeed,
                             onRefresh = onRefresh,
                             modifier = compactCardModifier,
                         )
                         MapErrorBanner(
-                            errorMessage = uiState.errorMessage,
+                            errorMessage = uiState.mapErrorMessage,
                             isRetrying = uiState.isRefreshing || uiState.isLoadingFeed,
                             lastUpdatedMillis = uiState.lastUpdatedMillis,
                             hasVisibleOutage = visibleOutage != null,
