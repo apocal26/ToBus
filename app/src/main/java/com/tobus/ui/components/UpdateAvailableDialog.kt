@@ -859,7 +859,7 @@ fun ConfigureGithubRepoDialog(
                         Text(
                             text = tr("Formato richiesto: utente/repository", "Expected format: owner/repo"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = ToBusThemeTokens.redInk,
+                            color = ToBusThemeTokens.redTextInk,
                         )
                     }
                 } else {

@@ -451,13 +451,12 @@ internal fun ActiveBusDirectionGlassPill(
     val isReducedMotion = LocalToBusReducedMotion.current
     val colorScheme = MaterialTheme.colorScheme
     val liveEmerald = ToBusThemeTokens.liveEmerald
-    val redInk = ToBusThemeTokens.redInk
     val amberInk = ToBusThemeTokens.amberInk
     val freshness = bus.freshness(nowMillis)
     val indicatorColor = when {
         health.isInDepot -> amberInk
         health.isOffRoute -> amberInk
-        health.showBlockedWarningOnMap -> if (isExpressive) redInk else Color(0xFFFF8A8A)
+        health.showBlockedWarningOnMap -> ToBusThemeTokens.redTextInk
         health.isAtTerminus -> directionAccent ?: ToBusThemeTokens.secondaryAccent
         freshness == VehicleFreshness.LIVE -> liveEmerald
         else -> amberInk

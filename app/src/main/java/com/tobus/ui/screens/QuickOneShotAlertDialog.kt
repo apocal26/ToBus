@@ -400,7 +400,7 @@ internal fun QuickOneShotAlertDialog(
                             Text(
                                 text = tr("Annulla avviso", "Cancel alert"),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (isExpressive) cs.onErrorContainer else redInk,
+                                color = if (isExpressive) cs.onErrorContainer else ToBusThemeTokens.redTextInk,
                             )
                         }
                     }

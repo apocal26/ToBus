@@ -198,6 +198,7 @@ val TextTertiary: Color
 val AccentCyan = Color(0xFF38BDF8)
 val AccentCyanLightMode = Color(0xFF0369A1)
 val AccentRed = Color(0xFFDC2626)
+val AccentRedOnDark = Color(0xFFFF8A8A)
 val AccentRedLightMode = Color(0xFFB91C1C)
 val AccentOrange = Color(0xFFF97316)
 val AccentOrangeLightMode = Color(0xFF9A3412)

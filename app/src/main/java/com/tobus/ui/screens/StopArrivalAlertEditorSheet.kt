@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -64,8 +65,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,14 +81,15 @@ import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
-import com.tobus.data.model.stopNameLabel
+import com.tobus.data.model.foldForSearch
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.lineNameContains
-import com.tobus.data.model.shortTurinPlaceName
-import com.tobus.data.model.foldForSearch
 import com.tobus.data.model.mergeStopSequences
+import com.tobus.data.model.shortTurinPlaceName
+import com.tobus.data.model.stopNameLabel
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
+import com.tobus.ui.TransitStopSaver
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.expressive.ExpressiveSquircleShape
 import com.tobus.ui.expressive.expressiveDefaultEffects
@@ -100,7 +107,6 @@ import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
 import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
-import com.tobus.ui.TransitStopSaver
 import com.tobus.ui.theme.GlassRowActiveBorder
 import com.tobus.ui.theme.GlassRowActiveFill
 import com.tobus.ui.theme.GlassRowBorder
@@ -109,6 +115,10 @@ import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
 import java.util.UUID
+import kotlinx.coroutines.launch
+
+/** Between the three steps of the editor. */
+private val STEP_GAP = 16.dp
 
 /**
  * Returns true when the user's line search query refers to the Turin underground Metro
@@ -313,6 +323,16 @@ internal fun StopArrivalAlertEditorSheet(
     }
 
     val contentScroll = rememberScrollState()
+    // "Save" is always in sight, the step to complete often is not: the error also scrolls to it
+    val scope = rememberCoroutineScope()
+    var firstStepHeight by remember { mutableIntStateOf(0) }
+    val stepGapPx = with(LocalDensity.current) { STEP_GAP.roundToPx() }
+    val showError: (message: String, inFirstStep: Boolean) -> Unit = { message, inFirstStep ->
+        performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
+        validationError = message
+        val target = if (inFirstStep) 0 else firstStepHeight + stepGapPx
+        scope.launch { if (isReducedMotion) contentScroll.scrollTo(target) else contentScroll.animateScrollTo(target) }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientGlowBackground(accentColor = secondaryAccent)
 
@@ -362,12 +382,12 @@ internal fun StopArrivalAlertEditorSheet(
                     .weight(1f)
                     .verticalScroll(contentScroll)
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(STEP_GAP),
             ) {
                 // ═════════════════════════════════════════════════════════════════
                 // BLOCCO 1: LINEA E FERMATA
                 // ═════════════════════════════════════════════════════════════════
-                GlassBand(contentPadding = 16.dp) {
+                GlassBand(modifier = Modifier.onSizeChanged { firstStepHeight = it.height }, contentPadding = 16.dp) {
                     SectionStepHeader(
                         stepNumber = "1",
                         title = tr("Linea e fermata", "Line & stop"),
@@ -1004,8 +1024,9 @@ internal fun StopArrivalAlertEditorSheet(
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = ToBusThemeTokens.redInk,
+                        color = ToBusThemeTokens.redTextInk,
                         modifier = Modifier
+                            .semantics { liveRegion = LiveRegionMode.Polite }
                             .padding(horizontal = 4.dp)
                             .testTag("editor_validation_error"),
                     )
@@ -1017,35 +1038,41 @@ internal fun StopArrivalAlertEditorSheet(
                         .height(52.dp)
                         .glassInteractive(saveInt, hapticKind = null) {
                             if (GtfsRtProtobufParser.isNonLiveTrackedLine(selectedLine)) {
-                                performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
-                                validationError = tr(
-                                    "La linea Metro non è tracciata in tempo reale da GTT e non può essere usata per gli avvisi Live.",
-                                    "The Metro line is not tracked in real time by GTT and cannot be used for Live alerts.",
+                                showError(
+                                    tr(
+                                        "La linea Metro non è tracciata in tempo reale da GTT e non può essere usata per gli avvisi Live.",
+                                        "The Metro line is not tracked in real time by GTT and cannot be used for Live alerts.",
+                                    ),
+                                    true,
                                 )
                                 return@glassInteractive
                             }
                             val chosenStop = selectedStop
                             if (selectedLine.isBlank() || chosenStop == null) {
-                                performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
-                                validationError = tr(
-                                    "Seleziona prima una linea e una fermata.",
-                                    "Please select a line and a stop first.",
+                                showError(
+                                    if (selectedLine.isBlank()) {
+                                        tr("Seleziona prima una linea e una fermata.", "Please select a line and a stop first.")
+                                    } else {
+                                        tr("Scegli anche la fermata da seguire.", "Choose the stop to follow too.")
+                                    },
+                                    true,
                                 )
                                 return@glassInteractive
                             }
                             if (selectedDays.isEmpty()) {
-                                performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
-                                validationError = tr(
-                                    "Seleziona almeno un giorno della settimana.",
-                                    "Select at least one day of the week.",
+                                showError(
+                                    tr("Seleziona almeno un giorno della settimana.", "Select at least one day of the week."),
+                                    false,
                                 )
                                 return@glassInteractive
                             }
                             if (!usePerDayWindows && !defaultWindow.isValid()) {
-                                performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
-                                validationError = tr(
-                                    "L'orario di fine deve essere almeno 5 minuti dopo l'inizio.",
-                                    "End time must be at least 5 minutes after start time.",
+                                showError(
+                                    tr(
+                                        "L'orario di fine deve essere almeno 5 minuti dopo l'inizio.",
+                                        "End time must be at least 5 minutes after start time.",
+                                    ),
+                                    false,
                                 )
                                 return@glassInteractive
                             }
@@ -1054,10 +1081,12 @@ internal fun StopArrivalAlertEditorSheet(
                                     !(perDayWindows[d] ?: defaultWindow).isValid()
                                 }
                                 if (invalidDay != null) {
-                                    performLightHaptic(view, LightHapticKind.TOGGLE_OFF)
-                                    validationError = tr(
-                                        "Controlla la fascia di ${StopArrivalAlertRule.isoDayFullLabel(invalidDay)} (minimo 5 minuti).",
-                                        "Check ${StopArrivalAlertRule.isoDayFullLabel(invalidDay)}'s window (at least 5 minutes).",
+                                    showError(
+                                        tr(
+                                            "Controlla la fascia di ${StopArrivalAlertRule.isoDayFullLabel(invalidDay)} (minimo 5 minuti).",
+                                            "Check ${StopArrivalAlertRule.isoDayFullLabel(invalidDay)}'s window (at least 5 minutes).",
+                                        ),
+                                        false,
                                     )
                                     return@glassInteractive
                                 }
