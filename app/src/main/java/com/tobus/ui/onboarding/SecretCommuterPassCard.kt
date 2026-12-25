@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -193,6 +194,7 @@ private fun rememberSecretPassPalette(): SecretPassPalette {
 @Composable
 internal fun SecretCommuterPassCard(
     topLines: List<String>,
+    topStopName: String?,
     daysUsed: Int,
     historicTramLabels: List<String>,
     memberSinceLabel: String,
@@ -240,24 +242,35 @@ internal fun SecretCommuterPassCard(
         }
     }
 
+    /**
+     * Turns the pass, each edge, the landing and the last swing felt when they happen. Phones without fine vibration get [whole],
+     * the pattern written for that turn. Targets start from where the pass is going, not from where it is: a tap during a turn
+     * left it resting crooked.
+     */
+    suspend fun spinTo(target: Float, spec: SpringSpec<Float>, launchStrength: Float, whole: OnboardingHaptics.() -> Unit) {
+        val fine = haptics?.takeIf { it.canFollowMotion && !isReducedMotion }
+        if (fine == null) haptics?.whole() else fine.playSpinLaunch(launchStrength)
+        if (isReducedMotion) {
+            spinRotationY.snapTo(target)
+            return
+        }
+        val track = SpinHapticTrack(spinRotationY.value, target)
+        spinRotationY.animateTo(target, spec) {
+            val touch = if (fine != null) track.step(value, velocity) else null
+            if (touch != null) fine?.playSpinTouch(touch, launchStrength)
+        }
+    }
+
     var lastHandledFlipSeq by remember { mutableIntStateOf(flipTriggerSeq) }
     LaunchedEffect(flipTriggerSeq) {
         if (flipTriggerSeq != lastHandledFlipSeq) {
             lastHandledFlipSeq = flipTriggerSeq
-            haptics?.playMagneticFlip()
-            val currentHalfTurn = round(spinRotationY.value / 180f)
-            val targetAngle = (currentHalfTurn + 1f) * 180f
-            if (isReducedMotion) {
-                spinRotationY.snapTo(targetAngle)
-            } else {
+            launch {
+                spinTo(spinRotationY.targetValue + 180f, spring(dampingRatio = 0.62f, stiffness = 175f), 0.6f) { playMagneticFlip() }
+            }
+            if (!isReducedMotion) {
                 shockwaveOriginState.value = Offset(0.5f, 0.45f)
                 shockwaveColorState.value = colors.accent
-                launch {
-                    spinRotationY.animateTo(
-                        targetValue = targetAngle,
-                        animationSpec = spring(dampingRatio = 0.62f, stiffness = 175f),
-                    )
-                }
                 launch {
                     kickScale.snapTo(1.06f)
                     kickScale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 260f))
@@ -485,18 +498,20 @@ internal fun SecretCommuterPassCard(
 
                 when {
                     isHoldCharged && !wasConsumedByParent -> {
-                        haptics?.playHoldSuperRelease()
-                        if (!isReducedMotion) {
+                        if (isReducedMotion) {
+                            haptics?.playHoldSuperRelease()
+                        } else {
                             shockwaveOriginState.value = Offset(
                                 (lastPos.x / size.width.coerceAtLeast(1)).coerceIn(0.15f, 0.85f),
                                 (lastPos.y / size.height.coerceAtLeast(1)).coerceIn(0.15f, 0.85f),
                             )
                             shockwaveColorState.value = colors.foilHighlight
                             launch {
-                                spinRotationY.animateTo(
-                                    targetValue = spinRotationY.value + 720f,
-                                    animationSpec = spring(dampingRatio = 0.60f, stiffness = 115f),
-                                )
+                                spinTo(
+                                    spinRotationY.targetValue + 720f,
+                                    spring(dampingRatio = 0.60f, stiffness = 115f),
+                                    launchStrength = 1f,
+                                ) { playHoldSuperRelease() }
                             }
                             launch {
                                 kickScale.snapTo(1.12f)
@@ -542,20 +557,16 @@ internal fun SecretCommuterPassCard(
 
                     isHorizontalFlip -> {
                         val dir = if (dx >= 0f) 1f else -1f
-                        haptics?.playMagneticFlip()
-                        val currentHalfTurn = round(spinRotationY.value / 180f)
-                        val targetAngle = (currentHalfTurn + dir) * 180f
-                        if (isReducedMotion) {
-                            spinRotationY.snapTo(targetAngle)
-                        } else {
+                        launch {
+                            spinTo(
+                                spinRotationY.targetValue + dir * 180f,
+                                spring(dampingRatio = 0.62f, stiffness = 175f),
+                                launchStrength = 0.6f,
+                            ) { playMagneticFlip() }
+                        }
+                        if (!isReducedMotion) {
                             shockwaveOriginState.value = Offset(0.5f, 0.45f)
                             shockwaveColorState.value = colors.accent
-                            launch {
-                                spinRotationY.animateTo(
-                                    targetValue = targetAngle,
-                                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 175f),
-                                )
-                            }
                             launch {
                                 kickScale.snapTo(1.07f)
                                 kickScale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 260f))
@@ -574,18 +585,20 @@ internal fun SecretCommuterPassCard(
                     }
 
                     isQuickTap -> {
-                        haptics?.playFlywheelSpin()
-                        if (!isReducedMotion) {
+                        if (isReducedMotion) {
+                            haptics?.playFlywheelSpin()
+                        } else {
                             shockwaveOriginState.value = Offset(
                                 (startPos.x / size.width.coerceAtLeast(1)).coerceIn(0.15f, 0.85f),
                                 (startPos.y / size.height.coerceAtLeast(1)).coerceIn(0.15f, 0.85f),
                             )
                             shockwaveColorState.value = colors.accent
                             launch {
-                                spinRotationY.animateTo(
-                                    targetValue = spinRotationY.value + 360f,
-                                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 168f),
-                                )
+                                spinTo(
+                                    spinRotationY.targetValue + 360f,
+                                    spring(dampingRatio = 0.56f, stiffness = 168f),
+                                    launchStrength = 0.8f,
+                                ) { playFlywheelSpin() }
                             }
                             launch {
                                 kickScale.snapTo(1.08f)
@@ -867,6 +880,7 @@ internal fun SecretCommuterPassCard(
             SecretPassBackFace(
                 colors = colors,
                 topLines = topLines,
+                        topStopName = topStopName,
                 daysUsed = daysUsed,
                 historicTramLabels = historicTramLabels,
                 perforationFraction = perforationFraction,
@@ -1115,6 +1129,7 @@ private fun SecretPassFrontFace(
 private fun SecretPassBackFace(
     colors: SecretPassPalette,
     topLines: List<String>,
+    topStopName: String?,
     daysUsed: Int,
     historicTramLabels: List<String>,
     perforationFraction: Float,
@@ -1167,16 +1182,25 @@ private fun SecretPassBackFace(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = tr("TOP 3 LINEE", "TOP 3 LINES"),
+                        text = if (topStopName != null) tr("LA TUA FERMATA", "YOUR STOP") else tr("TOP 3 LINEE", "TOP 3 LINES"),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 8.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.1.sp,
+                            letterSpacing = 0.7.sp,
                         ),
                         color = colors.textMuted,
                         maxLines = 1,
                     )
-                    if (topLines.isEmpty()) {
+                    // The lines are already on the front: they come back here only until a stop has been opened
+                    if (topStopName != null) {
+                        Text(
+                            text = topStopName,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, lineHeight = 18.sp),
+                            color = colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else if (topLines.isEmpty()) {
                         Text(
                             text = "—",
                             style = MaterialTheme.typography.titleMedium.copy(
@@ -1237,9 +1261,9 @@ private fun SecretPassBackFace(
                     Text(
                         text = tr("GIORNI", "DAYS"),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 8.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.1.sp,
+                            letterSpacing = 0.7.sp,
                         ),
                         color = colors.textMuted,
                         maxLines = 1,
@@ -1287,9 +1311,9 @@ private fun SecretPassBackFace(
                     Text(
                         text = tr("TRAM STORICI", "HISTORIC TRAMS"),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 8.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.85.sp,
+                            letterSpacing = 0.4.sp,
                         ),
                         color = colors.textMuted,
                         maxLines = 1,
@@ -1316,7 +1340,7 @@ private fun SecretPassBackFace(
                                 text = "#$firstFleet",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 11.sp,
                                 ),
                                 color = colors.textSecondary,
                                 maxLines = 1,
@@ -1349,7 +1373,7 @@ private fun SecretPassBackFace(
                     text = "TOBUS · TORINO",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         letterSpacing = 1.0.sp,
                     ),
                     color = colors.textSecondary,
@@ -1357,7 +1381,7 @@ private fun SecretPassBackFace(
                 )
                 Text(
                     text = tr("Tessera simbolica", "Symbolic card"),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = colors.textMuted,
                     maxLines = 1,
                 )

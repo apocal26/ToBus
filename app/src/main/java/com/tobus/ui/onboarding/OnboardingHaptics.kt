@@ -1006,6 +1006,46 @@ internal class OnboardingHaptics(
         }
     }
 
+    /** True when the motor can play single fine touches: only then a vibration can follow a movement frame by frame. */
+    val canFollowMotion: Boolean
+        get() {
+            val vib = vibrator ?: return false
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_TICK) &&
+                hasPrimitive(vib, VibrationEffect.Composition.PRIMITIVE_CLICK)
+        }
+
+    /** The push that sets the pass turning. What follows is played by [playSpinTouch]. Only when [canFollowMotion]. */
+    fun playSpinLaunch(strength: Float) = playTouch(
+        VibrationEffect.Composition.PRIMITIVE_CLICK,
+        0.4f + 0.5f * strength.coerceIn(0f, 1f),
+    )
+
+    /** One touch of a turning pass, scaled by the [strength] of its launch. Only when [canFollowMotion]. */
+    fun playSpinTouch(touch: SpinTouch, strength: Float) {
+        val force = strength.coerceIn(0f, 1f)
+        when (touch) {
+            is SpinTouch.Edge -> playTouch(VibrationEffect.Composition.PRIMITIVE_TICK, 0.25f + 0.5f * touch.speed)
+            SpinTouch.Seat -> playTouch(VibrationEffect.Composition.PRIMITIVE_THUD, 0.4f + 0.4f * force)
+            SpinTouch.Settle -> playTouch(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.2f + 0.15f * force)
+        }
+    }
+
+    /** A single primitive; a missing thud becomes a click, a missing low tick a tick. */
+    private fun playTouch(primitive: Int, scale: Float) = playPattern(
+        fallbackViewConstant = HapticFeedbackConstants.CLOCK_TICK,
+        fallbackTimings = longArrayOf(0L, 8L),
+        fallbackAmplitudes = intArrayOf(0, (scale * 180f).toInt().coerceIn(1, 255)),
+    ) { vib ->
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@playPattern null
+        val played = when {
+            hasPrimitive(vib, primitive) -> primitive
+            primitive == VibrationEffect.Composition.PRIMITIVE_THUD -> VibrationEffect.Composition.PRIMITIVE_CLICK
+            else -> VibrationEffect.Composition.PRIMITIVE_TICK
+        }
+        VibrationEffect.startComposition().addPrimitive(played, scale.coerceIn(0f, 1f)).compose()
+    }
+
     /**
      * Weighted flywheel barrel-spin using Android 12+ PRIMITIVE_SPIN followed by decelerating
      * bearing micro-ticks as the 3D card settles back flat.

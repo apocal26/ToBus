@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import com.tobus.data.model.stopNameLabel
 import com.tobus.data.model.tr
 import com.tobus.data.preferences.ToBusPreferences
 import com.tobus.ui.glass.LocalToBusReducedMotion
@@ -110,6 +112,19 @@ fun SettingsPassEasterEggOverlay(
             uiState.settings.selectedLine.isNotBlank() -> listOf(uiState.settings.selectedLine)
             else -> emptyList()
         }
+    }
+
+    // Decided when the pass opens: a refresh meanwhile must not change the slip being read
+    val curiosities = remember(stats) {
+        passCuriosities(
+            stats = stats,
+            lineCode = uiState.settings.selectedLine,
+            routePatterns = if (uiState.isLoadingInitialRoute) emptyList() else uiState.routePatterns,
+            cityVehicles = uiState.totalCityVehicles,
+            lines = uiState.allActiveLines,
+            lastUpdatedMillis = uiState.lastUpdatedMillis,
+            nowMillis = System.currentTimeMillis(),
+        )
     }
 
     val density = LocalDensity.current
@@ -256,6 +271,7 @@ fun SettingsPassEasterEggOverlay(
             ) {
                 SecretCommuterPassCard(
                     topLines = topLines,
+                    topStopName = stats.topStopName?.let(::stopNameLabel)?.ifBlank { null },
                     daysUsed = stats.activeDaysCount.coerceAtLeast(1),
                     historicTramLabels = stats.historicTramLabels,
                     memberSinceLabel = memberSinceLabel,
@@ -267,10 +283,20 @@ fun SettingsPassEasterEggOverlay(
                         .zIndex(2f),
                 )
 
+                // Comes out from under the pass: the space between the two is taken back
+                PassCuriositySlip(
+                    curiosities = curiosities,
+                    haptics = haptics,
+                    modifier = Modifier
+                        .offset(y = (-50).dp)
+                        .padding(horizontal = 28.dp),
+                )
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
+                        .offset(y = (-50).dp)
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(999.dp))
                         .background(Color(0x1CFFFFFF), RoundedCornerShape(999.dp))
