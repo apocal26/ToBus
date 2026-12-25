@@ -917,10 +917,17 @@ fun LinePickerSheet(
                                 Text(
                                     text = when {
                                         isInitialSetup && !isGlobalLineCountsUpstreamEmpty && !areLineCountsUnknown && activeNowCount > 0 ->
-                                            tr(
-                                                "$activeNowCount linee attive ora · usata su mappa e widget",
-                                                "$activeNowCount active lines now · used on map & widgets",
-                                            )
+                                            if (activeNowCount == 1) {
+                                                tr(
+                                                    "1 linea attiva ora · usata su mappa e widget",
+                                                    "1 active line now · used on map & widgets",
+                                                )
+                                            } else {
+                                                tr(
+                                                    "$activeNowCount linee attive ora · usata su mappa e widget",
+                                                    "$activeNowCount active lines now · used on map & widgets",
+                                                )
+                                            }
                                         isInitialSetup && !isCatalogMissing ->
                                             tr(
                                                 "${stableActiveLines.size} linee GTT disponibili · usata su mappa e widget",
@@ -929,7 +936,11 @@ fun LinePickerSheet(
                                         isInitialSetup ->
                                             tr("Seleziona la linea da seguire su mappa e widget", "Select the line to track on map and widgets")
                                         !isGlobalLineCountsUpstreamEmpty && !areLineCountsUnknown && activeNowCount > 0 ->
-                                            tr("$activeNowCount linee attive ora su Torino", "$activeNowCount active lines in Turin now")
+                                            if (activeNowCount == 1) {
+                                                tr("1 linea attiva ora su Torino", "1 active line in Turin now")
+                                            } else {
+                                                tr("$activeNowCount linee attive ora su Torino", "$activeNowCount active lines in Turin now")
+                                            }
                                         !isCatalogMissing ->
                                             tr("${stableActiveLines.size} linee GTT disponibili · tocca o cerca", "${stableActiveLines.size} GTT lines available · tap or search")
                                         else ->
