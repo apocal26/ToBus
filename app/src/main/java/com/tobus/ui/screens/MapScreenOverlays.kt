@@ -140,6 +140,7 @@ internal fun MapOutageBanner(
     onDismissGttOutage: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    isRetrying: Boolean = false,
 ) {
     val isReducedMotion = LocalToBusReducedMotion.current
     val density = LocalDensity.current
@@ -194,15 +195,6 @@ internal fun MapOutageBanner(
     val report = renderedOutage ?: return
     val isExpressive = ToBusThemeTokens.isExpressive
     val cs = MaterialTheme.colorScheme
-    val redInk = ToBusThemeTokens.redInk
-    val orangeInk = ToBusThemeTokens.orangeInk
-    val amberInk = ToBusThemeTokens.amberInk
-    val accent = when (report.kind) {
-        GttOutageKind.SERVERS_UNREACHABLE -> redInk
-        GttOutageKind.CITYWIDE_FROZEN_FLEET -> orangeInk
-        GttOutageKind.CITYWIDE_STALE_FEED -> amberInk
-        GttOutageKind.OFFICIAL_GPS_EMPTY_PARTIAL -> amberInk
-    }
     val sourceEyebrow = buildString {
         append(tr("DATI GTT · NON È UN ERRORE DELL'APP", "GTT DATA · NOT AN APP ISSUE"))
         if (report.isSimulated) append(" · TEST")
@@ -346,7 +338,7 @@ internal fun MapOutageBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SignalLight(outageSignal(report.kind))
+                    SignalLight(if (isRetrying) Signal.WAITING else outageSignal(report.kind))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -444,10 +436,8 @@ internal fun MapOutageBanner(
         return
     }
 
-    val retryInteraction = remember { MutableInteractionSource() }
     LiquidGlassOverlaySurface(
         isLightBasemap = isLightBasemap,
-        accentTint = accent,
         shape = RoundedCornerShape(24.dp),
         modifier = animatedContainerModifier.testTag("gtt_outage_banner"),
     ) {
@@ -462,7 +452,7 @@ internal fun MapOutageBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                SignalLight(outageSignal(report.kind))
+                SignalLight(if (isRetrying) Signal.WAITING else outageSignal(report.kind))
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -474,7 +464,7 @@ internal fun MapOutageBanner(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp,
                         ),
-                        color = accent.copy(alpha = 0.92f),
+                        color = TextSubtitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -531,50 +521,7 @@ internal fun MapOutageBanner(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .widthIn(min = 48.dp)
-                        .semantics(mergeDescendants = true) { role = Role.Button }
-                        .glassInteractive(
-                            interactionSource = retryInteraction,
-                            enableHoverScale = false,
-                            hapticKind = LightHapticKind.TAP_SOFT,
-                        ) {
-                            safeRefresh()
-                        }
-                        .testTag("retry_gtt_outage_button"),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .background(
-                                color = accent.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(999.dp),
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = accent.copy(alpha = 0.44f),
-                                shape = RoundedCornerShape(999.dp),
-                            )
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = tr("Riprova", "Retry"),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = accent,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                RetryPill(onClick = safeRefresh, modifier = Modifier.testTag("retry_gtt_outage_button"))
             }
         }
     }
