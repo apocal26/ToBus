@@ -432,10 +432,19 @@ internal fun AlertScheduleAndLeadSections(
             style = MaterialTheme.typography.bodySmall,
             color = TextSubtitle,
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
+        AlertLeadRoad(
+            options = StopArrivalAlertRule.LEAD_MINUTE_OPTIONS,
+            selected = leadMinutes,
+            onSelect = onSelectLeadMinutes,
+            lineCode = selectedLine,
+            isTram = isSelectedTram,
+            accent = primaryAccent,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(LEAD_BUTTON_GAP),
         ) {
             StopArrivalAlertRule.LEAD_MINUTE_OPTIONS.forEach { mins ->
                 val isSelected = leadMinutes == mins

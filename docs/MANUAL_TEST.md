@@ -21,6 +21,7 @@ Questa checklist serve per verificare manualmente su dispositivo reale tutte le 
 ## 3. Avvisi di arrivo bus (Live Updates & allarmi)
 
 - [ ] **Ricerca linea nell'editor**: verificare che appaiano ricerca + preferite (senza griglia ingombrante) e che cercando `METRO` compaia l'avviso che non è tracciata via GPS.
+- [ ] **Strada dell'anticipo**: nell'editor avvisi trascinare il mezzo tra 5 e 15 minuti (scatto a ogni pulsante), tirarlo oltre la palina e oltre il fondo (si tende, scricchiola e torna), toccarlo da fermo (campanella o luci). Con *Riduci animazioni* si sposta senza molle; TalkBack legge solo i pulsanti.
 - [ ] **Linee senza posizione**: scegliendo la linea 40 (editor e avviso rapido dalla fermata 1829) compare che l'avviso potrebbe non arrivare; con la linea 4 no.
 - [ ] **Telefono su un altro fuso** (es. New York): palina, avviso rapido, avvisi settimanali, notifica e widget mostrano tutti l'ora di Torino.
 - [ ] **STAR 1 e STAR 2**: cercando "star 2" o "st2" compare una sola linea, "STAR 2"; il nome è per esteso anche in alto sulla mappa, nella palina (fermata 1949), nei widget e nelle notifiche.
