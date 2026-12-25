@@ -1293,13 +1293,21 @@ private object ToBusHapticSynthesizer {
  * [View.performHapticFeedback] fallbacks while automatically respecting system settings.
  */
 fun performLightHaptic(view: View, kind: LightHapticKind) {
-    lightHapticRequests++
+    noteHapticRequest()
     ToBusHapticSynthesizer.play(view, kind)
 }
 
 /** Haptics asked so far, even if the phone has them off. Main thread only, like every tap. */
 internal var lightHapticRequests: Int = 0
     private set
+
+/**
+ * To be called by whoever vibrates without [performLightHaptic], like the introduction. Otherwise [runTapWithHaptic]
+ * takes the tap for a mute one and its soft tick cuts the real effect after a millisecond.
+ */
+internal fun noteHapticRequest() {
+    lightHapticRequests++
+}
 
 /**
  * Runs a tap and vibrates softly only if the tap did not already vibrate: no button stays mute, and
