@@ -304,7 +304,7 @@ fun WidgetStopConfigurator(
                         .navigationBarsPadding()
                         .imePadding()
                 } else {
-                    Modifier
+                    Modifier.navigationBarsPadding()
                 },
             )
             .then(
