@@ -75,7 +75,8 @@ fun isRealGlass(): Boolean =
 
 /**
  * Glass that shows what lies behind it, blurred and, where the phone can ([GlassQuality.LENS]), bent at the edges like a lens.
- * [veil] is the smoke inside the glass that keeps the text above readable.
+ * [veil] is the smoke inside the glass that keeps the text above readable. The lens paints outside its outline too: whoever uses it
+ * clips to its shape or, when clipping its content would be costly (a long list), asks for [isClipped], which cuts the glass alone.
  */
 fun Modifier.realGlass(
     corner: () -> Dp,
@@ -84,6 +85,7 @@ fun Modifier.realGlass(
     edge: Dp = 13.dp,
     bend: Dp = 20.dp,
     isOverPages: Boolean = false,
+    isClipped: Boolean = false,
 ): Modifier = composed {
     val quality = LocalGlassQuality.current
     if (quality == GlassQuality.DRAWN) return@composed this
@@ -106,7 +108,7 @@ fun Modifier.realGlass(
             below.forEach { translate(it.origin.x - at.x, it.origin.y - at.y) { drawLayer(it.layer) } }
         }
         if (isLens) {
-            drawLayer(glass)
+            if (isClipped) clipPath(lens.outline(size, radius)) { drawLayer(glass) } else drawLayer(glass)
         } else {
             // Without the lens nothing cuts the corners nor lights the rim. A denser veil, too: it cannot thicken where the map is bright
             clipPath(lens.outline(size, radius)) {

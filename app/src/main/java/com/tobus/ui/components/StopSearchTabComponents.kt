@@ -50,6 +50,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -496,21 +499,17 @@ private fun StopSearchFilterBar(
         derivedStateOf { rowState.canScrollForward }
     }
 
-    val sheetFadeColor = if (ToBusThemeTokens.isExpressive) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        Color(0xFF0E111A)
-    }
-
     LazyRow(
         state = rowState,
         modifier = Modifier
             .fillMaxWidth()
+            // The chips fade out themselves: a fade painted in the colour of the sheet would show on real glass
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithCache {
                 val fadePx = 22.dp.toPx().coerceAtMost(size.width * 0.14f)
                 val leftBrush = if (fadePx > 0f) {
                     Brush.horizontalGradient(
-                        colors = listOf(sheetFadeColor, Color.Transparent),
+                        colors = listOf(Color.Transparent, Color.Black),
                         startX = 0f,
                         endX = fadePx,
                     )
@@ -519,7 +518,7 @@ private fun StopSearchFilterBar(
                 }
                 val rightBrush = if (fadePx > 0f) {
                     Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, sheetFadeColor),
+                        colors = listOf(Color.Black, Color.Transparent),
                         startX = size.width - fadePx,
                         endX = size.width,
                     )
@@ -533,6 +532,7 @@ private fun StopSearchFilterBar(
                             brush = leftBrush,
                             topLeft = Offset.Zero,
                             size = Size(fadePx, size.height),
+                            blendMode = BlendMode.DstIn,
                         )
                     }
                     if (canScrollRight && rightBrush != null) {
@@ -540,6 +540,7 @@ private fun StopSearchFilterBar(
                             brush = rightBrush,
                             topLeft = Offset(size.width - fadePx, 0f),
                             size = Size(fadePx, size.height),
+                            blendMode = BlendMode.DstIn,
                         )
                     }
                 }
