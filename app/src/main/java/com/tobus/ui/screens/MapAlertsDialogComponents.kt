@@ -812,6 +812,13 @@ internal fun AlertItemCard(
         if (showNetworkBadge) ServiceAlertOrganizer.isNetworkWide(alert) else false
     }
 
+    val hasBarrier = showsDetourBarrier(
+        category = category,
+        isActiveNow = activeNow,
+        isFollowedLine = highlightForLine || alert.affectedLines.any { it.uppercase(Locale.ROOT) in favoriteSet },
+        isOldNotice = validityOverride != null,
+    )
+
     val isReducedMotion = LocalToBusReducedMotion.current
     val highlightRimBrush = remember(style.accent) {
         liquidGlassTintedRimBrush(style.accent, topWhiteAlpha = 0.48f, midAccentAlpha = 0.30f, bottomAccentAlpha = 0.40f)
@@ -884,48 +891,56 @@ internal fun AlertItemCard(
             .padding(start = 15.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // 1. Quiet typographic metadata line (category + validity — zero competing pill boxes)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(
-                imageVector = style.icon,
-                contentDescription = null,
-                tint = style.softText,
-                modifier = Modifier.size(13.dp),
-            )
-            Text(
-                text = category.label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = style.softText,
-                maxLines = 1,
-            )
-            if (validity != null) {
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextTertiary,
-                )
-                Text(
-                    text = validity,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (activeNow) TextBody.copy(alpha = 0.86f) else TextSubtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 1. Quiet typographic metadata line (category + validity — zero competing pill boxes)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = style.icon,
+                        contentDescription = null,
+                        tint = style.softText,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = category.label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = style.softText,
+                        maxLines = 1,
+                    )
+                    if (validity != null) {
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextTertiary,
+                        )
+                        Text(
+                            text = validity,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (activeNow) TextBody.copy(alpha = 0.86f) else TextSubtitle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
 
-        // 2. Hero Title — immediate visual focus
-        if (alert.headerText.isNotBlank()) {
-            Text(
-                text = alert.headerText,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = TextPrimary,
-            )
+                // 2. Hero Title — immediate visual focus
+                if (alert.headerText.isNotBlank()) {
+                    Text(
+                        text = alert.headerText,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                    )
+                }
+            }
+            if (hasBarrier) {
+                Spacer(modifier = Modifier.width(8.dp))
+                DetourBarrier(accent = style.accent, flashKey = isExpanded)
+            }
         }
 
         // 3. Clean body copy
