@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Star
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
+import com.tobus.ui.glass.glassRim
 import com.tobus.ui.glass.PressScale
 import com.tobus.ui.glass.pressSquish
 import com.tobus.ui.glass.selectedForAccessibility
@@ -328,36 +329,12 @@ internal fun rememberLineTileStyleCache(): LineTileStyleCache {
                 endY = sheenEndY,
             ),
             // Fainter than the rims of the favourite and chosen tiles: 44 bright outlines hid the two that matter
-            glassRimRegular = if (isExpressive) null else Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.05f)),
-                startY = 0f,
-                endY = glassTileH,
-            ),
-            glassRimFavorite = if (isExpressive) null else Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.48f), primaryAccent.copy(alpha = 0.55f)),
-                startY = 0f,
-                endY = glassTileH,
-            ),
-            glassRimSelected = if (isExpressive) null else Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.58f), primaryAccent.copy(alpha = 0.72f)),
-                startY = 0f,
-                endY = glassTileH,
-            ),
-            glassRimInactive = if (isExpressive) null else Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.16f), RawInactiveTileBorder),
-                startY = 0f,
-                endY = glassTileH,
-            ),
-            glassRimReorder = if (isExpressive) null else Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.36f), primaryAccent.copy(alpha = 0.34f)),
-                startY = 0f,
-                endY = glassTileH,
-            ),
-            glassRimReordering = if (isExpressive) null else Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.72f), primaryAccent),
-                startY = 0f,
-                endY = glassTileH,
-            ),
+            glassRimRegular = if (isExpressive) null else glassRim(lit = Color.White.copy(alpha = 0.13f), side = Color.White.copy(alpha = 0.05f), thrown = Color.White.copy(alpha = 0.05f)),
+            glassRimFavorite = if (isExpressive) null else glassRim(lit = Color.White.copy(alpha = 0.48f), side = primaryAccent.copy(alpha = 0.55f), thrown = primaryAccent.copy(alpha = 0.55f)),
+            glassRimSelected = if (isExpressive) null else glassRim(lit = Color.White.copy(alpha = 0.58f), side = primaryAccent.copy(alpha = 0.72f), thrown = primaryAccent.copy(alpha = 0.72f)),
+            glassRimInactive = if (isExpressive) null else glassRim(lit = Color.White.copy(alpha = 0.16f), side = RawInactiveTileBorder, thrown = RawInactiveTileBorder),
+            glassRimReorder = if (isExpressive) null else glassRim(lit = Color.White.copy(alpha = 0.36f), side = primaryAccent.copy(alpha = 0.34f), thrown = primaryAccent.copy(alpha = 0.34f)),
+            glassRimReordering = if (isExpressive) null else glassRim(lit = Color.White.copy(alpha = 0.72f), side = primaryAccent, thrown = primaryAccent),
             titleRegular = if (isExpressive) colorScheme.onSurface else textPrimary,
             titleSelected = if (isExpressive) colorScheme.onPrimary else primaryAccent,
             titleFavorite = if (isExpressive) colorScheme.onTertiaryContainer else primaryAccent,

@@ -103,6 +103,7 @@ import com.tobus.ui.theme.OverlayPillPressedFill
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
 import com.tobus.ui.theme.ToBusThemeTokens
+import kotlin.math.abs
 
 /**
  * Exact spring physics spec: stiffness = 380f, dampingRatio = 0.86f.
@@ -287,8 +288,8 @@ private fun ExpressiveAmbientCanvas(
 }
 
 /**
- * GPU-accelerated press & hover feedback modifier with elastic spring rebound.
- * Uses bouncy M3 Expressive spatial physics when Expressive mode is active.
+ * Press & hover feedback of every tappable surface. Liquid Glass swells and leans towards the finger (LiquidTouch.kt), Expressive
+ * shrinks with its bouncy springs.
  * With no [hapticKind] the tap still vibrates softly, unless [onClick] vibrates by itself.
  */
 fun Modifier.glassInteractive(
@@ -300,31 +301,30 @@ fun Modifier.glassInteractive(
     val view = LocalView.current
     val isExpressive = ToBusThemeTokens.isExpressive
     val isReducedMotion = LocalToBusReducedMotion.current
-    val pressed by interactionSource.collectIsPressedAsState()
-    val hovered by interactionSource.collectIsHoveredAsState()
-
-    val targetScale = when {
-        isReducedMotion -> 1f
-        pressed -> if (isExpressive) 0.935f else 0.96f
-        hovered && enableHoverScale -> if (isExpressive) 1.04f else 1.025f
-        else -> 1f
-    }
-    val scale by animateFloatAsState(
-        targetValue = targetScale,
-        animationSpec = when {
-            isReducedMotion -> snap()
-            isExpressive -> ExpressiveMotion.fastSpatial()
-            pressed -> spring(dampingRatio = 0.86f, stiffness = 820f)
-            else -> LiquidGlassMotion.silkyFast()
-        },
-        label = "glass_touch_scale",
-    )
-
-    this
-        .graphicsLayer {
+    // Expressive keeps its own press; the two are never mixed in one control
+    val body = if (isExpressive) {
+        val pressed by interactionSource.collectIsPressedAsState()
+        val hovered by interactionSource.collectIsHoveredAsState()
+        val scale by animateFloatAsState(
+            targetValue = when {
+                isReducedMotion -> 1f
+                pressed -> 0.935f
+                hovered && enableHoverScale -> 1.04f
+                else -> 1f
+            },
+            animationSpec = if (isReducedMotion) snap() else ExpressiveMotion.fastSpatial(),
+            label = "expressive_touch_scale",
+        )
+        Modifier.graphicsLayer {
             scaleX = scale
             scaleY = scale
         }
+    } else {
+        LiquidBodyElement(interactionSource, isMoving = !isReducedMotion, hasHover = enableHoverScale)
+    }
+
+    this
+        .then(body)
         .hoverable(interactionSource = interactionSource)
         .clickable(
             interactionSource = interactionSource,
@@ -785,10 +785,16 @@ fun <T> SlidingGlassSegmentedControl(
         val isReducedMotion = LocalToBusReducedMotion.current
         val slotWidth = maxWidth / items.size
         val slotWidthPx = with(density) { slotWidth.toPx() }
-        val indicatorOffsetState = animateFloatAsState(
+        // A drop: the front edge leaves first and the back one catches up, so it stretches on the way and closes on arrival
+        val frontState = animateFloatAsState(
             targetValue = slotWidthPx * clampedIndex,
-            animationSpec = if (isReducedMotion) snap() else LiquidGlassMotion.silkySpatial(),
-            label = "segment_indicator_x",
+            animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 620f),
+            label = "segment_drop_front",
+        )
+        val backState = animateFloatAsState(
+            targetValue = slotWidthPx * clampedIndex,
+            animationSpec = if (isReducedMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 300f),
+            label = "segment_drop_back",
         )
         val indicatorFillBrush = remember(accentColor) {
             Brush.verticalGradient(
@@ -812,8 +818,14 @@ fun <T> SlidingGlassSegmentedControl(
         Box(
             modifier = Modifier
                 .graphicsLayer {
-                    val x = indicatorOffsetState.value
+                    val front = frontState.value
+                    val back = backState.value
+                    val stretch = abs(front - back)
+                    val x = minOf(front, back) + stretch / 2f
                     translationX = if (isRtl) -x else x
+                    scaleX = 1f + stretch / slotWidthPx.coerceAtLeast(1f)
+                    // Longer means thinner: the drop keeps its volume
+                    scaleY = 1f - 0.16f * (stretch / slotWidthPx.coerceAtLeast(1f)).coerceAtMost(1f)
                 }
                 .width(slotWidth)
                 .fillMaxHeight()

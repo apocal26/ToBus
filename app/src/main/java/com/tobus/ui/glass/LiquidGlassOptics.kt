@@ -2,19 +2,14 @@ package com.tobus.ui.glass
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -137,13 +132,7 @@ object LiquidGlassBrushes {
         midAlpha = 0.13f,
         bottomAlpha = 0.22f,
     )
-    val PillSpecularSheenBrush: Brush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0x26FFFFFF),
-            Color(0x08FFFFFF),
-            Color.Transparent,
-        ),
-    )
+    val PillSpecularSheenBrush: Brush = glassSheen(lit = Color(0x38FFFFFF))
     val SubtleRowSurfaceBrush: Brush = Brush.verticalGradient(
         colors = listOf(Color(0x1CFFFFFF), Color(0x11FFFFFF)),
     )
@@ -175,25 +164,23 @@ object LiquidGlassBrushes {
 }
 
 /**
- * Vertical specular border brush tinted with an active accent (e.g., Turin Gold, Cyan, Emerald),
- * preserving a crisp white catchlight along the top edge.
+ * Rim tinted with an active accent (e.g., Turin Gold, Cyan, Emerald),
+ * keeping a crisp white catchlight where the light hits.
  */
 fun liquidGlassTintedRimBrush(
     accent: Color,
     topWhiteAlpha: Float = 0.56f,
     midAccentAlpha: Float = 0.36f,
     bottomAccentAlpha: Float = 0.48f,
-): Brush = Brush.verticalGradient(
-    colors = listOf(
-        Color.White.copy(alpha = topWhiteAlpha),
-        accent.copy(alpha = midAccentAlpha),
-        accent.copy(alpha = bottomAccentAlpha),
-    ),
+): Brush = glassRim(
+    lit = Color.White.copy(alpha = (topWhiteAlpha * 1.25f).coerceAtMost(1f)),
+    side = accent.copy(alpha = midAccentAlpha),
+    thrown = accent.copy(alpha = (bottomAccentAlpha * 1.25f).coerceAtMost(1f)),
 )
 
 /**
- * Draws a soft, silk-animated specular catchlight flash across a clipped Liquid Glass surface
- * whenever the control is pressed or hovered. Strictly no-op in Material 3 Expressive mode.
+ * The light under the fingertip on a clipped Liquid Glass surface: it follows the finger and runs outwards when it lifts
+ * (see LiquidTouch.kt). Strictly no-op in Material 3 Expressive mode.
  */
 fun Modifier.liquidGlassSpecularPress(
     interactionSource: InteractionSource,
@@ -202,44 +189,13 @@ fun Modifier.liquidGlassSpecularPress(
     hoverAlpha: Float = 0.09f,
 ): Modifier = composed {
     if (ToBusThemeTokens.isExpressive) return@composed this
-    val isReducedMotion = LocalToBusReducedMotion.current
-    val pressed by interactionSource.collectIsPressedAsState()
-    val hovered by interactionSource.collectIsHoveredAsState()
-    val targetAlpha = when {
-        pressed -> pressAlpha
-        hovered -> hoverAlpha
-        else -> 0f
-    }
-    val glowAlphaState = animateFloatAsState(
-        targetValue = targetAlpha,
-        animationSpec = when {
-            isReducedMotion -> snap()
-            pressed -> tween(durationMillis = 80, easing = FastOutSlowInEasing)
-            else -> tween(durationMillis = 220, easing = FastOutSlowInEasing)
-        },
-        label = "liquid_glass_specular_press",
+    this then LiquidGlowElement(
+        interactionSource = interactionSource,
+        tint = tint,
+        pressAlpha = pressAlpha,
+        hoverAlpha = hoverAlpha,
+        isMoving = !LocalToBusReducedMotion.current,
     )
-    this.drawWithCache {
-        val specularBrush = Brush.verticalGradient(
-            colors = listOf(
-                Color.White,
-                tint.copy(alpha = 0.48f),
-                Color.Transparent,
-            ),
-            startY = 0f,
-            endY = size.height.coerceAtLeast(1f),
-        )
-        onDrawWithContent {
-            drawContent()
-            val glowAlpha = glowAlphaState.value
-            if (glowAlpha > 0.005f && size.width > 0f && size.height > 0f) {
-                drawRect(
-                    brush = specularBrush,
-                    alpha = (glowAlpha * 1.15f).coerceAtMost(0.36f),
-                )
-            }
-        }
-    }
 }
 
 /**

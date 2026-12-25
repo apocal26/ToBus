@@ -96,6 +96,7 @@ import com.tobus.ui.expressive.ExpressiveWavyRingProgress
 import com.tobus.ui.expressive.expressiveDefaultEffects
 import com.tobus.ui.expressive.expressiveFastSpatial
 import com.tobus.ui.expressive.expressiveMapControlChrome
+import com.tobus.ui.glass.glassRim
 import com.tobus.ui.glass.GlassProgressBar
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
@@ -1160,12 +1161,10 @@ internal fun UserLocationGlassButton(
                 liquidGlassRimBrush(topAlpha = 0.46f, midAlpha = 0.15f, bottomAlpha = 0.26f)
             }
             val activeRimBrush = remember(secondaryAccent) {
-                Brush.verticalGradient(
-                    listOf(
-                        secondaryAccent.copy(alpha = 0.78f),
-                        Color.White.copy(alpha = 0.22f),
-                        secondaryAccent.copy(alpha = 0.44f),
-                    ),
+                glassRim(
+                    lit = secondaryAccent.copy(alpha = 0.90f),
+                    side = Color.White.copy(alpha = 0.22f),
+                    thrown = secondaryAccent.copy(alpha = 0.56f),
                 )
             }
             Modifier

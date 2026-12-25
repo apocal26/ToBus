@@ -5,7 +5,9 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,26 +30,42 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tobus.ui.theme.ToBusThemeTokens
 
-/** PROTOTYPE. The map as last drawn, for the glass above it to bend and blur. */
+/** One thing glass can lie on, as last drawn, with its place in the window. */
+class GlassBackdrop internal constructor(internal val layer: GraphicsLayer) {
+    internal var origin = Offset.Zero
+}
+
+/**
+ * PROTOTYPE. What lies behind the glass, for it to bend and blur. The [map] is under everything; a page opened over it (Settings) is
+ * added to [pages], and the bar at the bottom, which lies on both, is drawn through all of them: with the map alone it showed the
+ * hidden streets while the finger was scrolling Settings.
+ */
 object MapBackdrop {
-    var layer by mutableStateOf<GraphicsLayer?>(null)
-    var origin = Offset.Zero
+    var map by mutableStateOf<GlassBackdrop?>(null)
+        internal set
+    internal val pages = mutableStateListOf<GlassBackdrop>()
     val isSupported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 }
 
-/** Records what it wraps so that [realGlass] can draw it again. */
-fun Modifier.mapBackdropSource(): Modifier = composed {
+/** Records what it wraps so that [realGlass] can draw it again. Goes before the page's own entrance, to record that as well. */
+fun Modifier.glassBackdropSource(isPage: Boolean): Modifier = composed {
     if (!MapBackdrop.isSupported) return@composed this
     val layer = rememberGraphicsLayer()
-    onGloballyPositioned { MapBackdrop.origin = it.positionInWindow() }.drawWithContent {
+    val backdrop = remember(layer) { GlassBackdrop(layer) }
+    DisposableEffect(backdrop) {
+        if (isPage) MapBackdrop.pages += backdrop else MapBackdrop.map = backdrop
+        onDispose {
+            if (isPage) MapBackdrop.pages -= backdrop else if (MapBackdrop.map === backdrop) MapBackdrop.map = null
+        }
+    }
+    onGloballyPositioned { backdrop.origin = it.positionInWindow() }.drawWithContent {
         layer.record { this@drawWithContent.drawContent() }
         drawLayer(layer)
-        if (MapBackdrop.layer !== layer) MapBackdrop.layer = layer
     }
 }
 
 @androidx.compose.runtime.Composable
-fun isRealGlass(): Boolean = MapBackdrop.isSupported && MapBackdrop.layer != null && !ToBusThemeTokens.isExpressive
+fun isRealGlass(): Boolean = MapBackdrop.isSupported && MapBackdrop.map != null && !ToBusThemeTokens.isExpressive
 
 /** Glass with a rounded edge that bends the map like a lens. [veil] keeps the text above readable. */
 fun Modifier.realGlass(
@@ -56,17 +74,21 @@ fun Modifier.realGlass(
     blur: Dp = 5.dp,
     edge: Dp = 13.dp,
     bend: Dp = 20.dp,
+    isOverPages: Boolean = false,
 ): Modifier = composed {
     if (!MapBackdrop.isSupported) return@composed this
     val glass = rememberGraphicsLayer()
     val lens = remember { Lens() }
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null, androidx.compose.runtime.neverEqualPolicy()) }
     onGloballyPositioned { coordinates = it }.drawBehind {
-        val map = MapBackdrop.layer ?: return@drawBehind
+        val below = listOfNotNull(MapBackdrop.map) + if (isOverPages) MapBackdrop.pages else emptyList()
+        if (below.isEmpty()) return@drawBehind
         val at = coordinates?.takeIf { it.isAttached }?.positionInWindow() ?: return@drawBehind
         if (size.minDimension < 1f || Build.VERSION.SDK_INT < 33) return@drawBehind
         glass.renderEffect = lens.effect(size, corner().toPx(), edge.toPx(), bend.toPx(), blur.toPx(), veil, density)
-        glass.record { translate(MapBackdrop.origin.x - at.x, MapBackdrop.origin.y - at.y) { drawLayer(map) } }
+        glass.record {
+            below.forEach { translate(it.origin.x - at.x, it.origin.y - at.y) { drawLayer(it.layer) } }
+        }
         drawLayer(glass)
     }
 }

@@ -69,6 +69,7 @@ import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.StopLineDayTimetable
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
+import com.tobus.ui.glass.glassRim
 import com.tobus.ui.glass.GlassShimmerBox
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
@@ -114,12 +115,7 @@ private val NormalCellFillBrush = Brush.verticalGradient(
         Color(0x0EFFFFFF),
     ),
 )
-private val NormalCellBorderBrush = Brush.verticalGradient(
-    colors = listOf(
-        Color(0x28FFFFFF),
-        Color(0x0BFFFFFF),
-    ),
-)
+private val NormalCellBorderBrush = glassRim(lit = Color(0x34FFFFFF), side = Color(0x0BFFFFFF), thrown = Color(0x16FFFFFF))
 private val SelectedCellSpecularBrush = Brush.verticalGradient(
     colors = listOf(
         Color(0x38FFFFFF),
