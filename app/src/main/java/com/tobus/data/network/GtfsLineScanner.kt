@@ -5,8 +5,8 @@ import java.io.InputStream
 /**
  * Reads a big GTFS table picking its lines while they are still bytes.
  *
- * `stop_times.txt` is 170 MB (2.7 million lines on 24/12/2026) and a stop needs a few hundred of them. Making a String of every
- * line only to discard it was most of the wait on a stop with no runs, repeated at every refresh of its card.
+ * `stop_times.txt` is 170 MB (2.7 million lines on 24/12/2026) and a stop or a line needs a few thousand of them at most: making a
+ * String of every line only to discard it was a good part of the wait for a timetable or for the first search.
  *
  * The tests here only spare work: they may let through lines that do not matter, never drop one that does. The caller still
  * checks the fields of what it receives.
