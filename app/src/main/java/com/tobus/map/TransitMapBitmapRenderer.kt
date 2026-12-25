@@ -802,18 +802,16 @@ object TransitMapBitmapRenderer {
         val secondaryRoute = (secondaryArgb and 0x00FFFFFF) or 0xE6000000.toInt()
         val glowAlphaBits = (routeGlowAlpha.coerceIn(0, 255) shl 24)
 
-        for (pattern in patterns) {
+        val sideShift = if (patterns.distinctBy { it.directionId }.size > 1) strokePaint.strokeWidth / 2f + 0.3f * scale else 0f
+
+        val lines = patterns.flatMap { pattern ->
             val baseColor = when {
                 !colorByDirection -> primaryRoute
                 pattern.directionId == 1 -> secondaryRoute
                 else -> primaryRoute
             }
-            strokePaint.color = baseColor
-            glowPaint.color = (baseColor and 0x00FFFFFF) or glowAlphaBits
-
-            for (segment in pattern.segments) {
-                if (segment.size < 2) continue
-                val path = Path()
+            pattern.segments.filter { it.size >= 2 }.map { segment ->
+                val xy = FloatArray(segment.size * 2)
                 segment.forEachIndexed { idx, pt ->
                     val (sx, sy) = WebMercator.latLonToScreenOffset(
                         pt.lat,
@@ -822,12 +820,26 @@ object TransitMapBitmapRenderer {
                         widthPx.toFloat(),
                         heightPx.toFloat(),
                     )
-                    if (idx == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
+                    xy[2 * idx] = sx
+                    xy[2 * idx + 1] = sy
                 }
-                if (isDark) canvas.drawPath(path, glowPaint)
-                canvas.drawPath(path, casingPaint)
-                canvas.drawPath(path, strokePaint)
+                val shifted = if (sideShift > 0f) shiftToTheRight(xy, sideShift) else xy
+                val path = Path().apply {
+                    moveTo(shifted[0], shifted[1])
+                    for (i in 2 until shifted.size step 2) lineTo(shifted[i], shifted[i + 1])
+                }
+                path to baseColor
             }
+        }
+        // Edges first, colours after: the edge of the second direction must not eat the colour of the first
+        for ((path, baseColor) in lines) {
+            glowPaint.color = (baseColor and 0x00FFFFFF) or glowAlphaBits
+            if (isDark) canvas.drawPath(path, glowPaint)
+            canvas.drawPath(path, casingPaint)
+        }
+        for ((path, baseColor) in lines) {
+            strokePaint.color = baseColor
+            canvas.drawPath(path, strokePaint)
         }
     }
 

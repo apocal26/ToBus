@@ -91,11 +91,9 @@ internal fun buildRoutesFeatureCollection(
         val dir = if (colorByDirection) pattern.directionId else 0
         val dimmed = dimAll || (highlightedDirectionId != null && pattern.directionId != highlightedDirectionId)
         val highlighted = !dimAll && highlightedDirectionId != null && pattern.directionId == highlightedDirectionId
-        val offsetSign = when {
-            !hasBothDirs || highlighted -> 0
-            pattern.directionId == 1 -> 1
-            else -> -1
-        }
+        // Each direction to its own right, like the vehicles. With opposite signs both moved to the same side of the street,
+        // because they travel opposite ways: from afar the return hid the outbound
+        val offsetSign = if (!hasBothDirs || highlighted) 0 else 1
         feature.addNumberProperty("dir", dir)
         feature.addNumberProperty("offsetSign", offsetSign)
         feature.addBooleanProperty("dimmed", dimmed)

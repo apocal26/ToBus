@@ -327,11 +327,14 @@ internal fun installTransitLayers(
         Expression.literal(palette.primaryGlowRgba),
         Expression.stop(1, Expression.literal(palette.secondaryGlowRgba)),
     )
-    val routeOffsetExpr = Expression.match(
-        Expression.get("offsetSign"),
-        Expression.literal(0f),
-        Expression.stop(-1, Expression.literal(-1.7f)),
-        Expression.stop(1, Expression.literal(1.7f)),
+    // Half the width of the coloured line plus a hair, at the same zooms: the two directions touch without overlapping
+    val offsetSign = Expression.toNumber(Expression.get("offsetSign"))
+    val routeOffsetExpr = Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(10.0, Expression.product(offsetSign, Expression.literal(1.7f))),
+        Expression.stop(13.5, Expression.product(offsetSign, Expression.literal(2.4f))),
+        Expression.stop(17.0, Expression.product(offsetSign, Expression.literal(3.3f))),
     )
 
     val isRouteDimmed = Expression.eq(Expression.get("dimmed"), Expression.literal(true))
@@ -488,6 +491,8 @@ internal fun installTransitLayers(
     val isStopFav = Expression.eq(Expression.get("isFav"), Expression.literal(true))
     val isStopTerminus = Expression.eq(Expression.get("isTerminus"), Expression.literal(true))
     val isStopDimmed = Expression.eq(Expression.get("dimmed"), Expression.literal(true))
+    // The whole line on the screen (zoom about 12): the stops were a row of rings a few pixels apart that broke the line
+    // and hid its colour. They come in when there is room for them; termini, favourites and the chosen stop are always there
     val stopDotOpacityExpr = Expression.interpolate(
         Expression.linear(),
         Expression.zoom(),
@@ -513,8 +518,8 @@ internal fun installTransitLayers(
                 isStopDimmed = isStopDimmed,
                 terminusOpacity = 0.90f,
                 terminusDimmedOpacity = 0.22f,
-                normalOpacity = 0.36f,
-                normalDimmedOpacity = 0.14f,
+                normalOpacity = 0.0f,
+                normalDimmedOpacity = 0.0f,
             ),
         ),
         Expression.stop(
@@ -526,12 +531,12 @@ internal fun installTransitLayers(
                 isStopDimmed = isStopDimmed,
                 terminusOpacity = 0.97f,
                 terminusDimmedOpacity = 0.24f,
-                normalOpacity = 0.52f,
-                normalDimmedOpacity = 0.18f,
+                normalOpacity = 0.0f,
+                normalDimmedOpacity = 0.0f,
             ),
         ),
         Expression.stop(
-            12.0,
+            12.4,
             stopDotOpacityAtZoom(
                 isStopSelected = isStopSelected,
                 isStopFav = isStopFav,
@@ -539,8 +544,8 @@ internal fun installTransitLayers(
                 isStopDimmed = isStopDimmed,
                 terminusOpacity = 1.0f,
                 terminusDimmedOpacity = 0.24f,
-                normalOpacity = 0.61f,
-                normalDimmedOpacity = 0.20f,
+                normalOpacity = 0.0f,
+                normalDimmedOpacity = 0.0f,
             ),
         ),
         Expression.stop(
