@@ -91,6 +91,8 @@ import com.tobus.data.model.AppVisualStyle
 import com.tobus.data.model.StopLineTimetableRequest
 import com.tobus.data.model.VehicleFreshness
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.ui.QuickAlertRequestSaver
+import com.tobus.ui.TimetableRequestSaver
 import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.onboarding.ToBusOnboardingScreen
 import com.tobus.ui.expressive.ExpressiveMotion
@@ -339,8 +341,8 @@ private fun ToBusApp(
     var showPinStopWidgetConfigurator by remember { mutableStateOf(false) }
     var showArrivalAlertsScreen by rememberSaveable { mutableStateOf(false) }
     var isFollowingSelectedBus by remember { mutableStateOf(false) }
-    var quickAlertRequest by remember { mutableStateOf<QuickOneShotAlertRequest?>(null) }
-    var timetableRequest by remember { mutableStateOf<StopLineTimetableRequest?>(null) }
+    var quickAlertRequest by rememberSaveable(stateSaver = QuickAlertRequestSaver) { mutableStateOf<QuickOneShotAlertRequest?>(null) }
+    var timetableRequest by rememberSaveable(stateSaver = TimetableRequestSaver) { mutableStateOf<StopLineTimetableRequest?>(null) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var openAlertsRequestSeq by rememberSaveable { mutableLongStateOf(0L) }
     var showCrashDiagnosticsDialog by remember { mutableStateOf(false) }
