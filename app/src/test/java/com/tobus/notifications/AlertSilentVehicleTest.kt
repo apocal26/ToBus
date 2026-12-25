@@ -37,7 +37,9 @@ class AlertSilentVehicleTest {
     private val prefs = ToBusPreferences.getInstance(app)
     private val start = System.currentTimeMillis()
     private val rule = StopArrivalAlertRule(
-        id = "silent", lineCode = "12", stopId = "s", stopCode = "1284", stopName = "Politecnico",
+        // One of its own for each test: the engine remembers when it last refreshed a silent alert, and on a busy computer
+        // the memory of the previous test made the next one skip its first refresh
+        id = "silent-${System.nanoTime()}", lineCode = "12", stopId = "s", stopCode = "1284", stopName = "Politecnico",
         directionId = 0, lat = 45.0620, lon = 7.6620,
     )
     private val track = ActiveLiveTrackState(
