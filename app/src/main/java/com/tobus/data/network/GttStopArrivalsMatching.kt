@@ -59,6 +59,11 @@ internal object GttStopArrivalsMatching {
             .distinct()
         if (exactDirs.size == 1) return exactDirs.first()
 
+        // Both directions call here and go on, so nothing below can tell them apart. Least of all the headsigns: the board
+        // lists the same times under both destinations and only one is left after removing the duplicates. Line 43 at San
+        // Luigi on 25/12/2026: "Rivalta" was taken as proof and the bus for Moncalieri, 2 minutes earlier, was dropped.
+        if (directionsCallingAt(stop, linePatterns).size > 1) return null
+
         // 2. Same physical pole match by coordinates (<= 35m)
         val bestStopDistByDir = HashMap<Int, Double>()
         for (pat in linePatterns) {
@@ -378,7 +383,10 @@ internal object GttStopArrivalsMatching {
 
     data class OtherLineContext(
         val patterns: List<RoutePattern>,
-        val stopDirectionId: Int,
+        /** Direction in which each vehicle of [approachByVehId] calls at the stop. */
+        val directionByVehId: Map<String, Int>,
+        /** Two when both call at the stop: [terminusName], [terminusFloorSec] and [originPoint] are then unknown. */
+        val servedDirections: List<Int>,
         val terminusName: String?,
         val terminusFloorSec: Long?,
         val originPoint: GeoPoint?,
@@ -387,6 +395,43 @@ internal object GttStopArrivalsMatching {
         val approachingUpstream: List<GttFleetAnalyzer.BusStopApproach>,
         val recentlyPassedDownstream: List<GttFleetAnalyzer.BusStopApproach>,
     )
+
+    /** Approach of [bus] to [stop] in the first of [servedDirections] it is travelling in, with that direction. */
+    fun approachInServedDirection(
+        bus: BusVehicle,
+        stop: TransitStop,
+        servedDirections: List<Int>,
+        patterns: List<RoutePattern>,
+        nowMillis: Long,
+    ): Pair<Int, GttFleetAnalyzer.BusStopApproach>? = servedDirections.firstNotNullOfOrNull { direction ->
+        GttFleetAnalyzer.estimateBusApproachToStop(
+            bus = bus,
+            stop = stop.copy(directionId = direction),
+            routePatterns = patterns,
+            nowMillis = nowMillis,
+            allowTrafficPaused = true,
+        )?.let { direction to it }
+    }
+
+    /** The one of [servedDirections] in which [bus] has to be judged: its own if it is among them. */
+    fun servedDirectionOf(bus: BusVehicle, servedDirections: List<Int>, patterns: List<RoutePattern>): Int? =
+        servedDirections.singleOrNull()
+            ?: GttFleetAnalyzer.resolveDirectionId(bus, patterns)?.takeIf { it in servedDirections }
+            ?: servedDirections.firstOrNull()
+
+    /**
+     * Destination to show for a vehicle travelling in [directionId], at a stop served both ways. [headsign] comes from the
+     * board, which does not say which of its times goes where: it is replaced only when it names the other direction.
+     */
+    fun headsignOfVehicle(headsign: String, directionId: Int, patterns: List<RoutePattern>): String {
+        val named = extractDistinctiveHeadsignTokens(headsign)
+        fun isNamedBy(pat: RoutePattern) =
+            (extractDistinctiveHeadsignTokens(pat.terminusName()) + extractDistinctiveHeadsignTokens(pat.name))
+                .any { it in named }
+        val (own, opposite) = patterns.partition { it.directionId == directionId }
+        if (own.any(::isNamedBy) || opposite.none(::isNamedBy)) return headsign
+        return own.firstOrNull()?.terminusName() ?: headsign
+    }
 
     fun buildOtherLineContexts(
         stop: TransitStop,
@@ -404,8 +449,10 @@ internal object GttStopArrivalsMatching {
             stop = stop,
             linePatterns = patterns,
             arrivalHeadsigns = headsignsByLine[lineKey].orEmpty(),
-        ) ?: continue
-        val stopForOther = stop.copy(directionId = otherDir)
+        )
+        // Served both ways: as for the selected line, each vehicle is judged in its own direction
+        val servedDirections = otherDir?.let(::listOf) ?: directionsCallingAt(stop, patterns)
+        if (servedDirections.isEmpty()) continue
         val otherDirPat = patterns
             .filter { it.directionId == otherDir && it.points.size >= 2 }
             .firstOrNull { pat ->
@@ -414,7 +461,7 @@ internal object GttStopArrivalsMatching {
                         it.stopCode.equals(stop.stopCode, ignoreCase = true)
                 }
             }
-            ?: patterns.firstOrNull { it.directionId == otherDir && it.points.size >= 2 }
+            ?: patterns.firstOrNull { otherDir != null && it.directionId == otherDir && it.points.size >= 2 }
         val otherAlong = otherDirPat?.let { pat ->
             RoutePassMatcher.projectStop(stop, pat)
                 ?.takeIf { it.perpMeters <= 220.0 }
@@ -431,16 +478,12 @@ internal object GttStopArrivalsMatching {
             nowMillis = nowMillis,
         )
         val appMap = LinkedHashMap<String, GttFleetAnalyzer.BusStopApproach>()
+        val directionByVehId = HashMap<String, Int>()
         for (bus in otherBuses) {
-            val app = GttFleetAnalyzer.estimateBusApproachToStop(
-                bus = bus,
-                stop = stopForOther,
-                routePatterns = patterns,
-                nowMillis = nowMillis,
-                allowTrafficPaused = true,
-            ) ?: continue
+            val (direction, app) = approachInServedDirection(bus, stop, servedDirections, patterns, nowMillis) ?: continue
             val canonBusId = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             appMap[canonBusId] = app
+            directionByVehId[canonBusId] = direction
         }
         val upstream = appMap.values
             .filter { !it.alreadyPassed && it.remainingMeters <= UPSTREAM_MATCH_MAX_METERS }
@@ -449,7 +492,8 @@ internal object GttStopArrivalsMatching {
             .filter { it.alreadyPassed && it.remainingMeters in -950.0..-75.0 }
         otherLineContexts[lineKey] = OtherLineContext(
             patterns = patterns,
-            stopDirectionId = otherDir,
+            directionByVehId = directionByVehId,
+            servedDirections = servedDirections,
             terminusName = otherDirPat?.terminusName(),
             terminusFloorSec = otherFloor,
             originPoint = otherOriginPoint,
