@@ -43,6 +43,9 @@ internal class GttRouteGeometryService(
     private val overpassEndpoints: List<String>,
 ) {
     private val routeMemoryCache = ConcurrentHashMap<String, List<RoutePattern>>()
+
+    /** When the OpenStreetMap route of a line was kept: see [routeToUse]. */
+    private val fallbackKeptAtMillis = ConcurrentHashMap<String, Long>()
     private val inFlightRouteFetches = ConcurrentHashMap<String, CompletableDeferred<List<RoutePattern>>>()
     private val backgroundBatchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val zipBatchMutex = Mutex()
@@ -58,6 +61,29 @@ internal class GttRouteGeometryService(
         val todayYyyyMmDd = formatRomeYyyyMmDd(System.currentTimeMillis())
         return routeMemoryCache["${normalizedLine}_$todayYyyyMmDd"]
             ?: routeMemoryCache[normalizedLine].orEmpty()
+    }
+
+    /**
+     * The route in memory, unless it is time to ask GTT again. The OpenStreetMap one has no stops and uncertain directions:
+     * it is for when GTT does not answer. Kept like the real one, it left the line without stops all day even with GTT back.
+     */
+    private fun routeToUse(memKey: String, nowMillis: Long): List<RoutePattern>? {
+        val route = routeMemoryCache[memKey]?.takeIf { it.isNotEmpty() } ?: return null
+        if (!isFallbackRoute(route)) return route
+        val age = nowMillis - (fallbackKeptAtMillis[memKey] ?: 0L)
+        return route.takeIf { age in -60_000L until FALLBACK_ROUTE_RETRY_MS } // slightly negative: kept while this request was starting
+    }
+
+    /** Reads today's saved route into memory; null when there is none or it is time to ask GTT again. */
+    private fun routeFromDisk(diskFile: File, normalized: String, memKey: String, nowMillis: Long): List<RoutePattern>? {
+        val savedAt = diskFile.lastModified()
+        if (!diskFile.exists() || nowMillis - savedAt >= ROUTE_CACHE_TTL_MS) return null
+        val saved = runCatching { parseCachedPatterns(diskFile.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        if (isFallbackRoute(saved)) fallbackKeptAtMillis.putIfAbsent(memKey, savedAt)
+        cacheRouteStops(saved)
+        routeMemoryCache[memKey] = saved
+        routeMemoryCache[normalized] = saved
+        return routeToUse(memKey, nowMillis)
     }
 
     /**
@@ -169,7 +195,7 @@ internal class GttRouteGeometryService(
         val memKey = "${normalized}_$todayYyyyMmDd"
 
         if (!forceRefresh) {
-            routeMemoryCache[memKey]?.let {
+            routeToUse(memKey, nowMillis)?.let {
                 val totalStops = it.sumOf { p -> p.stops.size }
                 lastRouteLoadSummary = "L.$normalized via Cache RAM (${it.size} dir, $totalStops ferm)"
                 return@withContext it
@@ -178,18 +204,12 @@ internal class GttRouteGeometryService(
 
         val safeKey = normalized.replace(SAFE_ROUTE_KEY_REGEX, "_")
         val diskFile = File(cacheDirProvider(), "route_v5_${safeKey}_$todayYyyyMmDd.json")
-        if (!forceRefresh && diskFile.exists() && nowMillis - diskFile.lastModified() < ROUTE_CACHE_TTL_MS) {
-            runCatching { parseCachedPatterns(diskFile.readText()) }
-                .getOrNull()
-                ?.takeIf { it.isNotEmpty() }
-                ?.let {
-                    cacheRouteStops(it)
-                    routeMemoryCache[memKey] = it
-                    routeMemoryCache[normalized] = it
-                    val totalStops = it.sumOf { p -> p.stops.size }
-                    lastRouteLoadSummary = "L.$normalized via Cache Disco (${it.size} dir, $totalStops ferm)"
-                    return@withContext it
-                }
+        if (!forceRefresh) {
+            routeFromDisk(diskFile, normalized, memKey, nowMillis)?.let {
+                val totalStops = it.sumOf { p -> p.stops.size }
+                lastRouteLoadSummary = "L.$normalized via Cache Disco (${it.size} dir, $totalStops ferm)"
+                return@withContext it
+            }
         }
 
         // Coalesce concurrent requests for the same line (e.g. main UI + Map Widget firing together
@@ -218,6 +238,11 @@ internal class GttRouteGeometryService(
             var fetched = staticStore.getRoutePatternsForLine(normalized, nowMillis, activeTripIds)
             if (fetched.isNotEmpty()) routeSourceTag = "GTFS Statico"
 
+            if (fetched.isEmpty() && !forceRefresh) {
+                // GTT still silent: the OpenStreetMap route already here is as good as a new one, without asking again
+                fetched = routeMemoryCache[memKey]?.takeIf { isFallbackRoute(it) }.orEmpty()
+                if (fetched.isNotEmpty()) routeSourceTag = "OSM (già in memoria)"
+            }
             if (fetched.isEmpty()) {
                 fetched = queryOverpassTurinRoute(normalized)
                 if (fetched.isNotEmpty()) {
@@ -244,6 +269,7 @@ internal class GttRouteGeometryService(
             )
 
             if (fetched.isNotEmpty()) {
+                if (isFallbackRoute(fetched)) fallbackKeptAtMillis[memKey] = System.currentTimeMillis()
                 cacheRouteStops(fetched)
                 routeMemoryCache[memKey] = fetched
                 routeMemoryCache[normalized] = fetched
@@ -276,21 +302,11 @@ internal class GttRouteGeometryService(
         pruneStaleDiskRouteCachesIfNeeded(todayYyyyMmDd)
         val memKey = "${normalized}_$todayYyyyMmDd"
 
-        routeMemoryCache[memKey]?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
+        routeToUse(memKey, nowMillis)?.let { return@withContext it }
 
         val safeKey = normalized.replace(SAFE_ROUTE_KEY_REGEX, "_")
         val diskFile = File(cacheDirProvider(), "route_v5_${safeKey}_$todayYyyyMmDd.json")
-        if (diskFile.exists() && nowMillis - diskFile.lastModified() < ROUTE_CACHE_TTL_MS) {
-            runCatching { parseCachedPatterns(diskFile.readText()) }
-                .getOrNull()
-                ?.takeIf { it.isNotEmpty() }
-                ?.let {
-                    cacheRouteStops(it)
-                    routeMemoryCache[memKey] = it
-                    routeMemoryCache[normalized] = it
-                    return@withContext it
-                }
-        }
+        routeFromDisk(diskFile, normalized, memKey, nowMillis)?.let { return@withContext it }
 
         val store = staticRouteStoreProvider()
         if (store.hasCachedGtfsZip()) {
@@ -308,7 +324,7 @@ internal class GttRouteGeometryService(
 
         withTimeoutOrNull(3_600L) {
             fetchRoutePatterns(normalized, activeTripIds)
-        }.orEmpty()
+        }.orEmpty().ifEmpty { routeMemoryCache[memKey].orEmpty() } // too slow: better the OpenStreetMap route than none
     }
 
     /**
@@ -338,24 +354,18 @@ internal class GttRouteGeometryService(
 
         for (norm in normalizedLines) {
             val memKey = "${norm}_$todayYyyyMmDd"
-            val fromRam = routeMemoryCache[memKey]?.takeIf { it.isNotEmpty() }
+            val fromRam = routeToUse(memKey, nowMillis)
             if (fromRam != null) {
                 result[norm] = fromRam
                 continue
             }
             val safeKey = norm.replace(SAFE_ROUTE_KEY_REGEX, "_")
             val diskFile = File(cacheDirProvider(), "route_v5_${safeKey}_$todayYyyyMmDd.json")
-            val fromDisk = if (diskFile.exists() && nowMillis - diskFile.lastModified() < ROUTE_CACHE_TTL_MS) {
-                runCatching { parseCachedPatterns(diskFile.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }
-            } else {
-                null
-            }
+            val fromDisk = routeFromDisk(diskFile, norm, memKey, nowMillis)
             if (fromDisk != null) {
-                cacheRouteStops(fromDisk)
-                routeMemoryCache[memKey] = fromDisk
-                routeMemoryCache[norm] = fromDisk
                 result[norm] = fromDisk
             } else {
+                routeMemoryCache[memKey]?.let { result[norm] = it } // the OpenStreetMap route, until GTT answers below
                 missingAfterRamAndDisk.add(norm)
             }
         }
@@ -388,7 +398,7 @@ internal class GttRouteGeometryService(
                             val linesStillNeeded = ArrayList<String>(newlyOwned.size)
                             for ((norm, deferred) in newlyOwned) {
                                 val memKey = "${norm}_$todayYyyyMmDd"
-                                val cachedNow = routeMemoryCache[memKey]?.takeIf { it.isNotEmpty() }
+                                val cachedNow = routeToUse(memKey, nowMillis)
                                 if (cachedNow != null) {
                                     deferred.complete(cachedNow)
                                 } else {
@@ -518,6 +528,11 @@ internal class GttRouteGeometryService(
     companion object {
         private const val TAG = "GttRouteGeometry"
         private const val ROUTE_CACHE_TTL_MS = 3L * 60L * 60L * 1000L
+        private const val FALLBACK_ROUTE_RETRY_MS = 5L * 60L * 1000L
+
+        /** Drawn from OpenStreetMap because GTT did not answer: no stops, and directions 0/1 given at random. */
+        fun isFallbackRoute(patterns: List<RoutePattern>): Boolean =
+            patterns.isNotEmpty() && patterns.all { it.id.startsWith("osm_", ignoreCase = true) }
         private val SAFE_ROUTE_KEY_REGEX = Regex("[^A-Z0-9_]")
         private val OVERPASS_SAFE_REF_REGEX = Regex("[^A-Za-z0-9/+\\- ]")
 
