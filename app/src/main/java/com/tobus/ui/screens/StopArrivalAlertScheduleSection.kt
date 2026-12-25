@@ -186,8 +186,8 @@ internal fun AlertScheduleAndLeadSections(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
                             .sizeIn(maxWidth = 44.dp, maxHeight = 44.dp)
+                            .fillMaxWidth()
                             .aspectRatio(1f)
                             .graphicsLayer {
                                 scaleX = scale

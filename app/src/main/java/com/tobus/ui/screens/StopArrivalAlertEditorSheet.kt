@@ -338,11 +338,12 @@ internal fun StopArrivalAlertEditorSheet(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
+                // The limit must come before the fill, or it does nothing
                 .widthIn(max = 640.dp)
+                .fillMaxSize()
                 .align(Alignment.TopCenter),
         ) {
             // Top bar

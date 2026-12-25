@@ -3,13 +3,17 @@ package com.tobus.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.tobus.data.model.AppLocale
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.LineSummary
@@ -20,6 +24,7 @@ import com.tobus.data.model.TransitStop
 import com.tobus.ui.screens.StopArrivalAlertsScreen
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -145,5 +150,21 @@ class AlertEditorRotationTest {
         } finally {
             AppLocale.setTestLocaleOverride(null)
         }
+    }
+
+    /** Without a limit the seven days became circles as large as the title, the shortcuts and the hours together. */
+    @Test
+    @Config(qualifiers = "w1680dp-h1050dp-xhdpi")
+    fun onATabletThePageKeepsAReadableWidth() {
+        show()
+        fun size(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        val back = size("arrival_alerts_back_button")
+        val add = size("arrival_alerts_add_button")
+        assertTrue("list from ${back.left} to ${add.right}", add.right - back.left <= 640.dp)
+        assertEquals("in the middle", 840f, ((back.left + add.right) / 2).value, 1f)
+
+        tap("arrival_alerts_add_button")
+        assertTrue("save button ${size("editor_save_rule_button").width}", size("editor_save_rule_button").width <= 640.dp)
+        for (day in 1..7) assertTrue("day ${size("editor_day_$day").height}", size("editor_day_$day").height <= 48.dp)
     }
 }
