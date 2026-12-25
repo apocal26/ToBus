@@ -184,14 +184,17 @@ object StopArrivalAlertEngine {
             val snapResult = if (reuseFreshBaseline) {
                 null
             } else {
-                withTimeoutOrNull(NETWORK_TIMEOUT_MS) {
-                    repo.fetchLiveVehicles(
-                        includeSecondaryFeeds = false,
-                        widgetFastMode = true,
-                        focusLine = targetLines.firstOrNull(),
-                        dataSourceMode = settings.dataSourceMode,
-                        includeAlerts = false,
-                    )
+                coroutineScope {
+                    launch { StopNoticeStore.refreshIfOld(appContext, candidateRules.map { it.stopCode }) }
+                    withTimeoutOrNull(NETWORK_TIMEOUT_MS) {
+                        repo.fetchLiveVehicles(
+                            includeSecondaryFeeds = false,
+                            widgetFastMode = true,
+                            focusLine = targetLines.firstOrNull(),
+                            dataSourceMode = settings.dataSourceMode,
+                            includeAlerts = false,
+                        )
+                    }
                 }
             }
             val fetchedBaseline = snapResult?.getOrNull()?.allVehicles

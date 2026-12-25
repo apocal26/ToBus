@@ -31,6 +31,8 @@ import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.data.network.ToBusDiagnosticsLog
 import com.tobus.data.preferences.ToBusPreferences
+import com.tobus.notifications.StopNoticeKind
+import com.tobus.notifications.StopNoticeStore
 import com.tobus.ui.components.sortStopWidgetLineCodes
 import com.tobus.util.runSuspendCatching
 import kotlinx.coroutines.CancellationException
@@ -55,7 +57,7 @@ internal fun stopWidgetEmptyMessage(
     filterLines: List<String>,
     savedBoardTime: String?,
     nothingRead: Boolean,
-    notice: StopWidgetNotice? = null,
+    notice: StopNoticeKind? = null,
 ): String = when {
     savedBoardTime != null -> tr(
         "I passaggi delle $savedBoardTime sono superati. Tocca ⟳ quando torna la rete.",
@@ -65,7 +67,14 @@ internal fun stopWidgetEmptyMessage(
         "Dati non raggiungibili. Tocca ⟳ quando torna la rete.",
         "Data unavailable. Tap ⟳ once you are back online.",
     )
-    notice != null -> notice.emptyMessage
+    notice == StopNoticeKind.SUSPENDED ->
+        tr("Fermata sospesa secondo GTT. Tocca per i dettagli.", "GTT says this stop is suspended. Tap for details.")
+    notice == StopNoticeKind.MOVED ->
+        tr("Fermata spostata secondo GTT. Tocca per sapere dove.", "GTT says this stop has moved. Tap to see where.")
+    notice == StopNoticeKind.OTHER -> tr(
+        "Nessun passaggio imminente. C'è un avviso GTT su questa fermata: tocca per leggerlo.",
+        "No upcoming departures. GTT has a notice about this stop: tap to read it.",
+    )
     filterLines.isNotEmpty() -> {
         val filterSummary = filterLines.take(4).joinToString(", ") { lineDisplayName(it) }
         tr(
@@ -77,6 +86,14 @@ internal fun stopWidgetEmptyMessage(
         "Nessun passaggio imminente rilevato per $stopName.",
         "No upcoming departures detected for $stopName.",
     )
+}
+
+/** Second line of the widget. In the narrow one the notice takes all the room: the time after it was cut to "·…". */
+internal fun stopWidgetSubtitle(stopCode: String, lines: String, time: String, notice: StopNoticeKind?, isNarrow: Boolean): String = when {
+    notice != null && isNarrow -> "⚠\uFE0E ${notice.word}"
+    notice != null -> "#$stopCode · ⚠\uFE0E ${notice.word} · $time"
+    isNarrow -> "#$stopCode · $time"
+    else -> "#$stopCode · $lines · $time"
 }
 
 /**
@@ -407,7 +424,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
 
                 val anyStopTimedOut = AtomicBoolean(false)
                 arrivalsByStopId = coroutineScope {
-                    launch { StopWidgetNotices.refreshIfOld(context, favorites) }
+                    launch { StopNoticeStore.refreshIfOld(context, favorites.map { it.displayCode }) }
                     stopsNeedingNetwork.map { fav ->
                         async {
                             val lineVehicles = snap?.allVehicles?.filter {
@@ -560,7 +577,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                         else -> "$lineCount ${tr("linee", "lines")}"
                     }
                 }
-                val notice = StopWidgetNotices.saved(context, fav.displayCode, nowMillis)
+                val notice = StopNoticeStore.saved(context, fav.displayCode, nowMillis)
                 val subtitleText = stopWidgetSubtitle(
                     stopCode = fav.stopCode,
                     lines = lineInfoPart,
