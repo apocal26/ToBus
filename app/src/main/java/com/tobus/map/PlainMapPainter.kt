@@ -8,7 +8,7 @@ import kotlin.math.pow
 
 /**
  * Draws the quiet background of the map widgets: streets, green and water, without a single word, so that the line and its
- * vehicles stand out. It takes the place of Esri's gray canvas, whose licence does not cover an app without an account.
+ * vehicles stand out. It takes the place of Esri's gray canvas, whose terms for an app without an account are not clear.
  */
 internal object PlainMapPainter {
 
