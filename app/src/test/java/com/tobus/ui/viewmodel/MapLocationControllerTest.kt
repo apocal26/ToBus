@@ -38,4 +38,29 @@ class MapLocationControllerTest {
         controller.stopLocationUpdates()
         assertEquals(0, manager.getLocationRequests(LocationManager.FUSED_PROVIDER).size)
     }
+
+    private fun buttonTappedAt(lat: Double, lon: Double): MutableStateFlow<ToBusUiState> {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val state = MutableStateFlow(
+            ToBusUiState(isUserLocationEnabled = true, userLocation = UserLocationState(lat, lon, 10f, 1L)),
+        )
+        MapLocationController(app, state, {}, { 1L }).onUserLocationButtonClicked()
+        return state
+    }
+
+    /** In Mondovi' the map used to fly 50 km north of the user: only Turin's surroundings were accepted. */
+    @Test
+    fun theMapReachesWhoIsAtTheFarthestStops() {
+        val target = buttonTappedAt(44.3852, 7.83251).value.cameraFlyRequest!!.target
+        assertEquals(44.3852, target.centerLat, 1e-6)
+        assertEquals(7.83251, target.centerLon, 1e-6)
+    }
+
+    @Test
+    fun farFromTheNetwork_theMapStays_andTheTapTurnsThePositionOff() {
+        val state = buttonTappedAt(41.9028, 12.4964).value
+        assertEquals(null, state.cameraFlyRequest)
+        assertEquals(false, state.isUserLocationEnabled)
+    }
 }
