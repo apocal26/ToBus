@@ -593,7 +593,7 @@ internal fun StopLineTimetableContent(
         if (!isShortWindow) daySwitcher(Modifier.padding(horizontal = 18.dp))
 
         val notices = remember(serviceAlerts, olderAlerts, request.lineCode, selectedDay, nowMinuteBucket) {
-            timetableNotices(serviceAlerts, request.lineCode, selectedDay.offset, nowMillis, olderAlerts)
+            timetableNotices(serviceAlerts, request.lineCode, selectedDay.offset, nowMillis, olderAlerts, request.stop.displayCode)
         }
         TimetableServiceNotice(
             notices = notices,

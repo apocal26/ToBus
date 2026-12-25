@@ -71,6 +71,8 @@ import java.util.TimeZone
  *
  * [older] are the detours open for more than two weeks ([ServiceAlertInfo.isLongRunning]): real ones like that of line 68
  * since 16/09/2026, but also some GTT forgot to close. They come last and only the timetable passes them.
+ *
+ * "Fermata n. 1276 sospesa" also names its lines, but matters only at that stop: it is told where [stopNumber] is 1276.
  */
 internal fun timetableNotices(
     alerts: List<ServiceAlertInfo>,
@@ -78,6 +80,7 @@ internal fun timetableNotices(
     dayOffset: Int,
     nowMillis: Long,
     older: List<ServiceAlertInfo> = emptyList(),
+    stopNumber: String? = null,
 ): List<ServiceAlertInfo> {
     val nowSec = nowMillis / 1000L
     fun midnight(days: Int): Long = Calendar.getInstance(TimeZone.getTimeZone("Europe/Rome")).apply {
@@ -93,6 +96,7 @@ internal fun timetableNotices(
     val to = midnight(dayOffset + 1)
     fun List<ServiceAlertInfo>.ofTheDay() = filter { alert ->
         ServiceAlertOrganizer.matchesLine(alert, line) &&
+            (!alert.isAboutSingleStops || (stopNumber != null && alert.isAboutStop(stopNumber))) &&
             alert.classifyCategory().let { it == ServiceAlertCategory.CRITICAL || it == ServiceAlertCategory.DISRUPTION } &&
             (
                 alert.activePeriods.isEmpty() || alert.activePeriods.any { p ->
@@ -103,6 +107,19 @@ internal fun timetableNotices(
     return ServiceAlertOrganizer.cleanAndDeduplicate(alerts.ofTheDay(), nowEpochSeconds = nowSec)
         .sortedByDescending { it.classifyCategory().priority } + older.ofTheDay()
 }
+
+/**
+ * What GTT says today about the stop itself: suspended, or moved some metres away. It is only told, never used to hide
+ * arrivals: on 25/12/2026 GTT's own board was empty at 3244 and 2823, but at 2686 and 3538 it still listed the buses.
+ */
+internal fun stopNotices(
+    alerts: List<ServiceAlertInfo>,
+    older: List<ServiceAlertInfo>,
+    stopNumber: String,
+    nowMillis: Long,
+): List<ServiceAlertInfo> = (alerts + older)
+    .filter { it.isAboutStop(stopNumber) && it.isActiveNow(nowMillis / 1000L) }
+    .distinctBy { it.id }
 
 /**
  * Small warning beside a line of the stop card: its arrivals, above all the estimated ones, come from times that ignore
@@ -133,13 +150,17 @@ internal fun LineNoticeMark(notice: ServiceAlertInfo, lineCode: String, playHapt
     }
 }
 
-/** One quiet row above the times with the title of the worst notice; a tap opens GTT's text in place. */
+/**
+ * One quiet row above the times with the title of the worst notice; a tap opens GTT's text in place.
+ * [showsFirstWords] adds the start of that text: at a stop it says where the bus calls instead, or on which days.
+ */
 @Composable
 internal fun TimetableServiceNotice(
     notices: List<ServiceAlertInfo>,
     nowSec: Long,
     isShortWindow: Boolean,
     modifier: Modifier = Modifier,
+    showsFirstWords: Boolean = false,
 ) {
     val worst = notices.firstOrNull() ?: return
     val isExpressive = ToBusThemeTokens.isExpressive
@@ -183,7 +204,8 @@ internal fun TimetableServiceNotice(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(style.icon, contentDescription = category.label, tint = ink, modifier = Modifier.size(18.dp))
+            // "Detour" would be wrong for a suspended stop, and its title says it all
+            Icon(style.icon, contentDescription = category.label.takeUnless { worst.isAboutSingleStops }, tint = ink, modifier = Modifier.size(18.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = worst.headerText.trim(),
@@ -192,6 +214,16 @@ internal fun TimetableServiceNotice(
                     maxLines = if (isOpen) 4 else if (isShortWindow) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (showsFirstWords && !isOpen && worst.descriptionText.isNotBlank()) {
+                    Text(
+                        text = remember(worst) { worst.descriptionText.trim().replace(Regex("\\s+"), " ") },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextBody,
+                        maxLines = if (isShortWindow) 1 else 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
                 OldNoticeLabel(worst, nowSec)
             }
             if (notices.size > 1 && !isOpen) {
