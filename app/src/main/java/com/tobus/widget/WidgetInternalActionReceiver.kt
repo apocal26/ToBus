@@ -162,6 +162,24 @@ class WidgetInternalActionReceiver : BroadcastReceiver() {
                 }
             }
 
+            // A departure on the board has passed: no network, see scheduleRedrawWhenNextDepartureIsGone
+            StopArrivalsWidgetProvider.ACTION_STOP_WIDGET_REDRAW -> {
+                val pendingResult = goAsync()
+                receiverScope.launch {
+                    try {
+                        withTimeoutOrNull(RECEIVER_GO_ASYNC_TIMEOUT_MS) {
+                            StopArrivalsWidgetProvider.redrawSavedBoards(appContext)
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Stop widget redraw failed: ${e.message}")
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+
             StopArrivalsWidgetProvider.ACTION_STOP_WIDGET_NEXT_FAV -> {
                 val targetId = intent.getIntExtra(
                     AppWidgetManager.EXTRA_APPWIDGET_ID,

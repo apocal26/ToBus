@@ -1,5 +1,6 @@
 package com.tobus.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -10,6 +11,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.util.SizeF
 import android.view.View
@@ -181,12 +183,14 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val TAG = "StopArrivalsWidget"
         const val ACTION_STOP_WIDGET_REFRESH = "com.tobus.ACTION_STOP_WIDGET_REFRESH"
+        internal const val ACTION_STOP_WIDGET_REDRAW = "com.tobus.ACTION_STOP_WIDGET_REDRAW"
         const val ACTION_STOP_WIDGET_NEXT_FAV = "com.tobus.ACTION_STOP_WIDGET_NEXT_FAV"
         const val ACTION_STOP_WIDGET_PINNED = "com.tobus.ACTION_STOP_WIDGET_PINNED"
         const val EXTRA_OPEN_STOP_ID = "extra_open_stop_id"
         internal const val EXTRA_PINNED_STOP_ID = "extra_pinned_stop_id"
         internal const val EXTRA_PINNED_STOP_LINES = "extra_pinned_stop_lines"
         private const val STOP_PIN_CALLBACK_REQ_CODE_BASE = 8400
+        private const val REDRAW_REQ_CODE = 8399
 
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -652,6 +656,35 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     Log.e(TAG, "Errore update widget fermata $id: ${e.message}")
                 }
             }
+            scheduleRedrawWhenNextDepartureIsGone(context, allIds)
+        }
+
+        /**
+         * Launchers show the rows as they were drawn, so a bus gone at 03:23 was still "● Ora" at 03:25, until the
+         * next periodic refresh: up to 9 minutes with the 5-minute setting (the system adds a tolerance of 3:45), for
+         * ever with "Manual". A redraw from the saved rows is enough: no network, and the alarm never wakes the
+         * phone (it fires when the screen is on). Each redraw arms the next one, until the board has no rows left.
+         */
+        private fun scheduleRedrawWhenNextDepartureIsGone(context: Context, widgetIds: IntArray) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pending = PendingIntent.getBroadcast(
+                context,
+                REDRAW_REQ_CODE,
+                Intent(context, WidgetInternalActionReceiver::class.java).apply { action = ACTION_STOP_WIDGET_REDRAW },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val now = System.currentTimeMillis()
+            val goneAt = widgetIds.asIterable()
+                .mapNotNull { StopWidgetRowCache.loadSnapshot(context, it)?.nextDepartureGoneAtMillis(now) }
+                .minOrNull()
+            if (goneAt == null) {
+                alarmManager.cancel(pending)
+                return
+            }
+            // Not under a minute: at a busy stop buses pass every few seconds. Not over two: the system may be late by
+            // 3/4 of the delay (7 minutes for a bus due in 9), and the minutes on screen get old meanwhile.
+            val delay = (goneAt - now).coerceIn(60_000L, 120_000L)
+            alarmManager.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + delay, pending)
         }
 
         /** Redraws the boards from the saved rows, without network: passed buses go, minutes are right. */

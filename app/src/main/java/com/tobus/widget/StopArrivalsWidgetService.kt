@@ -49,6 +49,14 @@ internal fun lineFilterKey(lines: Set<String>): Set<String> =
 /** Same limit the app uses to accept vehicles from the disk cache. */
 private const val LIVE_ROWS_MAX_AGE_MS = 5L * 60_000L
 
+/** A departure stays on the board this long after its time. */
+private const val PASSED_GRACE_SEC = 60L
+
+/** When the first departure now on the board has to leave it; null when the board has none. */
+internal fun StopWidgetCachedSnapshot.nextDepartureGoneAtMillis(nowMillis: Long): Long? =
+    rowsStillValid(nowMillis).flatMap { it.arrivals }.minOfOrNull { it.arrivalEpochSeconds }
+        ?.let { (it + PASSED_GRACE_SEC + 1L) * 1_000L }
+
 /**
  * What a saved board can still honestly show at [nowMillis]. The widget is redrawn from saved rows
  * when there is no network, on resize and on theme change, even hours later: buses that already
@@ -57,7 +65,7 @@ private const val LIVE_ROWS_MAX_AGE_MS = 5L * 60_000L
  * The 60 seconds of grace are the ones used for the arrivals in the app.
  */
 internal fun StopWidgetCachedSnapshot.rowsStillValid(nowMillis: Long): List<WidgetStopLineRow> {
-    val oldestValidSec = nowMillis / 1000L - 60L
+    val oldestValidSec = nowMillis / 1000L - PASSED_GRACE_SEC
     val canBeLive = nowMillis - updatedAtMillis <= LIVE_ROWS_MAX_AGE_MS
     return rows.mapNotNull { row ->
         val upcoming = row.arrivals
