@@ -325,8 +325,9 @@ internal fun rememberLineTileStyleCache(): LineTileStyleCache {
                 startY = 0f,
                 endY = sheenEndY,
             ),
+            // Fainter than the rims of the favourite and chosen tiles: 44 bright outlines hid the two that matter
             glassRimRegular = if (isExpressive) null else Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.28f), RawRegularTileBorder),
+                colors = listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.05f)),
                 startY = 0f,
                 endY = glassTileH,
             ),
@@ -371,7 +372,7 @@ internal fun rememberLineTileStyleCache(): LineTileStyleCache {
             dotZero = textTertiary,
             dotBoldPrimaryLive = colorScheme.onPrimary,
             dotBoldPrimaryZero = colorScheme.onPrimary.copy(alpha = 0.65f),
-            starIdleDefault = if (isExpressive) colorScheme.onSurfaceVariant.copy(alpha = 0.52f) else textTertiary,
+            starIdleDefault = if (isExpressive) colorScheme.onSurfaceVariant.copy(alpha = 0.52f) else textTertiary.copy(alpha = 0.42f),
             starIdleFavorite = if (isExpressive) colorScheme.onTertiaryContainer.copy(alpha = 0.68f) else textTertiary,
             starIdleBoldPrimary = colorScheme.onPrimary.copy(alpha = 0.68f),
             starActiveDefault = primaryAccent,
