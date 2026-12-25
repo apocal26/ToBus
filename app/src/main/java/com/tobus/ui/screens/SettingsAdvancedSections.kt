@@ -289,7 +289,7 @@ internal fun HomeWidgetsSettingsSection(
             GlassToggleRow(
                 title = tr("Nascondi mezzi fermi nei widget", "Hide inactive vehicles in widgets"),
                 subtitle = tr("Esclude dal widget mezzi in deposito o fermi", "Hide vehicles in depot or stopped from the widget"),
-                icon = ToBusIcons.Widgets,
+                icon = ToBusIcons.VisibilityOff,
                 iconAccent = secondaryAccent,
                 checked = settings.hideInactiveInWidget,
                 onCheckedChange = onToggleHideInactiveInWidget,
