@@ -492,7 +492,9 @@ internal fun installTransitLayers(
     val isStopTerminus = Expression.eq(Expression.get("isTerminus"), Expression.literal(true))
     val isStopDimmed = Expression.eq(Expression.get("dimmed"), Expression.literal(true))
     // The whole line on the screen (zoom about 12): the stops were a row of rings a few pixels apart that broke the line
-    // and hid its colour. They come in when there is room for them; termini, favourites and the chosen stop are always there
+    // and hid its colour. They come in when there is room for them; termini, favourites and the chosen stop are always there.
+    // MapLibre works out these values only at whole zooms and blends in between: size and edge start from zero at 12 too, or
+    // at 12.2 a faint row of dots is already there
     val stopDotOpacityExpr = Expression.interpolate(
         Expression.linear(),
         Expression.zoom(),
@@ -536,7 +538,7 @@ internal fun installTransitLayers(
             ),
         ),
         Expression.stop(
-            12.4,
+            12.0,
             stopDotOpacityAtZoom(
                 isStopSelected = isStopSelected,
                 isStopFav = isStopFav,
@@ -644,8 +646,8 @@ internal fun installTransitLayers(
                     Expression.interpolate(
                         Expression.linear(),
                         Expression.zoom(),
-                        Expression.stop(10.4, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 0.85f)),
-                        Expression.stop(11.6, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 1.15f)),
+                        Expression.stop(10.4, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 0f)),
+                        Expression.stop(12.0, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 0f)),
                         Expression.stop(13.5, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 1.6f)),
                         Expression.stop(16.5, stopDotStrokeWidthAtZoom(isStopSelected, isStopFav, isStopTerminus, 1.95f)),
                     ),
@@ -654,8 +656,8 @@ internal fun installTransitLayers(
                     Expression.interpolate(
                         Expression.linear(),
                         Expression.zoom(),
-                        Expression.stop(10.4, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 3.2f, 1.45f)),
-                        Expression.stop(11.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 3.55f, 1.95f)),
+                        Expression.stop(10.4, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 3.2f, 0f)),
+                        Expression.stop(12.0, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 3.7f, 0f)),
                         Expression.stop(12.8, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 4.0f, 2.75f)),
                         Expression.stop(14.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 4.6f, 3.9f)),
                         Expression.stop(17.5, stopDotRadiusAtZoom(isStopSelected, isStopFav, isStopTerminus, 5.5f, 5.1f)),
