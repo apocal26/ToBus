@@ -1282,9 +1282,11 @@ private fun BoxScope.TurinTicketFrontFace(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // weight(1f): the time is measured first and stays whole, it is the subtitle that gives way
                 Row(
+                    modifier = Modifier.weight(1f).padding(end = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(
                         modifier = Modifier
@@ -1353,6 +1355,8 @@ private fun BoxScope.TurinTicketFrontFace(
                                         letterSpacing = 0.8.sp,
                                     ),
                                     color = headerPillAccent,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -1377,6 +1381,7 @@ private fun BoxScope.TurinTicketFrontFace(
                             fontFeatureSettings = "tnum",
                         ),
                         color = ticketTextPrimary,
+                        maxLines = 1,
                     )
                     Text(
                         text = formattedDate,
@@ -1385,6 +1390,7 @@ private fun BoxScope.TurinTicketFrontFace(
                             letterSpacing = 0.8.sp,
                         ),
                         color = ticketTextSecondary,
+                        maxLines = 1,
                     )
                 }
             }
@@ -1433,7 +1439,12 @@ private fun BoxScope.TurinTicketFrontFace(
                                 .background(routeDir1Color, CircleShape),
                         )
                         Text(
-                            text = visualStyle.labelIt,
+                            // The ticket shrinks at the validator: "Material Expressive" wrapped and lost its second word
+                            text = if (showInsertCue && visualStyle == AppVisualStyle.MATERIAL_EXPRESSIVE) {
+                                "Expressive"
+                            } else {
+                                visualStyle.labelIt
+                            },
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1544,7 +1555,11 @@ private fun BoxScope.TurinTicketFrontFace(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            // Same rule as the header: the cue on the right stays whole, the coordinates give way
+            Column(
+                modifier = Modifier.weight(1f).padding(end = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
                 TicketBarcodeStrip(
                     color = ticketTextPrimary.copy(alpha = if (isExpressive && !isDarkSurface) 0.58f else 0.45f),
                     modifier = Modifier

@@ -1,0 +1,89 @@
+package com.tobus.ui.onboarding
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.tobus.data.model.AppLocale
+import com.tobus.data.model.AppVisualStyle
+import com.tobus.data.model.RouteColorPalette
+import com.tobus.ui.theme.ToBusTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The ticket on a 360 dp phone with 1.3x text (seen on 25/12): the subtitle took the whole row and the time was
+ * written one digit per line. NATIVE graphics because the test needs real text widths.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TurinBoardingPassCardTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Before
+    fun setUp() = AppLocale.setTestLocaleOverride(true)
+
+    @After
+    fun tearDown() = AppLocale.setTestLocaleOverride(null)
+
+    @Test
+    fun `printed texts stay whole on a narrow ticket in Expressive`() =
+        assertTextsAreWhole(AppVisualStyle.MATERIAL_EXPRESSIVE)
+
+    @Test
+    fun `printed texts stay whole on a narrow ticket in Liquid Glass`() =
+        assertTextsAreWhole(AppVisualStyle.LIQUID_GLASS)
+
+    private fun assertTextsAreWhole(style: AppVisualStyle) {
+        composeRule.setContent {
+            ToBusTheme(visualStyle = style, darkThemeOverride = true) {
+                val density = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 1.3f)) {
+                    Box(Modifier.width(284.dp)) {
+                        TurinBoardingPassCard(
+                            visualStyle = style,
+                            routePalette = RouteColorPalette.entries.first(),
+                            favoriteLines = listOf("35"),
+                            nowMillis = 1_798_160_040_000L, // 25/12/2026 01:54 in Turin
+                            showInsertCue = true,
+                            enableTouchTilt = false,
+                        )
+                    }
+                }
+            }
+        }
+        val styleName = if (style == AppVisualStyle.MATERIAL_EXPRESSIVE) "Expressive" else "Liquid Glass"
+        listOf("01:54", "▲ INSERISCI", "TORINO", styleName).forEach { text ->
+            val layout = layoutOf(text)
+            assertEquals("lines of $text", 1, layout.lineCount)
+            assertFalse("$text ends with dots", layout.isLineEllipsized(0))
+            assertTrue("$text is cut", layout.getLineRight(0) <= layout.size.width)
+        }
+    }
+
+    private fun layoutOf(text: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(text, useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single()
+    }
+}
