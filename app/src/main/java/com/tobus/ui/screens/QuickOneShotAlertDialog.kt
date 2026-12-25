@@ -465,6 +465,17 @@ internal fun QuickOneShotAlertDialog(
         }
     }
 
+    // The suggested start went by with the sheet open: search at once. Left on "at a time", the same minute could only
+    // mean tomorrow, and the alert stayed silent for the run the user had chosen.
+    val hasSuggestedStart = dynamicPreselectedStartEpoch != null
+    var hadSuggestedStart by rememberSaveable(stop.stopId, lineCode, preselectedArrivalEpochSeconds) {
+        mutableStateOf(hasSuggestedStart)
+    }
+    LaunchedEffect(hasSuggestedStart, hasManualTimeOverride) {
+        if (hadSuggestedStart && !hasSuggestedStart && !hasManualTimeOverride) startNow = true
+        hadSuggestedStart = hasSuggestedStart
+    }
+
     val effectiveScheduledMinute = remember(dynamicPreselectedStartEpoch, scheduledMinuteOfDay) {
         if (dynamicPreselectedStartEpoch != null) {
             val cal = turinCalendar(dynamicPreselectedStartEpoch)

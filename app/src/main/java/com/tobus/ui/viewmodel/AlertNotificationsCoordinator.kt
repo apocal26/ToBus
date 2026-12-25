@@ -703,19 +703,20 @@ internal class AlertNotificationsCoordinator(
 
             val startEpochMillis = if (startNow) {
                 nowMillis
-            } else if (explicitStartEpochMillis != null && explicitStartEpochMillis > nowMillis + 15_000L) {
-                explicitStartEpochMillis
             } else {
                 val romeTz = TimeZone.getTimeZone("Europe/Rome")
                 val fallbackMinute = Calendar.getInstance(romeTz).let { cal ->
                     cal.timeInMillis = nowMillis + 15L * 60L * 1000L
                     cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
                 }
-                ArrivalScheduleCalculator.computeOneShotStartEpochMillis(
-                    minuteOfDay = startMinuteOfDay ?: fallbackMinute,
-                    nowMillis = nowMillis,
-                )
+                val minuteOfDay = startMinuteOfDay ?: fallbackMinute
+                if (explicitStartEpochMillis != null) {
+                    ArrivalScheduleCalculator.resolveOneShotStartEpochMillis(explicitStartEpochMillis, minuteOfDay, nowMillis)
+                } else {
+                    ArrivalScheduleCalculator.computeOneShotStartEpochMillis(minuteOfDay, nowMillis)
+                }
             }
+            val startsNow = startEpochMillis <= nowMillis
             val endEpochMillis = startEpochMillis + ArrivalScheduleCalculator.ONE_SHOT_SEARCH_DURATION_MS
 
             // Replace any existing one-shot rule for the same (line, stop) so there are never duplicates.
@@ -754,7 +755,7 @@ internal class AlertNotificationsCoordinator(
             )
 
             val updatedRules = preferences.upsertStopArrivalAlertRule(newRule)
-            val toast = if (startNow) {
+            val toast = if (startsNow) {
                 tr(
                     "Avviso rapido attivo · Linea ${lineDisplayName(cleanLine)} (≤ $clampedLead min)",
                     "Quick alert active · Line ${lineDisplayName(cleanLine)} (≤ $clampedLead min)",
@@ -778,7 +779,7 @@ internal class AlertNotificationsCoordinator(
                 )
             }
 
-            if (startNow) {
+            if (startsNow) {
                 StopArrivalAlertEngine.evaluateTick(
                     context = appContext,
                     triggerTag = "ONE-SHOT-START",

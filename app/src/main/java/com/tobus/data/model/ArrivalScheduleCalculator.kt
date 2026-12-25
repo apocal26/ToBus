@@ -63,6 +63,17 @@ object ArrivalScheduleCalculator {
     }
 
     /**
+     * Start of a one-shot alert the user confirmed for [startEpochMillis]. A start that went by meanwhile (the notification
+     * permission was being asked) means now: going through [computeOneShotStartEpochMillis] it became tomorrow, and the
+     * alert stayed silent for the bus the user was waiting for.
+     */
+    fun resolveOneShotStartEpochMillis(startEpochMillis: Long, minuteOfDay: Int, nowMillis: Long): Long = when {
+        startEpochMillis > nowMillis -> startEpochMillis
+        nowMillis - startEpochMillis < ONE_SHOT_SEARCH_DURATION_MS -> nowMillis
+        else -> computeOneShotStartEpochMillis(minuteOfDay, nowMillis)
+    }
+
+    /**
      * Computes an exact future start epoch for a one-shot live alert targeting a scheduled
      * timetable arrival ([targetArrivalEpochSeconds]) with [leadMinutes] advance notice.
      *
