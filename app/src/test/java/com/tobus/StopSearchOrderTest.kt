@@ -45,4 +45,14 @@ class StopSearchOrderTest {
         assertEquals(listOf("Nizza", "Collegno", "Cirie'"), search(index, "46"))
         assertTrue(search(index, "fermata").isEmpty())
     }
+
+    /** What is written on the pole and in GTT's own names: 1.1.0 found it, then the word was no longer in the searched name. */
+    @Test
+    fun theWordFermataBeforeTheNumberOrTheNameIsAccepted() {
+        val index = listOf(stop("1475", "SANTA MARGHERITA", "9"), stop("317", "SANTA RITA", "4"))
+        for (typed in listOf("fermata 317", "Fermata #317", "palina 317", "Fermata 317 - SANTA RITA", "fermata santa rita")) {
+            assertEquals(typed, "Santa Rita", search(index, typed).firstOrNull())
+        }
+        assertEquals(1, search(index, "fermata 317").size)
+    }
 }
