@@ -67,6 +67,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Lamps of the passenger area, the same whatever colour the headlights take. */
+private val CABIN_LIGHT = Color(0xFFFFB648)
+
 /**
  * Tactile 3D "portal" front-only pop-out isometric miniature of a Turin bus or articulated
  * 2-module tram for [SelectedBusInspectorCard].
@@ -1198,6 +1201,9 @@ internal fun InteractiveVehicleBadge(
                         close()
                     }
 
+                    val windshieldGlintBrush =
+                        glassStreakBrush(palette.glintColor, wFrontCenter, glintBandW, lean = 0.70f / 1.3f)
+
                     val allSideWindows = buildList {
                         rearTramModule?.sideWindows?.let { addAll(it) }
                         addAll(frontModule.sideWindows)
@@ -1217,6 +1223,22 @@ internal fun InteractiveVehicleBadge(
                         close()
                     }
 
+                    val sideGlintBrush =
+                        glassStreakBrush(palette.glintColor, flankCenter, len * 0.16f * isoScale, lean = 0.60f / 1.3f)
+
+                    // Lights on inside: warm at the bottom of the side windows, gone at the top. The gradient is at a right
+                    // angle to the slanted window line, so every window gets the same light.
+                    val cabinLow = iso(0f, 0f, zBase + bodyH * 0.32f)
+                    val cabinHigh = iso(0f, 0f, zTop - 0.12f)
+                    val windowLine = iso(len, 0f, zBase + bodyH * 0.32f) - cabinLow
+                    val upwards = Offset(windowLine.y, -windowLine.x) / hypot(windowLine.x, windowLine.y)
+                    val cabinHeight = (cabinHigh - cabinLow).let { it.x * upwards.x + it.y * upwards.y }
+                    val cabinLightBrush = Brush.linearGradient(
+                        colors = listOf(CABIN_LIGHT, CABIN_LIGHT.copy(alpha = 0f)),
+                        start = cabinLow,
+                        end = cabinLow + upwards * cabinHeight,
+                    )
+
                     // --- Soft Warm Oval Headlights + Unclipped Smoothly Fading Light Cones ---
                     val lampZ = zBase + bodyH * 0.17f
                     val leftLampPos = iso(0.01f, wid * 0.78f, lampZ)
@@ -1224,29 +1246,25 @@ internal fun InteractiveVehicleBadge(
                     val lampRx = (isoScale * 0.072f).coerceIn(1.5f, 3.3f)
                     val lampRy = (isoScale * 0.052f).coerceIn(1.2f, 2.5f)
 
-                    val leftBeamPath = Path().apply {
-                        val b0 = leftLampPos
-                        val b1 = iso(-0.40f, wid * 0.96f, 0.01f)
-                        val b2 = iso(-0.40f, wid * 0.50f, 0.01f)
-                        moveTo(b0.x, b0.y)
-                        lineTo(b1.x, b1.y)
-                        lineTo(b2.x, b2.y)
-                        close()
-                    }
-                    val rightBeamPath = Path().apply {
-                        val b0 = rightLampPos
-                        val b1 = iso(-0.40f, wid * 0.48f, 0.01f)
-                        val b2 = iso(-0.40f, -wid * 0.02f, 0.01f)
-                        moveTo(b0.x, b0.y)
-                        lineTo(b1.x, b1.y)
-                        lineTo(b2.x, b2.y)
-                        close()
-                    }
+                    // Three cones one inside the other: the light is stronger in the middle and its sides have no hard edge
+                    fun beamCones(lamp: Offset, centerY: Float, halfWidth: Float): List<Path> =
+                        listOf(1.18f, 0.80f, 0.42f).map { spread ->
+                            Path().apply {
+                                val b1 = iso(-0.40f, centerY + halfWidth * spread, 0.01f)
+                                val b2 = iso(-0.40f, centerY - halfWidth * spread, 0.01f)
+                                moveTo(lamp.x, lamp.y)
+                                lineTo(b1.x, b1.y)
+                                lineTo(b2.x, b2.y)
+                                close()
+                            }
+                        }
+                    val beamPaths = beamCones(leftLampPos, wid * 0.73f, wid * 0.23f) +
+                        beamCones(rightLampPos, wid * 0.23f, wid * 0.25f)
                     // Fades smoothly to 0 alpha well before reaching any card edge — ZERO clipping!
                     val beamBrush = Brush.linearGradient(
                         colorStops = arrayOf(
-                            0.0f to palette.headlightBeam.copy(alpha = 0.44f),
-                            0.55f to palette.headlightBeam.copy(alpha = 0.16f),
+                            0.0f to palette.headlightBeam.copy(alpha = 0.22f),
+                            0.55f to palette.headlightBeam.copy(alpha = 0.09f),
                             1.0f to palette.headlightBeam.copy(alpha = 0f),
                         ),
                         start = iso(0f, wid * 0.5f, lampZ),
@@ -1802,12 +1820,10 @@ internal fun InteractiveVehicleBadge(
                                 // Headlight cones: active on road; OFF in depot except subtle check-lamp pulse on tap
                                 if (!isDepotMode) {
                                     val beamAlpha = (palette.headlightBaseAlpha * 0.80f + flash * 0.45f).coerceIn(0f, 1f)
-                                    drawPath(path = leftBeamPath, brush = beamBrush, alpha = beamAlpha)
-                                    drawPath(path = rightBeamPath, brush = beamBrush, alpha = beamAlpha)
+                                    for (beam in beamPaths) drawPath(path = beam, brush = beamBrush, alpha = beamAlpha)
                                 } else if (flash > 0.05f) {
                                     val checkBeamAlpha = (flash * 0.24f).coerceIn(0f, 0.26f)
-                                    drawPath(path = leftBeamPath, brush = beamBrush, alpha = checkBeamAlpha)
-                                    drawPath(path = rightBeamPath, brush = beamBrush, alpha = checkBeamAlpha)
+                                    for (beam in beamPaths) drawPath(path = beam, brush = beamBrush, alpha = checkBeamAlpha)
                                 }
 
                                 // Bus pneumatic brake-air condensation puff near rear axle
@@ -1898,9 +1914,16 @@ internal fun InteractiveVehicleBadge(
                                     for (win in frontModule.sideWindows) {
                                         drawPath(path = win, brush = glassBrush)
                                     }
+                                    if (!isDepotMode) {
+                                        drawPath(
+                                            path = allSideWindowsClip,
+                                            brush = cabinLightBrush,
+                                            alpha = if (isDarkSurface) 0.62f else 0.40f,
+                                        )
+                                    }
                                     clipPath(allSideWindowsClip) {
                                         translate(left = glintShiftPx * 1.15f) {
-                                            drawPath(path = sideGlintPath, color = palette.glintColor.copy(alpha = palette.glintColor.alpha * 0.72f))
+                                            drawPath(path = sideGlintPath, brush = sideGlintBrush, alpha = palette.glintColor.alpha * 0.72f)
                                         }
                                     }
 
@@ -1909,7 +1932,7 @@ internal fun InteractiveVehicleBadge(
                                     drawPath(path = windshieldPath, brush = glassBrush)
                                     clipPath(windshieldPath) {
                                         translate(left = glintShiftPx) {
-                                            drawPath(path = windshieldGlintPath, color = palette.glintColor)
+                                            drawPath(path = windshieldGlintPath, brush = windshieldGlintBrush, alpha = palette.glintColor.alpha)
                                         }
                                     }
 

@@ -862,22 +862,7 @@ internal fun InteractiveStopSignBadge(
                         close()
                     }
 
-                    // Soft edges and a thin second streak, as on real glass: a flat strip looked like a white sticker on the
-                    // LEDs. The gradient runs across the strip, whose sides lean by 2 * skew (0.56) over 1.24 of its height.
-                    val glintNormal = Offset(1.24f, 0.56f) / hypot(1.24f, 0.56f)
-                    val glintHalf = glintNormal * (glintW * 0.5f * glintNormal.x)
-                    fun glintStop(alpha: Float) = palette.glintColor.copy(alpha = alpha)
-                    val glintBrush = Brush.linearGradient(
-                        0.00f to glintStop(0f),
-                        0.30f to glintStop(0.80f),
-                        0.46f to glintStop(1f),
-                        0.68f to glintStop(0f),
-                        0.78f to glintStop(0f),
-                        0.87f to glintStop(0.62f),
-                        1.00f to glintStop(0f),
-                        start = faceCenter - glintHalf,
-                        end = faceCenter + glintHalf,
-                    )
+                    val glintBrush = glassStreakBrush(palette.glintColor, faceCenter, glintW, lean = 0.56f / 1.24f)
 
                     // Clipped & inset catchlight ridges (zero protruding corner whiskers!)
                     val ridgeInset = bodyCornerR * 1.32f
