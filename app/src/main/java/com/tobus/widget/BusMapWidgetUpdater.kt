@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.util.SizeF
+import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
 import com.tobus.R
@@ -229,6 +230,60 @@ internal object BusMapWidgetUpdater {
         }
     }
 
+    /** Two missed refreshes at the usual 5 minutes: a single hiccup must not change the widget. */
+    private const val OUTDATED_AFTER_MS = 10L * 60_000L
+
+    internal fun isMapOutdated(shownDataMillis: Long, nowMillis: Long): Boolean =
+        shownDataMillis > 0L && nowMillis - shownDataMillis > OUTDATED_AFTER_MS
+
+    private fun outdatedLabel(numberOnly: Boolean): String =
+        if (numberOnly) tr("N/D", "N/A") else tr("Non aggiornato", "Not updated")
+
+    /**
+     * When a refresh gets nothing the map stays as it is, with the time of its data. After a while its green dot and
+     * "6 tram" are no longer true though: offline, or all night while the GTT feed is empty, they stayed for hours.
+     * The next successful refresh draws the whole widget again and brings them back.
+     */
+    internal fun markIfOutdated(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        isSquare: Boolean,
+    ) {
+        val views = outdatedViews(context, manager, appWidgetId, isSquare, System.currentTimeMillis()) ?: return
+        runCatching { manager.partiallyUpdateAppWidget(appWidgetId, views) }
+    }
+
+    /** The changes for [markIfOutdated], or null when the widget can stay as it is. */
+    internal fun outdatedViews(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+        isSquare: Boolean,
+        nowMillis: Long,
+    ): RemoteViews? {
+        val prefs = ToBusPreferences.getInstance(context)
+        if (!isMapOutdated(prefs.getMapWidgetShownDataMillis(appWidgetId), nowMillis)) return null
+        // The metro shows timetable data, which does not age like positions do
+        if (GtfsRtProtobufParser.isNonLiveTrackedLine(prefs.getMapWidgetRenderedLine(appWidgetId))) return null
+        val (widthDp, _, compactVisual) = resolveWidgetTargetDpAndCompact(
+            options = manager.getAppWidgetOptions(appWidgetId),
+            isSquare = isSquare,
+            isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+        )
+        // Same layout as the widget on screen, or Android refuses the partial update
+        val views = RemoteViews(
+            context.packageName,
+            if (compactVisual) R.layout.widget_bus_map_square else R.layout.widget_bus_map,
+        )
+        views.setViewVisibility(R.id.widget_live_dot, View.GONE)
+        views.setTextViewText(
+            R.id.widget_status_text,
+            outdatedLabel(numberOnly = compactVisual || widthDp < WidgetMapCameraAndScale.MIN_WIDTH_FOR_STATUS_TEXT_DP),
+        )
+        return views
+    }
+
     private fun resolveWidgetTargetDpAndCompact(
         options: android.os.Bundle,
         isSquare: Boolean,
@@ -310,7 +365,9 @@ internal object BusMapWidgetUpdater {
                     detail = "netReady=false alreadyRendered=true -> JobScheduler retry",
                     severity = DiagSeverity.INFO,
                 )
-                // The map can stay as it is (it shows its own time); minutes on stop boards cannot.
+                // The map can stay as it is (it shows its own time) but not look live; minutes on stop boards cannot.
+                wideIds.forEach { markIfOutdated(context, manager, it, isSquare = false) }
+                squareIds.forEach { markIfOutdated(context, manager, it, isSquare = true) }
                 if (stopIds.isNotEmpty()) StopArrivalsWidgetProvider.redrawSavedBoards(context)
                 // Without network this only drops the alerts that have ended.
                 if (alertIds.isNotEmpty()) FavoriteAlertsWidgetProvider.refreshAllAlertWidgets(context, showLoading = false)
@@ -604,6 +661,7 @@ internal object BusMapWidgetUpdater {
                     detail = "totalFail=$totalBackgroundFailure partialOfficialZero=$partialOfficialTimeoutZero onlineSrc=$onlineSourceCount officialOk=${snapshot?.healthyOfficialGtfsOnline ?: false} -> JobScheduler retry",
                     severity = DiagSeverity.WARN,
                 )
+                markIfOutdated(context, appWidgetManager, appWidgetId, isSquare)
                 return
             }
         }
@@ -755,9 +813,13 @@ internal object BusMapWidgetUpdater {
             null
         }
         val numberOnly = compactVisual || targetDpW < WidgetMapCameraAndScale.MIN_WIDTH_FOR_STATUS_TEXT_DP
+        val isOutdated = lineCode.isNotEmpty() &&
+            !isNonLiveLine &&
+            isMapOutdated(effectiveTimestampMillis ?: 0L, nowMillis)
         val baseStatusLabel = when {
             lineCode.isEmpty() -> if (numberOnly) "—" else tr("Scegli linea", "Choose line")
             failed && snapshot == null && !usedDiskCacheFallback -> tr("Offline", "Offline")
+            isOutdated -> outdatedLabel(numberOnly)
             else -> WidgetMapCameraAndScale.vehicleStatusLabel(
                 activeCount = activeVehiclesCount,
                 shownCount = displayedVehiclesCount,
@@ -772,6 +834,8 @@ internal object BusMapWidgetUpdater {
             baseStatusLabel
         }
         views.setTextViewText(R.id.widget_status_text, statusLabel)
+        // Always set: the launcher reuses the views, so a hidden dot would never come back by itself
+        views.setViewVisibility(R.id.widget_live_dot, if (isOutdated) View.GONE else View.VISIBLE)
 
         val timeFormat = turinClockFormat()
         val formattedClock = if (effectiveTimestampMillis != null) {
@@ -821,6 +885,7 @@ internal object BusMapWidgetUpdater {
 
         try {
             appWidgetManager.updateAppWidget(appWidgetId, views)
+            prefs.setMapWidgetShownDataMillis(appWidgetId, effectiveTimestampMillis ?: 0L)
         } catch (e: Exception) {
             Log.e(BusMapWidgetProvider.TAG, "Errore aggiornamento widget $appWidgetId: ${e.message}")
         }

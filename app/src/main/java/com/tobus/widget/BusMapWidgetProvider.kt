@@ -73,6 +73,7 @@ open class BusMapWidgetProvider : AppWidgetProvider() {
                                 severity = DiagSeverity.INFO,
                             )
                             WidgetRefreshJobScheduler.scheduleNetworkRetry(appContext)
+                            appWidgetIds.forEach { BusMapWidgetUpdater.markIfOutdated(appContext, appWidgetManager, it, square) }
                             return@withLock
                         }
                         val bundle = BusMapWidgetUpdater.fetchMultiLineWidgetDataFast(
