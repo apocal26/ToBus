@@ -52,18 +52,19 @@ internal object GttStopArrivalsParser {
      * Number printed on the stop pole. Palina and MaTO (`gtt:<number>`) both use it, never the GTFS `stop_id`:
      * the same number as an id is another stop (id 253 is Pastrengo, code 253 is Porta Nuova).
      */
-    private fun publicStopNumber(stop: TransitStop): String =
+    internal fun publicStopNumber(stop: TransitStop): String =
         stop.stopCode.trim().substringAfterLast(":").ifEmpty { stop.stopId.trim().substringAfterLast(":") }
 
     /**
      * Queries GTT Official AVM Palina API (`palina.getTransitiOld`).
+     * Null when GTT did not answer (network, HTTP error, not a board): an empty list means no passages. See [LastPalinaBoards].
      */
     suspend fun queryGttPalinaStopArrivals(
         httpClient: OkHttpClient,
         userAgent: String,
         stop: TransitStop,
         nowMillis: Long,
-    ): List<StopArrival> {
+    ): List<StopArrival>? {
         val code = publicStopNumber(stop)
         if (code.isNotEmpty() && code.all { it.isLetterOrDigit() }) {
             val url =
@@ -77,16 +78,16 @@ internal object GttStopArrivalsParser {
                     .build()
                 currentCoroutineContext().ensureActive()
                 httpClient.newCall(request).awaitResponse().use { resp ->
-                    if (!resp.isSuccessful) return emptyList()
+                    if (!resp.isSuccessful) return null
                     val body = resp.body?.string()?.trim().orEmpty()
-                    if (!body.startsWith("[")) return emptyList()
-                    val parsed = parseGttPalinaJson(body, nowMillis)
-                    if (parsed.isNotEmpty()) return parsed
+                    if (!body.startsWith("[")) return null
+                    return parseGttPalinaJson(body, nowMillis)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.d(TAG, "GTT Palina skip ($code): ${e.message}")
+                return null
             }
         }
         return emptyList()
