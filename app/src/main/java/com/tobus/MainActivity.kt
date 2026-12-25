@@ -100,6 +100,7 @@ import com.tobus.ui.onboarding.ToBusOnboardingScreen
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
 import com.tobus.ui.glass.AmbientGlowBackground
+import com.tobus.ui.glass.DarkScrims
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
@@ -680,7 +681,7 @@ private fun ToBusApp(
         showOnboarding ||
         showStartupGlassOverlay ||
         showArrivalAlertsScreen
-    val useLightStatusBars = !isDarkScrimSheetOpen && (
+    val useLightStatusBars = !isDarkScrimSheetOpen && !DarkScrims.anyOpen && (
         isLightMapVisible ||
             (isExpressiveLightUi && hasLightExpressiveFullOverlay)
         )

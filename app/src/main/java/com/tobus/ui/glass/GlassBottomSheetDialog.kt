@@ -307,6 +307,7 @@ fun GlassBottomSheetDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        DarkScrims.Track(isDark = !isExpressive || isDarkSurface)
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         DisposableEffect(dialogWindow, isExpressive, isDarkSurface) {
             dialogWindow?.let { win ->
