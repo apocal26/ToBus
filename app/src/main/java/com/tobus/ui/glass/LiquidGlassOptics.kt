@@ -82,10 +82,7 @@ object LiquidGlassBrushes {
             Color(0x0DFFFFFF),
         ),
     )
-    val BandTopCatchlightBrush: Brush = Brush.verticalGradient(
-        colors = listOf(Color(0x16FFFFFF), Color.Transparent),
-        endY = 96f,
-    )
+    val BandTopCatchlightBrush: Brush = glassSheen(Color(0x1CFFFFFF))
     val BandRimBrush: Brush = liquidGlassRimBrush(
         topAlpha = 0.34f,
         midAlpha = 0.11f,
@@ -100,10 +97,7 @@ object LiquidGlassBrushes {
             Color(0xF311151F),
         ),
     )
-    val CardTopSheenBrush: Brush = Brush.verticalGradient(
-        colors = listOf(Color(0x19FFFFFF), Color.Transparent),
-        endY = 86f,
-    )
+    val CardTopSheenBrush: Brush = glassSheen(Color(0x20FFFFFF))
     val CardRimBrush: Brush = liquidGlassRimBrush(
         topAlpha = 0.36f,
         midAlpha = 0.12f,
