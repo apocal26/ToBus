@@ -55,6 +55,9 @@ object StopArrivalAlertEngine {
     private const val FALLBACK_POLL_MS = 12_000L
     private const val FALLBACK_FINAL_APPROACH_MS = 8_000L
     private const val BASELINE_MAX_AGE_MS = 90_000L
+
+    /** With the network up some vehicle of the feed is always more recent than this. */
+    private const val OFFLINE_WHEN_NEWEST_OLDER_THAN_MS = 60_000L
     private const val SILENT_REFRESH_INTERVAL_MS = 5_000L
     private const val SIGNAL_LOST_LABEL_AFTER_MS = 60_000L
     private const val MIN_HTTP_TICK_DEDUP_MS = 7_500L
@@ -782,8 +785,11 @@ object StopArrivalAlertEngine {
                         oppositeDirStrikeByRuleId.remove(rule.id)
                     }
 
-                    // No vehicles at all means the phone is offline, not that this one went silent: wait longer
-                    val offlineExtraMs = if (liveVehicles.isEmpty() &&
+                    // When even the newest position of all is old the phone is offline, it is not this vehicle that went
+                    // silent: wait longer. Asking for an empty list was not enough, because MaTO's last positions stay in
+                    // memory for two minutes and more
+                    val newestPositionMillis = (liveVehicles.maxOfOrNull { it.timestampSeconds } ?: 0L) * 1_000L
+                    val offlineExtraMs = if (nowMillis - newestPositionMillis > OFFLINE_WHEN_NEWEST_OLDER_THAN_MS &&
                         existingTrack.lastRemainingMeters > NEAR_STOP_MISSING_THRESHOLD_METERS
                     ) {
                         BASELINE_MAX_AGE_MS
