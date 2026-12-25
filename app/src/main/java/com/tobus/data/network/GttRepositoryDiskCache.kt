@@ -20,6 +20,8 @@ internal data class MovementRecord(
     val lastAnchorDistMeters: Double = 0.0,
     val lastStepMovedForward: Boolean = false,
     val tripId: String? = null,
+    /** Whether [inferredBearing] was seen while the vehicle was really moving. Not saved: after a restart it must be seen again. */
+    val isBearingFromMotion: Boolean = false,
 )
 
 /**
