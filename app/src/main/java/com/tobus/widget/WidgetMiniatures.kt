@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.tobus.data.model.UserWidgetSettings
 import com.tobus.ui.screens.StopSignPose
+import com.tobus.ui.screens.detourBarrierDrawing
 import com.tobus.ui.screens.emptyShelterDrawing
 import com.tobus.ui.screens.miniaturePalette
 import com.tobus.ui.screens.resolveStopSignPalette
@@ -49,6 +50,8 @@ internal object WidgetMiniatures {
     private const val SHELTER_WIDTH_DP = 96f
     private const val SHELTER_HEIGHT_DP = 66f
     private const val SHELTER_MARGIN_DP = 3f
+    private const val BARRIER_WIDTH_DP = 35f
+    private const val BARRIER_HEIGHT_DP = 30f
 
     /** Sharp enough on every phone, and still a few tens of KB: a widget update has a limited size. */
     private const val MAX_DENSITY = 3f
@@ -58,6 +61,9 @@ internal object WidgetMiniatures {
 
     fun showShelter(context: Context, views: RemoteViews, viewId: Int, settings: UserWidgetSettings) =
         show(context, views, viewId, settings) { isDark -> shelter(context, settings, isDark) }
+
+    fun showDetourBarrier(context: Context, views: RemoteViews, viewId: Int, settings: UserWidgetSettings) =
+        show(context, views, viewId, settings) { isDark -> detourBarrier(context, settings, isDark) }
 
     /**
      * From Android 12 a widget can carry the picture for the light and for the dark theme, and changes it together with its
@@ -102,12 +108,20 @@ internal object WidgetMiniatures {
         }
     }
 
+    /** Barrier of the detours, with its lamp lit. */
+    internal fun detourBarrier(context: Context, settings: UserWidgetSettings, isDark: Boolean): Bitmap {
+        val palette = Colors(context, settings, isDark).miniatures(settings)
+        return picture(context, BARRIER_WIDTH_DP, BARRIER_HEIGHT_DP) {
+            val unit = size.width / 56f
+            // Four units above it for the light around the lamp
+            translate(top = size.height - 44f * unit) { detourBarrierDrawing(unit, palette)(1f, 0f) }
+        }
+    }
+
     internal fun shelter(context: Context, settings: UserWidgetSettings, isDark: Boolean): Bitmap {
         val colors = Colors(context, settings, isDark)
-        val accent = if (colors.isExpressive) colors.scheme.primary else Color(settings.routeColorPalette.primaryArgb)
-        val palette = miniaturePalette(
-            colors.isExpressive, colors.isDarkSurface, accent, colors.scheme, colors.amberInk, colors.orangeInk, colors.redInk,
-        )
+        val accent = colors.accent(settings)
+        val palette = colors.miniatures(settings)
         return picture(context, SHELTER_WIDTH_DP, SHELTER_HEIGHT_DP) {
             // A corner of the roof and the shadow go a little beyond the space given to the drawing
             val margin = SHELTER_MARGIN_DP * it.density
@@ -139,5 +153,10 @@ internal object WidgetMiniatures {
         val amberInk = if (isLight) AccentAmberLightMode else AccentGold
         val orangeInk = if (isLight) AccentOrangeLightMode else AccentOrange
         val redInk = if (isLight) AccentRedLightMode else AccentRed
+
+        fun accent(settings: UserWidgetSettings) = if (isExpressive) scheme.primary else Color(settings.routeColorPalette.primaryArgb)
+
+        fun miniatures(settings: UserWidgetSettings) =
+            miniaturePalette(isExpressive, isDarkSurface, accent(settings), scheme, amberInk, orangeInk, redInk)
     }
 }

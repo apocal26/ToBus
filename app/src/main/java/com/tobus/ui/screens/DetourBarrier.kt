@@ -113,32 +113,39 @@ internal fun DetourBarrier(accent: Color, flashKey: Any, modifier: Modifier = Mo
                 }
             }
             .drawWithCache {
-                val u = 1.dp.toPx()
-                val upper = BarrierBoard(u, top = 13f, height = 8.4f)
-                val lower = BarrierBoard(u, top = 25f, height = 5.4f)
-                val lampAt = Offset(42f * u, 7.2f * u)
-                val glow = Brush.radialGradient(
-                    listOf(LAMP.copy(alpha = 0.60f), LAMP.copy(alpha = 0f)),
-                    center = lampAt,
-                    radius = 11f * u,
-                )
-                onDrawBehind {
-                    val light = lamp.value
-                    drawOval(palette.contactShadowColor, Offset(4f * u, 38.4f * u), Size(48f * u, 4.6f * u))
-                    rotate(lean.value, Offset(27f * u, 41f * u)) {
-                        for (x in listOf(11f, 42f)) leg(u, x, palette)
-                        lower.draw(this, palette)
-                        upper.draw(this, palette)
-                        // Lamp: foot, glass, and the light around it
-                        drawLine(palette.flankBottom, lampAt + Offset(0f, 5.4f * u), lampAt + Offset(0f, 3f * u), 4.4f * u)
-                        drawCircle(palette.flankBottom, 4.4f * u, lampAt)
-                        drawCircle(LAMP, 3.5f * u, lampAt, alpha = 0.35f + 0.65f * light)
-                        drawCircle(Color.White, 1.1f * u, lampAt - Offset(1.1f * u, 1.2f * u), alpha = 0.35f + 0.5f * light)
-                        drawCircle(glow, 11f * u, lampAt, alpha = light)
-                    }
-                }
+                val drawBarrier = detourBarrierDrawing(1.dp.toPx(), palette)
+                onDrawBehind { drawBarrier(lamp.value, lean.value) }
             },
     )
+}
+
+/**
+ * The barrier alone, 56 x 44 units of [u] pixels, for a given light of its lamp and lean in degrees. The alerts widget
+ * draws the same one, see `WidgetMiniatures`.
+ */
+internal fun detourBarrierDrawing(u: Float, palette: IsoVehiclePalette): DrawScope.(light: Float, lean: Float) -> Unit {
+    val upper = BarrierBoard(u, top = 13f, height = 8.4f)
+    val lower = BarrierBoard(u, top = 25f, height = 5.4f)
+    val lampAt = Offset(42f * u, 7.2f * u)
+    val glow = Brush.radialGradient(
+        listOf(LAMP.copy(alpha = 0.60f), LAMP.copy(alpha = 0f)),
+        center = lampAt,
+        radius = 11f * u,
+    )
+    return { light, lean ->
+        drawOval(palette.contactShadowColor, Offset(4f * u, 38.4f * u), Size(48f * u, 4.6f * u))
+        rotate(lean, Offset(27f * u, 41f * u)) {
+            for (x in listOf(11f, 42f)) leg(u, x, palette)
+            lower.draw(this, palette)
+            upper.draw(this, palette)
+            // Lamp: foot, glass, and the light around it
+            drawLine(palette.flankBottom, lampAt + Offset(0f, 5.4f * u), lampAt + Offset(0f, 3f * u), 4.4f * u)
+            drawCircle(palette.flankBottom, 4.4f * u, lampAt)
+            drawCircle(LAMP, 3.5f * u, lampAt, alpha = 0.35f + 0.65f * light)
+            drawCircle(Color.White, 1.1f * u, lampAt - Offset(1.1f * u, 1.2f * u), alpha = 0.35f + 0.5f * light)
+            drawCircle(glow, 11f * u, lampAt, alpha = light)
+        }
+    }
 }
 
 private val LAMP = Color(0xFFFFB300)
