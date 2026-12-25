@@ -2,6 +2,7 @@ package com.tobus.ui.screens
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
@@ -285,6 +286,29 @@ internal fun computeBadgeDragTilt(
     val rotY = (normX * safeMax).coerceIn(-safeMax, safeMax)
     val rotX = (-normY * safeMax).coerceIn(-safeMax, safeMax)
     return Offset(x = rotX, y = rotY)
+}
+
+/**
+ * Reflection on the glass of the vehicle and stop miniatures: soft edges and a thin second streak. A flat strip looked
+ * like a white sticker. [bandWidth] is the horizontal width of the strip that carries it, centred on [center];
+ * [lean] is how far its sides move sideways for each pixel of height.
+ */
+internal fun glassStreakBrush(color: Color, center: Offset, bandWidth: Float, lean: Float): Brush {
+    // The gradient runs across the strip, at a right angle to its sides
+    val across = Offset(1f, lean) / hypot(1f, lean)
+    val half = across * (bandWidth * 0.5f * across.x)
+    fun stop(alpha: Float) = color.copy(alpha = alpha)
+    return Brush.linearGradient(
+        0.00f to stop(0f),
+        0.30f to stop(0.80f),
+        0.46f to stop(1f),
+        0.68f to stop(0f),
+        0.78f to stop(0f),
+        0.87f to stop(0.62f),
+        1.00f to stop(0f),
+        start = center - half,
+        end = center + half,
+    )
 }
 
 /**
