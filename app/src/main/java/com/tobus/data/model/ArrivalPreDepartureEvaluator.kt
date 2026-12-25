@@ -51,6 +51,7 @@ internal object ArrivalPreDepartureEvaluator {
             remainingMeters = distance,
             intermediateStops = intermediateStops,
             speedKmh = null,
+            averageStopGapMeters = (distance / (intermediateStops + 1)).takeIf { matchingPattern.stops.isNotEmpty() },
         )
         val originPoint = matchingPattern.stops.firstOrNull()?.let { GeoPoint(it.lat, it.lon) }
             ?: matchingPattern.points.firstOrNull()

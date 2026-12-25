@@ -592,11 +592,16 @@ internal object GttFleetRouteMatcher {
 
             // Count intermediate stops along this pattern between bus and target stop
             var intermediateStops = 0
+            // Where the stretch the bus is on began: the stop it has just left
+            var lastStopBehindMeters: Double? = null
             if (remaining > 100.0 && matchingPattern.stops.isNotEmpty()) {
                 val stopPositions = RoutePassMatcher.projectStopsInOrder(matchingPattern, poly)
                 for ((index, st) in matchingPattern.stops.withIndex()) {
                     if (st.stopId.equals(stop.stopId, ignoreCase = true)) continue
                     val p = stopPositions[index] ?: continue
+                    if (p.perpMeters <= 120.0 && p.alongMeters <= busProj.alongMeters + 50.0) {
+                        lastStopBehindMeters = maxOf(lastStopBehindMeters ?: p.alongMeters, p.alongMeters)
+                    }
                     if (p.perpMeters <= 120.0 &&
                         p.alongMeters > busProj.alongMeters + 50.0 &&
                         p.alongMeters < stopProj.alongMeters - 50.0
@@ -619,6 +624,7 @@ internal object GttFleetRouteMatcher {
                 alreadyPassed = false,
                 isTrafficPaused = isTrafficPaused,
                 fastestEtaSeconds = minOf(etaSec, fastestEtaSeconds(remaining, intermediateStops, bus.speedKmh)),
+                averageStopGapMeters = lastStopBehindMeters?.let { (stopProj.alongMeters - it) / (intermediateStops + 1) },
             )
         }
 
