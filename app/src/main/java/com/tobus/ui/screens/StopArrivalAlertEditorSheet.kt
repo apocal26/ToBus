@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -246,9 +247,16 @@ internal fun StopArrivalAlertEditorSheet(
     // The patterns are today's main path: an alert set on a holiday for Mon-Fri also needs the weekday stops. They take a
     // moment longer, so the list opens with today's path and completes itself.
     var allStopsByDirection by remember(selectedLine) { mutableStateOf<Map<Int, List<TransitStop>>>(emptyMap()) }
+    // A list keeps its place when rows change above it: here that hid the first stops found
+    val stopListState = rememberLazyListState()
     LaunchedEffect(selectedLine) {
-        if (selectedLine.isNotBlank()) allStopsByDirection = onLoadLineStopsByDirection(selectedLine)
+        if (selectedLine.isBlank()) return@LaunchedEffect
+        val allStops = onLoadLineStopsByDirection(selectedLine)
+        val untouched = !stopListState.canScrollBackward
+        allStopsByDirection = allStops
+        if (untouched) stopListState.requestScrollToItem(0)
     }
+    LaunchedEffect(stopSearchQuery, selectedDirectionId) { stopListState.requestScrollToItem(0) }
 
     val stopsForSelectedDirection = remember(loadedPatterns, selectedDirectionId, allStopsByDirection) {
         val pats = loadedPatterns.filter { it.directionId == selectedDirectionId }
@@ -298,6 +306,7 @@ internal fun StopArrivalAlertEditorSheet(
         }
     }
 
+    val contentScroll = rememberScrollState()
     Box(modifier = Modifier.fillMaxSize()) {
         AmbientGlowBackground(accentColor = secondaryAccent)
 
@@ -345,7 +354,7 @@ internal fun StopArrivalAlertEditorSheet(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(contentScroll)
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -753,120 +762,123 @@ internal fun StopArrivalAlertEditorSheet(
                                     Spacer(modifier = Modifier.height(8.dp))
                                 }
 
-                                GlassSearchField(
-                                    value = stopSearchQuery,
-                                    onValueChange = { stopSearchQuery = it },
-                                    placeholder = tr("Filtra fermate (nome o codice…)", "Filter stops (name or code…)"),
-                                    cursorColor = if (isExpressive) cs.primary else secondaryAccent,
-                                    testTag = "editor_stop_search",
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Column(modifier = Modifier.keepAboveKeyboard(contentScroll)) {
+                                    GlassSearchField(
+                                        value = stopSearchQuery,
+                                        onValueChange = { stopSearchQuery = it },
+                                        placeholder = tr("Filtra fermate (nome o codice…)", "Filter stops (name or code…)"),
+                                        cursorColor = if (isExpressive) cs.primary else secondaryAccent,
+                                        testTag = "editor_stop_search",
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
 
-                                if (filteredStops.isEmpty()) {
-                                    val emptyShape = RoundedCornerShape(if (isExpressive) 18.dp else 12.dp)
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(
-                                                if (isExpressive) {
-                                                    Modifier.background(cs.surfaceContainerLowest, emptyShape)
-                                                } else {
-                                                    Modifier
-                                                        .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, emptyShape)
-                                                        .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, emptyShape)
-                                                },
-                                            )
-                                            .padding(horizontal = 14.dp, vertical = 14.dp)
-                                            .testTag("editor_stops_empty"),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = if (stopSearchQuery.isNotBlank()) {
-                                                tr(
-                                                    "Nessuna fermata trovata per \"${stopSearchQuery.trim()}\".",
-                                                    "No stops matching \"${stopSearchQuery.trim()}\".",
-                                                )
-                                            } else {
-                                                tr(
-                                                    "Nessuna fermata disponibile per questa direzione.",
-                                                    "No stops available for this direction.",
-                                                )
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = TextSubtitle,
-                                        )
-                                    }
-                                } else {
-                                    // Compact bounded LazyColumn of stops along this direction
-                                    LazyColumn(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(max = 220.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        items(filteredStops, key = { it.stopId }) { st ->
-                                            val isChosen = selectedStop?.stopId.equals(st.stopId, ignoreCase = true)
-                                            val stInt = remember(st.stopId) { MutableInteractionSource() }
-                                            val rowShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .heightIn(min = if (isExpressive) 48.dp else 40.dp)
-                                                    .clip(rowShape)
-                                                    .glassInteractive(stInt, hapticKind = LightHapticKind.SWITCH_STOP) {
-                                                        selectedStop = st
-                                                        selectedTerminus = directionOptions
-                                                            .firstOrNull { it.first == selectedDirectionId }
-                                                            ?.second?.terminusName()
-                                                        validationError = null
-                                                    }
-                                                    .then(
-                                                        if (isExpressive) {
-                                                            Modifier.background(
-                                                                color = if (isChosen) cs.primaryContainer else cs.surfaceContainerLowest,
-                                                                shape = rowShape,
-                                                            )
-                                                        } else {
-                                                            Modifier
-                                                                .then(
-                                                                    if (isChosen) {
-                                                                        Modifier
-                                                                            .background(GlassRowActiveFill, rowShape)
-                                                                            .background(LiquidGlassBrushes.PillSpecularSheenBrush, rowShape)
-                                                                    } else {
-                                                                        Modifier.background(LiquidGlassBrushes.SubtleRowSurfaceBrush, rowShape)
-                                                                    },
-                                                                )
-                                                                .border(
-                                                                    width = if (isChosen) 1.05.dp else 0.9.dp,
-                                                                    brush = if (isChosen) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
-                                                                    shape = rowShape,
-                                                                )
-                                                                .liquidGlassSpecularPress(stInt, tint = primaryAccent)
-                                                        },
-                                                    )
-                                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                                                    .testTag("editor_stop_row_${st.stopCode}"),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = formatTurinLabel(st.name),
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = if (isExpressive && isChosen) cs.onPrimaryContainer else TextPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = "#${st.displayCode}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (isExpressive) {
-                                                        if (isChosen) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                    if (filteredStops.isEmpty()) {
+                                        val emptyShape = RoundedCornerShape(if (isExpressive) 18.dp else 12.dp)
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(
+                                                    if (isExpressive) {
+                                                        Modifier.background(cs.surfaceContainerLowest, emptyShape)
                                                     } else {
-                                                        if (isChosen) primaryAccent else TextSubtitle
+                                                        Modifier
+                                                            .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, emptyShape)
+                                                            .border(0.95.dp, LiquidGlassBrushes.SubtleRowRimBrush, emptyShape)
                                                     },
                                                 )
+                                                .padding(horizontal = 14.dp, vertical = 14.dp)
+                                                .testTag("editor_stops_empty"),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = if (stopSearchQuery.isNotBlank()) {
+                                                    tr(
+                                                        "Nessuna fermata trovata per \"${stopSearchQuery.trim()}\".",
+                                                        "No stops matching \"${stopSearchQuery.trim()}\".",
+                                                    )
+                                                } else {
+                                                    tr(
+                                                        "Nessuna fermata disponibile per questa direzione.",
+                                                        "No stops available for this direction.",
+                                                    )
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = TextSubtitle,
+                                            )
+                                        }
+                                    } else {
+                                        // Compact bounded LazyColumn of stops along this direction
+                                        LazyColumn(
+                                            state = stopListState,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 220.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            items(filteredStops, key = { it.stopId }) { st ->
+                                                val isChosen = selectedStop?.stopId.equals(st.stopId, ignoreCase = true)
+                                                val stInt = remember(st.stopId) { MutableInteractionSource() }
+                                                val rowShape = RoundedCornerShape(if (isExpressive) 16.dp else 12.dp)
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = if (isExpressive) 48.dp else 40.dp)
+                                                        .clip(rowShape)
+                                                        .glassInteractive(stInt, hapticKind = LightHapticKind.SWITCH_STOP) {
+                                                            selectedStop = st
+                                                            selectedTerminus = directionOptions
+                                                                .firstOrNull { it.first == selectedDirectionId }
+                                                                ?.second?.terminusName()
+                                                            validationError = null
+                                                        }
+                                                        .then(
+                                                            if (isExpressive) {
+                                                                Modifier.background(
+                                                                    color = if (isChosen) cs.primaryContainer else cs.surfaceContainerLowest,
+                                                                    shape = rowShape,
+                                                                )
+                                                            } else {
+                                                                Modifier
+                                                                    .then(
+                                                                        if (isChosen) {
+                                                                            Modifier
+                                                                                .background(GlassRowActiveFill, rowShape)
+                                                                                .background(LiquidGlassBrushes.PillSpecularSheenBrush, rowShape)
+                                                                        } else {
+                                                                            Modifier.background(LiquidGlassBrushes.SubtleRowSurfaceBrush, rowShape)
+                                                                        },
+                                                                    )
+                                                                    .border(
+                                                                        width = if (isChosen) 1.05.dp else 0.9.dp,
+                                                                        brush = if (isChosen) primaryRimBrush else LiquidGlassBrushes.SubtleRowRimBrush,
+                                                                        shape = rowShape,
+                                                                    )
+                                                                    .liquidGlassSpecularPress(stInt, tint = primaryAccent)
+                                                            },
+                                                        )
+                                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                                        .testTag("editor_stop_row_${st.stopCode}"),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = formatTurinLabel(st.name),
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = if (isExpressive && isChosen) cs.onPrimaryContainer else TextPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Text(
+                                                        text = "#${st.displayCode}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (isExpressive) {
+                                                            if (isChosen) cs.onPrimaryContainer else cs.onSurfaceVariant
+                                                        } else {
+                                                            if (isChosen) primaryAccent else TextSubtitle
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
