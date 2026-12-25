@@ -1,6 +1,7 @@
 package com.tobus.data.network
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Remembers which MaTO GraphQL endpoints refused service, shared by every MaTO client, so a dead
@@ -19,6 +20,9 @@ internal object MatoEndpointHealth {
     const val OVERLOADED_COOLDOWN_MS = 5L * 60L * 1000L
 
     private val blockedUntilMillis = ConcurrentHashMap<String, Long>()
+
+    /** Pause of MaTO's stop boards after a round in which no endpoint gave one. Kept here so [reset] ends it too. */
+    val stopBoardsDownUntilMillis = AtomicLong(0L)
 
     fun isAvailable(endpoint: String, nowMillis: Long): Boolean =
         nowMillis >= (blockedUntilMillis[endpoint] ?: 0L)
@@ -48,5 +52,6 @@ internal object MatoEndpointHealth {
     fun reset() {
         lastArrivals = null
         blockedUntilMillis.clear()
+        stopBoardsDownUntilMillis.set(0L)
     }
 }

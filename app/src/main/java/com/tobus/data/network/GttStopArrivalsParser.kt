@@ -18,7 +18,6 @@ import java.io.IOException
 import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 /**
@@ -46,7 +45,6 @@ internal object GttStopArrivalsParser {
     private val preferredMatoEndpointIdx = AtomicInteger(0)
     private val preferredMatoPrefixIdx = AtomicInteger(0)
     private val preferredMatoQueryIdx = AtomicInteger(0)
-    private val matoStopDownUntilMillis = AtomicLong(0L)
 
     /**
      * Number printed on the stop pole. Palina and MaTO (`gtt:<number>`) both use it, never the GTFS `stop_id`:
@@ -102,7 +100,7 @@ internal object GttStopArrivalsParser {
         stop: TransitStop,
         nowMillis: Long,
     ): List<StopArrival> {
-        if (nowMillis < matoStopDownUntilMillis.get()) return emptyList()
+        if (nowMillis < MatoEndpointHealth.stopBoardsDownUntilMillis.get()) return emptyList()
         val stopNumber = publicStopNumber(stop)
         if (stopNumber.isEmpty()) return emptyList()
         val prefixTemplates = listOf(
@@ -270,7 +268,7 @@ internal object GttStopArrivalsParser {
                             val dataObj = root.optJSONObject("data")
                             if (dataObj != null) {
                                 anyValidGraphQlResponse = true
-                                matoStopDownUntilMillis.set(0L)
+                                MatoEndpointHealth.stopBoardsDownUntilMillis.set(0L)
                             }
                             if (dataObj != null && dataObj.isNull("stop")) {
                                 // Stop ID prefix does not exist on this endpoint — skip remaining query shapes
@@ -301,7 +299,7 @@ internal object GttStopArrivalsParser {
         if (!anyValidGraphQlResponse) {
             // A connection error is usually the phone briefly offline, not MaTO being down.
             val cooldownMs = if (anyConnectionError) MATO_STOP_UNREACHABLE_COOLDOWN_MS else MATO_STOP_DOWN_COOLDOWN_MS
-            matoStopDownUntilMillis.set(nowMillis + cooldownMs)
+            MatoEndpointHealth.stopBoardsDownUntilMillis.set(nowMillis + cooldownMs)
         }
         MatoEndpointHealth.lastArrivals =
             MatoEndpointHealth.ArrivalsOutcome(nowMillis, arrivals = 0, failures, answered = anyValidGraphQlResponse)
