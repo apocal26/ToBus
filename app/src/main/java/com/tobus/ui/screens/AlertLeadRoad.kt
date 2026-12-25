@@ -88,12 +88,8 @@ internal fun AlertLeadRoad(
     modifier: Modifier = Modifier,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
-    val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val isReducedMotion = LocalToBusReducedMotion.current
     val cs = MaterialTheme.colorScheme
-    val amberInk = ToBusThemeTokens.amberInk
-    val orangeInk = ToBusThemeTokens.orangeInk
-    val redInk = ToBusThemeTokens.redInk
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
@@ -132,21 +128,7 @@ internal fun AlertLeadRoad(
         if (!isDragging) driveTo(selectedIndex)
     }
 
-    val palette = remember(isExpressive, isDarkSurface, accent, cs, amberInk, orangeInk, redInk) {
-        resolveIsoVehiclePalette(
-            isExpressive = isExpressive,
-            isDarkSurface = isDarkSurface,
-            badgeAccent = accent,
-            dirColors = if (isExpressive) expressiveDirectionColors(accent, cs.surfaceContainerLow, isDarkSurface) else null,
-            colorScheme = cs,
-            motionState = VehicleBadgeMotionState.MOVING,
-            showCrowdedAccent = false,
-            amberInk = amberInk,
-            orangeInk = orangeInk,
-            redInk = redInk,
-            isInDepot = false,
-        )
-    }
+    val palette = rememberMiniaturePalette(accent)
     val roadColor = if (isExpressive) cs.surfaceContainerHighest else Color.White.copy(alpha = 0.11f)
     val roadMark = if (isExpressive) cs.onSurfaceVariant.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.34f)
     val signInk = if (isExpressive) cs.onPrimary else Color(0xFF10151F)
@@ -268,6 +250,32 @@ internal fun AlertLeadRoad(
                 }
             },
     )
+}
+
+/** Colours of [InteractiveVehicleBadge] for the drawings of the alerts: road, shelter and clock. */
+@Composable
+internal fun rememberMiniaturePalette(accent: Color): IsoVehiclePalette {
+    val isExpressive = ToBusThemeTokens.isExpressive
+    val isDarkSurface = ToBusThemeTokens.isDarkSurface
+    val cs = MaterialTheme.colorScheme
+    val amberInk = ToBusThemeTokens.amberInk
+    val orangeInk = ToBusThemeTokens.orangeInk
+    val redInk = ToBusThemeTokens.redInk
+    return remember(isExpressive, isDarkSurface, accent, cs, amberInk, orangeInk, redInk) {
+        resolveIsoVehiclePalette(
+            isExpressive = isExpressive,
+            isDarkSurface = isDarkSurface,
+            badgeAccent = accent,
+            dirColors = if (isExpressive) expressiveDirectionColors(accent, cs.surfaceContainerLow, isDarkSurface) else null,
+            colorScheme = cs,
+            motionState = VehicleBadgeMotionState.MOVING,
+            showCrowdedAccent = false,
+            amberInk = amberInk,
+            orangeInk = orangeInk,
+            redInk = redInk,
+            isInDepot = false,
+        )
+    }
 }
 
 /** Horizontal places of the road, aligned with a row of [count] equal buttons as wide as the road. */

@@ -517,6 +517,7 @@ internal fun TimeWindowRangeRow(
     onPickStart: () -> Unit,
     onPickEnd: () -> Unit,
     tagPrefix: String,
+    isStacked: Boolean = false,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
     val cs = MaterialTheme.colorScheme
@@ -525,14 +526,9 @@ internal fun TimeWindowRangeRow(
     val isValid = window.isValid()
     val pillShape = RoundedCornerShape(if (isExpressive) 18.dp else 14.dp)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val startField: @Composable (Modifier) -> Unit = { fieldModifier ->
         Surface(
-            modifier = Modifier
-                .weight(1f)
+            modifier = fieldModifier
                 .heightIn(min = 54.dp)
                 .glassInteractive(startInt, hapticKind = LightHapticKind.SHEET_OPEN, onClick = onPickStart)
                 .testTag("${tagPrefix}_start"),
@@ -566,12 +562,12 @@ internal fun TimeWindowRangeRow(
                 )
             }
         }
-
+    }
+    val endField: @Composable (Modifier) -> Unit = { fieldModifier ->
         val redInk = ToBusThemeTokens.redInk
         val invalidRim = remember(redInk) { liquidGlassTintedRimBrush(redInk) }
         Surface(
-            modifier = Modifier
-                .weight(1f)
+            modifier = fieldModifier
                 .heightIn(min = 54.dp)
                 .glassInteractive(endInt, hapticKind = LightHapticKind.SHEET_OPEN, onClick = onPickEnd)
                 .testTag("${tagPrefix}_end"),
@@ -616,6 +612,21 @@ internal fun TimeWindowRangeRow(
                     },
                 )
             }
+        }
+    }
+    if (isStacked) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            startField(Modifier.fillMaxWidth())
+            endField(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            startField(Modifier.weight(1f))
+            endField(Modifier.weight(1f))
         }
     }
 }

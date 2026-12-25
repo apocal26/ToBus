@@ -257,29 +257,38 @@ internal fun AlertScheduleAndLeadSections(
 
         // Default (quick single) time range pills
         if (!usePerDayWindows) {
-            TimeWindowRangeRow(
-                window = defaultWindow,
-                accentColor = primaryAccent,
-                onPickStart = {
-                    onRequestTimePicker(ActiveTimePickerRequest(
-                        title = tr("Inizio fascia", "Window start"),
-                        initialMinute = defaultWindow.startMinuteOfDay,
-                    ) { newStart ->
-                        val dur = defaultWindow.durationMinutes().coerceAtLeast(15)
-                        onUpdateDefaultWindow(buildClampedWindowFromStart(newStart, dur))
-                    })
-                },
-                onPickEnd = {
-                    onRequestTimePicker(ActiveTimePickerRequest(
-                        title = tr("Fine fascia", "Window end"),
-                        initialMinute = defaultWindow.endMinuteOfDay,
-                    ) { newEnd ->
-                        onUpdateDefaultWindow(buildClampedWindowFromEnd(defaultWindow.startMinuteOfDay, newEnd))
-                    })
-                },
-                tagPrefix = "editor_default_time",
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AlertWindowClock(window = defaultWindow, onMove = onUpdateDefaultWindow, accent = primaryAccent)
+                Box(modifier = Modifier.weight(1f)) {
+                    TimeWindowRangeRow(
+                        window = defaultWindow,
+                        accentColor = primaryAccent,
+                        onPickStart = {
+                            onRequestTimePicker(ActiveTimePickerRequest(
+                                title = tr("Inizio fascia", "Window start"),
+                                initialMinute = defaultWindow.startMinuteOfDay,
+                            ) { newStart ->
+                                val dur = defaultWindow.durationMinutes().coerceAtLeast(15)
+                                onUpdateDefaultWindow(buildClampedWindowFromStart(newStart, dur))
+                            })
+                        },
+                        onPickEnd = {
+                            onRequestTimePicker(ActiveTimePickerRequest(
+                                title = tr("Fine fascia", "Window end"),
+                                initialMinute = defaultWindow.endMinuteOfDay,
+                            ) { newEnd ->
+                                onUpdateDefaultWindow(buildClampedWindowFromEnd(defaultWindow.startMinuteOfDay, newEnd))
+                            })
+                        },
+                        tagPrefix = "editor_default_time",
+                        isStacked = true,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
             // Quick duration presets (15m / 20m / 30m)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(15, 20, 30).forEach { durMin ->
