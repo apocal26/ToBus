@@ -248,17 +248,7 @@ internal fun StopArrivalAlertEditorSheet(
     }
 
     val filteredStops = remember(stopsForSelectedDirection, stopSearchQuery) {
-        val q = stopSearchQuery.trim()
-        val foldedQuery = foldForSearch(q)
-        if (foldedQuery.isEmpty()) {
-            stopsForSelectedDirection
-        } else {
-            stopsForSelectedDirection.filter { st ->
-                foldForSearch(st.name).contains(foldedQuery) ||
-                    st.stopCode.contains(q, ignoreCase = true) ||
-                    st.stopId.contains(q, ignoreCase = true)
-            }
-        }
+        stopsForSelectedDirection.filter { it.matchesStopFilter(stopSearchQuery) }
     }
 
     val nonMetroFavoriteLines = remember(favoriteLines) {
@@ -1106,4 +1096,15 @@ internal fun StopArrivalAlertEditorSheet(
             )
         }
     }
+}
+
+/**
+ * By name, or by the number written on the pole ("317" or "#317"). Never by the GTFS stop_id: it is not shown anywhere and
+ * often is the number of another stop ("18" also listed pole 2653, whose id is 18).
+ */
+internal fun TransitStop.matchesStopFilter(query: String): Boolean {
+    val typed = foldForSearch(query).trim().removePrefix("#")
+    return typed.isEmpty() ||
+        foldForSearch(name).contains(typed) ||
+        stopCode.ifBlank { stopId }.contains(typed, ignoreCase = true)
 }
