@@ -527,19 +527,21 @@ class MaterialExpressiveStyleTest {
             last,
         )
 
-        // Canonical Settings sections never repeat adjacent medallion shapes or tonal roles
+        // In the order they have on screen: canonical Settings sections never repeat adjacent medallion shapes or tonal roles
         val italianSections = listOf(
-            "ASPETTO E MAPPA",
-            "NOTIFICHE E AVVISI",
             "LINEA E PREFERITI",
+            "NOTIFICHE E AVVISI",
+            "ASPETTO",
+            "MAPPA",
             "WIDGET HOME",
             "AVANZATE",
             "APP, BACKUP E SUPPORTO",
         )
         val englishSections = listOf(
-            "APPEARANCE & MAP",
-            "NOTIFICATIONS & ALERTS",
             "LINE & FAVORITES",
+            "NOTIFICATIONS & ALERTS",
+            "APPEARANCE",
+            "MAP",
             "HOME WIDGETS",
             "ADVANCED",
             "APP, BACKUP & SUPPORT",
@@ -746,6 +748,7 @@ class MaterialExpressiveStyleTest {
         val satelliteIdx = MapStyle.entries.indexOf(MapStyle.SATELLITE)
 
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("widget_studio_scroll_list").performScrollToNode(hasTestTag("map_style_auto_chip"))
         composeRule.onNodeWithTag("map_style_auto_chip")
             .performScrollTo()
             .assertIsDisplayed()

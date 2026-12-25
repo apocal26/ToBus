@@ -161,12 +161,16 @@ internal fun WidgetControlsColumn(
             onToggleAllNotifyAlertCategories = onToggleAllNotifyAlertCategories,
         )
 
-        AppearanceMapSettingsSection(
+        AppearanceSettingsSection(
             uiState = uiState,
             onSelectAppVisualStyle = onSelectAppVisualStyle,
+            onSelectRouteColorPalette = onSelectRouteColorPalette,
+        )
+
+        MapSettingsSection(
+            uiState = uiState,
             onSelectMapStyle = onSelectMapStyle,
             onToggleAutoMapStyle = onToggleAutoMapStyle,
-            onSelectRouteColorPalette = onSelectRouteColorPalette,
             onToggleColorByDirection = onToggleColorByDirection,
             onToggleRouteLine = onToggleRouteLine,
             onToggleStopsOnMap = onToggleStopsOnMap,
@@ -263,12 +267,19 @@ internal fun LazyListScope.widgetControlsItems(
 
     item(key = "settings_section_appearance", contentType = "settings_section") {
         itemWrapper {
-            AppearanceMapSettingsSection(
+            AppearanceSettingsSection(
                 uiState = uiState,
                 onSelectAppVisualStyle = onSelectAppVisualStyle,
+                onSelectRouteColorPalette = onSelectRouteColorPalette,
+            )
+        }
+    }
+    item(key = "settings_section_map", contentType = "settings_section") {
+        itemWrapper {
+            MapSettingsSection(
+                uiState = uiState,
                 onSelectMapStyle = onSelectMapStyle,
                 onToggleAutoMapStyle = onToggleAutoMapStyle,
-                onSelectRouteColorPalette = onSelectRouteColorPalette,
                 onToggleColorByDirection = onToggleColorByDirection,
                 onToggleRouteLine = onToggleRouteLine,
                 onToggleStopsOnMap = onToggleStopsOnMap,
@@ -303,12 +314,40 @@ internal fun LazyListScope.widgetControlsItems(
 }
 
 @Composable
-internal fun AppearanceMapSettingsSection(
+internal fun AppearanceSettingsSection(
     uiState: ToBusUiState,
     onSelectAppVisualStyle: (AppVisualStyle) -> Unit,
+    onSelectRouteColorPalette: (RouteColorPalette) -> Unit,
+) {
+    val settings = uiState.settings
+    // How the app looks; what the map draws has its own section, or this card would be two screens long
+    SettingsSection(
+        title = tr("ASPETTO", "APPEARANCE"),
+        icon = ToBusIcons.AutoAwesome,
+        accent = ToBusThemeTokens.primaryAccent,
+    ) {
+        AppVisualStylePickerSection(
+            selected = settings.appVisualStyle,
+            onSelect = onSelectAppVisualStyle,
+            isDarkTheme = settings.resolvedMapStyle(isSystemInDarkTheme()).isDark,
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+        HorizontalDivider(color = GlassBandBorder)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        RoutePalettePickerRow(
+            selected = settings.routeColorPalette,
+            onSelect = onSelectRouteColorPalette,
+        )
+    }
+}
+
+@Composable
+internal fun MapSettingsSection(
+    uiState: ToBusUiState,
     onSelectMapStyle: (MapStyle) -> Unit,
     onToggleAutoMapStyle: (Boolean) -> Unit,
-    onSelectRouteColorPalette: (RouteColorPalette) -> Unit,
     onToggleColorByDirection: (Boolean) -> Unit,
     onToggleRouteLine: (Boolean) -> Unit,
     onToggleStopsOnMap: (Boolean) -> Unit,
@@ -324,24 +363,15 @@ internal fun AppearanceMapSettingsSection(
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 1. ASPETTO E MAPPA (stile basemap, palette, colori direzione e opzioni mappa)
+    // MAPPA (stile basemap, colori direzione e opzioni mappa)
     // ═══════════════════════════════════════════════════════════════════════
     SettingsSection(
-        title = tr("ASPETTO E MAPPA", "APPEARANCE & MAP"),
-        icon = ToBusIcons.AutoAwesome,
-        accent = primaryAccent,
+        title = tr("MAPPA", "MAP"),
+        icon = ToBusIcons.MapRounded,
+        accent = secondaryAccent,
     ) {
             val systemDark = isSystemInDarkTheme()
             val effectiveMapStyle = settings.resolvedMapStyle(systemDark)
-            AppVisualStylePickerSection(
-                selected = settings.appVisualStyle,
-                onSelect = onSelectAppVisualStyle,
-                isDarkTheme = effectiveMapStyle.isDark,
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = GlassBandBorder)
-            Spacer(modifier = Modifier.height(12.dp))
             val autoInteraction = remember { MutableInteractionSource() }
             val autoReducedMotion = LocalToBusReducedMotion.current
             val autoActive = settings.autoMapStyle
@@ -477,19 +507,10 @@ internal fun AppearanceMapSettingsSection(
             HorizontalDivider(color = GlassBandBorder)
             Spacer(modifier = Modifier.height(12.dp))
 
-            RoutePalettePickerRow(
-                selected = settings.routeColorPalette,
-                onSelect = onSelectRouteColorPalette,
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = GlassBandBorder)
-            Spacer(modifier = Modifier.height(if (isExpressive) 12.dp else 4.dp))
-
             val dir0Short = uiState.terminusForDirection(0)?.let(::shortTurinPlaceName)
             val dir1Short = uiState.terminusForDirection(1)?.let(::shortTurinPlaceName)
             Text(
-                text = tr("Mappa e percorsi", "Map & routes"),
+                text = tr("Percorso e fermate", "Route & stops"),
                 style = MaterialTheme.typography.labelMedium,
                 color = TextSubtitle,
                 modifier = Modifier.padding(start = 4.dp, bottom = if (isExpressive) 6.dp else 4.dp),

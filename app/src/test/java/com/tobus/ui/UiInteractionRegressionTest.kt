@@ -156,7 +156,7 @@ class UiInteractionRegressionTest {
                 }
             }
             fun top(title: String) = composeRule.onNodeWithText(title, ignoreCase = true).getUnclippedBoundsInRoot().top
-            val tops = listOf("Linea e preferiti", "Notifiche e avvisi", "Aspetto e mappa").map(::top)
+            val tops = listOf("Linea e preferiti", "Notifiche e avvisi", "Aspetto", "Mappa").map(::top)
             assertEquals(tops.sorted(), tops)
         } finally {
             AppLocale.setTestLocaleOverride(null)
