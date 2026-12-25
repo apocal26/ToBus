@@ -7,9 +7,11 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.tobus.data.model.CameraState
 import com.tobus.data.model.shortTurinPlaceName
@@ -17,6 +19,10 @@ import com.tobus.data.model.tr
 import com.tobus.data.network.GttVehicleMergeEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.function.Consumer
+
+private const val UPDATE_INTERVAL_MS = 9_000L
+private const val UPDATE_DISTANCE_M = 10f
 
 /**
  * Manages optional foreground-only GPS tracking and camera fly-to-user behavior for [ToBusViewModel].
@@ -185,7 +191,11 @@ internal class MapLocationController(
 
         primaryProviders.forEach { provider ->
             runCatching {
-                lm.requestLocationUpdates(provider, 9_000L, 10f, listener, Looper.getMainLooper())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    lm.requestLocationUpdates(provider, accurateRequest(), appContext.mainExecutor, listener)
+                } else {
+                    lm.requestLocationUpdates(provider, UPDATE_INTERVAL_MS, UPDATE_DISTANCE_M, listener, Looper.getMainLooper())
+                }
             }
         }
 
@@ -195,16 +205,32 @@ internal class MapLocationController(
             val cancel = CancellationSignal()
             currentLocationCancelSignal = cancel
             runCatching {
-                lm.getCurrentLocation(fastProvider, cancel, appContext.mainExecutor) { loc ->
+                val onFix = Consumer<Location?> { loc ->
                     if (loc != null) {
                         handleNewLocation(loc, fromFreshFix = true)
                     } else if (uiState.value.userLocation == null) {
                         uiState.update { it.copy(isLocatingUser = false) }
                     }
                 }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    lm.getCurrentLocation(fastProvider, accurateRequest(), cancel, appContext.mainExecutor, onFix)
+                } else {
+                    lm.getCurrentLocation(fastProvider, cancel, appContext.mainExecutor, onFix)
+                }
             }
         }
     }
+
+    /**
+     * The plain overloads ask for a balanced fix, for which the system never turns the GPS on: without network location
+     * (switched off, or a phone without Google services) no position ever came. Only in foreground and while the user
+     * keeps the position on, as on Android 11 and older, where the GPS is asked for by name.
+     */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun accurateRequest(): LocationRequest = LocationRequest.Builder(UPDATE_INTERVAL_MS)
+        .setMinUpdateDistanceMeters(UPDATE_DISTANCE_M)
+        .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+        .build()
 
     private fun handleNewLocation(location: Location, fromFreshFix: Boolean) {
         val nowMillis = System.currentTimeMillis()
