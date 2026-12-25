@@ -92,7 +92,9 @@ internal fun ToBusViewModel.refreshLiveDataImpl(isInitial: Boolean = false) {
             // Ensure route geometry retries automatically if initial fetch hadn't completed yet
             val settingsBeforeFetch = _uiState.value.settings
             val currentLine = settingsBeforeFetch.selectedLine.trim().uppercase()
-            if (currentLine.isNotEmpty() && _uiState.value.routePatterns.isEmpty() && routeLoadJob?.isActive != true) {
+            // The OpenStreetMap route counts as missing: it has no stops. The service itself decides how often to ask GTT again
+            val isRouteMissing = _uiState.value.routePatterns.let { it.isEmpty() || GttRouteGeometryService.isFallbackRoute(it) }
+            if (currentLine.isNotEmpty() && isRouteMissing && routeLoadJob?.isActive != true) {
                 loadRouteGeometry(currentLine)
             }
             if (settingsBeforeFetch.showDepotsOnMap && _uiState.value.depotZones.isEmpty()) {
