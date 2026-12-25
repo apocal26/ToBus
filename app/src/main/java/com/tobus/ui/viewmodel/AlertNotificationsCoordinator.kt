@@ -100,10 +100,6 @@ internal class AlertNotificationsCoordinator(
                 s.displayCode.equals(stop.displayCode, ignoreCase = true)
         }
 
-        /** True when the drawn paths leave the direction open: none calls at [stop], or both directions do. */
-        internal fun needsRunsToKnowDirection(patterns: List<RoutePattern>, stop: TransitStop): Boolean =
-            pathsThrough(patterns, stop).distinctBy { it.directionId }.size != 1
-
         /**
          * True if the line calls at the stop of [rule] in its direction, on any day: then the direction is not wrong.
          *
@@ -140,7 +136,10 @@ internal class AlertNotificationsCoordinator(
          * announces the vehicles going the other way and never the right ones.
          *
          * [runsDirection] comes from the runs scheduled at the stop. It replaced "nearest stop of the line within
-         * 80 m", which picked the pole across the street: wrong 271 times out of 291 on Tuesday 29/12/2026.
+         * 80 m", which picked the pole across the street: wrong 271 times out of 291 on Tuesday 29/12/2026. It also wins
+         * over the drawn paths, which only have the main one of each direction: at Genova (3504) that is the 67 to
+         * Moncalieri, and an alert for the runs to Piazza Arbarello followed the buses going the other way (128
+         * stop-line pairs, 698 runs that day).
          */
         internal fun resolveDirectionForStopOnLine(
             patterns: List<RoutePattern>,
@@ -151,14 +150,17 @@ internal class AlertNotificationsCoordinator(
         ): Pair<Int, String?> {
             val cleanHeadsign = headsign?.trim()?.takeIf { it.isNotEmpty() }
             val exactMatches = pathsThrough(patterns, stop)
-            val bestExact = exactMatches.firstOrNull { it.directionId == runsDirection }
-                ?: exactMatches.firstOrNull { pat ->
+            val bestExact = if (runsDirection != null) {
+                exactMatches.firstOrNull { it.directionId == runsDirection }
+            } else {
+                exactMatches.firstOrNull { pat ->
                     val term = pat.terminusName()?.trim().orEmpty()
                     cleanHeadsign != null && term.isNotEmpty() &&
                         (term.contains(cleanHeadsign, ignoreCase = true) || cleanHeadsign.contains(term, ignoreCase = true))
                 }
-                ?: exactMatches.firstOrNull { isCurrentlySelectedLine && it.directionId == stop.directionId }
-                ?: exactMatches.firstOrNull()
+                    ?: exactMatches.firstOrNull { isCurrentlySelectedLine && it.directionId == stop.directionId }
+                    ?: exactMatches.firstOrNull()
+            }
             if (bestExact != null) {
                 return bestExact.directionId to (bestExact.terminusName()?.takeIf { it.isNotBlank() } ?: cleanHeadsign)
             }
@@ -166,8 +168,9 @@ internal class AlertNotificationsCoordinator(
             val directionId = runsDirection
                 ?: GttStopArrivalsMatching.resolveStopDirectionOnLinePatterns(stop, patterns, listOfNotNull(cleanHeadsign))
                 ?: return stop.directionId to cleanHeadsign
+            // The drawn path of this direction does not call here, so its terminus may not be where these runs go
             val terminus = patterns.firstOrNull { it.directionId == directionId }?.terminusName()
-            return directionId to (terminus?.takeIf { it.isNotBlank() } ?: cleanHeadsign)
+            return directionId to (cleanHeadsign ?: terminus?.takeIf { it.isNotBlank() })
         }
 
         private val sharedMentionRegexCache = ConcurrentHashMap<String, Regex>()
@@ -693,11 +696,7 @@ internal class AlertNotificationsCoordinator(
                 stop = stop,
                 headsign = headsign,
                 isCurrentlySelectedLine = state.settings.selectedLine.equals(cleanLine, ignoreCase = true),
-                runsDirection = if (needsRunsToKnowDirection(patterns, stop)) {
-                    repository.directionOfScheduledRuns(stop, cleanLine, headsign)
-                } else {
-                    null
-                },
+                runsDirection = repository.directionOfScheduledRuns(stop, cleanLine, headsign),
             )
             val resolvedDirectionId = resolvedDirectionAndTerminus.first
             val resolvedTerminus = resolvedDirectionAndTerminus.second
