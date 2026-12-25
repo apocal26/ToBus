@@ -14,12 +14,12 @@ internal object PiedmontOrthophoto {
 
     /**
      * Edges of the photo: west, south, east, north, as MapLibre wants them. The region is not a rectangle: past its border the
-     * service paints BGCOLOR, dark like the background of the style (it would be white), and streets and names stay readable.
+     * service paints BGCOLOR, the grey of the clouds that the app lays there (SatelliteClouds). Widgets show it plain.
      */
     val BOUNDS = doubleArrayOf(6.60, 44.05, 9.25, 46.47)
 
     private const val WMS = "https://opengis.csi.it/mp/regp_agea_2024?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap" +
-        "&LAYERS=regp_agea_2024&STYLES=&SRS=EPSG:3857&FORMAT=image/jpeg&BGCOLOR=0x0B1218"
+        "&LAYERS=regp_agea_2024&STYLES=&SRS=EPSG:3857&FORMAT=image/jpeg&BGCOLOR=0xC4CAD2"
 
     /** For MapLibre, which writes the corners itself. */
     fun template(sizePx: Int): String = "$WMS&WIDTH=$sizePx&HEIGHT=$sizePx&BBOX={bbox-epsg-3857}"
