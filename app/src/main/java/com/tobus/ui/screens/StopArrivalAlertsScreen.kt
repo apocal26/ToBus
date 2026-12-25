@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -193,7 +194,9 @@ fun StopArrivalAlertsScreen(
     val sortedRules = remember(rules) { rules.sortedByDescending { it.isOneShot } }
 
     val liveEmerald = ToBusThemeTokens.liveEmerald
-    Box(modifier = Modifier.fillMaxSize()) {
+    // The empty pointerInput keeps for this screen the taps beside its column (tablets) or on its title: without it they
+    // reached the map's buttons, still there underneath, and opened the line picker where nobody could see it
+    Box(modifier = Modifier.fillMaxSize().pointerInput(Unit) {}) {
         AmbientGlowBackground(accentColor = if (activeLiveRuleIds.isNotEmpty()) liveEmerald else primaryAccent)
 
         Column(
