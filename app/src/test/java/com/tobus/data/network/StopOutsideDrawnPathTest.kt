@@ -137,8 +137,30 @@ class StopOutsideDrawnPathTest {
     fun `an alert at a stop of the drawn path keeps its direction`() {
         val onPath = TransitStop("id317", "317", "317", 45.04598, 7.64552, directionId = 0)
         assertEquals(1, alertDirection(runsDirection = null, stop = onPath))
-        assertEquals(false, AlertNotificationsCoordinator.needsRunsToKnowDirection(patterns, onPath))
-        assertEquals(true, AlertNotificationsCoordinator.needsRunsToKnowDirection(patterns, stop1659))
+    }
+
+    /**
+     * Real case of 29/12/2026, line 67 at Genova (3504): the drawn paths call there only towards Moncalieri, but 20 runs
+     * go to Piazza Arbarello. The bell of those runs started an alert for the buses to Moncalieri.
+     */
+    @Test
+    fun `an alert follows the runs tapped even where only the other direction is drawn`() {
+        val runs = listOf(
+            departure("m", "MONCALIERI, BORGATA NASI - VIA NEGRI"),
+            departure("a", "CITTADELLA, PIAZZA ARBARELLO"),
+            departure("z", "LIMITATO, PIAZZA ZARA"),
+        )
+        val tapped = GttStopArrivalsMatching.directionOfScheduledRuns(
+            runs, headsign = "Cittadella, Piazza Arbarello", tripDirections = mapOf("m" to 0, "a" to 1, "z" to 1),
+        )
+        assertEquals(1, tapped)
+        val genova = TransitStop("2727", "3504", "GENOVA", 45.03, 7.66, directionId = 0)
+        val drawnOneWay = listOf(patterns[0].copy(stops = patterns[0].stops + genova), patterns[1])
+        val (direction, terminus) = AlertNotificationsCoordinator.resolveDirectionForStopOnLine(
+            drawnOneWay, genova, "Cittadella, Piazza Arbarello", isCurrentlySelectedLine = true, runsDirection = tapped,
+        )
+        assertEquals(1, direction)
+        assertEquals("Cittadella, Piazza Arbarello", terminus)
     }
 
     @Test

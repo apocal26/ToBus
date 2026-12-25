@@ -8,6 +8,7 @@ import com.tobus.data.model.RoutePattern
 import com.tobus.data.model.ScheduledStopDeparture
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.shortTurinPlaceName
 import kotlin.math.abs
 
 internal object GttStopArrivalsMatching {
@@ -152,7 +153,8 @@ internal object GttStopArrivalsMatching {
         headsign: String?,
         tripDirections: Map<String, Int>,
     ): Int? {
-        val sameHeadsign = departures.filter { it.headsign?.trim().equals(headsign?.trim(), ignoreCase = true) }
+        fun destination(raw: String?) = shortTurinPlaceName(raw.orEmpty()).uppercase()
+        val sameHeadsign = departures.filter { destination(it.headsign) == destination(headsign) }
         return sameHeadsign.ifEmpty { departures }
             .mapNotNull { GtfsRtProtobufParser.normalizeTripId(it.tripId)?.let(tripDirections::get) }
             .distinct()
