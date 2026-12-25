@@ -654,7 +654,25 @@ object StopArrivalAlertEngine {
                         !approach.isTrafficPaused &&
                         isRepeatedPosition(existingTrack, approach.bus.timestampSeconds, approach.remainingMeters)
                     ) {
-                        refreshSilentTrack(appContext, rule, existingTrack, nowMillis)
+                        // Silent all the same: the feed keeps sending the last position of a silent vehicle, accepted
+                        // until it is 4 minutes old. Near the stop that was too late, the bus had gone by the time of the notice.
+                        val silentForMs = nowMillis - existingTrack.lastSeenAtMillis
+                        if (existingTrack.lastRemainingMeters <= NEAR_STOP_MISSING_THRESHOLD_METERS &&
+                            silentForMs >= missingGpsGraceMs(existingTrack)
+                        ) {
+                            completeArrivalAndCloseWindow(
+                                appContext = appContext,
+                                prefs = prefs,
+                                rule = rule,
+                                track = existingTrack,
+                                vehicleLabel = existingTrack.vehicleLabel,
+                                reason = "gps_silent_near_stop(${existingTrack.lastRemainingMeters.toInt()}m,silent=${silentForMs / 1000}s)",
+                                triggerTag = triggerTag,
+                                nowMillis = nowMillis,
+                            )
+                        } else {
+                            refreshSilentTrack(appContext, rule, existingTrack, nowMillis)
+                        }
                     } else {
                         val elapsedMs = (nowMillis - existingTrack.lastSeenAtMillis).coerceAtLeast(0L)
                         val clampedMeters = if (elapsedMs < 35_000L) {
