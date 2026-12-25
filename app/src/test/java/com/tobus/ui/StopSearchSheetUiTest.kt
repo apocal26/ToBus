@@ -104,6 +104,12 @@ class StopSearchSheetUiTest {
         composeRule.onNodeWithTag("picker_tab_stops").performClick()
         composeRule.waitForIdle()
 
+        // 0. "Near me" comes before the line filters: as the last chip it was cut off on a phone (seen on 25/12)
+        assertTrue(
+            composeRule.onNodeWithTag("stop_filter_enable_location").getUnclippedBoundsInRoot().right <
+                composeRule.onNodeWithTag("stop_filter_active_line").getUnclippedBoundsInRoot().left,
+        )
+
         // 1. GPS-off discoverability chip is displayed and triggers location request
         composeRule.onNodeWithTag("stop_filter_enable_location").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
