@@ -550,6 +550,7 @@ internal fun AppVisualStylePickerSection(
                     } else {
                         TextSubtitle
                     }
+                    // Two lines: on a portrait tablet the cards are narrow and the name read "Material Expressi…"
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = styleOption.labelIt,
@@ -557,7 +558,7 @@ internal fun AppVisualStylePickerSection(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                             ),
                             color = cardTitleColor,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -572,7 +573,7 @@ internal fun AppVisualStylePickerSection(
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = cardSubtitleColor,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
