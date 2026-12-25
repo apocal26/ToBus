@@ -240,7 +240,7 @@ internal suspend fun StopArrivalAlertEngine.tryAcquireNewAlertTrack(
     // Empty-line battery guard for one-shot alerts:
     // If citywide live telemetry is clearly online, this line has 0 active non-depot vehicles
     // across Turin for 15+ consecutive minutes, and the stop board shows no imminent realtime
-    // arrival within the remaining window, stop & auto-delete to avoid draining battery.
+    // arrival nor a scheduled run within the remaining window, stop & auto-delete to avoid draining battery.
     if (rule.isOneShot) {
         evaluateOneShotEmptyLineGuard(
             appContext = appContext,
@@ -266,6 +266,9 @@ internal suspend fun StopArrivalAlertEngine.evaluateOneShotEmptyLineGuard(
     cachedArrivals: List<StopArrival>?,
     stopShort: String,
     nowMillis: Long,
+    scheduledRunSeconds: suspend () -> List<Long> = {
+        repo.scheduledRunSeconds(rule.toTransitStop(), rule.lineCode, nowMillis)
+    },
 ) {
     if (liveVehicles.size < ArrivalScheduleCalculator.ONE_SHOT_CITY_ONLINE_MIN_VEHICLES) {
         // Citywide feed unavailable/outage — never prematurely cancel user's alert
@@ -305,6 +308,21 @@ internal suspend fun StopArrivalAlertEngine.evaluateOneShotEmptyLineGuard(
     if (hasImminentRealtimeBoard) {
         return
     }
+    val lineWithoutLivePositions = repo.looksWithoutLivePositions(rule.lineCode)
+    // The first run of the day has no vehicle out until it leaves: 15 minutes later the alert had deleted itself, with
+    // the bus still due. The timetable only keeps the search going, and the count restarts from that run so a late bus
+    // is not lost either. Not for lines that never send positions: there would be nothing to follow.
+    val nextScheduledRunSec = if (lineWithoutLivePositions) {
+        null
+    } else {
+        runSuspendCatching { scheduledRunSeconds() }.getOrDefault(emptyList())
+            .filter { it in nowSec..endSec }
+            .minOrNull()
+    }
+    if (nextScheduledRunSec != null) {
+        prefs.setOneShotEmptySinceMillis(rule.id, nextScheduledRunSec * 1000L)
+        return
+    }
 
     prefs.deleteStopArrivalAlertRule(rule.id)
     lastArrivalBoardByRuleId.remove(rule.id)
@@ -313,7 +331,7 @@ internal suspend fun StopArrivalAlertEngine.evaluateOneShotEmptyLineGuard(
         context = appContext,
         rule = rule,
         reasonEmptyLine = true,
-        lineWithoutLivePositions = repo.looksWithoutLivePositions(rule.lineCode),
+        lineWithoutLivePositions = lineWithoutLivePositions,
     )
     ToBusDiagnosticsLog.record(
         category = DiagCategory.ALERTS,
