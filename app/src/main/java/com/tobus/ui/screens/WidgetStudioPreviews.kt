@@ -831,7 +831,7 @@ private fun PreviewStopCardRow(
                 )
             }
             Text(
-                text = if (headsign.isNotBlank()) "→ $headsign" else tr("Linea ${lineDisplayName(lineCode)}", "Line ${lineDisplayName(lineCode)}"),
+                text = if (headsign.isNotBlank()) "→ ${com.tobus.data.model.headsignBesideLineBadge(lineCode, headsign)}" else tr("Linea ${lineDisplayName(lineCode)}", "Line ${lineDisplayName(lineCode)}"),
                 style = MaterialTheme.typography.labelMedium,
                 color = headsignColor,
                 maxLines = 1,

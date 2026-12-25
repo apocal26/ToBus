@@ -728,7 +728,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     WidgetStopLineRow(
                         stopId = fav.stopId,
                         lineCode = lineCode,
-                        headsign = headsign,
+                        headsign = com.tobus.data.model.headsignBesideLineBadge(lineCode, headsign),
                         isPrimaryLine = isPrimary,
                         useCyanBadge = isPrimary && colorByDirection && fav.directionId == 1,
                         arrivals = sorted.map {

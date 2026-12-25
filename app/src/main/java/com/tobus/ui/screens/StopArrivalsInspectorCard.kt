@@ -220,6 +220,14 @@ internal fun SelectedStopArrivalsCard(
             )
     }
 
+    // The line has two rows, one per destination: a single one in the header would follow the next vehicle and change by
+    // itself (every metro station)
+    val isServedBothWays = remember(groupedLines, selectedLine) {
+        val lines = groupedLines.map { it.first }
+        val headerLine = lines.firstOrNull { it.equals(selectedLine, ignoreCase = true) } ?: lines.distinct().singleOrNull()
+        lines.count { it == headerLine } > 1
+    }
+
     val headerTouchTargets = remember { StopHeaderExpandedTouchTargets() }
     val latestOnToggleFavorite by rememberUpdatedState(onToggleFavorite)
     val latestOnRefresh by rememberUpdatedState(onRefresh)
@@ -320,6 +328,7 @@ internal fun SelectedStopArrivalsCard(
                     displayStopName = displayStopName,
                     displayCode = stop.displayCode,
                     shortTerminus = shortTerminus,
+                    isServedBothWays = isServedBothWays,
                     badgeAccent = badgeAccent,
                     favoriteAccent = if (ToBusThemeTokens.isExpressive) {
                         MaterialTheme.colorScheme.primary
@@ -875,6 +884,7 @@ private fun StopArrivalsCardHeader(
     displayStopName: String,
     displayCode: String,
     shortTerminus: String?,
+    isServedBothWays: Boolean,
     badgeAccent: Color,
     favoriteAccent: Color,
     isFavorite: Boolean,
@@ -1044,11 +1054,11 @@ private fun StopArrivalsCardHeader(
                     maxLines = 1,
                     softWrap = false,
                 )
-                if (shortTerminus != null) {
+                if (shortTerminus != null || isServedBothWays) {
                     DirectionColorBadge(
-                        label = shortTerminus,
+                        label = if (isServedBothWays) tr("2 direzioni", "2 directions") else shortTerminus.orEmpty(),
                         accent = badgeAccent,
-                        prefix = "→",
+                        prefix = if (isServedBothWays) null else "→",
                         modifier = Modifier.weight(1f, fill = false),
                     )
                 }

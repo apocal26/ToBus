@@ -94,6 +94,7 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
 import com.tobus.data.model.TransitStop
+import com.tobus.data.model.headsignBesideLineBadge
 import com.tobus.data.model.isGenericDirectionLabel
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
@@ -353,7 +354,7 @@ internal fun StopArrivalLineCard(
             }
             if (!headsign.isNullOrBlank()) {
                 Text(
-                    text = "→ $headsign",
+                    text = "→ ${headsignBesideLineBadge(lineCode, headsign)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = TextBody,
                     maxLines = 1,
