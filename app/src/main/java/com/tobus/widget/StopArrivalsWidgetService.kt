@@ -3,6 +3,9 @@ package com.tobus.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
@@ -282,95 +285,32 @@ private class StopArrivalsRemoteViewsFactory(
     override fun getViewAt(position: Int): RemoteViews {
         val row = rows.getOrNull(position)
             ?: return RemoteViews(context.packageName, R.layout.widget_stop_line_item)
-        val views = RemoteViews(context.packageName, R.layout.widget_stop_line_item)
-        val activePalette = palette
-        val expressive = isExpressive
-        val activeDensity = density
+        val isNarrow = density == StopWidgetRowCache.DensityMode.NARROW
+        val views = RemoteViews(
+            context.packageName,
+            if (isNarrow) R.layout.widget_stop_line_item_narrow else R.layout.widget_stop_line_item,
+        )
+        val texts = stopRowTexts(row, System.currentTimeMillis() / 1000L, density) { epochSeconds ->
+            synchronized(clockFormat) { clockFormat.format(Date(epochSeconds * 1000L)) }
+        } ?: return views
 
         views.setTextViewText(R.id.widget_line_badge, lineDisplayName(row.lineCode))
+        views.setTextViewText(
+            R.id.widget_line_headsign,
+            row.headsign.ifBlank { "${tr("Linea", "Line")} ${lineDisplayName(row.lineCode)}" },
+        )
+        views.setTextViewText(R.id.widget_line_eta, largeMinutes(texts, withMark = isNarrow))
+        if (!isNarrow) views.setTextViewText(R.id.widget_line_status, texts.status)
+        views.setViewVisibility(R.id.widget_line_next, if (texts.next == null) View.GONE else View.VISIBLE)
+        views.setTextViewText(R.id.widget_line_next, texts.next.orEmpty())
+        views.setContentDescription(R.id.widget_line_item_root, texts.spoken)
 
-        val headsignLabel = if (row.headsign.isNotBlank()) {
-            "→ ${row.headsign}"
-        } else {
-            "${tr("Linea", "Line")} ${lineDisplayName(row.lineCode)}"
-        }
-        views.setTextViewText(R.id.widget_line_headsign, headsignLabel)
-
-        val hasAnyLive = row.arrivals.any { it.isRealtime }
-        if (activeDensity == StopWidgetRowCache.DensityMode.NARROW) {
-            views.setViewVisibility(R.id.widget_line_status, View.GONE)
-        } else {
-            views.setViewVisibility(R.id.widget_line_status, View.VISIBLE)
-            views.setTextViewText(
-                R.id.widget_line_status,
-                if (hasAnyLive) "● Live" else tr("○ Orario", "○ Sched."),
-            )
-        }
-
-        if (expressive) {
-            WidgetExpressiveTheme.applyStopRowChrome(
-                context = context,
-                views = views,
-                isPrimaryLine = row.isPrimaryLine,
-                useSecondaryBadge = row.useCyanBadge,
-                hasAnyLive = hasAnyLive,
-            )
+        if (isExpressive) {
+            WidgetExpressiveTheme.applyStopRowChrome(context, views, row.isPrimaryLine, row.useCyanBadge, texts.isLive)
         } else {
             WidgetExpressiveTheme.restoreLiquidGlassStopRowChrome(
-                context = context,
-                views = views,
-                palette = activePalette,
-                isPrimaryLine = row.isPrimaryLine,
-                useSecondaryBadge = row.useCyanBadge,
-                hasAnyLive = hasAnyLive,
+                context, views, palette, row.isPrimaryLine, row.useCyanBadge, texts.isLive,
             )
-        }
-
-        val nowMillis = System.currentTimeMillis()
-        val etaIds = intArrayOf(R.id.widget_line_eta1, R.id.widget_line_eta2, R.id.widget_line_eta3)
-        val maxChips = if (activeDensity == StopWidgetRowCache.DensityMode.NARROW) 2 else 3
-        val visibleArrivalCount = row.arrivals.size.coerceAtMost(maxChips)
-        val nowWord = tr("Ora", "Now")
-        for (idx in etaIds.indices) {
-            val viewId = etaIds[idx]
-            val item = if (idx < maxChips) row.arrivals.getOrNull(idx) else null
-            if (item == null) {
-                views.setViewVisibility(viewId, View.GONE)
-            } else {
-                views.setViewVisibility(viewId, View.VISIBLE)
-                val diffSec = item.arrivalEpochSeconds - (nowMillis / 1000L)
-                val mins = (diffSec / 60L).toInt().coerceAtLeast(0)
-                val clock = synchronized(clockFormat) {
-                    clockFormat.format(Date(item.arrivalEpochSeconds * 1000L))
-                }
-                val label = formatEtaChipLabel(
-                    mins = mins,
-                    clock = clock,
-                    isRealtime = item.isRealtime,
-                    index = idx,
-                    visibleArrivalCount = visibleArrivalCount,
-                    density = activeDensity,
-                    nowWord = nowWord,
-                )
-                views.setTextViewText(viewId, label)
-                if (expressive) {
-                    WidgetExpressiveTheme.applyStopEtaChip(
-                        context = context,
-                        views = views,
-                        viewId = viewId,
-                        isRealtime = item.isRealtime,
-                        isFirst = idx == 0,
-                    )
-                } else {
-                    WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(
-                        context = context,
-                        views = views,
-                        viewId = viewId,
-                        isRealtime = item.isRealtime,
-                        isFirst = idx == 0,
-                    )
-                }
-            }
         }
 
         // Fill-in intent so tapping any line row opens ToBus directly on this favorite stop
@@ -382,9 +322,19 @@ private class StopArrivalsRemoteViewsFactory(
         return views
     }
 
+    /** "3" large and "min" small on the same line. Without the status under it ([withMark]) the live mark goes before the number. */
+    private fun largeMinutes(texts: StopRowTexts, withMark: Boolean): CharSequence = SpannableStringBuilder().apply {
+        fun small(text: String) =
+            append(text, RelativeSizeSpan(0.52f), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (withMark) small(if (texts.isLive) "● " else "○ ")
+        append(texts.minutes)
+        texts.unit?.let { small(" $it") }
+    }
+
     override fun getLoadingView(): RemoteViews? = null
 
-    override fun getViewTypeCount(): Int = 1
+    /** The wide and the narrow row: a launcher keeps the old ones for a moment while the widget is resized. */
+    override fun getViewTypeCount(): Int = 2
 
     override fun getItemId(position: Int): Long {
         val r = rows.getOrNull(position) ?: return position.toLong()
@@ -394,56 +344,57 @@ private class StopArrivalsRemoteViewsFactory(
     override fun hasStableIds(): Boolean = true
 }
 
-internal fun formatEtaChipLabel(
-    mins: Int,
-    clock: String,
-    isRealtime: Boolean,
-    index: Int,
-    visibleArrivalCount: Int,
+/** Beyond an hour the minutes are a sum to do in one's head: the clock says it better. */
+private const val MAX_MINUTES_SHOWN = 59L
+
+/**
+ * What a row of the board says. [minutes] is the large text and [unit] the small word after it, null for "now" and for a clock.
+ * A time from the timetable is never passed off as live: it always carries the hollow mark ○.
+ */
+internal data class StopRowTexts(
+    val minutes: String,
+    val unit: String?,
+    val isLive: Boolean,
+    /** Under the minutes: launchers keep a row as it was drawn, and the clock stays true while the minutes grow old. */
+    val status: String,
+    /** The departures after the first; null when there are none. */
+    val next: String?,
+    /** The whole row for a screen reader. */
+    val spoken: String,
+)
+
+internal fun stopRowTexts(
+    row: WidgetStopLineRow,
+    nowSeconds: Long,
     density: StopWidgetRowCache.DensityMode,
-    nowWord: String,
-): String {
-    val dot = if (isRealtime) "● " else "○ "
-    return when (density) {
-        StopWidgetRowCache.DensityMode.NARROW -> {
-            when (index) {
-                0 -> {
-                    val minText = if (mins <= 0) nowWord else "$mins min"
-                    "$dot$minText"
-                }
-                else -> {
-                    val minText = if (mins <= 0) nowWord else "${mins}'"
-                    "$dot$minText"
-                }
-            }
-        }
-        StopWidgetRowCache.DensityMode.STANDARD -> {
-            when (index) {
-                0 -> {
-                    val minText = if (mins <= 0) nowWord else "$mins min"
-                    "$dot$minText · $clock"
-                }
-                1 -> {
-                    val minText = if (mins <= 0) nowWord else "${mins}'"
-                    if (visibleArrivalCount <= 2) "$dot$minText · $clock" else "$dot$minText"
-                }
-                else -> {
-                    val minText = if (mins <= 0) nowWord else "${mins}'"
-                    "$dot$minText"
-                }
-            }
-        }
-        StopWidgetRowCache.DensityMode.WIDE -> {
-            when (index) {
-                0 -> {
-                    val minText = if (mins <= 0) nowWord else "$mins min"
-                    "$dot$minText · $clock"
-                }
-                else -> {
-                    val minText = if (mins <= 0) nowWord else "${mins}'"
-                    "$dot$minText · $clock"
-                }
-            }
-        }
+    clockOf: (epochSeconds: Long) -> String,
+): StopRowTexts? {
+    val first = row.arrivals.firstOrNull() ?: return null
+    fun minutesTo(arrival: WidgetEtaChip) = ((arrival.arrivalEpochSeconds - nowSeconds) / 60L).coerceAtLeast(0L)
+    val clock = clockOf(first.arrivalEpochSeconds)
+    val mins = minutesTo(first)
+    val nowWord = tr("Ora", "Now")
+    val isClock = mins > MAX_MINUTES_SHOWN
+    val big = if (isClock) clock else if (mins == 0L) nowWord else "$mins"
+    val mark = if (first.isRealtime) "●" else "○"
+    val kind = if (first.isRealtime) "Live" else tr("Orario", "Sched.")
+    val status = when {
+        // The clock is already the large text
+        isClock -> "$mark $kind"
+        density == StopWidgetRowCache.DensityMode.WIDE -> "$mark $kind · $clock"
+        else -> "$mark $clock"
     }
+    val later = row.arrivals.drop(1).take(if (density == StopWidgetRowCache.DensityMode.NARROW) 1 else 2)
+    val next = later.takeIf { it.isNotEmpty() }?.joinToString(" · ", prefix = tr("poi ", "then ")) { arrival ->
+        val wait = minutesTo(arrival)
+        (if (arrival.isRealtime) "" else "○ ") + if (wait > MAX_MINUTES_SHOWN) clockOf(arrival.arrivalEpochSeconds) else "$wait'"
+    }
+    val spoken = listOfNotNull(
+        "${tr("Linea", "Line")} ${lineDisplayName(row.lineCode)}",
+        row.headsign.ifBlank { null },
+        if (isClock) clock else if (mins == 0L) "$nowWord, $clock" else "$mins ${tr("minuti", "minutes")}, $clock",
+        if (first.isRealtime) tr("dal vivo", "live") else tr("da orario", "from the timetable"),
+        later.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = tr("poi ", "then ")) { clockOf(it.arrivalEpochSeconds) },
+    ).joinToString(", ")
+    return StopRowTexts(big, if (isClock || mins == 0L) null else "min", first.isRealtime, status, next, spoken)
 }

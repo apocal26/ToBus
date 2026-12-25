@@ -52,7 +52,7 @@
                     android:paddingBottom="1.5dp"
                     android:text="4"
                     android:textColor="#FF0D0D12"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <ImageView
@@ -70,7 +70,7 @@
                     android:maxLines="1"
                     android:text="5"
                     android:textColor="@color/widget_glass_on_surface"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </FrameLayout>
@@ -98,6 +98,6 @@
         android:paddingBottom="2.5dp"
         android:text="@string/widget_preview_square_title"
         android:textColor="@color/widget_glass_on_surface_variant"
-        android:textSize="9.5sp" />
+        android:textSize="11.5sp" />
 
 </FrameLayout>

@@ -102,6 +102,8 @@ import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.MapOverlayGlassPill
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.isRealGlass
+import com.tobus.ui.glass.realGlass
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassRimBrush
 import com.tobus.ui.glass.liquidGlassSpecularPress
@@ -797,6 +799,7 @@ Column(
                             }
                         }
                         Modifier
+                            .then(if (isRealGlass()) Modifier.realGlass({ 99.dp }) else Modifier)
                             .background(dirFillBrush)
                             .background(LiquidGlassBrushes.PillSpecularSheenBrush)
                             .liquidGlassSpecularPress(
@@ -815,9 +818,9 @@ Column(
                             }
                             .testTag("direction_focus_chip"),
                         shape = chipShape,
-                        color = pillBaseFill,
+                        color = if (isRealGlass()) Color.Transparent else pillBaseFill,
                         shadowElevation = expressiveDirChrome?.shadowElevation ?: LiquidGlassElevation.MapChip,
-                        border = dirBorderStroke,
+                        border = if (isRealGlass() && !isFiltered) null else dirBorderStroke,
                     ) {
                         Box(
                             modifier = dirFillModifier,
@@ -958,6 +961,7 @@ Column(
                         }
                     }
                     Modifier
+                        .then(if (isRealGlass()) Modifier.realGlass({ 99.dp }) else Modifier)
                         .background(favFillBrush)
                         .background(LiquidGlassBrushes.PillSpecularSheenBrush)
                         .liquidGlassSpecularPress(
@@ -985,9 +989,9 @@ Column(
                         ) { onOpenFavoriteStop(fav) }
                         .testTag("favorite_stop_chip_${fav.stopId}"),
                     shape = favShape,
-                    color = favBaseFill,
+                    color = if (isRealGlass()) Color.Transparent else favBaseFill,
                     shadowElevation = expressiveFavChrome?.shadowElevation ?: LiquidGlassElevation.MapChip,
-                    border = favBorderStroke,
+                    border = if (isRealGlass() && !isSelectedFav) null else favBorderStroke,
                 ) {
                     Box(
                         modifier = favFillModifier,

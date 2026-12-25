@@ -109,18 +109,16 @@ private val ModalGlassSurfaceBrush = Brush.verticalGradient(
 )
 
 /**
- * Vertical specular border brush reminiscent of Apple Liquid Glass edge refraction.
+ * Rim of a neutral glass: brightest where the light hits it, on the top left (see [GlassLightBrush]).
  */
 fun liquidGlassRimBrush(
     topAlpha: Float = 0.44f,
     midAlpha: Float = 0.14f,
     bottomAlpha: Float = 0.24f,
-): Brush = Brush.verticalGradient(
-    colors = listOf(
-        Color.White.copy(alpha = topAlpha),
-        Color.White.copy(alpha = midAlpha),
-        Color.White.copy(alpha = bottomAlpha),
-    ),
+): Brush = glassRim(
+    lit = Color.White.copy(alpha = (topAlpha * 1.35f).coerceAtMost(1f)),
+    side = Color.White.copy(alpha = midAlpha),
+    thrown = Color.White.copy(alpha = (bottomAlpha * 1.45f).coerceAtMost(1f)),
 )
 
 /**
@@ -221,13 +219,13 @@ fun MapOverlayGlassPill(
     Surface(
         modifier = baseMod,
         shape = PillShape,
-        color = fill,
+        color = if (isRealGlass()) Color.Transparent else fill,
         shadowElevation = shadowElevation,
-        border = BorderStroke(borderW, borderBrush),
+        border = if (isRealGlass()) null else BorderStroke(borderW, borderBrush),
     ) {
         Box(
             modifier = Modifier
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush)
+                .then(if (isRealGlass()) Modifier.realGlass({ 99.dp }) else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush))
                 .liquidGlassSpecularPress(
                     interactionSource = interactionSource,
                     pressAlpha = 0.22f,
@@ -440,14 +438,13 @@ fun GlassModalDialog(
             }
             onDispose {}
         }
+        val isBlurred = rememberWindowGlass(dialogWindow) { scrimAlpha.value }
 
         val borderBrush = remember(accentTint) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    accentTint?.copy(alpha = 0.55f) ?: Color(0x52FFFFFF),
-                    Color(0x24FFFFFF),
-                    Color(0x14FFFFFF),
-                ),
+            glassRim(
+                lit = accentTint?.copy(alpha = 0.70f) ?: Color(0x80FFFFFF),
+                side = Color(0x24FFFFFF),
+                thrown = accentTint?.copy(alpha = 0.34f) ?: Color(0x3DFFFFFF),
             )
         }
         val accentWashBrush = remember(accentTint, isExpressive) {
@@ -508,7 +505,7 @@ fun GlassModalDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind {
-                        val maxAlpha = if (isExpressive) expressiveScrimMaxAlpha else 0.84f
+                        val maxAlpha = if (isExpressive) expressiveScrimMaxAlpha else if (isBlurred) 0.50f else 0.84f
                         val baseScrim = if (isExpressive) expressiveScrimColor else Color(0xFF04060B)
                         drawRect(baseScrim.copy(alpha = (maxAlpha * scrimAlpha.value).coerceIn(0f, 1f)))
                     }
@@ -587,13 +584,14 @@ fun GlassModalDialog(
                         Box(
                             modifier = containerModifier
                                 .graphicsLayer {
-                                    shadowElevation = modalShadowPx
+                                    // Through a clear pane its own shadow would show as a dark frame
+                                    shadowElevation = if (isBlurred) 0f else modalShadowPx
                                     shape = dialogShape
                                     clip = false
                                 }
                                 .clip(dialogShape)
-                                .background(ModalGlassSurfaceBrush, dialogShape)
-                                .background(LiquidGlassBrushes.BandTopCatchlightBrush, dialogShape)
+                                .background(if (isBlurred) BlurredWindowBrush else ModalGlassSurfaceBrush, dialogShape)
+                                .glassBevel(28.dp)
                                 .then(
                                     if (accentWashBrush != null) {
                                         Modifier.background(accentWashBrush, dialogShape)
@@ -709,10 +707,17 @@ fun LiquidGlassOverlaySurface(
                 this.shape = shape
                 clip = true
             }
-            .background(baseBrush, shape)
-            .background(LiquidGlassBrushes.BandTopCatchlightBrush, shape)
-            .background(topSheenBrush, shape)
-            .border(1.2.dp, borderBrush, shape),
+            .then(
+                if (isRealGlass()) {
+                    Modifier.realGlass({ 24.dp }, veil = Color(0xB810141F), blur = 14.dp, edge = 20.dp, bend = 30.dp).background(topSheenBrush, shape)
+                } else {
+                    Modifier
+                        .background(baseBrush, shape)
+                        .background(LiquidGlassBrushes.BandTopCatchlightBrush, shape)
+                        .background(topSheenBrush, shape)
+                        .border(1.2.dp, borderBrush, shape)
+                },
+            ),
         content = content,
     )
 }

@@ -1043,6 +1043,7 @@ fun DynamicIslandMorphContainer(
         // Outer animated shell: Box receives exact animated (currentW, currentH) from the .layout
         // modifier on the inner Layout, so shadow, clip, border, background and hit-testing always match
         // the morphing pill while dock/expanded subtrees keep CONSTANT constraints (zero re-measure!).
+        val realGlassNow = isRealGlass()
         Box(
             modifier = Modifier
                 .graphicsLayer {
@@ -1116,6 +1117,7 @@ fun DynamicIslandMorphContainer(
                         }
                     }
                 }
+                .then(if (isRealGlass()) Modifier.realGlass({ cornerRadiusState.value }, veil = Color(if (isExpanded) 0xC010141F else 0x9410141F), blur = if (isExpanded) 14.dp else 6.dp, edge = 20.dp, bend = 30.dp, isOverPages = true) else Modifier)
                 .drawBehind {
                     val crPx = cornerRadiusState.value.toPx().coerceAtLeast(0f)
                     val cr = CornerRadius(crPx, crPx)
@@ -1152,7 +1154,7 @@ fun DynamicIslandMorphContainer(
                             ),
                             style = Stroke(width = strokePx),
                         )
-                    } else {
+                    } else if (!realGlassNow) {
                         drawRoundRect(
                             brush = Brush.verticalGradient(
                                 colors = listOf(surfaceTopColorState.value, surfaceBottomColorState.value),
@@ -1175,14 +1177,10 @@ fun DynamicIslandMorphContainer(
                         val strokePx = glassBorderWidthPx
                         val half = strokePx * 0.5f
                         drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    rimTopColorState.value,
-                                    rimMidColorState.value,
-                                    rimBottomColorState.value,
-                                ),
-                                startY = 0f,
-                                endY = size.height.coerceAtLeast(1f),
+                            brush = glassRim(
+                                lit = rimTopColorState.value,
+                                side = rimMidColorState.value,
+                                thrown = rimBottomColorState.value,
                             ),
                             topLeft = Offset(half, half),
                             size = Size(

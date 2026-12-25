@@ -90,6 +90,8 @@ import com.tobus.ui.expressive.ExpressiveMapChromeTone
 import com.tobus.ui.expressive.ExpressiveMotion
 import com.tobus.ui.expressive.expressiveMapControlChrome
 import androidx.compose.ui.draw.clip
+import com.tobus.ui.glass.isRealGlass
+import com.tobus.ui.glass.realGlass
 import com.tobus.ui.glass.LightHapticKind
 import com.tobus.ui.glass.LiquidGlassBrushes
 import com.tobus.ui.glass.LiquidGlassElevation
@@ -945,19 +947,28 @@ internal fun GlassNavigationRail(
             shape = if (isExpressive) RoundedCornerShape(36.dp) else NavRailShape,
             color = when {
                 expressiveRailChrome != null -> expressiveRailChrome.containerColor
+                isRealGlass() -> Color.Transparent
                 isLightMapVisible -> com.tobus.ui.theme.OverlayPillLightMapFill
                 else -> SmokedGlassFill
             },
             shadowElevation = expressiveRailChrome?.shadowElevation ?: LiquidGlassElevation.NavRail,
             border = if (expressiveRailChrome != null) {
                 BorderStroke(expressiveRailChrome.borderWidth, expressiveRailChrome.borderColor)
+            } else if (isRealGlass()) {
+                null
             } else {
                 BorderStroke(1.2.dp, NavGlassRimBrush)
             },
         ) {
             Box(
                 modifier = Modifier
-                    .then(if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.BandTopCatchlightBrush))
+                    .then(
+                        when {
+                            isExpressive -> Modifier
+                            isRealGlass() -> Modifier.realGlass({ 28.dp }, edge = 20.dp, bend = 30.dp, isOverPages = true)
+                            else -> Modifier.background(LiquidGlassBrushes.BandTopCatchlightBrush)
+                        },
+                    )
                     .padding(8.dp),
             ) {
                 Box(
