@@ -325,10 +325,10 @@ internal fun DrawScope.drawStopSign(
         val topLeft = Offset(x - 6.5f * u, ground - 51f * u)
         val corner = CornerRadius(3.4f * u)
         drawRoundRect(palette.flankBottom, topLeft + Offset(1.8f * u, 0.9f * u), plate, corner)
-        drawRoundRect(accent, topLeft, plate, corner)
+        drawRoundRect(if (isMetro) MetroSignRed else accent, topLeft, plate, corner)
         drawRoundRect(palette.ridgeCatchlight, topLeft + Offset(0.4f * u, 0.4f * u), Size(12.2f * u, 14.2f * u), corner, Stroke(0.7f * u))
         if (isMetro) {
-            // The M of the stations
+            // The white M on red of the stations
             val m = Path().apply {
                 moveTo(x - 3.2f * u, ground - 39.6f * u)
                 lineTo(x - 3.2f * u, ground - 47.4f * u)
@@ -336,7 +336,7 @@ internal fun DrawScope.drawStopSign(
                 lineTo(x + 3.2f * u, ground - 47.4f * u)
                 lineTo(x + 3.2f * u, ground - 39.6f * u)
             }
-            drawPath(m, ink, style = Stroke(1.9f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(m, Color.White, style = Stroke(1.9f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
             return@rotate
         }
         // Front of a bus
