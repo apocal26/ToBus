@@ -35,14 +35,20 @@ import okhttp3.Request
  * (refreshed every 7 days with ETag/Last-Modified validation). Delegates heavy CSV/ZIP extraction to
  * [GtfsStaticRouteExtractor] and [GtfsStaticScheduleAndSearch].
  */
-class GttStaticRouteStore(context: Context) {
+class GttStaticRouteStore(context: Context, httpClientOverride: OkHttpClient? = null) {
 
     private val appContext = context.applicationContext
     private val gtfsDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         File(appContext.filesDir, "gtt_gtfs").apply { mkdirs() }
     }
     private val gtfsZipFile: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        File(gtfsDir, "gtt_gtfs.zip")
+        File(gtfsDir, "gtt_gtfs.zip").also { saved ->
+            // Saved by a version that still accepted them: download it again rather than show ghost runs for a week
+            if (saved.exists() && hasProvisionalCalendar(saved)) {
+                Log.i(TAG, "GTFS salvato con calendario provvisorio: rimosso")
+                saved.delete()
+            }
+        }
     }
     private val gtfsMetaFile: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         File(gtfsDir, "gtt_gtfs.meta")
@@ -97,7 +103,7 @@ class GttStaticRouteStore(context: Context) {
         ConcurrentHashMap<String, CompletableDeferred<Map<String, Int>>>()
 
     private val downloadClient: OkHttpClient by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        OkHttpClient.Builder()
+        httpClientOverride ?: OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -886,7 +892,7 @@ class GttStaticRouteStore(context: Context) {
                     }
 
                     // Validate zip integrity before promoting
-                    if (tmpFile.length() > MIN_VALID_ZIP_BYTES && isValidGtfsZip(tmpFile)) {
+                    if (tmpFile.length() > MIN_VALID_ZIP_BYTES && isValidGtfsZip(tmpFile) && !hasProvisionalCalendar(tmpFile)) {
                         if (replaceFileAtomically(tmpFile, gtfsZipFile)) {
                             saveGtfsMetadata(
                                 etag = resp.header("ETag"),
@@ -927,6 +933,19 @@ class GttStaticRouteStore(context: Context) {
             false
         }
     }
+
+    /**
+     * BusOne sometimes serves GTT's file with service dates of its own (`feed_version` "20261224+busone-provisional-
+     * 20261225"). On 25/12/2026 they turned 3,285 Christmas runs into 14,318, and doubled every day until 1/1: line 9 at
+     * stop 1949 had a 04:48 tram that does not exist. MaTO agreed with GTT's own calendar on every run (2 stops, 3 days).
+     * No timetable is better than that one: live arrivals and MaTO do not need this file.
+     */
+    private fun hasProvisionalCalendar(file: File): Boolean = runCatching {
+        ZipFile(file).use { zip ->
+            val info = zip.getEntry("feed_info.txt") ?: return@use false
+            zip.getInputStream(info).bufferedReader().use { it.readText() }.contains("provisional", ignoreCase = true)
+        }
+    }.getOrDefault(false)
 
     companion object {
         private const val TAG = "GttStaticRouteStore"
