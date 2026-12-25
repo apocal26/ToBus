@@ -20,6 +20,7 @@ import com.tobus.data.model.AppLocale
 import com.tobus.data.model.AppVisualStyle
 import com.tobus.ui.expressive.ExpressiveActionCard
 import com.tobus.ui.icons.ToBusIcons
+import com.tobus.ui.screens.AppVisualStylePickerSection
 import com.tobus.ui.theme.ToBusTheme
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -74,11 +75,32 @@ class LargeTextLabelsTest {
                 ExpressiveActionCard(title = title, subtitle = "", icon = ToBusIcons.NotificationsActive, onClick = {})
             }
         }
+        assertNotEllipsized(title)
+    }
+
+    @Test
+    fun `app style names are readable in full in Liquid Glass`() = assertStyleNamesFit(AppVisualStyle.LIQUID_GLASS)
+
+    @Test
+    fun `app style names are readable in full in Expressive`() =
+        assertStyleNamesFit(AppVisualStyle.MATERIAL_EXPRESSIVE)
+
+    /** Seen on a portrait tablet: "Material Expressi…" in the settings card. */
+    private fun assertStyleNamesFit(style: AppVisualStyle) {
+        setLargeTextContent(style) {
+            Box(Modifier.width(300.dp)) {
+                AppVisualStylePickerSection(selected = style, onSelect = {}, isDarkTheme = true)
+            }
+        }
+        listOf("Liquid Glass", "Material Expressive").forEach { assertNotEllipsized(it) }
+    }
+
+    private fun assertNotEllipsized(text: String) {
         val results = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText(title, useUnmergedTree = true)
+        composeRule.onNodeWithText(text, useUnmergedTree = true)
             .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
         val layout = results.single()
-        assertFalse("title ends with dots", layout.isLineEllipsized(layout.lineCount - 1))
+        assertFalse("\"$text\" ends with dots", layout.isLineEllipsized(layout.lineCount - 1))
     }
 
     private fun setLargeTextContent(style: AppVisualStyle, content: @Composable () -> Unit) {
