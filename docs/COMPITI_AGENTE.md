@@ -8,8 +8,11 @@ di unirlo. Qui sotto trovi tutto il necessario: non serve esplorare il progetto 
 
 ## Prima di cominciare
 
+Lavora in una copia tua del progetto, mai nella cartella di un altro agente: due agenti nella stessa cartella si sovrascrivono i file.
+
 ```bash
-git fetch origin
+git clone https://github.com/apocal26/ToBus.git ToBus-gemini
+cd ToBus-gemini
 git checkout -b chore/v1.1.1-rifiniture origin/chore/v1.1.1
 ```
 
@@ -21,7 +24,7 @@ Serve JDK 21 e l'Android SDK (`JAVA_HOME` e `ANDROID_HOME` impostati). Prima di 
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-Al 25/12 sera i test sono 829, tutti verdi. La CI di GitHub parte da sola a ogni push sui branch `chore/**`, in inglese e in UTC: un test
+Al 25/12 sera i test sono 841, tutti verdi. La CI di GitHub parte da sola a ogni push sui branch `chore/**`, in inglese e in UTC: un test
 che controlla testi italiani deve chiamare `AppLocale.setTestLocaleOverride(true)` prima e `setTestLocaleOverride(null)` in `@After`.
 
 ### Vietato
@@ -30,6 +33,7 @@ che controlla testi italiani deve chiamare `AppLocale.setTestLocaleOverride(true
 - Toccare `backup/ui-2026-12-25` (copia di sicurezza dell'interfaccia).
 - Modificare: `data/` (salvo leggere), `map/`, `notifications/`, `widget/`, `ui/glass/`, il ViewModel, l'updater, la firma,
   `applicationId`, `build.gradle.kts`, i workflow. Un errore lì può far perdere un bus a qualcuno.
+  **Unica eccezione**, per il compito 7: l'inquadratura in `map/TransitMapBitmapRenderer.kt` e il layout `widget_bus_map_square.xml`.
 - Indebolire, saltare o cancellare test. Se un test sembra sbagliato, scrivilo nel resoconto e lascialo com'è.
 - Togliere o "semplificare" animazioni, molle, vibrazioni ed effetti vetro: sono voluti.
 - Aggiungere dipendenze, chiavi o servizi. Mettere dati personali in codice, commit o documenti.
