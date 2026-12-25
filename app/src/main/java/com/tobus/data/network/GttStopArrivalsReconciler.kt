@@ -75,6 +75,10 @@ internal object GttStopArrivalsReconciler {
         requireDepartedFromOrigin = true,
     ) == null
 
+    /** The vehicle that agrees best with a live time of the board; among those that agree, the one whose estimate is closest. */
+    private fun closestTo(feedEtaSec: Long) =
+        compareBy<GttFleetAnalyzer.BusStopApproach>({ it.gapSeconds(feedEtaSec) }, { abs(it.estimatedEtaSeconds - feedEtaSec) })
+
     /**
      * The live prediction that belongs to [approach] when it is the only vehicle in service on its line, even if the
      * two times are too far apart for [GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch]. Returns its index in [rows].
@@ -443,8 +447,8 @@ internal object GttStopArrivalsReconciler {
                             val cid = GtfsRtProtobufParser.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
                             cid !in coveredVehicleIds
                         }
-                        .minByOrNull { abs(it.estimatedEtaSeconds - feedEtaSec) }
-                    if (bestMatch != null && GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(feedEtaSec, bestMatch.estimatedEtaSeconds)) {
+                        .minWithOrNull(closestTo(feedEtaSec))
+                    if (bestMatch != null && GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(feedEtaSec, bestMatch)) {
                         val cid = GtfsRtProtobufParser.canonicalFleetId(bestMatch.bus.vehicleId).ifBlank { bestMatch.bus.vehicleId }
                         coveredVehicleIds.add(cid)
                         out.add(
@@ -464,8 +468,8 @@ internal object GttStopArrivalsReconciler {
                         val cid = GtfsRtProtobufParser.canonicalFleetId(it.bus.vehicleId).ifBlank { it.bus.vehicleId }
                         cid !in coveredVehicleIds
                     }
-                    .minByOrNull { abs(it.estimatedEtaSeconds - feedEtaSec) }
-                if (bestMatch != null && GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(feedEtaSec, bestMatch.estimatedEtaSeconds)) {
+                    .minWithOrNull(closestTo(feedEtaSec))
+                if (bestMatch != null && GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(feedEtaSec, bestMatch)) {
                     val cid = GtfsRtProtobufParser.canonicalFleetId(bestMatch.bus.vehicleId).ifBlank { bestMatch.bus.vehicleId }
                     coveredVehicleIds.add(cid)
                     out.add(arr.copy(vehicleId = bestMatch.bus.vehicleId, tripId = arr.tripId ?: bestMatch.bus.tripId))
@@ -492,7 +496,7 @@ internal object GttStopArrivalsReconciler {
                     val existingEta = existing.arrivalEpochSeconds - nowSec
                     val delta = approach.estimatedEtaSeconds - existingEta
                     if (existing.isRealtime) {
-                        GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(existingEta, approach.estimatedEtaSeconds)
+                        GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(existingEta, approach)
                     } else {
                         delta in -240L..540L
                     }
@@ -511,7 +515,7 @@ internal object GttStopArrivalsReconciler {
             if (existingCloseIdx != null) {
                 val existing = out[existingCloseIdx]
                 val existingEta = existing.arrivalEpochSeconds - nowSec
-                val shouldUpdateEta = !existing.isRealtime || abs(existingEta - approach.estimatedEtaSeconds) > 180L
+                val shouldUpdateEta = !existing.isRealtime || approach.gapSeconds(existingEta) > 180L
                 out[existingCloseIdx] = existing.copy(
                     arrivalEpochSeconds = if (shouldUpdateEta) nowSec + approach.estimatedEtaSeconds else existing.arrivalEpochSeconds,
                     isRealtime = true,
@@ -567,7 +571,7 @@ internal object GttStopArrivalsReconciler {
                         val existingEta = existing.arrivalEpochSeconds - nowSec
                         val delta = approach.estimatedEtaSeconds - existingEta
                         if (existing.isRealtime) {
-                            GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(existingEta, approach.estimatedEtaSeconds)
+                            GttStopArrivalsMatching.isPlausibleRealtimeEtaMatch(existingEta, approach)
                         } else {
                             delta in -240L..540L
                         }
@@ -585,7 +589,7 @@ internal object GttStopArrivalsReconciler {
                 if (existingCloseIdx != null) {
                     val existing = out[existingCloseIdx]
                     val existingEta = existing.arrivalEpochSeconds - nowSec
-                    val shouldUpdateEta = !existing.isRealtime || abs(existingEta - approach.estimatedEtaSeconds) > 180L
+                    val shouldUpdateEta = !existing.isRealtime || approach.gapSeconds(existingEta) > 180L
                     out[existingCloseIdx] = existing.copy(
                         arrivalEpochSeconds = if (shouldUpdateEta) nowSec + approach.estimatedEtaSeconds else existing.arrivalEpochSeconds,
                         isRealtime = true,

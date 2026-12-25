@@ -187,6 +187,39 @@ class StopServedBothWaysTest {
         assertEquals("MONCALIERI, VIA GOITO", back.headsign)
     }
 
+    /**
+     * Same stop at 10:00:11 on 25/12/2026, two vehicles and two live times: 2416 passed at 10:02:45, 2407 at 10:06:45. Stops
+     * are far apart there and the GPS estimate (10:08 and 10:14) was too slow: 10:05 went to 2416, 2407 was shown at 10:14
+     * and 10:02 had no vehicle.
+     */
+    @Test
+    fun `each live time goes to the vehicle that can run that fast`() {
+        val readAt = 1_798_189_211_000L
+        fun bus43(id: String, lat: Double, lon: Double, bearing: Float, fixAt: Long) = bus(id, null, lat, lon, bearing).copy(
+            lineCode = "43", rawRouteId = "43U", speedKmh = null, timestampSeconds = fixAt, fetchedAtMillis = readAt,
+        )
+        val vehicles = listOf(
+            bus43("2407", 45.02811, 7.60066, 226f, 1_798_189_196L),
+            bus43("2416", 45.02992, 7.53238, 77f, 1_798_189_197L),
+        )
+        val rows = GttStopArrivalsParser.parseGttPalinaJson(
+            """[{"Linea":"43","Direzione":"RIVALTA, TRANSITA SAN LUIGI","PassaggiRT":["10:02","10:05","10:37"],"PassaggiPR":["10:09","10:44"]},
+                {"Linea":"43","Direzione":"MONCALIERI, VIA GOITO","PassaggiRT":["10:02","10:05","10:37"],"PassaggiPR":["10:06","10:41"]}]""",
+            readAt,
+        )
+        val live = GttStopArrivalsReconciler.reconcileLiveVehiclesWithArrivals(
+            stop = TransitStop("id2948", "2948", "SAN LUIGI", 45.02605, 7.56048, directionId = 0),
+            preferredLine = "43", liveVehicles = vehicles, allLivePool = vehicles, routePatterns = line43,
+            rawArrivals = GttStopArrivalsParser.deduplicateArrivals(rows), nowMillis = readAt, isStopDirectionProven = false,
+        ).filter { it.isRealtime }.sortedBy { it.arrivalEpochSeconds }
+        val boardTimes = rows.filter { it.isRealtime }.map { it.arrivalEpochSeconds }.distinct().sorted()
+        assertEquals(boardTimes, live.map { it.arrivalEpochSeconds })
+        assertEquals(
+            listOf("2416" to "MONCALIERI, VIA GOITO", "2407" to "RIVALTA, TRANSITA SAN LUIGI", null to "Rivalta / Moncalieri"),
+            live.map { it.vehicleId to it.headsign },
+        )
+    }
+
     @Test
     fun `both destinations have a short name`() {
         assertEquals("Torino / Orbassano", eitherDestination("TORINO, TRANSITA CIMITERO", "ORBASSANO, TRANSITA CIMITERO"))

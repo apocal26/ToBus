@@ -962,7 +962,17 @@ object GttFleetAnalyzer {
         val estimatedEtaSeconds: Long,
         val alreadyPassed: Boolean,
         val isTrafficPaused: Boolean = false,
-    )
+        /**
+         * The same with fast running between distant stops. [estimatedEtaSeconds] is right in the city and twice GTT's own
+         * running time on suburban lines; an express in city traffic is the opposite case, so neither holds everywhere.
+         * A time of the board between the two agrees with this vehicle.
+         */
+        val fastestEtaSeconds: Long = estimatedEtaSeconds,
+    ) {
+        /** Seconds between [boardEtaSeconds] and the nearest time at which this vehicle can be there; 0 when they agree. */
+        fun gapSeconds(boardEtaSeconds: Long): Long =
+            maxOf(0L, fastestEtaSeconds - boardEtaSeconds, boardEtaSeconds - maxOf(estimatedEtaSeconds, fastestEtaSeconds))
+    }
 
     fun resolveDirectionId(
         bus: BusVehicle,
