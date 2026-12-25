@@ -11,7 +11,9 @@ import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Geometry
 import org.maplibre.geojson.LineString
+import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
@@ -58,6 +60,21 @@ internal fun buildGttDepotsLabelCollection(
     return FeatureCollection.fromFeatures(features)
 }
 
+/**
+ * The line to draw for a route. GTT routes are one piece; the OpenStreetMap ones used when GTT does not answer can have
+ * holes, and joining the pieces drew straight lines across the city (line 35 on 25/12/2026, a hole of 2.9 km).
+ */
+private fun routeGeometry(pattern: RoutePattern): Geometry? {
+    val pieces = pattern.segments
+        .filter { it.size >= 2 }
+        .map { piece -> piece.map { Point.fromLngLat(it.lon, it.lat) } }
+    return when (pieces.size) {
+        0 -> null
+        1 -> LineString.fromLngLats(pieces.single())
+        else -> MultiLineString.fromLngLats(pieces)
+    }
+}
+
 internal fun buildRoutesFeatureCollection(
     routePatterns: List<RoutePattern>,
     colorByDirection: Boolean,
@@ -70,9 +87,7 @@ internal fun buildRoutesFeatureCollection(
         dimAll || (highlightedDirectionId != null && pat.directionId != highlightedDirectionId)
     }
     val features = orderedPatterns.mapNotNull { pattern ->
-        if (pattern.points.size < 2) return@mapNotNull null
-        val coords = pattern.points.map { Point.fromLngLat(it.lon, it.lat) }
-        val feature = Feature.fromGeometry(LineString.fromLngLats(coords))
+        val feature = Feature.fromGeometry(routeGeometry(pattern) ?: return@mapNotNull null)
         val dir = if (colorByDirection) pattern.directionId else 0
         val dimmed = dimAll || (highlightedDirectionId != null && pattern.directionId != highlightedDirectionId)
         val highlighted = !dimAll && highlightedDirectionId != null && pattern.directionId == highlightedDirectionId
@@ -106,11 +121,7 @@ internal fun buildExternalRouteFeatureCollection(
     } else {
         externalRoutePatterns
     }
-    val features = selectedPatterns.mapNotNull { pattern ->
-        if (pattern.points.size < 2) return@mapNotNull null
-        val coords = pattern.points.map { Point.fromLngLat(it.lon, it.lat) }
-        Feature.fromGeometry(LineString.fromLngLats(coords))
-    }
+    val features = selectedPatterns.mapNotNull { pattern -> routeGeometry(pattern)?.let { Feature.fromGeometry(it) } }
     return FeatureCollection.fromFeatures(features)
 }
 
