@@ -285,6 +285,15 @@ class GttRealtimeRepository private constructor(context: Context) {
         staticRouteStore.getStopLineDayTimetable(stop, lineCode, dayOffset, nowMillis)
 
     /**
+     * Times (epoch seconds) of today's runs of [lineCode] at [stop], from the timetable already on the phone: never
+     * downloads it. Unlike the arrivals of the stop, it also has the runs hidden there because the line has no vehicle.
+     */
+    suspend fun scheduledRunSeconds(stop: TransitStop, lineCode: String, nowMillis: Long): List<Long> {
+        if (!staticRouteStore.hasCachedGtfsZip()) return emptyList()
+        return staticRouteStore.getStopLineDayTimetable(stop, lineCode, 0, nowMillis).departures.map { it.epochSeconds }
+    }
+
+    /**
      * Direction of the runs of [lineCode] at [stop], [dayOffset] days from today, from the GTFS already on the phone (no download: `null`).
      * See [GttStopArrivalsMatching.directionOfScheduledRuns].
      */
