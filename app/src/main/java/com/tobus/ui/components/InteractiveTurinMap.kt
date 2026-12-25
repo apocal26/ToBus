@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -43,6 +44,7 @@ import com.tobus.ui.viewmodel.UserLocationState
 import com.tobus.util.CrashDiagnosticsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -341,9 +343,16 @@ fun InteractiveTurinMap(
         }
     }
 
+    val containerBg = when (mapStyle) {
+        MapStyle.DARK -> Color(0xFF0F141E)
+        MapStyle.POSITRON -> Color(0xFFECEFF5)
+        MapStyle.VOYAGER -> Color(0xFFF3EFE7)
+        MapStyle.SATELLITE -> Color(0xFF0B1218)
+    }
+
     // Create MapView with TextureView mode so smoked-glass Compose layers blend flawlessly above it
     val mapView = remember(context) {
-        createTurinMapView(context = context, camera = camera)
+        createTurinMapView(context = context, camera = camera, loadColor = containerBg.toArgb())
     }
 
     val latestIsForegroundActive by rememberUpdatedState(isForegroundActive)
@@ -821,11 +830,18 @@ fun InteractiveTurinMap(
                 styleReadyTick++
                 CrashDiagnosticsStore.updateRuntimeState(mapReady = true)
                 CrashDiagnosticsStore.recordBreadcrumb("MAP_STYLE_OK", "style=${mapStyle.id} pat=${latestRoutePatterns.size} bus=${latestVehicles.size}")
-                latestOnMapReadyChanged(true)
             }
         }.onFailure { err ->
             Log.w(MAP_LOG_TAG, "MapLibre setStyle skipped during teardown", err)
         }
+    }
+
+    // Ready means seen: a loaded style still has no streets, and the loading card used to leave on an empty map. Without network the
+    // tiles never come, so the wait is short.
+    LaunchedEffect(activeStyle) {
+        if (activeStyle == null) return@LaunchedEffect
+        withTimeoutOrNull(MAX_WAIT_FOR_DRAWN_MAP_MS) { mapView.awaitDrawnMap() }
+        latestOnMapReadyChanged(true)
     }
 
     // Arm camera-follow when a bus is selected and detach cleanly as soon as the popup closes
@@ -1001,13 +1017,6 @@ fun InteractiveTurinMap(
         pushLineBuses = { style, t -> pushLineBusesToStyle(style, t) },
         pushExternalBus = { style, t -> pushExternalBusToStyle(style, t) },
     )
-
-    val containerBg = when (mapStyle) {
-        MapStyle.DARK -> Color(0xFF0F141E)
-        MapStyle.POSITRON -> Color(0xFFECEFF5)
-        MapStyle.VOYAGER -> Color(0xFFF3EFE7)
-        MapStyle.SATELLITE -> Color(0xFF0B1218)
-    }
 
     Box(
         modifier = modifier
