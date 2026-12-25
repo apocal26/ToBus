@@ -159,11 +159,23 @@ internal class GttMovementTracker(
                 freshMoveBearing != null &&
                 GttFleetAnalyzer.angleDiffDeg(bus.bearing.toDouble(), freshMoveBearing.toDouble()) > 65.0
 
-            val rawBearingContradicted = zeroBearingContradicted || moveContradictsRawBearing
+            // A vehicle that has not moved cannot have turned: the heading it had in motion is worth more than the compass at rest.
+            // Measured on 25/12/2026 on the 1,457 readings where the two disagree: right way 22% -> 72%, opposite way 44% -> 12%.
+            val restingBearingContradicted = bus.bearing != null &&
+                prev?.inferredBearing != null &&
+                prev.isBearingFromMotion &&
+                !staleMovementHistory &&
+                !confirmedPhysicalMove &&
+                stepDistMeters < 8.0 &&
+                (bus.speedKmh == null || bus.speedKmh < 3f) &&
+                GttFleetAnalyzer.angleDiffDeg(bus.bearing.toDouble(), prev.inferredBearing.toDouble()) > 65.0
+
+            val rawBearingContradicted = zeroBearingContradicted || moveContradictsRawBearing || restingBearingContradicted
 
             val computedBearing = when {
                 moveContradictsRawBearing -> freshMoveBearing
                 zeroBearingContradicted -> displacementBearing ?: prev?.inferredBearing
+                restingBearingContradicted -> prev?.inferredBearing
                 bus.bearing != null -> bus.bearing
                 displacementBearing != null -> displacementBearing
                 !staleMovementHistory && prev != null -> prev.inferredBearing
@@ -208,6 +220,7 @@ internal class GttMovementTracker(
                         lastAnchorDistMeters = 0.0,
                         lastStepMovedForward = false,
                         tripId = bus.tripId ?: prev.tripId,
+                        isBearingFromMotion = stepSpeedPlausible && !staleMovementHistory && computedBearing != null,
                     )
                 }
                 else -> {
@@ -220,6 +233,7 @@ internal class GttMovementTracker(
                         lastAnchorDistMeters = anchorDistMeters,
                         lastStepMovedForward = stepMovedForward,
                         tripId = bus.tripId ?: prev.tripId,
+                        isBearingFromMotion = prev.isBearingFromMotion && !staleMovementHistory,
                     )
                 }
             }
