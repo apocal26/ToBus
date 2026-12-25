@@ -598,6 +598,10 @@ internal object GttStopArrivalsParser {
     /**
      * Joins the two stop boards. MaTO predicts the same buses minutes apart from the Palina and without
      * vehicle numbers, so on lines the Palina tracks live its rows would show up as extra buses.
+     *
+     * Lines the Palina leaves out altogether are taken from MaTO as they are, live or timetable. When service starts again
+     * the Palina lists a line only minutes before its first run, or after it: on 25/12/2026 at 14:06 stop 200 had just
+     * line 19, while the 11 that called at 14:28 was already followed by MaTO.
      */
     fun combinePalinaAndMato(palina: List<StopArrival>, mato: List<StopArrival>): List<StopArrival> {
         if (palina.isEmpty()) return mato
@@ -605,7 +609,11 @@ internal object GttStopArrivalsParser {
         val palinaLiveLines = palina.filter { it.isRealtime }.map { it.lineCode.trim().uppercase() }.toHashSet()
         return palina + mato.filter { m ->
             val line = m.lineCode.trim().uppercase()
-            m.isRealtime && line !in palinaLiveLines && (line in palinaLines || !m.vehicleId.isNullOrBlank())
+            when (line) {
+                in palinaLiveLines -> false
+                in palinaLines -> m.isRealtime
+                else -> true
+            }
         }
     }
 
