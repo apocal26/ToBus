@@ -79,10 +79,12 @@ import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsStaticScheduleAndSearch.StopSearchFilterMode
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
 import com.tobus.ui.glass.LightHapticKind
+import com.tobus.ui.glass.PressScale
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.pressSquish
 import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.TextBody
@@ -670,7 +672,7 @@ private fun StopFilterGlassChip(
             .selectedForAccessibility(selected)
             .clickable(
                 interactionSource = null,
-                indication = null,
+                indication = pressSquish(PressScale.TILE),
                 role = Role.Button,
                 onClick = {
                     performLightHaptic(view, LightHapticKind.TAP_SOFT)
@@ -765,12 +767,15 @@ internal fun RecentSearchedStopsSection(
                 Row(
                     modifier = Modifier
                         .heightIn(min = 40.dp)
+                        .clickable(
+                            interactionSource = null,
+                            indication = pressSquish(PressScale.TILE),
+                        ) { onSelectStop(entry) }
                         // Flat, without rim or sheen: a shortcut must weigh less than the favourites below
                         .background(
                             color = if (isExpressive) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0x12FFFFFF),
                             shape = RecentChipShape,
                         )
-                        .clickable { onSelectStop(entry) }
                         .padding(horizontal = 11.dp, vertical = 8.dp)
                         .testTag("recent_stop_chip_${entry.stopId}"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -892,17 +897,17 @@ private fun FavoriteStopGlassCard(
         modifier = Modifier
             .width(cardWidth)
             .heightIn(min = 82.dp)
+            .clickable(
+                interactionSource = null,
+                indication = pressSquish(PressScale.TILE),
+                onClick = onClick,
+            )
             .cachedGlassCardSurface(
                 shape = FavoriteCardShape,
                 baseFill = if (styleCache.isExpressive) styleCache.hubCardFill else Color(0xFF192030),
                 rimColor = primaryAccent.copy(alpha = 0.36f),
                 isExpressive = styleCache.isExpressive,
                 topSheenAlpha = 0.10f,
-            )
-            .clickable(
-                interactionSource = null,
-                indication = null,
-                onClick = onClick,
             )
             .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)
             .testTag("favorite_stop_search_row_${fav.stopId}"),
@@ -945,7 +950,7 @@ private fun FavoriteStopGlassCard(
                     .size(48.dp)
                     .clickable(
                         interactionSource = null,
-                        indication = null,
+                        indication = pressSquish(PressScale.ICON),
                         role = Role.Button,
                     ) {
                         performLightHaptic(view, LightHapticKind.TOGGLE_OFF)

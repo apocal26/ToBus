@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Star
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
+import com.tobus.ui.glass.PressScale
+import com.tobus.ui.glass.pressSquish
 import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.material3.Icon
@@ -838,18 +840,18 @@ internal fun InactiveLinesSectionHeader(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .clickable(
+                interactionSource = null,
+                indication = pressSquish(PressScale.ROW),
+                role = Role.Button,
+                onClick = onToggle,
+            )
             .drawBehind {
                 val r = (if (isExpressive) 22.dp else 14.dp).toPx()
                 val cr = CornerRadius(r, r)
                 drawRoundRect(color = bgFill, cornerRadius = cr)
                 drawRoundRect(color = bgBorder, cornerRadius = cr, style = Stroke(width = 1.dp.toPx()))
             }
-            .clickable(
-                interactionSource = null,
-                indication = null,
-                role = Role.Button,
-                onClick = onToggle,
-            )
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1128,7 +1130,7 @@ private fun GlassLineTile(
     val tileInteractionModifier = if (onLongPressFavorite != null) {
         Modifier.combinedClickable(
             interactionSource = null,
-            indication = null,
+            indication = pressSquish(PressScale.TILE),
             role = Role.Button,
             onClick = {
                 if (isReorderMode) {
@@ -1142,7 +1144,7 @@ private fun GlassLineTile(
     } else {
         Modifier.clickable(
             interactionSource = null,
-            indication = null,
+            indication = pressSquish(PressScale.TILE),
             role = Role.Button,
             onClick = { onSelectLine(summary.lineCode) },
         )
@@ -1157,6 +1159,7 @@ private fun GlassLineTile(
         modifier = modifier
             .heightIn(min = styleCache.minHeightDp)
             .then(reorderModifier)
+            .then(tileInteractionModifier)
             .drawBehind {
                 drawRoundRect(color = fillColor, cornerRadius = corner)
                 if (glassSheen != null) {
@@ -1172,7 +1175,6 @@ private fun GlassLineTile(
                     )
                 }
             }
-            .then(tileInteractionModifier)
             .selectedForAccessibility(isSelected, longList = true)
             .testTag("line_tile_${summary.lineCode}"),
         contentAlignment = Alignment.Center,
@@ -1259,6 +1261,12 @@ private fun GlassLineTile(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .size(48.dp)
+                    .clickable(
+                        interactionSource = null,
+                        indication = pressSquish(PressScale.ICON),
+                        role = Role.Button,
+                        onClick = { onToggleFavorite(summary.lineCode) },
+                    )
                     .semantics { contentDescription = starContentDesc }
                     .drawBehind {
                         translate(left = (size.width - 32.dp.toPx()).coerceAtLeast(0f), top = 0f) {
@@ -1269,12 +1277,6 @@ private fun GlassLineTile(
                             }
                         }
                     }
-                    .clickable(
-                        interactionSource = null,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = { onToggleFavorite(summary.lineCode) },
-                    )
                     .testTag("favorite_line_toggle_${summary.lineCode}"),
             )
         }
