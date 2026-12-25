@@ -72,9 +72,10 @@ class MapWidgetOutdatedTest {
 
     @Test
     fun `the green dot is only for live data`() {
-        assertEquals(View.VISIBLE, BusMapWidgetUpdater.liveDotVisibility(isOffline = false, isOutdated = false))
-        assertEquals(View.GONE, BusMapWidgetUpdater.liveDotVisibility(isOffline = true, isOutdated = false))
-        assertEquals(View.GONE, BusMapWidgetUpdater.liveDotVisibility(isOffline = false, isOutdated = true))
+        assertEquals(View.VISIBLE, BusMapWidgetUpdater.liveDotVisibility(isOffline = false, isOutdated = false, activeCount = 6))
+        assertEquals("None in service", View.GONE, BusMapWidgetUpdater.liveDotVisibility(isOffline = false, isOutdated = false, activeCount = 0))
+        assertEquals(View.GONE, BusMapWidgetUpdater.liveDotVisibility(isOffline = true, isOutdated = false, activeCount = 6))
+        assertEquals(View.GONE, BusMapWidgetUpdater.liveDotVisibility(isOffline = false, isOutdated = true, activeCount = 6))
     }
 
     @Test
