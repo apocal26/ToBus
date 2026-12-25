@@ -202,7 +202,11 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
             preferences.recordCommuterAppOpen()
             val cachedLines = repository.getCachedActiveLinesFast()
             if (cachedLines.isNotEmpty()) {
-                if (cachedLines.any { it.activeVehicleCount > 0 }) lineCountsAtMillis = System.currentTimeMillis()
+                if (cachedLines.any { it.activeVehicleCount > 0 }) {
+                    // Their real age, not "now": counts saved 4 minutes ago stayed up to 9 when opening offline.
+                    // maxOf: the first live reading may already have arrived
+                    lineCountsAtMillis = maxOf(lineCountsAtMillis, repository.cachedActiveLinesSavedAtMillis())
+                }
                 _uiState.update { state ->
                     if (state.allActiveLines.size <= 1) state.copy(allActiveLines = cachedLines) else state
                 }

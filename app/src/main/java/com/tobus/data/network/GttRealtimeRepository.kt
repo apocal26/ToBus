@@ -557,6 +557,8 @@ class GttRealtimeRepository private constructor(context: Context) {
         maxAgeMillis: Long = GttRepositoryDiskCache.ACTIVE_LINES_CACHE_TTL_MS,
     ): List<LineSummary> = diskCache.getCachedActiveLinesFast(staticRouteStore, maxAgeMillis)
 
+    fun cachedActiveLinesSavedAtMillis(): Long = diskCache.activeLinesSavedAtMillis()
+
     suspend fun fetchCitywideLineCatalog(): Result<List<LineSummary>> = withContext(Dispatchers.IO) {
         val nowMillis = System.currentTimeMillis()
         coroutineScope {
