@@ -92,6 +92,7 @@ internal object GttStopArrivalsParser {
 
     /**
      * Queries MaTO / 5T OpenTripPlanner GraphQL stop boards with automatic OTP2 -> OTP1 -> flat fallback.
+     * Null when no endpoint answered, or all are paused after a failure: an empty list means no passages, as for the palina.
      */
     suspend fun queryMatoStopArrivals(
         httpClient: OkHttpClient,
@@ -99,8 +100,8 @@ internal object GttStopArrivalsParser {
         endpoints: List<String>,
         stop: TransitStop,
         nowMillis: Long,
-    ): List<StopArrival> {
-        if (nowMillis < MatoEndpointHealth.stopBoardsDownUntilMillis.get()) return emptyList()
+    ): List<StopArrival>? {
+        if (nowMillis < MatoEndpointHealth.stopBoardsDownUntilMillis.get()) return null
         val stopNumber = publicStopNumber(stop)
         if (stopNumber.isEmpty()) return emptyList()
         val prefixTemplates = listOf(
@@ -129,7 +130,7 @@ internal object GttStopArrivalsParser {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis / 1000L - 43_200L
 
-        if (endpoints.isEmpty()) return emptyList()
+        if (endpoints.isEmpty()) return null
         val prefEp = preferredMatoEndpointIdx.get().coerceIn(0, endpoints.lastIndex)
         val orderedEndpointIndices = listOf(prefEp) + endpoints.indices.filter { it != prefEp }
         var anyValidGraphQlResponse = false
@@ -307,7 +308,7 @@ internal object GttStopArrivalsParser {
         }
         MatoEndpointHealth.lastArrivals =
             MatoEndpointHealth.ArrivalsOutcome(nowMillis, arrivals = 0, failures, answered = anyValidGraphQlResponse)
-        return emptyList()
+        return if (anyValidGraphQlResponse) emptyList() else null
     }
 
     /**

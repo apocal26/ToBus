@@ -107,6 +107,8 @@ data class ToBusUiState(
     val selectedStopLines: List<String> = emptyList(),
     val stopArrivals: List<StopArrival> = emptyList(),
     val isLoadingStopArrivals: Boolean = false,
+    /** Neither GTT nor MaTO answered the last reading of [selectedStop]. */
+    val isStopBoardUnanswered: Boolean = false,
     val stopSearchResults: List<StopSearchEntry> = emptyList(),
     val stopSearchUnfilteredCount: Int = 0,
     val isLoadingStopIndex: Boolean = false,
@@ -150,6 +152,10 @@ data class ToBusUiState(
     /** With no active vehicle to show, whether the reason is missing data: "No trams" would then be a false claim. */
     val isVehicleDataMissing: Boolean
         get() = errorMessage != null || (lineVehicles.isEmpty() && sourceStatuses.officialFeedsUnreachable())
+
+    /** An empty stop card must then say that data is missing, not that nothing is coming. */
+    val areStopArrivalsUnknown: Boolean
+        get() = errorMessage != null || isStopBoardUnanswered
 
     fun crowdingAlertFor(bus: BusVehicle, nowMillis: Long = this.nowMillis): ServiceAlertInfo? =
         ServiceAlertOrganizer.findCrowdingAlertForVehicle(

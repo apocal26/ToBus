@@ -769,6 +769,9 @@ class GttRealtimeRepository private constructor(context: Context) {
         onDeferredPatternsReady = onDeferredPatternsReady,
     )
 
+    /** See [GttStopArrivalsCoordinator.isStopBoardUnanswered]. */
+    fun isStopBoardUnanswered(stop: TransitStop): Boolean = stopArrivalsCoordinator.isStopBoardUnanswered(stop)
+
     fun reconcileCachedStopArrivals(
         stop: TransitStop,
         preferredLine: String,

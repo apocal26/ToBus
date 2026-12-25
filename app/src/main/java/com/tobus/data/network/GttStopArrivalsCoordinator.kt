@@ -63,9 +63,19 @@ internal class GttStopArrivalsCoordinator(
     private val stopArrivalsCache = ConcurrentHashMap<String, CachedStopArrivals>()
     private val lastPalinaBoards = LastPalinaBoards()
 
+    /** Pole numbers for which neither GTT nor MaTO answered the last time they were asked. */
+    private val unansweredStops: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Whether nobody answered the last reading of this stop: an empty list then means "not known", not "no departures".
+     * The vehicle positions do not tell: they are another service, and offline they fail some seconds later.
+     */
+    fun isStopBoardUnanswered(stop: TransitStop): Boolean = GttStopArrivalsParser.publicStopNumber(stop) in unansweredStops
+
     fun clearArrivalsCache() {
         stopArrivalsCache.clear()
         lastPalinaBoards.clear()
+        unansweredStops.clear()
     }
 
     fun getCachedSingleLineVehicles(
@@ -181,9 +191,9 @@ internal class GttStopArrivalsCoordinator(
         val activePatterns = routePatterns.ifEmpty { routeGeometryService.getMemoryCachedPatterns(normPref) }
         val combined = mutableListOf<StopArrival>()
 
-        val (palinaArrivals, matoArrivals) = coroutineScope {
+        val (palinaAnswer, matoAnswer) = coroutineScope {
             val palinaDeferred = async {
-                val answer = withTimeoutOrNull(2_600L) {
+                withTimeoutOrNull(2_600L) {
                     GttStopArrivalsParser.queryGttPalinaStopArrivals(
                         httpClient = matoFastHttpClient,
                         userAgent = userAgent,
@@ -191,7 +201,6 @@ internal class GttStopArrivalsCoordinator(
                         nowMillis = nowMillis,
                     )
                 }
-                lastPalinaBoards.resolve(GttStopArrivalsParser.publicStopNumber(stop), answer, nowMillis)
             }
             val matoDeferred = async {
                 withTimeoutOrNull(2_600L) {
@@ -202,10 +211,14 @@ internal class GttStopArrivalsCoordinator(
                         stop = stop,
                         nowMillis = nowMillis,
                     )
-                }.orEmpty()
+                }
             }
             palinaDeferred.await() to matoDeferred.await()
         }
+        val stopNumber = GttStopArrivalsParser.publicStopNumber(stop)
+        if (palinaAnswer == null && matoAnswer == null) unansweredStops.add(stopNumber) else unansweredStops.remove(stopNumber)
+        val palinaArrivals = lastPalinaBoards.resolve(stopNumber, palinaAnswer, nowMillis)
+        val matoArrivals = matoAnswer.orEmpty()
 
         val cachedUpdates = tripUpdatesProvider()
         val tripUpdates = if (cachedUpdates.isEmpty() || nowMillis - tripUpdatesFetchMillisProvider() > 25_000L) {

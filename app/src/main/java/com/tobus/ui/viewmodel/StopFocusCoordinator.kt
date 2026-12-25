@@ -466,6 +466,7 @@ internal class StopFocusCoordinator(
                 if (uiState.value.selectedStop?.stopId == stop.stopId) {
                     val shownAt = System.currentTimeMillis()
                     val feedsUnreachable = uiState.value.errorMessage != null
+                    val boardUnanswered = repository.isStopBoardUnanswered(stop)
                     if (arrivals.any { if (feedsUnreachable) it.isFreshLive() else it.isRealtime }) {
                         lastLiveArrivals = stop.stopId to shownAt
                     }
@@ -480,6 +481,7 @@ internal class StopFocusCoordinator(
                                 nowMillis = shownAt,
                             ),
                             isLoadingStopArrivals = false,
+                            isStopBoardUnanswered = boardUnanswered,
                             nowMillis = System.currentTimeMillis(),
                         )
                     }
