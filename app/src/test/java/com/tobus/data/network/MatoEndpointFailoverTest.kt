@@ -121,6 +121,20 @@ class MatoEndpointFailoverTest {
         assertTrue(MatoEndpointHealth.isAvailable(url, MatoEndpointHealth.REFUSED_COOLDOWN_MS))
     }
 
+    /** Only plan.* answers (checked again on 25/12/2026): half an hour off for one 404 left the app without MaTO. */
+    @Test
+    fun stopBoardComesBackSoonAfterAPassing404() = runBlocking {
+        val restarting = client { host -> if (host.startsWith("plan.")) 404 to "Not Found" else 403 to "Forbidden" }
+        assertTrue(arrivals(restarting, capturedAtMillis).isEmpty())
+        val plan = requestedUrls.first { "plan." in it }
+        assertFalse("Not asked again at once", MatoEndpointHealth.isAvailable(plan, capturedAtMillis + 4L * 60_000L))
+        requestedUrls.clear()
+
+        val live = client { host -> if (host.startsWith("plan.")) 200 to STOP_40 else 403 to "Forbidden" }
+        assertTrue(arrivals(live, capturedAtMillis + 6L * 60_000L).isNotEmpty())
+        assertTrue("Hosts that refuse stay paused", requestedUrls.none { "mato.muoversiatorino" in it })
+    }
+
     @Test
     fun losingConnectivityDoesNotPauseEndpoints() = runBlocking {
         val offline = OkHttpClient.Builder().addInterceptor { throw IOException("offline") }.build()
