@@ -701,7 +701,7 @@ fun InteractiveTurinMap(
             Triple(
                 TurinVectorStyleBuilder.buildStyleJson(mapStyle),
                 getOrCreateLandmarkDotSprites(isDark = mapStyle.isDark, density = density),
-                getOrCreateTransitSprites(density = density, palette = paletteAtLoad),
+                getOrCreateTransitSprites(density = density, palette = paletteAtLoad, isDarkBasemap = mapStyle.isDark),
             )
         }
         if (reqSeq != styleLoadRequestSeq.get() || !isMapAlive()) return@LaunchedEffect
@@ -740,6 +740,7 @@ fun InteractiveTurinMap(
                         style = style,
                         density = density,
                         palette = paletteAtLoad,
+                        isDarkBasemap = mapStyle.isDark,
                         preRendered = preRenderedTransit,
                     )
                     installTransitLayers(style, isDarkBasemap = mapStyle.isDark, palette = paletteAtLoad)

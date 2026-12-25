@@ -249,7 +249,7 @@ internal fun applyTransitPaletteToStyle(
     isDarkBasemap: Boolean = true,
     preRenderedSprites: Map<String, Bitmap>? = null,
 ) {
-    registerTransitSprites(style, density, palette = palette, preRendered = preRenderedSprites)
+    registerTransitSprites(style, density, palette = palette, isDarkBasemap = isDarkBasemap, preRendered = preRenderedSprites)
     val routeColorExpr = Expression.match(
         Expression.get("dir"),
         Expression.literal(palette.lineHex(0, isDarkBasemap)),
