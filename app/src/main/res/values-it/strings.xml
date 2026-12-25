@@ -4,7 +4,7 @@
     <string name="widget_label_wide">ToBus · Mappa 4×2</string>
     <string name="widget_label_stops">ToBus · Fermate Live</string>
     <string name="widget_label_alerts">ToBus · Avvisi Preferite</string>
-    <string name="widget_description">Mappa live della tua linea GTT di Torino in stile Dark Glass sulla Home.</string>
+    <string name="widget_description">Mappa live della tua linea GTT di Torino sulla Home.</string>
     <string name="widget_description_square">Widget quadrato 2×2 compatto con mappa live GTT Torino.</string>
     <string name="widget_description_stops">Passaggi in tempo reale alle tue fermate preferite GTT di Torino.</string>
     <string name="widget_description_alerts">Avvisi e deviazioni GTT attivi sulle tue linee preferite di Torino.</string>
