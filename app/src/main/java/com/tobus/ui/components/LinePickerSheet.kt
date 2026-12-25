@@ -285,7 +285,9 @@ fun LinePickerSheet(
         }
     }
 
-    LaunchedEffect(activeTab, stopQuery, stopFilter) {
+    // The first position also starts a new search: the list on screen was not chosen by distance, yet its title becomes
+    // "Near you". Not the later ones, which would reorder the rows every few seconds while the user reads them.
+    LaunchedEffect(activeTab, stopQuery, stopFilter, userLocation != null) {
         if (activeTab == PickerTab.STOPS) {
             val withFilter = onSearchStopsWithFilter
             if (withFilter != null) {
