@@ -206,15 +206,13 @@ internal object GttStopArrivalsReconciler {
             ?: GttStopArrivalsMatching.directionsCallingAt(stop, routePatterns)
         val directionByVehicleId = HashMap<String, Int>()
         for (bus in prefLineVehicles) {
-            val (direction, approach) = servedDirections.firstNotNullOfOrNull { direction ->
-                GttFleetAnalyzer.estimateBusApproachToStop(
-                    bus = bus,
-                    stop = stop.copy(directionId = direction),
-                    routePatterns = routePatterns,
-                    nowMillis = nowMillis,
-                    allowTrafficPaused = true,
-                )?.let { direction to it }
-            } ?: continue
+            val (direction, approach) = GttStopArrivalsMatching.approachInServedDirection(
+                bus = bus,
+                stop = stop,
+                servedDirections = servedDirections,
+                patterns = routePatterns,
+                nowMillis = nowMillis,
+            ) ?: continue
             val canonVid = GtfsRtProtobufParser.canonicalFleetId(bus.vehicleId).ifBlank { bus.vehicleId }
             approachByVehicleId[canonVid] = approach
             directionByVehicleId[canonVid] = direction
@@ -315,7 +313,9 @@ internal object GttStopArrivalsReconciler {
                             GttStopArrivalsMatching.classifyLinkedVehicleForStop(
                                 bus = knownBus,
                                 expectedLine = normPref,
-                                stop = stopForPref,
+                                stop = GttStopArrivalsMatching.servedDirectionOf(knownBus, servedDirections, routePatterns)
+                                    ?.let { stop.copy(directionId = it) }
+                                    ?: stopForPref,
                                 patterns = routePatterns,
                                 originPoint = prefOriginPoint,
                                 nowMillis = nowMillis,
@@ -381,7 +381,10 @@ internal object GttStopArrivalsReconciler {
                                 GttStopArrivalsMatching.classifyLinkedVehicleForStop(
                                     bus = knownOther,
                                     expectedLine = lineKey,
-                                    stop = stop.copy(directionId = otherCtx.stopDirectionId),
+                                    stop = GttStopArrivalsMatching
+                                        .servedDirectionOf(knownOther, otherCtx.servedDirections, otherCtx.patterns)
+                                        ?.let { stop.copy(directionId = it) }
+                                        ?: stop,
                                     patterns = otherCtx.patterns,
                                     originPoint = otherCtx.originPoint,
                                     nowMillis = nowMillis,
@@ -548,11 +551,13 @@ internal object GttStopArrivalsReconciler {
         val rawLinesPresent = rawArrivals.map { it.lineCode.trim().uppercase() }.toHashSet()
         for ((lineKey, otherCtx) in otherLineContexts) {
             val lineServedAtStop = lineKey in rawLinesPresent
-            val stopForOther = stop.copy(directionId = otherCtx.stopDirectionId)
             for (approach in otherCtx.approachingUpstream) {
                 val cid = GtfsRtProtobufParser.canonicalFleetId(approach.bus.vehicleId).ifBlank { approach.bus.vehicleId }
                 if (cid in coveredVehicleIds) continue
-                if (isWaitingAtOrigin(approach, stopForOther, otherCtx.patterns, nowMillis)) continue
+                val vehicleDirection = otherCtx.directionByVehId[cid] ?: continue
+                if (isWaitingAtOrigin(approach, stop.copy(directionId = vehicleDirection), otherCtx.patterns, nowMillis)) continue
+                val vehicleTerminus = otherCtx.terminusName
+                    ?: otherCtx.patterns.firstOrNull { it.directionId == vehicleDirection }?.terminusName()
                 val existingCloseIdx = out.withIndex()
                     .filter { (_, existing) ->
                         if (!existing.lineCode.equals(lineKey, ignoreCase = true) || existing.vehicleId != null) {
@@ -586,7 +591,7 @@ internal object GttStopArrivalsReconciler {
                         vehicleId = approach.bus.vehicleId,
                         tripId = existing.tripId ?: approach.bus.tripId,
                         headsign = existing.headsign.takeUnless { it.startsWith("Linea ", true) }
-                            ?: otherCtx.terminusName
+                            ?: vehicleTerminus
                             ?: existing.headsign,
                         sourceLabel = if (shouldUpdateEta) "GPS Live" else existing.sourceLabel,
                     )
@@ -602,7 +607,7 @@ internal object GttStopArrivalsReconciler {
                     out.add(
                         StopArrival(
                             lineCode = lineKey,
-                            headsign = otherCtx.terminusName ?: "Linea $lineKey",
+                            headsign = vehicleTerminus ?: "Linea $lineKey",
                             arrivalEpochSeconds = nowSec + approach.estimatedEtaSeconds,
                             isRealtime = true,
                             delaySeconds = approach.bus.delaySeconds,
@@ -614,6 +619,18 @@ internal object GttStopArrivalsReconciler {
                     coveredVehicleIds.add(cid)
                 }
             }
+        }
+
+        fun withHeadsignOfItsVehicle(row: StopArrival): StopArrival {
+            val lineKey = row.lineCode.trim().uppercase()
+            val isPref = lineKey.equals(normPref, ignoreCase = true)
+            val otherCtx = otherLineContexts[lineKey]
+            val served = if (isPref) servedDirections else otherCtx?.servedDirections.orEmpty()
+            if (served.size < 2) return row
+            val vehicleId = GtfsRtProtobufParser.canonicalFleetId(row.vehicleId).ifBlank { return row }
+            val direction = (if (isPref) directionByVehicleId else otherCtx?.directionByVehId)?.get(vehicleId) ?: return row
+            val patterns = if (isPref) routePatterns else otherCtx?.patterns.orEmpty()
+            return row.copy(headsign = GttStopArrivalsMatching.headsignOfVehicle(row.headsign, direction, patterns))
         }
 
         val hasPrefLiveTelemetry = prefLineVehicles.isNotEmpty() && terminusFloorSec != null
@@ -635,7 +652,8 @@ internal object GttStopArrivalsReconciler {
             isLineTracked = isLineTracked,
         )
 
-        return dedupedAfterUnlinkedLive.map { arr ->
+        return dedupedAfterUnlinkedLive.map { row ->
+            val arr = withHeadsignOfItsVehicle(row)
             if (!isGenericDirectionLabel(arr.headsign)) {
                 arr
             } else {
