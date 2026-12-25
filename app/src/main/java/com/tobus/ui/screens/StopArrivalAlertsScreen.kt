@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.tobus.data.model.TransitStop
 import com.tobus.data.model.ArrivalScheduleCalculator
 import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.LineSummary
@@ -119,6 +120,7 @@ fun StopArrivalAlertsScreen(
     isLoadingLines: Boolean,
     onEnsureLinesLoaded: () -> Unit,
     onLoadRoutePatternsForLine: suspend (String) -> List<RoutePattern>,
+    onLoadLineStopsByDirection: suspend (String) -> Map<Int, List<TransitStop>> = { emptyMap() },
     onCheckLineWithoutLivePositions: suspend (String) -> Boolean = { false },
     onSaveRule: (StopArrivalAlertRule) -> Unit,
     onToggleRule: (String, Boolean) -> Unit,
@@ -388,6 +390,7 @@ fun StopArrivalAlertsScreen(
                 favoriteStops = favoriteStops,
                 isLoadingLines = isLoadingLines,
                 onLoadRoutePatternsForLine = onLoadRoutePatternsForLine,
+                onLoadLineStopsByDirection = onLoadLineStopsByDirection,
                 onCheckLineWithoutLivePositions = onCheckLineWithoutLivePositions,
                 onSave = { savedRule ->
                     onSaveRule(savedRule)

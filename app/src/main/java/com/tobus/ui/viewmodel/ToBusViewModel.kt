@@ -730,6 +730,9 @@ class ToBusViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun loadRoutePatternsForAlertEditor(lineCode: String): List<RoutePattern> =
         alertCoordinator.loadRoutePatternsForAlertEditor(lineCode)
 
+    suspend fun loadLineStopsByDirection(lineCode: String): Map<Int, List<TransitStop>> =
+        repository.getLineStopsByDirection(lineCode)
+
     suspend fun looksWithoutLivePositions(lineCode: String): Boolean =
         repository.looksWithoutLivePositions(lineCode)
 
