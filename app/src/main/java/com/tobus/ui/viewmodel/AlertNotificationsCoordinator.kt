@@ -92,17 +92,29 @@ internal class AlertNotificationsCoordinator(
 
         /** The drawn paths that call at [stop]. */
         private fun pathsThrough(patterns: List<RoutePattern>, stop: TransitStop): List<RoutePattern> =
-            patterns.filter { pat ->
-                pat.stops.any { s ->
-                    s.stopId.equals(stop.stopId, ignoreCase = true) ||
-                        s.stopCode.equals(stop.displayCode, ignoreCase = true) ||
-                        s.displayCode.equals(stop.displayCode, ignoreCase = true)
-                }
-            }
+            patterns.filter { pat -> pat.stops.containsStop(stop) }
+
+        private fun List<TransitStop>.containsStop(stop: TransitStop): Boolean = any { s ->
+            s.stopId.equals(stop.stopId, ignoreCase = true) ||
+                s.stopCode.equals(stop.displayCode, ignoreCase = true) ||
+                s.displayCode.equals(stop.displayCode, ignoreCase = true)
+        }
 
         /** True when the drawn paths leave the direction open: none calls at [stop], or both directions do. */
         internal fun needsRunsToKnowDirection(patterns: List<RoutePattern>, stop: TransitStop): Boolean =
             pathsThrough(patterns, stop).distinctBy { it.directionId }.size != 1
+
+        /**
+         * True if the line calls at the stop of [rule] in its direction, on any day: then the direction is not wrong.
+         *
+         * The drawn paths cannot tell, they only have today's main one. On 25/12/2026 line 67 calls at Ada Negri one way
+         * only, while on weekdays 38 runs call there the other way: a right Mon-Fri alert was turned round and would have
+         * announced the wrong buses (128 stop-line pairs even on a normal Tuesday).
+         */
+        internal fun isDirectionServed(
+            rule: StopArrivalAlertRule,
+            stopsByDirection: Map<Int, List<TransitStop>>,
+        ): Boolean = stopsByDirection[rule.directionId].orEmpty().containsStop(rule.toTransitStop())
 
         /**
          * [rule] with the only direction that serves its stop: the one of the drawn paths or, for a stop they miss,
@@ -557,6 +569,9 @@ internal class AlertNotificationsCoordinator(
         val stop = rule.toTransitStop()
         val patterns = loadRoutePatternsForAlertEditor(rule.lineCode)
         if (patterns.isEmpty()) return null
+        val stopsByDirection = repository.getLineStopsByDirection(rule.lineCode)
+        if (stopsByDirection.isEmpty()) return null
+        if (isDirectionServed(rule, stopsByDirection)) return rule
         val runsDirection = if (pathsThrough(patterns, stop).isEmpty()) {
             // The first days the alert works on: a Mon-Fri one saved on a Sunday has no run "today". Three, because
             // each costs a scan of the timetable and holidays come at most two in a row

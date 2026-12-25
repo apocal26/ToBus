@@ -183,6 +183,24 @@ class StopOutsideDrawnPathTest {
         assertEquals(unknown, AlertNotificationsCoordinator.withDirection(unknown, patterns, runsDirection = null))
     }
 
+    /**
+     * Real case of 25/12/2026: at Christmas line 67 calls at Ada Negri (3303) only towards direction 1, but on weekdays
+     * 38 runs call there in direction 0. Judged by today's path, a right Mon-Fri alert was turned round.
+     */
+    @Test
+    fun `a direction served on other days is not wrong`() {
+        val adaNegri = TransitStop("2520", "3303", "Fermata 3303 - ADA NEGRI CAP", 45.05, 7.65, 0)
+        val wholeTimetable = mapOf(0 to listOf(stop1659, adaNegri), 1 to listOf(adaNegri))
+        val weekdays = savedAlert(0, "Ada Negri", stopId = "2520", code = "3303")
+        val christmasPaths = listOf(patterns[0], patterns[1].copy(stops = patterns[1].stops + adaNegri))
+        // Today's paths alone would turn it round
+        assertEquals(1, AlertNotificationsCoordinator.withDirection(weekdays, christmasPaths, null).directionId)
+        assertEquals(true, AlertNotificationsCoordinator.isDirectionServed(weekdays, wholeTimetable))
+        // The guess of v1.1.0 is still found: no run ever calls at 1659 in direction 1
+        assertEquals(false, AlertNotificationsCoordinator.isDirectionServed(savedAlert(1, null), wholeTimetable))
+        assertEquals(false, AlertNotificationsCoordinator.isDirectionServed(weekdays, emptyMap()))
+    }
+
     @Test
     fun `the days of a weekday alert skip the weekend`() {
         val christmasFriday = 1_798_193_400_000L // 25/12/2026
