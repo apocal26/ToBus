@@ -70,6 +70,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -115,6 +116,11 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import java.util.Calendar
 import java.util.TimeZone
 import kotlinx.coroutines.launch
+
+/** Low and wide. A split screen is low but narrow: there the day switcher would leave no room for the stop name. */
+@Composable
+private fun isPhoneOnItsSide(): Boolean =
+    LocalConfiguration.current.run { screenHeightDp < 480 && screenWidthDp >= 640 }
 
 private enum class TimetableDayTab(val offset: Int) {
     TODAY(0),
@@ -164,11 +170,12 @@ internal fun StopLineTimetableDialog(
         primaryAccent
     }
 
+    val isShortWindow = isPhoneOnItsSide()
     GlassBottomSheetDialog(
         onDismissRequest = onDismiss,
         accentTint = lineAccent,
-        maxWidth = 540.dp,
-        heightFraction = 0.87f,
+        maxWidth = if (isShortWindow) 760.dp else 540.dp,
+        heightFraction = if (isShortWindow) 1f else 0.87f,
         modifier = Modifier.testTag("stop_line_timetable_dialog"),
     ) { dragDismissModifier ->
         val animatedDismiss = LocalGlassModalDismiss.current ?: onDismiss
@@ -363,6 +370,27 @@ internal fun StopLineTimetableContent(
         modifier
     }
 
+    // A phone on its side: day switcher in the header and tighter spacing, or only one row of times would be left
+    val isShortWindow = !isInlineWidePanel && isPhoneOnItsSide()
+    // Cohesive Elastic Day Switcher (Oggi · Sab 5 | Domani · Dom 6)
+    val daySwitcher: @Composable (Modifier) -> Unit = { switcherModifier ->
+        SlidingGlassSegmentedControl(
+            items = TimetableDayTab.entries,
+            selectedIndex = selectedDay.ordinal,
+            labelProvider = { tab ->
+                when (tab) {
+                    TimetableDayTab.TODAY -> "${tr("Oggi", "Today")} · $todayShortTag"
+                    TimetableDayTab.TOMORROW -> "${tr("Domani", "Tomorrow")} · $tomorrowShortTag"
+                }
+            },
+            onSelect = { _, tab -> selectedDay = tab },
+            tagPrefix = "timetable_day",
+            accentColor = lineAccent,
+            height = 42.dp,
+            modifier = switcherModifier,
+        )
+    }
+
     Column(modifier = rootModifier) {
         // 1. Refined Architectural Header (with inline Back navigation on wide tablet panel)
         Column(
@@ -373,9 +401,9 @@ internal fun StopLineTimetableContent(
                     start = if (isInlineWidePanel) 8.dp else 18.dp,
                     end = 8.dp,
                     top = 4.dp,
-                    bottom = 11.dp,
+                    bottom = if (isShortWindow) 2.dp else 11.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isShortWindow) 2.dp else 6.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -495,6 +523,8 @@ internal fun StopLineTimetableContent(
                     }
                 }
 
+                if (isShortWindow) daySwitcher(Modifier.padding(horizontal = 8.dp).width(300.dp))
+
                 StopHeaderGhostActionButton(
                     icon = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.cd_close),
@@ -552,22 +582,8 @@ internal fun StopLineTimetableContent(
             }
         }
 
-        // 2. Cohesive Elastic Day Switcher (Oggi · Sab 5 | Domani · Dom 6)
-        SlidingGlassSegmentedControl(
-            items = TimetableDayTab.entries,
-            selectedIndex = selectedDay.ordinal,
-            labelProvider = { tab ->
-                when (tab) {
-                    TimetableDayTab.TODAY -> "${tr("Oggi", "Today")} · $todayShortTag"
-                    TimetableDayTab.TOMORROW -> "${tr("Domani", "Tomorrow")} · $tomorrowShortTag"
-                }
-            },
-            onSelect = { _, tab -> selectedDay = tab },
-            tagPrefix = "timetable_day",
-            accentColor = lineAccent,
-            height = 42.dp,
-            modifier = Modifier.padding(horizontal = 18.dp),
-        )
+        // 2. Day switcher, unless it is already in the header
+        if (!isShortWindow) daySwitcher(Modifier.padding(horizontal = 18.dp))
 
         // 3. Body State + Accurately Scroll-Synced Hour Jump Rail + Editorial Timeline + Floating Dock
         val bodyKey = when {
@@ -600,7 +616,12 @@ internal fun StopLineTimetableContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 10.dp)
+                    .padding(
+                        start = 18.dp,
+                        end = 18.dp,
+                        top = if (isShortWindow) 2.dp else 12.dp,
+                        bottom = if (isShortWindow) 4.dp else 10.dp,
+                    )
                     .heightIn(min = 30.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
