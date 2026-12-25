@@ -105,6 +105,7 @@ import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LiquidGlassOverlaySurface
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.realGlass
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassFastSpec
 import com.tobus.ui.glass.liquidGlassRimBrush
@@ -942,8 +943,8 @@ internal fun GttAlertsGlassButton(
                 .size(44.dp)
                 .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
                 .clip(CircleShape)
-                .background(bgBrush, CircleShape)
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                .glassOr(if (isLightBasemap) OverlayPillLightMapFill else OverlayPillFill)
+                .background(bgBrush, CircleShape, alpha = if (lineStyle != null) 0.55f else 0f)
                 .liquidGlassSpecularPress(
                     interactionSource = interaction,
                     tint = lineStyle?.accent ?: Color.White,
@@ -1171,8 +1172,7 @@ internal fun UserLocationGlassButton(
                 .size(44.dp)
                 .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
                 .clip(CircleShape)
-                .background(baseFill, CircleShape)
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                .glassOr(baseFill)
                 .then(
                     if (activeSheenBrush != null) {
                         Modifier.background(activeSheenBrush, CircleShape)
@@ -1350,8 +1350,7 @@ internal fun RefreshProgressGlassButton(
                 .size(44.dp)
                 .shadow(elevation = LiquidGlassElevation.MapCircleButton, shape = CircleShape, clip = false)
                 .clip(CircleShape)
-                .background(fillColor, CircleShape)
-                .background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
+                .glassOr(fillColor)
                 .liquidGlassSpecularPress(
                     interactionSource = interaction,
                     tint = if (isRefreshing) secondaryAccent else Color.White,
@@ -1428,4 +1427,12 @@ internal fun RefreshProgressGlassButton(
             )
         }
     }
+}
+
+/** PROTOTYPE. */
+@Composable
+private fun Modifier.glassOr(fill: Color): Modifier = if (com.tobus.ui.glass.isRealGlass()) {
+    this.realGlass({ 99.dp })
+} else {
+    background(fill, CircleShape).background(LiquidGlassBrushes.PillSpecularSheenBrush, CircleShape)
 }
