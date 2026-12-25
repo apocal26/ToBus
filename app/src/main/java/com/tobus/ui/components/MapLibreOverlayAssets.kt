@@ -693,11 +693,14 @@ internal fun installTransitLayers(
                     PropertyFactory.textColor(
                         Expression.switchCase(
                             isStopFav,
-                            Expression.literal("#F472B6"),
-                            Expression.literal("#FFB300"),
+                            Expression.literal(if (isDarkBasemap) "#F472B6" else "#BE185D"),
+                            Expression.literal(if (isDarkBasemap) "#FFB300" else "#0F172A"),
                         ),
                     ),
-                    PropertyFactory.textHaloColor("rgba(8, 11, 16, 0.92)"),
+                    // On a light map the bright colours needed a black halo that looked like a stain
+                    PropertyFactory.textHaloColor(
+                        if (isDarkBasemap) "rgba(8, 11, 16, 0.92)" else "rgba(255, 255, 255, 0.94)",
+                    ),
                     PropertyFactory.textHaloWidth(2.0f),
                     PropertyFactory.textAllowOverlap(true),
                     PropertyFactory.textIgnorePlacement(true),
@@ -878,8 +881,10 @@ internal fun installTransitLayers(
                     PropertyFactory.textSize(12.5f),
                     PropertyFactory.textOffset(arrayOf(0f, 2.25f)),
                     PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
-                    PropertyFactory.textColor("#34D399"),
-                    PropertyFactory.textHaloColor("rgba(8, 11, 16, 0.94)"),
+                    PropertyFactory.textColor(if (isDarkBasemap) "#34D399" else "#047857"),
+                    PropertyFactory.textHaloColor(
+                        if (isDarkBasemap) "rgba(8, 11, 16, 0.94)" else "rgba(255, 255, 255, 0.94)",
+                    ),
                     PropertyFactory.textHaloWidth(2.2f),
                     PropertyFactory.textAllowOverlap(true),
                     PropertyFactory.textIgnorePlacement(true),
