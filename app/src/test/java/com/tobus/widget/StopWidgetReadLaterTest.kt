@@ -1,9 +1,11 @@
 package com.tobus.widget
 
+import android.app.AlarmManager
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
+import android.os.SystemClock
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.R
@@ -15,6 +17,8 @@ import java.util.Date
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +70,30 @@ class StopWidgetReadLaterTest {
             "I passaggi delle ${turinClockFormat().format(Date(now))} sono superati. Tocca ⟳ quando torna la rete.",
             textBehindTheList(listOf(row), now),
         )
+    }
+
+    /** Seconds from now to the next redraw armed for the stop widget, null when there is none. */
+    private fun redrawInSeconds(vararg departuresInSeconds: Long): Long? {
+        val now = System.currentTimeMillis()
+        val rows = departuresInSeconds.map {
+            WidgetStopLineRow("1949", "9", "Stampalia", true, false, listOf(WidgetEtaChip(now / 1000L + it, true)))
+        }
+        textBehindTheList(rows, now)
+        val alarms = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms
+            .filter { shadowOf(it.operation).savedIntent.action == StopArrivalsWidgetProvider.ACTION_STOP_WIDGET_REDRAW }
+        assertTrue("One alarm at most, never waking the phone", alarms.size <= 1)
+        return alarms.singleOrNull()?.let {
+            assertEquals(AlarmManager.ELAPSED_REALTIME, it.type)
+            (it.triggerAtMs - SystemClock.elapsedRealtime()) / 1000L
+        }
+    }
+
+    @Test
+    fun theBoardIsDrawnAgainWhenTheFirstBusHasGone() {
+        assertEquals(91.0, redrawInSeconds(900L, 30L)!!.toDouble(), 3.0)
+        assertEquals("Late alarms: small steps", 120.0, redrawInSeconds(900L, 300L)!!.toDouble(), 3.0)
+        assertEquals("Not more than once a minute", 60.0, redrawInSeconds(-30L, 300L)!!.toDouble(), 3.0)
+        assertNull("Nothing left to remove", redrawInSeconds())
     }
 
     @Test
