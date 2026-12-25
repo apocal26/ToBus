@@ -75,6 +75,7 @@ import com.tobus.data.model.formatTurinLabel
 import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.lineNameContains
 import com.tobus.data.model.shortTurinPlaceName
+import com.tobus.data.model.foldForSearch
 import com.tobus.data.model.tr
 import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.ui.expressive.ExpressiveMorphingLoader
@@ -248,11 +249,12 @@ internal fun StopArrivalAlertEditorSheet(
 
     val filteredStops = remember(stopsForSelectedDirection, stopSearchQuery) {
         val q = stopSearchQuery.trim()
-        if (q.isEmpty()) {
+        val foldedQuery = foldForSearch(q)
+        if (foldedQuery.isEmpty()) {
             stopsForSelectedDirection
         } else {
             stopsForSelectedDirection.filter { st ->
-                st.name.contains(q, ignoreCase = true) ||
+                foldForSearch(st.name).contains(foldedQuery) ||
                     st.stopCode.contains(q, ignoreCase = true) ||
                     st.stopId.contains(q, ignoreCase = true)
             }
