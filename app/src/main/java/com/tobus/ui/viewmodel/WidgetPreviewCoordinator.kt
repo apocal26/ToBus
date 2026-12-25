@@ -9,6 +9,7 @@ import com.tobus.data.model.WidgetFramingRadius
 import com.tobus.data.model.WidgetMapConfig
 import com.tobus.data.network.GttRealtimeRepository
 import com.tobus.map.TransitMapBitmapRenderer
+import com.tobus.notifications.StopNoticeStore
 import com.tobus.widget.BusMapWidgetProvider
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import com.tobus.widget.StopArrivalsWidgetProvider
@@ -220,6 +221,7 @@ internal class WidgetPreviewCoordinator(
             try {
                 val cachedAll = repository.getLastCachedSnapshot()?.allVehicles ?: uiState.value.lineVehicles
                 val byStopId: Map<String, List<StopArrival>> = coroutineScope {
+                    launch { StopNoticeStore.refreshIfOld(appContext, allFavorites.map { it.displayCode }) }
                     allFavorites.map { fav ->
                         async {
                             val lineVehicles = cachedAll.filter {
