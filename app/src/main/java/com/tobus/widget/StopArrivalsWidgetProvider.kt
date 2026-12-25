@@ -55,6 +55,7 @@ internal fun stopWidgetEmptyMessage(
     filterLines: List<String>,
     savedBoardTime: String?,
     nothingRead: Boolean,
+    notice: StopWidgetNotice? = null,
 ): String = when {
     savedBoardTime != null -> tr(
         "I passaggi delle $savedBoardTime sono superati. Tocca ⟳ quando torna la rete.",
@@ -64,6 +65,7 @@ internal fun stopWidgetEmptyMessage(
         "Dati non raggiungibili. Tocca ⟳ quando torna la rete.",
         "Data unavailable. Tap ⟳ once you are back online.",
     )
+    notice != null -> notice.emptyMessage
     filterLines.isNotEmpty() -> {
         val filterSummary = filterLines.take(4).joinToString(", ") { lineDisplayName(it) }
         tr(
@@ -405,6 +407,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
 
                 val anyStopTimedOut = AtomicBoolean(false)
                 arrivalsByStopId = coroutineScope {
+                    launch { StopWidgetNotices.refreshIfOld(context, favorites) }
                     stopsNeedingNetwork.map { fav ->
                         async {
                             val lineVehicles = snap?.allVehicles?.filter {
@@ -545,22 +548,33 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 } else {
                     emptyList()
                 }
-                val subtitleText = if (widgetDensity == StopWidgetRowCache.DensityMode.NARROW) {
-                    "#${fav.stopCode} · $timeStr"
+                val lineInfoPart = if (sortedFilterLines.isNotEmpty()) {
+                    val preview = sortedFilterLines.take(3).joinToString(",") { lineDisplayName(it) }
+                    val extra = if (sortedFilterLines.size > 3) "+${sortedFilterLines.size - 3}" else ""
+                    "L.$preview$extra"
                 } else {
-                    val lineInfoPart = if (sortedFilterLines.isNotEmpty()) {
-                        val preview = sortedFilterLines.take(3).joinToString(",") { lineDisplayName(it) }
-                        val extra = if (sortedFilterLines.size > 3) "+${sortedFilterLines.size - 3}" else ""
-                        "L.$preview$extra"
-                    } else {
-                        val lineCount = groupedRows.distinctBy { it.lineCode }.size
-                        when (lineCount) {
-                            0 -> if (savedBoardExpired || nothingRead) tr("da aggiornare", "outdated") else tr("nessun arrivo", "no arrivals")
-                            1 -> tr("1 linea", "1 line")
-                            else -> "$lineCount ${tr("linee", "lines")}"
-                        }
+                    val lineCount = groupedRows.distinctBy { it.lineCode }.size
+                    when (lineCount) {
+                        0 -> if (savedBoardExpired || nothingRead) tr("da aggiornare", "outdated") else tr("nessun arrivo", "no arrivals")
+                        1 -> tr("1 linea", "1 line")
+                        else -> "$lineCount ${tr("linee", "lines")}"
                     }
-                    "#${fav.stopCode} · $lineInfoPart · $timeStr"
+                }
+                val notice = StopWidgetNotices.saved(context, fav.displayCode, nowMillis)
+                val subtitleText = stopWidgetSubtitle(
+                    stopCode = fav.stopCode,
+                    lines = lineInfoPart,
+                    time = timeStr,
+                    notice = notice,
+                    isNarrow = widgetDensity == StopWidgetRowCache.DensityMode.NARROW,
+                )
+                if (notice != null) {
+                    WidgetExpressiveTheme.applyTextColor(
+                        context,
+                        views,
+                        R.id.stop_widget_subtitle,
+                        if (isExpressive) R.color.widget_exp_primary else R.color.widget_glass_accent_gold_ink,
+                    )
                 }
                 views.setTextViewText(R.id.stop_widget_subtitle, subtitleText)
 
@@ -603,6 +617,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     // example) after they have all passed: that is not "no departures" either
                     savedBoardTime = timeStr.takeIf { savedBoardExpired || groupedRows.isNotEmpty() },
                     nothingRead = nothingRead,
+                    notice = notice,
                 )
                 views.setTextViewText(R.id.stop_widget_empty_text, emptyMessage)
 
