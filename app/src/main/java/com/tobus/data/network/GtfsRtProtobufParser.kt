@@ -756,6 +756,8 @@ object GtfsRtProtobufParser {
         return noon.timeInMillis / 1000L - 12L * 3_600L + parts[0] * 3_600L + parts[1] * 60L + parts[2]
     }
 
+    private const val MAX_STOPS_OF_A_STOP_NOTICE = 3
+
     private fun parseFeedEntityAlert(reader: ProtoReader): ServiceAlertInfo? {
         var entityId = ""
         var alert: ServiceAlertInfo? = null
@@ -777,6 +779,7 @@ object GtfsRtProtobufParser {
     private fun parseAlert(reader: ProtoReader, id: String): ServiceAlertInfo? {
         val periods = mutableListOf<AlertTimeRange>()
         val lines = mutableSetOf<String>()
+        val stopIds = mutableSetOf<String>()
         var header = ""
         var desc = ""
         var cause: Int? = null
@@ -819,6 +822,8 @@ object GtfsRtProtobufParser {
                                     lines.add(norm)
                                 }
                             }
+                            iField == 5 && iWire == WIRE_LENGTH_DELIMITED ->
+                                sub.readString().trim().takeIf { it.isNotEmpty() }?.let(stopIds::add)
                             iField == 4 && iWire == WIRE_LENGTH_DELIMITED -> {
                                 // EntitySelector.trip (TripDescriptor): extract field 5 (route_id)
                                 // when GTT populates TripDescriptor instead of EntitySelector.route_id.
@@ -860,6 +865,8 @@ object GtfsRtProtobufParser {
             activePeriods = periods,
             gtfsCause = cause,
             gtfsEffect = effect,
+            // A detour comes with every stop of its line (up to 269 on 25/12/2026), a notice about a stop with that one only
+            affectedStopIds = stopIds.takeIf { it.size <= MAX_STOPS_OF_A_STOP_NOTICE }.orEmpty(),
         )
     }
 
