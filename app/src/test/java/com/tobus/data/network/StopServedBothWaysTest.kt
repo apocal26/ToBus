@@ -7,7 +7,10 @@ import com.tobus.data.model.StopArrival
 import com.tobus.data.model.TransitStop
 import com.tobus.data.model.VehicleStopStatus
 import com.tobus.data.model.boardRows
+import com.tobus.data.model.eitherDestination
+import com.tobus.data.model.isGenericDirectionLabel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -93,33 +96,34 @@ class StopServedBothWaysTest {
         assertEquals(emptyList<Pair<String?, String>>(), shown(listOf(arriving), stop = terminus))
     }
 
+    private val line43 = listOf(
+        pattern(
+            0, "RIVALTA, TRANSITA SAN LUIGI",
+            "2976:45.02358,7.63374 2971:45.02452,7.63126 2969:45.02549,7.62878 2967:45.02641,7.62643 " +
+                "2965:45.02824,7.62168 2963:45.02957,7.61833 745:45.03030,7.61637 300:45.03160,7.61411 " +
+                "297:45.02788,7.59963 295:45.02725,7.59721 293:45.02524,7.59224 2958:45.02532,7.58937 " +
+                "2956:45.02829,7.58569 2954:45.02900,7.58302 2952:45.02871,7.57845 2950:45.02590,7.56604 " +
+                "2948:45.02605,7.56048 2947:45.02866,7.55970 2946:45.02790,7.54322 2944:45.02943,7.53597 " +
+                "2942:45.02930,7.52846 2494:45.02928,7.52486 2934:45.03188,7.52482 2932:45.03429,7.52316 " +
+                "2975:45.03676,7.52296 2930:45.03960,7.51927 3674:45.03611,7.51743",
+        ),
+        pattern(
+            1, "MONCALIERI, VIA GOITO",
+            "3674:45.03611,7.51743 2933:45.03401,7.51635 2936:45.03024,7.51649 2937:45.02750,7.51663 " +
+                "2938:45.02503,7.51747 2939:45.02457,7.52277 2940:45.02826,7.52388 2941:45.02926,7.52882 " +
+                "2943:45.02907,7.53684 2945:45.02761,7.54410 2948:45.02605,7.56048 2947:45.02866,7.55970 " +
+                "2951:45.02570,7.56690 2953:45.02865,7.57883 2955:45.02839,7.58489 2959:45.02475,7.58948 " +
+                "292:45.02514,7.59258 294:45.02727,7.59799 296:45.02825,7.60173 298:45.02974,7.60721 " +
+                "299:45.03103,7.61202 2962:45.02945,7.61753 2964:45.02826,7.62065 2972:45.02314,7.63383",
+        ),
+    )
+
     /**
      * Line 43 at San Luigi, recorded on 25/12/2026 at 08:08:34. The board lists 08:16 and 08:18 under both destinations:
      * 2416 has just left Gorizia for Moncalieri, 2407 is coming from Moncalieri. The app showed only 2407.
      */
     @Test
     fun `two vehicles that meet at the pole are both shown`() {
-        val line43 = listOf(
-            pattern(
-                0, "RIVALTA, TRANSITA SAN LUIGI",
-                "2976:45.02358,7.63374 2971:45.02452,7.63126 2969:45.02549,7.62878 2967:45.02641,7.62643 " +
-                    "2965:45.02824,7.62168 2963:45.02957,7.61833 745:45.03030,7.61637 300:45.03160,7.61411 " +
-                    "297:45.02788,7.59963 295:45.02725,7.59721 293:45.02524,7.59224 2958:45.02532,7.58937 " +
-                    "2956:45.02829,7.58569 2954:45.02900,7.58302 2952:45.02871,7.57845 2950:45.02590,7.56604 " +
-                    "2948:45.02605,7.56048 2947:45.02866,7.55970 2946:45.02790,7.54322 2944:45.02943,7.53597 " +
-                    "2942:45.02930,7.52846 2494:45.02928,7.52486 2934:45.03188,7.52482 2932:45.03429,7.52316 " +
-                    "2975:45.03676,7.52296 2930:45.03960,7.51927 3674:45.03611,7.51743",
-            ),
-            pattern(
-                1, "MONCALIERI, VIA GOITO",
-                "3674:45.03611,7.51743 2933:45.03401,7.51635 2936:45.03024,7.51649 2937:45.02750,7.51663 " +
-                    "2938:45.02503,7.51747 2939:45.02457,7.52277 2940:45.02826,7.52388 2941:45.02926,7.52882 " +
-                    "2943:45.02907,7.53684 2945:45.02761,7.54410 2948:45.02605,7.56048 2947:45.02866,7.55970 " +
-                    "2951:45.02570,7.56690 2953:45.02865,7.57883 2955:45.02839,7.58489 2959:45.02475,7.58948 " +
-                    "292:45.02514,7.59258 294:45.02727,7.59799 296:45.02825,7.60173 298:45.02974,7.60721 " +
-                    "299:45.03103,7.61202 2962:45.02945,7.61753 2964:45.02826,7.62065 2972:45.02314,7.63383",
-            ),
-        )
         val sanLuigi = TransitStop("id2948", "2948", "SAN LUIGI", 45.02605, 7.56048, directionId = 0)
         fun bus43(id: String, lat: Double, lon: Double, bearing: Float) =
             bus(id, null, lat, lon, bearing).copy(lineCode = "43", rawRouteId = "43U")
@@ -145,5 +149,48 @@ class StopServedBothWaysTest {
             // On the card each destination has its own row
             assertEquals(listOf(listOf("2416"), listOf("2407", null, null)), boardRows(result).map { row -> row.second.map { it.vehicleId } })
         }
+    }
+
+    /**
+     * Same stop, GTT board of 10:58:49 on 25/12/2026: every live time is under both destinations. The app wrote "Rivalta"
+     * on all of them; on that day's passages 81 of 114 such destinations were wrong.
+     */
+    @Test
+    fun `a live time without a vehicle names both destinations`() {
+        val readAt = 1_798_192_729_000L
+        val rows = GttStopArrivalsParser.parseGttPalinaJson(
+            """[{"Linea":"43","Direzione":"RIVALTA, TRANSITA SAN LUIGI","PassaggiRT":["11:15","11:44","11:47"],"PassaggiPR":["11:19","11:54","12:29"]},
+                {"Linea":"43","Direzione":"MONCALIERI, VIA GOITO","PassaggiRT":["11:15","11:44","11:47"],"PassaggiPR":["11:16","11:51","12:26"]}]""",
+            readAt,
+        )
+        fun shownWith(vehicle: BusVehicle) = GttStopArrivalsReconciler.reconcileLiveVehiclesWithArrivals(
+            stop = TransitStop("id2948", "2948", "SAN LUIGI", 45.02605, 7.56048, directionId = 0),
+            preferredLine = "43", liveVehicles = listOf(vehicle), allLivePool = listOf(vehicle),
+            routePatterns = line43, rawArrivals = GttStopArrivalsParser.deduplicateArrivals(rows),
+            nowMillis = readAt, isStopDirectionProven = false,
+        )
+        fun bus43(id: String, lat: Double, lon: Double, bearing: Float) = bus(id, null, lat, lon, bearing).copy(
+            lineCode = "43", rawRouteId = "43U", timestampSeconds = readAt / 1000L - 10L, fetchedAtMillis = readAt,
+        )
+        // 2407 has just left Moncalieri: the first live time is certainly its own, towards Rivalta
+        val result = shownWith(bus43("2407", 45.02820, 7.62180, 298f))
+        val live = result.filter { it.isRealtime }
+        assertEquals(listOf("2407", null, null), live.map { it.vehicleId })
+        assertEquals("RIVALTA, TRANSITA SAN LUIGI", live[0].headsign)
+        assertEquals(null, live[0].otherPossibleHeadsign)
+        assertEquals(listOf("Rivalta / Moncalieri", "Rivalta / Moncalieri"), live.drop(1).map { it.headsign })
+        // The two unsure times share one row, apart from the sure ones
+        assertEquals(live.drop(1), boardRows(result).single { it.second.first().otherPossibleHeadsign != null }.second)
+
+        // The other way the vehicle gets the name GTT uses there, not the one of the terminus ("Goito Cap")
+        val back = shownWith(bus43("2416", 45.03568, 7.51740, 202f)).first { it.vehicleId == "2416" }
+        assertEquals("MONCALIERI, VIA GOITO", back.headsign)
+    }
+
+    @Test
+    fun `both destinations have a short name`() {
+        assertEquals("Torino / Orbassano", eitherDestination("TORINO, TRANSITA CIMITERO", "ORBASSANO, TRANSITA CIMITERO"))
+        assertEquals("Lingotto / Mirafiori Sud", eitherDestination("LINGOTTO, VIA PANNUNZIO", "MIRAFIORI SUD, P.LE CAIO MARIO"))
+        assertFalse(isGenericDirectionLabel(eitherDestination("RIVALTA, TRANSITA SAN LUIGI", "MONCALIERI, VIA GOITO")))
     }
 }
