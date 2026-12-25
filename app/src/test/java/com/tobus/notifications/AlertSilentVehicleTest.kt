@@ -196,6 +196,11 @@ class AlertSilentVehicleTest {
         notificationAfter(201)
         assertNull("lost", prefs.getActiveLiveTrackState(rule.id))
         assertEquals("7", search(210))
+
+        // Lost again and back long after it was due: it is on another run, or it is the next day of a repeated alert
+        prefs.upsertActiveLiveTrackState(track)
+        notificationAfter(201)
+        assertNull("no longer the vehicle being waited for", search(1_100))
     }
 
     @Test
