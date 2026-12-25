@@ -212,6 +212,7 @@ object StopArrivalLiveNotifier {
         isTrafficPaused: Boolean,
         alertSoundNow: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
+        isSignalLost: Boolean = false,
     ): Notification {
         ensureChannel(context)
 
@@ -245,6 +246,9 @@ object StopArrivalLiveNotifier {
         }
         val subText = if (isPreDeparture) {
             tr("Linea ${lineDisplayName(rule.lineCode)} · Al capolinea", "Line ${lineDisplayName(rule.lineCode)} · At terminus")
+        } else if (isSignalLost) {
+            // The countdown goes on from the last position: an estimate must never be labelled as live
+            tr("Linea ${lineDisplayName(rule.lineCode)} · Stima, GPS assente", "Line ${lineDisplayName(rule.lineCode)} · Estimate, no GPS")
         } else {
             tr("Linea ${lineDisplayName(rule.lineCode)} · Live GPS", "Line ${lineDisplayName(rule.lineCode)} · Live GPS")
         }
@@ -336,6 +340,7 @@ object StopArrivalLiveNotifier {
         isTrafficPaused: Boolean,
         alertSoundNow: Boolean,
         nowMillis: Long = System.currentTimeMillis(),
+        isSignalLost: Boolean = false,
     ) {
         recentArrivedByRuleId.remove(rule.id)
         pendingCancelRuleIds.remove(rule.id)
@@ -348,6 +353,7 @@ object StopArrivalLiveNotifier {
             isTrafficPaused = isTrafficPaused,
             alertSoundNow = alertSoundNow,
             nowMillis = nowMillis,
+            isSignalLost = isSignalLost,
         )
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         nm.notify(notificationIdForRule(rule.id), notification)

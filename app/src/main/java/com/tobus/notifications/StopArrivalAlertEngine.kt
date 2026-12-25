@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -54,6 +55,8 @@ object StopArrivalAlertEngine {
     private const val FALLBACK_POLL_MS = 12_000L
     private const val FALLBACK_FINAL_APPROACH_MS = 8_000L
     private const val BASELINE_MAX_AGE_MS = 90_000L
+    private const val SILENT_REFRESH_INTERVAL_MS = 5_000L
+    private const val SIGNAL_LOST_LABEL_AFTER_MS = 60_000L
     private const val MIN_HTTP_TICK_DEDUP_MS = 7_500L
 
     private val evalMutex = Mutex()
@@ -61,6 +64,7 @@ object StopArrivalAlertEngine {
     private var fallbackLoopJob: Job? = null
     internal val lastArrivalBoardByRuleId = ConcurrentHashMap<String, Pair<Long, List<StopArrival>>>()
     internal val oppositeDirStrikeByRuleId = ConcurrentHashMap<String, Pair<String, Int>>()
+    private val lastSilentRefreshByRuleId = ConcurrentHashMap<String, Long>()
     internal val ruleRevocationGen = ConcurrentHashMap<String, AtomicLong>()
 
     internal fun currentRuleRevocationGen(ruleId: String): Long =
@@ -516,6 +520,46 @@ object StopArrivalAlertEngine {
         return (secondsToArrivingNotice * 1_000L).coerceIn(NEAR_STOP_MISSING_GPS_GRACE_MS, MISSING_GPS_GRACE_MS)
     }
 
+    /** The same position read again, e.g. from the last snapshot while the phone is offline: it says nothing new. */
+    internal fun isRepeatedPosition(track: ActiveLiveTrackState, timestampSeconds: Long, remainingMeters: Double): Boolean =
+        track.lastBusTimestampSeconds > 0L &&
+            timestampSeconds == track.lastBusTimestampSeconds &&
+            abs(remainingMeters - track.lastRemainingMeters) <= 5.0
+
+    /**
+     * Seconds left while the vehicle is silent: the last live estimate minus the time gone by since.
+     * Holding it still promised more time than there was. On the GTT feed of 24/12/2026, for vehicles that were moving
+     * before a 45-75 s gap, the median error is about 50 s with a still countdown and 25 s with a running one.
+     */
+    internal fun etaWhileSilent(track: ActiveLiveTrackState, nowMillis: Long): Long =
+        (track.lastEtaSeconds - (nowMillis - track.lastSeenAtMillis).coerceAtLeast(0L) / 1_000L)
+            .coerceAtLeast(minOf(25L, track.lastEtaSeconds))
+
+    /**
+     * Lets the notification count down without a new position. The saved track is left alone on purpose: it keeps the
+     * last real sighting, from which the silence and the next live estimate are measured.
+     */
+    private fun refreshSilentTrack(
+        appContext: Context,
+        rule: StopArrivalAlertRule,
+        track: ActiveLiveTrackState,
+        nowMillis: Long,
+    ) {
+        val lastRefresh = lastSilentRefreshByRuleId[rule.id]
+        if (lastRefresh != null && nowMillis - lastRefresh in 0 until SILENT_REFRESH_INTERVAL_MS) return
+        lastSilentRefreshByRuleId[rule.id] = nowMillis
+        StopArrivalLiveNotifier.postTrackingLiveUpdate(
+            context = appContext,
+            rule = rule,
+            trackState = track.copy(lastEtaSeconds = etaWhileSilent(track, nowMillis)),
+            isArrivingNow = false,
+            isTrafficPaused = false,
+            alertSoundNow = false,
+            nowMillis = nowMillis,
+            isSignalLost = nowMillis - track.lastSeenAtMillis >= SIGNAL_LOST_LABEL_AFTER_MS,
+        )
+    }
+
     private suspend fun processSingleRule(
         appContext: Context,
         repo: GttRealtimeRepository,
@@ -606,6 +650,11 @@ object StopArrivalAlertEngine {
                             detail = "trig=$triggerTag src=${approach.bus.sourceName} gpsAge=${gpsAgeSec}s newTs=${approach.bus.timestampSeconds} prevTs=${existingTrack.lastBusTimestampSeconds}",
                             severity = DiagSeverity.INFO,
                         )
+                    } else if (
+                        !approach.isTrafficPaused &&
+                        isRepeatedPosition(existingTrack, approach.bus.timestampSeconds, approach.remainingMeters)
+                    ) {
+                        refreshSilentTrack(appContext, rule, existingTrack, nowMillis)
                     } else {
                         val elapsedMs = (nowMillis - existingTrack.lastSeenAtMillis).coerceAtLeast(0L)
                         val clampedMeters = if (elapsedMs < 35_000L) {
@@ -712,7 +761,15 @@ object StopArrivalAlertEngine {
                         oppositeDirStrikeByRuleId.remove(rule.id)
                     }
 
-                    val graceMs = missingGpsGraceMs(existingTrack)
+                    // No vehicles at all means the phone is offline, not that this one went silent: wait longer
+                    val offlineExtraMs = if (liveVehicles.isEmpty() &&
+                        existingTrack.lastRemainingMeters > NEAR_STOP_MISSING_THRESHOLD_METERS
+                    ) {
+                        BASELINE_MAX_AGE_MS
+                    } else {
+                        0L
+                    }
+                    val graceMs = missingGpsGraceMs(existingTrack) + offlineExtraMs
                     if (missingForMs >= graceMs) {
                         if (existingTrack.lastRemainingMeters <= NEAR_STOP_MISSING_THRESHOLD_METERS) {
                             completeArrivalAndCloseWindow(
@@ -737,6 +794,11 @@ object StopArrivalAlertEngine {
                             )
                         }
                     } else {
+                        // Still in the feed with a newer position but not matched (terminus, detour): do not guess
+                        if (rawMatch == null || rawMatch.timestampSeconds <= existingTrack.lastBusTimestampSeconds) {
+                            if (isRuleRevokedSince(rule.id, revocationGen)) return
+                            refreshSilentTrack(appContext, rule, existingTrack, nowMillis)
+                        }
                         val poolInfo = if (rawMatch != null) {
                             val ageSec = rawMatch.gpsAgeSeconds(nowMillis) ?: -1L
                             val spdTag = rawMatch.speedKmh?.let { "${it.roundToInt()}kmh" } ?: "-"
