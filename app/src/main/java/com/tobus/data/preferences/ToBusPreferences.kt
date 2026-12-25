@@ -157,7 +157,7 @@ class ToBusPreferences private constructor(context: Context) {
             _stopArrivalAlertRules.value = updated
             removeActiveLiveTrackStateLocked(ruleId)
             clearOneShotEmptySinceLocked(ruleId)
-            setVehicleLostByAlert(ruleId, null)
+            forgetVehicleLostByAlert(ruleId)
             return updated
         }
     }
@@ -165,12 +165,20 @@ class ToBusPreferences private constructor(context: Context) {
     /**
      * The vehicle an alert was following when its signal went missing, to take it back when it returns. On disk because the
      * tracking service stops with the signal and the process may end; outside the backup because it is worth minutes.
+     * Valid until the given time only: later the same vehicle is on another run, or on another day of a repeated alert.
      */
-    fun vehicleLostByAlert(ruleId: String): String? = deviceLocalPrefs.getString(KEY_LOST_VEHICLE_PREFIX + ruleId, null)
+    fun vehicleLostByAlert(ruleId: String, nowMillis: Long): String? {
+        val saved = deviceLocalPrefs.getString(KEY_LOST_VEHICLE_PREFIX + ruleId, null) ?: return null
+        val validUntilMillis = saved.substringBefore('|').toLongOrNull() ?: return null
+        return saved.substringAfter('|', "").takeIf { it.isNotBlank() && nowMillis < validUntilMillis }
+    }
 
-    fun setVehicleLostByAlert(ruleId: String, vehicleId: String?) {
-        // A null value removes the key
-        deviceLocalPrefs.edit().putString(KEY_LOST_VEHICLE_PREFIX + ruleId, vehicleId).apply()
+    fun rememberVehicleLostByAlert(ruleId: String, vehicleId: String, validUntilMillis: Long) {
+        deviceLocalPrefs.edit().putString(KEY_LOST_VEHICLE_PREFIX + ruleId, "$validUntilMillis|$vehicleId").apply()
+    }
+
+    fun forgetVehicleLostByAlert(ruleId: String) {
+        deviceLocalPrefs.edit().remove(KEY_LOST_VEHICLE_PREFIX + ruleId).apply()
     }
 
     fun getOneShotEmptySinceMillis(ruleId: String): Long? {

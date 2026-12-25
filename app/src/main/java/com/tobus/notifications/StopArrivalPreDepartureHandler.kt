@@ -72,7 +72,7 @@ internal suspend fun StopArrivalAlertEngine.tryAcquireNewAlertTrack(
 
     // The vehicle followed until its signal went missing comes first, and however close it is: the user already had the
     // notice they asked for. The minimum would refuse it and wait for the next one, with this one arriving unannounced
-    val lostVehicleId = prefs.vehicleLostByAlert(rule.id)
+    val lostVehicleId = prefs.vehicleLostByAlert(rule.id, nowMillis)
     val match = lostVehicleId
         ?.let { id -> search(liveVehicles.filter { it.vehicleId.equals(id, ignoreCase = true) }, minEtaSec = 0L) }
         ?.takeIf { it is LiveBusMatchResult.Approaching }
@@ -104,7 +104,7 @@ internal suspend fun StopArrivalAlertEngine.tryAcquireNewAlertTrack(
         if (rule.isOneShot) {
             prefs.clearOneShotEmptySince(rule.id)
         }
-        if (lostVehicleId != null) prefs.setVehicleLostByAlert(rule.id, null)
+        prefs.forgetVehicleLostByAlert(rule.id)
         val initMeters = approach.remainingMeters
             .coerceAtLeast(ArrivalScheduleCalculator.MIN_REFERENCE_DISTANCE_METERS)
         val initProgress = ArrivalScheduleCalculator.computeMonotonicProgressPermille(

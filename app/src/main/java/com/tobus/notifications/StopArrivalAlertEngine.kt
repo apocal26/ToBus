@@ -48,6 +48,7 @@ object StopArrivalAlertEngine {
 
     private const val TAG = "ArrivalAlertEngine"
     private const val MISSING_GPS_GRACE_MS = 110_000L
+    private const val LOST_VEHICLE_MARGIN_MS = 10 * 60_000L
     private const val NEAR_STOP_MISSING_GPS_GRACE_MS = 35_000L
     private const val NEAR_STOP_MISSING_THRESHOLD_METERS = 380.0
     private const val NETWORK_TIMEOUT_MS = 10_000L
@@ -827,7 +828,14 @@ object StopArrivalAlertEngine {
                                 reason = "gps_lost(${existingTrack.lastRemainingMeters.toInt()}m,miss=${missingForMs / 1000}s)",
                                 markWindowCompleted = !canSearchAgain,
                             )
-                            if (canSearchAgain) prefs.setVehicleLostByAlert(rule.id, existingTrack.lockedVehicleId)
+                            if (canSearchAgain) {
+                                prefs.rememberVehicleLostByAlert(
+                                    ruleId = rule.id,
+                                    vehicleId = existingTrack.lockedVehicleId,
+                                    // When it was due, plus the delay it may have picked up
+                                    validUntilMillis = nowMillis + existingTrack.lastEtaSeconds * 1_000L + LOST_VEHICLE_MARGIN_MS,
+                                )
+                            }
                         }
                     } else {
                         // Still in the feed with a newer position but not matched (terminus, detour): do not guess
