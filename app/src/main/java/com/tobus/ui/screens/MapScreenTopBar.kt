@@ -493,7 +493,7 @@ Column(
                                 isSelectedNonLiveLine && uiState.lineVehicles.isEmpty() ->
                                     LineStatusText(tr("Orari", "Schedule"), tr("Orari", "Times"))
                                 // Feeds unreachable: "No trams" would be a claim we cannot make
-                                uiState.errorMessage != null && activeReliableCount == 0 ->
+                                uiState.isVehicleDataMissing && activeReliableCount == 0 ->
                                     LineStatusText(tr("Dati assenti", "No data"), tr("No dati", "No data"))
                                 uiState.lineVehicles.isEmpty() ->
                                     if (isSelectedTramLine) {

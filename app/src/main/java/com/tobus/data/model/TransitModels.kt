@@ -69,6 +69,15 @@ data class DataSourceStatus(
     val detail: String,
 )
 
+/**
+ * True when GTT and BusOne were both asked and neither answered. Zero vehicles then means "nobody told us", not "no
+ * trams": MaTO alone, connected but silent, is no proof. An empty feed that does answer (every night) is a real zero.
+ */
+fun List<DataSourceStatus>.officialFeedsUnreachable(): Boolean {
+    val official = filter { it.id == "gtt_official" || it.id == "busone_proxy" }
+    return official.isNotEmpty() && official.none { it.isOnline }
+}
+
 @Immutable
 data class BusVehicle(
     val entityId: String,

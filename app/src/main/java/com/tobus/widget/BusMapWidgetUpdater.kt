@@ -28,6 +28,7 @@ import com.tobus.data.model.lineDisplayName
 import com.tobus.data.model.shortTurinPlaceName
 import com.tobus.data.model.tr
 import com.tobus.data.model.turinClockFormat
+import com.tobus.data.model.officialFeedsUnreachable
 import com.tobus.data.network.DiagCategory
 import com.tobus.data.network.DiagSeverity
 import com.tobus.data.network.GtfsRtProtobufParser
@@ -821,9 +822,14 @@ internal object BusMapWidgetUpdater {
             !isNonLiveLine &&
             isMapOutdated(effectiveTimestampMillis ?: 0L, nowMillis)
         val isOffline = lineCode.isNotEmpty() && failed && snapshot == null && !usedDiskCacheFallback
+        val isDataMissing = !isNonLiveLine && vehicles.isEmpty() && !usedDiskCacheFallback &&
+            snapshot?.sourceStatuses?.officialFeedsUnreachable() == true
+        // No clock either: it would vouch for a reading that did not happen
+        if (isDataMissing) effectiveTimestampMillis = null
         val baseStatusLabel = when {
             lineCode.isEmpty() -> if (numberOnly) "—" else tr("Scegli linea", "Choose line")
             isOffline -> tr("Offline", "Offline")
+            isDataMissing -> if (numberOnly) tr("N/D", "N/A") else tr("Dati assenti", "No data")
             isOutdated -> outdatedLabel(numberOnly)
             else -> WidgetMapCameraAndScale.vehicleStatusLabel(
                 activeCount = activeVehiclesCount,
@@ -840,7 +846,7 @@ internal object BusMapWidgetUpdater {
         }
         views.setTextViewText(R.id.widget_status_text, statusLabel)
         // Always set: the launcher reuses the views, so a hidden dot would never come back by itself
-        views.setViewVisibility(R.id.widget_live_dot, liveDotVisibility(isOffline, isOutdated))
+        views.setViewVisibility(R.id.widget_live_dot, liveDotVisibility(isOffline || isDataMissing, isOutdated))
 
         val timeFormat = turinClockFormat()
         val formattedClock = if (effectiveTimestampMillis != null) {
