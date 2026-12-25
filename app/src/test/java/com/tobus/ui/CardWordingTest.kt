@@ -37,7 +37,7 @@ class CardWordingTest {
 
     /** TalkBack read "Save stop to favorites" on a stop already saved, where the tap removes it. */
     @Test
-    fun `the star says what the tap will do`() {
+    fun `the buttons of a stop say what the tap will do`() {
         AppLocale.setTestLocaleOverride(true)
         var favorite by mutableStateOf(false)
         composeRule.setContent {
@@ -54,6 +54,8 @@ class CardWordingTest {
             }
         }
         composeRule.onNodeWithContentDescription("Salva fermata nei preferiti").assertExists()
+        // It said "Refresh vehicle positions", like the button of the map: this one reads the arrivals again
+        composeRule.onNodeWithContentDescription("Aggiorna arrivi").assertExists()
 
         favorite = true
         composeRule.onNodeWithContentDescription("Rimuovi fermata dai preferiti").assertExists()

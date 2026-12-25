@@ -1032,7 +1032,7 @@ private fun StopArrivalsCardHeader(
                     )
                     StopHeaderGhostActionButton(
                         icon = Icons.Rounded.Refresh,
-                        contentDescription = stringResource(R.string.cd_refresh_map),
+                        contentDescription = tr("Aggiorna arrivi", "Refresh arrivals"),
                         tint = if (isLoading) {
                             if (isExpressiveHeader) headerColorScheme.primary else badgeAccent
                         } else {
