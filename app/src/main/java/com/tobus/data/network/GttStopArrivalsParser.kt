@@ -133,11 +133,17 @@ internal object GttStopArrivalsParser {
         val prefEp = preferredMatoEndpointIdx.get().coerceIn(0, endpoints.lastIndex)
         val orderedEndpointIndices = listOf(prefEp) + endpoints.indices.filter { it != prefEp }
         var anyValidGraphQlResponse = false
+        val failures = LinkedHashMap<String, String>()
         var anyConnectionError = false
 
         for (epIdx in orderedEndpointIndices) {
             val endpoint = endpoints[epIdx]
-            if (!MatoEndpointHealth.isAvailable(endpoint, nowMillis)) continue
+            // The host's first label tells them apart: plan.*, mato.*
+            val host = endpoint.substringAfter("://").substringBefore('.')
+            if (!MatoEndpointHealth.isAvailable(endpoint, nowMillis)) {
+                failures.putIfAbsent(host, "in pausa")
+                continue
+            }
             var endpointFailed = false
             for ((prefixIdx, gtfsStopId) in candidatePairs) {
                 if (endpointFailed) break
@@ -252,6 +258,7 @@ internal object GttStopArrivalsParser {
                         httpClient.newCall(request).awaitResponse().use { resp ->
                             if (!resp.isSuccessful) {
                                 MatoEndpointHealth.recordHttpFailure(endpoint, resp.code, nowMillis)
+                                failures[host] = "HTTP ${resp.code}"
                                 if (resp.code == 403 || resp.code == 404 || resp.code == 405 || resp.code >= 500) {
                                     endpointFailed = true
                                 }
@@ -274,6 +281,8 @@ internal object GttStopArrivalsParser {
                                 preferredMatoEndpointIdx.set(epIdx)
                                 preferredMatoPrefixIdx.set(prefixIdx)
                                 preferredMatoQueryIdx.set(qIdx)
+                                MatoEndpointHealth.lastArrivals =
+                                    MatoEndpointHealth.ArrivalsOutcome(nowMillis, parsed.size, failures, answered = true)
                                 return parsed
                             }
                         }
@@ -282,6 +291,7 @@ internal object GttStopArrivalsParser {
                     } catch (e: Exception) {
                         endpointFailed = true
                         if (e is IOException) anyConnectionError = true
+                        failures[host] = e.javaClass.simpleName
                         Log.d(TAG, "MATO stop arrivals skip ($endpoint, $gtfsStopId): ${e.message}")
                     }
                 }
@@ -292,6 +302,8 @@ internal object GttStopArrivalsParser {
             val cooldownMs = if (anyConnectionError) MATO_STOP_UNREACHABLE_COOLDOWN_MS else MATO_STOP_DOWN_COOLDOWN_MS
             matoStopDownUntilMillis.set(nowMillis + cooldownMs)
         }
+        MatoEndpointHealth.lastArrivals =
+            MatoEndpointHealth.ArrivalsOutcome(nowMillis, arrivals = 0, failures, answered = anyValidGraphQlResponse)
         return emptyList()
     }
 

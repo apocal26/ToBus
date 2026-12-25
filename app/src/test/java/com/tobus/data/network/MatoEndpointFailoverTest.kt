@@ -77,6 +77,21 @@ class MatoEndpointFailoverTest {
     }
 
     @Test
+    fun theDebugMenuTellsWhyTheStopBoardFailed() = runBlocking {
+        val live = client { host -> if (host.startsWith("plan.")) 200 to STOP_40 else 403 to "Forbidden" }
+        arrivals(live, capturedAtMillis)
+        assertEquals("2 arrivi · 5 s fa", MatoEndpointHealth.lastArrivals?.describe(capturedAtMillis + 5_000L))
+
+        val failedAt = capturedAtMillis + 60_000L
+        arrivals(client { host -> if (host.startsWith("plan.")) 503 to "" else 403 to "Forbidden" }, failedAt)
+        assertEquals(false, MatoEndpointHealth.lastArrivals?.answered)
+        assertEquals("Guasto · 0 s fa (plan HTTP 503, mato HTTP 403)", MatoEndpointHealth.lastArrivals?.describe(failedAt))
+
+        // A success ends the pause of the boards, which the other tests share
+        assertTrue(arrivals(live, capturedAtMillis + 11L * 60_000L).isNotEmpty())
+    }
+
+    @Test
     fun lineCatalogIsLoadedFromTheLiveEndpoint() = runBlocking {
         val client = client { host -> if (host.startsWith("plan.")) 200 to CATALOG else 403 to "Forbidden" }
         val catalog = GttMatoGraphQlClient({ client }, "ToBusTest/1.0", GttRealtimeHttpFeeds.MATO_GRAPHQL_ENDPOINTS)
