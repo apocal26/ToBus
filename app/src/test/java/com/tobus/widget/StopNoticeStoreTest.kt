@@ -2,9 +2,13 @@ package com.tobus.widget
 
 import android.app.Notification
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.tobus.data.model.ActiveLiveTrackState
 import com.tobus.data.model.AppLocale
+import com.tobus.data.model.FavoriteStop
 import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.ServiceAlertOrganizer
 import com.tobus.data.model.StopArrivalAlertRule
@@ -12,10 +16,14 @@ import com.tobus.data.network.GtfsRtProtobufParser
 import com.tobus.notifications.StopArrivalLiveNotifier
 import com.tobus.notifications.StopNoticeKind
 import com.tobus.notifications.StopNoticeStore
+import com.tobus.ui.screens.StopsLiveWidgetPreviewCard
+import com.tobus.ui.theme.ToBusTheme
+import com.tobus.ui.viewmodel.ToBusUiState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +33,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class StopNoticeStoreTest {
+    @get:Rule
+    val compose = createComposeRule()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val now = 1_798_204_100_000L // 25/12/2026 14:08 in Turin
     private val raw = GtfsRtProtobufParser.parseServiceAlerts(
@@ -124,5 +135,18 @@ class StopNoticeStoreTest {
         val usual = text("1949")
         assertEquals("⚠\uFE0E Fermata spostata · $usual", text("1276"))
         assertEquals("14:13", usual.substringBefore(" · "))
+    }
+
+    @Test
+    fun thePreviewInTheStudioSaysWhatTheWidgetSays() {
+        // Without its end date: the preview reads the real clock
+        val moved = raw.first { it.isAboutStop("1276") }.copy(activePeriods = emptyList())
+        StopNoticeStore.save(context, listOf("1276"), listOf(moved), emptyList(), System.currentTimeMillis())
+        val stop = FavoriteStop(stopId = "320", stopCode = "1276", name = "Vercelli", lineCode = "46", lat = 45.1, lon = 7.7, directionId = 1)
+        compose.setContent {
+            ToBusTheme { StopsLiveWidgetPreviewCard(ToBusUiState(favoriteStops = listOf(stop)), timeLabel = "17:01", onRefreshPreview = {}) }
+        }
+        compose.onNodeWithText("#1276 · ⚠\uFE0E spostata · 17:01").assertIsDisplayed()
+        compose.onNodeWithText("Fermata spostata secondo GTT. Tocca per sapere dove.").assertIsDisplayed()
     }
 }

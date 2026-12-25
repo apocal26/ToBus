@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -64,7 +65,10 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.expressiveBellColors
 import com.tobus.ui.theme.visualStyle
 import com.tobus.ui.viewmodel.ToBusUiState
+import com.tobus.notifications.StopNoticeStore
 import com.tobus.widget.FavoriteAlertsWidgetProvider
+import com.tobus.widget.stopWidgetEmptyMessage
+import com.tobus.widget.stopWidgetSubtitle
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -351,6 +355,9 @@ internal fun MapLiveWidgetPreviewCard(
     }
 }
 
+/** widget_glass_accent_gold_ink of the dark widget: the glass preview is always dark. */
+private val WidgetNoticeAmber = Color(0xFFFCD34D)
+
 @Composable
 internal fun StopsLiveWidgetPreviewCard(
     uiState: ToBusUiState,
@@ -379,6 +386,12 @@ internal fun StopsLiveWidgetPreviewCard(
         }
     }
 
+    // The same saved notice the real widget reads, brought up to date by refreshStopWidgetPreview
+    val context = LocalContext.current
+    val stopNotice = remember(activeFav, uiState.stopWidgetPreviewByStopId, uiState.isLoadingStopWidgetPreview) {
+        activeFav?.let { StopNoticeStore.saved(context, it.displayCode, System.currentTimeMillis()) }
+    }
+
     val isExpressive = ToBusThemeTokens.isExpressive
     val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val colorScheme = MaterialTheme.colorScheme
@@ -392,6 +405,7 @@ internal fun StopsLiveWidgetPreviewCard(
     val rootBg = if (isExpressive) colorScheme.surfaceContainerLow else Color(0xF011131B)
     val titleColor = if (isExpressive) colorScheme.onSurface else WidgetTextPrimary
     val subtitleColor = if (isExpressive) colorScheme.onSurfaceVariant else WidgetTextSubtitle
+    val noticeColor = if (isExpressive) colorScheme.primary else WidgetNoticeAmber
     val rowBg = when {
         isExpressive && !isDarkSurface -> colorScheme.surfaceContainerLowest
         isExpressive -> colorScheme.surfaceContainerHigh
@@ -445,12 +459,12 @@ internal fun StopsLiveWidgetPreviewCard(
                 }
                 Text(
                     text = if (activeFav != null) {
-                        "#${activeFav.stopCode} · $lineCountPart · $timeLabel"
+                        stopWidgetSubtitle(activeFav.stopCode, lineCountPart, timeLabel, stopNotice, isNarrow = false)
                     } else {
                         tr("Nessuna fermata preferita", "No favorite stops")
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = subtitleColor,
+                    color = if (stopNotice != null) noticeColor else subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -593,10 +607,14 @@ internal fun StopsLiveWidgetPreviewCard(
             ) {
                 val placeName = shortTurinPlaceName(activeFav.name)
                 Text(
-                    text = tr(
-                        "Nessun passaggio imminente rilevato per $placeName.",
-                        "No upcoming arrivals found for $placeName.",
-                    ),
+                    text = if (stopNotice != null) {
+                        stopWidgetEmptyMessage(placeName, emptyList(), savedBoardTime = null, nothingRead = false, notice = stopNotice)
+                    } else {
+                        tr(
+                            "Nessun passaggio imminente rilevato per $placeName.",
+                            "No upcoming arrivals found for $placeName.",
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = subtitleColor,
                 )
