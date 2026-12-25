@@ -14,7 +14,6 @@
     <string name="cd_user_location">Mostra la mia posizione GPS</string>
     <string name="cd_gtt_alerts">Avvisi GTT</string>
     <string name="cd_select_line">Cambia linea GTT</string>
-    <string name="cd_favorite_stop">Salva fermata nei preferiti</string>
     <string name="cd_open_stop_in_maps">Apri questa fermata su Google Maps</string>
     <string name="cd_close">Chiudi</string>
     <string name="cd_scroll_more_lines">Scorri per vedere altre linee</string>
