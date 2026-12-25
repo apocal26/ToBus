@@ -56,7 +56,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -147,12 +150,13 @@ internal fun StopArrivalAlertEditorSheet(
     val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
-    var selectedLine by remember(initialRule) {
+    // What the user has entered outlives the activity: turning the phone or switching to the dark theme recreates it
+    var selectedLine by rememberSaveable(initialRule) {
         val initCode = initialRule?.lineCode.orEmpty()
         mutableStateOf(if (GtfsRtProtobufParser.isNonLiveTrackedLine(initCode)) "" else initCode)
     }
-    var selectedDirectionId by remember(initialRule) { mutableIntStateOf(initialRule?.directionId ?: 0) }
-    var selectedStop by remember(initialRule) {
+    var selectedDirectionId by rememberSaveable(initialRule) { mutableIntStateOf(initialRule?.directionId ?: 0) }
+    var selectedStop by rememberSaveable(initialRule, stateSaver = TransitStopSaver) {
         mutableStateOf(
             initialRule?.takeUnless { GtfsRtProtobufParser.isNonLiveTrackedLine(it.lineCode) }?.let {
                 TransitStop(
@@ -166,20 +170,20 @@ internal fun StopArrivalAlertEditorSheet(
             },
         )
     }
-    var selectedTerminus by remember(initialRule) { mutableStateOf(initialRule?.terminusName) }
+    var selectedTerminus by rememberSaveable(initialRule, stateSaver = TerminusSaver) { mutableStateOf(initialRule?.terminusName) }
 
-    var lineSearchQuery by remember { mutableStateOf("") }
-    var isLineListExpanded by remember(initialRule) { mutableStateOf(initialRule == null) }
-    var stopSearchQuery by remember { mutableStateOf("") }
+    var lineSearchQuery by rememberSaveable { mutableStateOf("") }
+    var isLineListExpanded by rememberSaveable(initialRule) { mutableStateOf(initialRule == null) }
+    var stopSearchQuery by rememberSaveable { mutableStateOf("") }
     var loadedPatterns by remember { mutableStateOf<List<RoutePattern>>(emptyList()) }
     var isLoadingPatterns by remember { mutableStateOf(false) }
     var patternsLoadError by remember(selectedLine) { mutableStateOf(false) }
     var patternsReloadNonce by remember(selectedLine) { mutableIntStateOf(0) }
 
-    var selectedDays by remember(initialRule) {
+    var selectedDays by rememberSaveable(initialRule, stateSaver = DaysSaver) {
         mutableStateOf(initialRule?.daysOfWeek?.ifEmpty { setOf(1, 2, 3, 4, 5) } ?: setOf(1, 2, 3, 4, 5))
     }
-    var defaultWindow by remember(initialRule) {
+    var defaultWindow by rememberSaveable(initialRule, stateSaver = TimeWindowSaver) {
         mutableStateOf(
             initialRule?.defaultWindow ?: TimeWindow(
                 startMinuteOfDay = 12 * 60 + 45,
@@ -187,16 +191,16 @@ internal fun StopArrivalAlertEditorSheet(
             ),
         )
     }
-    var usePerDayWindows by remember(initialRule) { mutableStateOf(initialRule?.usePerDayWindows ?: false) }
-    val perDayWindows = remember(initialRule) {
+    var usePerDayWindows by rememberSaveable(initialRule) { mutableStateOf(initialRule?.usePerDayWindows ?: false) }
+    val perDayWindows = rememberSaveable(initialRule, saver = DayWindowsSaver) {
         mutableStateMapOf<Int, TimeWindow>().apply {
             initialRule?.perDayWindows?.forEach { (d, w) -> put(d, w) }
         }
     }
-    var leadMinutes by remember(initialRule) {
+    var leadMinutes by rememberSaveable(initialRule) {
         mutableIntStateOf(initialRule?.leadMinutes ?: StopArrivalAlertRule.DEFAULT_LEAD_MINUTES)
     }
-    var notifyAllBusesInWindow by remember(initialRule) {
+    var notifyAllBusesInWindow by rememberSaveable(initialRule) {
         mutableStateOf(initialRule?.notifyAllBusesInWindow ?: false)
     }
 
@@ -1129,3 +1133,48 @@ internal fun TransitStop.matchesStopFilter(query: String): Boolean {
         foldForSearch(name).contains(typed) ||
         stopCode.ifBlank { stopId }.contains(typed, ignoreCase = true)
 }
+
+/**
+ * "Nothing chosen" is saved as an empty value, never as null: null reads back as "nothing was saved" and the initial alert
+ * would return, putting the stop of the old line on the new one.
+ */
+private val TransitStopSaver = Saver<TransitStop?, ArrayList<Any>>(
+    save = { stop ->
+        ArrayList(stop?.run { listOf<Any>(stopId, stopCode, name, lat, lon, directionId, sequence) }.orEmpty())
+    },
+    restore = { v ->
+        if (v.isEmpty()) {
+            null
+        } else {
+            TransitStop(
+                stopId = v[0] as String,
+                stopCode = v[1] as String,
+                name = v[2] as String,
+                lat = v[3] as Double,
+                lon = v[4] as Double,
+                directionId = v[5] as Int,
+                sequence = v[6] as Int,
+            )
+        }
+    },
+)
+
+private val TerminusSaver = Saver<String?, String>(save = { it.orEmpty() }, restore = { it.ifEmpty { null } })
+
+private val DaysSaver = Saver<Set<Int>, IntArray>(save = { it.toIntArray() }, restore = { it.toSet() })
+
+private val TimeWindowSaver = Saver<TimeWindow, IntArray>(
+    save = { intArrayOf(it.startMinuteOfDay, it.endMinuteOfDay) },
+    restore = { TimeWindow(it[0], it[1]) },
+)
+
+private val DayWindowsSaver = Saver<SnapshotStateMap<Int, TimeWindow>, IntArray>(
+    save = { windows ->
+        windows.flatMap { (day, w) -> listOf(day, w.startMinuteOfDay, w.endMinuteOfDay) }.toIntArray()
+    },
+    restore = { saved ->
+        mutableStateMapOf<Int, TimeWindow>().apply {
+            for (i in saved.indices step 3) put(saved[i], TimeWindow(saved[i + 1], saved[i + 2]))
+        }
+    },
+)

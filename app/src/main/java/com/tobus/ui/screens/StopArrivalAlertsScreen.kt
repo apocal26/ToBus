@@ -48,6 +48,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,9 +135,16 @@ fun StopArrivalAlertsScreen(
     val primaryAccent = ToBusThemeTokens.primaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
-    var editingRule by remember { mutableStateOf<StopArrivalAlertRule?>(null) }
-    var lastEditedRule by remember { mutableStateOf<StopArrivalAlertRule?>(null) }
-    var isCreatingNew by remember { mutableStateOf(false) }
+    // Saved by id: with the phone turned the editor stays open on the same alert
+    val ruleSaver = remember(rules) {
+        Saver<StopArrivalAlertRule?, String>(
+            save = { it?.id },
+            restore = { id -> rules.firstOrNull { it.id == id } },
+        )
+    }
+    var editingRule by rememberSaveable(stateSaver = ruleSaver) { mutableStateOf<StopArrivalAlertRule?>(null) }
+    var lastEditedRule by rememberSaveable(stateSaver = ruleSaver) { mutableStateOf<StopArrivalAlertRule?>(null) }
+    var isCreatingNew by rememberSaveable { mutableStateOf(false) }
     var pendingDeleteRule by remember { mutableStateOf<StopArrivalAlertRule?>(null) }
     var canPostPromoted by remember {
         mutableStateOf(StopArrivalLiveNotifier.canPostPromotedLiveUpdates(context))
