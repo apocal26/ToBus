@@ -438,6 +438,7 @@ fun GlassModalDialog(
             }
             onDispose {}
         }
+        val isBlurred = rememberWindowGlass(dialogWindow) { scrimAlpha.value }
 
         val borderBrush = remember(accentTint) {
             glassRim(
@@ -504,7 +505,7 @@ fun GlassModalDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind {
-                        val maxAlpha = if (isExpressive) expressiveScrimMaxAlpha else 0.84f
+                        val maxAlpha = if (isExpressive) expressiveScrimMaxAlpha else if (isBlurred) 0.50f else 0.84f
                         val baseScrim = if (isExpressive) expressiveScrimColor else Color(0xFF04060B)
                         drawRect(baseScrim.copy(alpha = (maxAlpha * scrimAlpha.value).coerceIn(0f, 1f)))
                     }
@@ -583,13 +584,14 @@ fun GlassModalDialog(
                         Box(
                             modifier = containerModifier
                                 .graphicsLayer {
-                                    shadowElevation = modalShadowPx
+                                    // Through a clear pane its own shadow would show as a dark frame
+                                    shadowElevation = if (isBlurred) 0f else modalShadowPx
                                     shape = dialogShape
                                     clip = false
                                 }
                                 .clip(dialogShape)
-                                .background(ModalGlassSurfaceBrush, dialogShape)
-                                .background(LiquidGlassBrushes.BandTopCatchlightBrush, dialogShape)
+                                .background(if (isBlurred) BlurredWindowBrush else ModalGlassSurfaceBrush, dialogShape)
+                                .glassBevel(28.dp)
                                 .then(
                                     if (accentWashBrush != null) {
                                         Modifier.background(accentWashBrush, dialogShape)
