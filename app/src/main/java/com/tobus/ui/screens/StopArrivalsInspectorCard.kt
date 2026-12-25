@@ -512,23 +512,31 @@ internal fun SelectedStopArrivalsCard(
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(
-                                text = if (areFeedsUnreachable) {
-                                    // Real case: offline without the GTT timetable downloaded yet, the card said
-                                    // "no upcoming arrivals" with a run due in 3 minutes.
-                                    tr(
-                                        "Dati in tempo reale non raggiungibili: potrebbero esserci passaggi non mostrati.",
-                                        "Live data unavailable: some departures may not be shown.",
-                                    )
-                                } else {
-                                    tr(
-                                        "Nessun passaggio imminente rilevato per questa fermata.",
-                                        "No upcoming arrivals found for this stop.",
-                                    )
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSubtitle,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                // Not at metro stations, nor where it would push the timetables off a short card
+                                if (!isMetroStop && bodyMaxHeight >= 200.dp) EmptyStopShelter(isLit = !areFeedsUnreachable)
+                                Text(
+                                    text = if (areFeedsUnreachable) {
+                                        // Real case: offline without the GTT timetable downloaded yet, the card said
+                                        // "no upcoming arrivals" with a run due in 3 minutes.
+                                        tr(
+                                            "Dati in tempo reale non raggiungibili: potrebbero esserci passaggi non mostrati.",
+                                            "Live data unavailable: some departures may not be shown.",
+                                        )
+                                    } else {
+                                        tr(
+                                            "Nessun passaggio imminente rilevato per questa fermata.",
+                                            "No upcoming arrivals found for this stop.",
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSubtitle,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                             val fallbackLine = when {
                                 isMetroStop -> GtfsRtProtobufParser.LINE_CODE_METRO
                                 isStopOnTrackedLine -> selectedLine.trim().uppercase()
