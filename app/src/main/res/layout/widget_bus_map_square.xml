@@ -52,14 +52,14 @@
                     android:background="@drawable/widget_badge_amber"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
-                    android:minWidth="24dp"
+                    android:minWidth="28dp"
                     android:paddingStart="6dp"
                     android:paddingTop="1.5dp"
                     android:paddingEnd="6dp"
                     android:paddingBottom="1.5dp"
                     android:text="4"
                     android:textColor="#FF0D0D12"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <ImageView
@@ -80,7 +80,7 @@
                     android:maxLines="1"
                     android:text="—"
                     android:textColor="@color/widget_glass_on_surface"
-                    android:textSize="11sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </FrameLayout>
@@ -113,7 +113,7 @@
         android:paddingBottom="2.5dp"
         android:text="--:--"
         android:textColor="@color/widget_glass_on_surface_variant"
-        android:textSize="9.5sp" />
+        android:textSize="11.5sp" />
 
     <!-- Map credit required by the map sources: as small as it can be while still legible.
          Sized in dp so it never grows with the system font; the start margin keeps it off the time pill,

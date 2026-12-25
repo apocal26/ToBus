@@ -238,8 +238,9 @@ internal object BusMapWidgetUpdater {
         shownDataMillis > 0L && nowMillis - shownDataMillis > OUTDATED_AFTER_MS
 
     /** The green dot means "live": not next to "Offline", as after a restart without network, nor next to old data. */
-    internal fun liveDotVisibility(isOffline: Boolean, isOutdated: Boolean): Int =
-        if (isOffline || isOutdated) View.GONE else View.VISIBLE
+    /** Green only with a vehicle in service: it was lit beside "2 fuori linea", "Nessun tram" and the metro's "Orari stimati". */
+    internal fun liveDotVisibility(isOffline: Boolean, isOutdated: Boolean, activeCount: Int): Int =
+        if (isOffline || isOutdated || activeCount == 0) View.GONE else View.VISIBLE
 
     private fun outdatedLabel(numberOnly: Boolean): String =
         if (numberOnly) tr("N/D", "N/A") else tr("Non aggiornato", "Not updated")
@@ -840,6 +841,7 @@ internal object BusMapWidgetUpdater {
                 isTram = isTramLine,
                 isNonLiveLine = isNonLiveLine,
                 numberOnly = numberOnly,
+                hasRoomForShortWords = targetDpW >= WidgetMapCameraAndScale.MIN_WIDTH_FOR_SHORT_WORDS_DP,
             )
         }
         val statusLabel = if (!compactVisual && filteredTerminusShort != null && lineCode.isNotEmpty() && !isOffline) {
@@ -849,7 +851,7 @@ internal object BusMapWidgetUpdater {
         }
         views.setTextViewText(R.id.widget_status_text, statusLabel)
         // Always set: the launcher reuses the views, so a hidden dot would never come back by itself
-        views.setViewVisibility(R.id.widget_live_dot, liveDotVisibility(isOffline || isDataMissing, isOutdated))
+        views.setViewVisibility(R.id.widget_live_dot, liveDotVisibility(isOffline || isDataMissing, isOutdated, activeVehiclesCount))
 
         val timeFormat = turinClockFormat()
         val formattedClock = if (effectiveTimestampMillis != null) {
