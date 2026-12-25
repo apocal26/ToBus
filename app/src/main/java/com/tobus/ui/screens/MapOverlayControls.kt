@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -49,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -127,6 +127,9 @@ import com.tobus.ui.theme.ToBusThemeTokens
 import com.tobus.ui.theme.expressiveBellColors
 import com.tobus.ui.theme.visualStyle
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import kotlin.math.abs
 
 /**
  * Floating Liquid Glass controls overlaid on [MapScreen]:
@@ -1205,6 +1208,32 @@ internal fun UserLocationGlassButton(
     }
 }
 
+/** Steps of the whole refresh ring: about half a dp each, too small to be seen one by one. */
+private const val REFRESH_RING_STEPS = 270f
+
+/**
+ * Fills the gaps between two values of the countdown to the next refresh, which come once a second. This runs all the
+ * time the map is open: an animation would redraw at every frame (60-120 a second) an end that moves by a few pixels.
+ */
+@Composable
+internal fun rememberRefreshRingProgress(target: Float, isSmooth: Boolean): State<Float> {
+    val shown = remember { mutableFloatStateOf(target) }
+    LaunchedEffect(target, isSmooth) {
+        val from = shown.floatValue
+        val steps = (abs(target - from) * REFRESH_RING_STEPS).roundToInt()
+        // A big step back is a new countdown
+        if (isSmooth && steps > 1 && target >= from - 0.12f) {
+            for (step in 1 until steps) {
+                delay(960L / steps)
+                shown.floatValue = from + (target - from) * step / steps
+            }
+            delay(960L / steps)
+        }
+        shown.floatValue = target
+    }
+    return shown
+}
+
 @Composable
 internal fun RefreshProgressGlassButton(
     pollProgressFlow: StateFlow<Float>,
@@ -1225,18 +1254,7 @@ internal fun RefreshProgressGlassButton(
         isLightBasemap -> OverlayPillLightMapFill
         else -> OverlayPillFill
     }
-    val smoothProgress = remember { Animatable(clampedProgress) }
-
-    LaunchedEffect(clampedProgress, isForegroundActive, isReducedMotion) {
-        if (!isForegroundActive || isReducedMotion || clampedProgress < smoothProgress.value - 0.12f) {
-            smoothProgress.snapTo(clampedProgress)
-        } else {
-            smoothProgress.animateTo(
-                targetValue = clampedProgress,
-                animationSpec = tween(durationMillis = 960, easing = LinearEasing),
-            )
-        }
-    }
+    val smoothProgress = rememberRefreshRingProgress(clampedProgress, isSmooth = isForegroundActive && !isReducedMotion)
 
     if (isExpressive) {
         val pressed by interaction.collectIsPressedAsState()
