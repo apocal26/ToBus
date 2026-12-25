@@ -35,6 +35,10 @@ Questo documento elenca tutte le fonti dati, API, stream e servizi di mappe cont
 
 **Copia BusOne degli orari con calendario provvisorio: rifiutata.** A volte il mirror aggiunge date di servizio proprie (`feed_version` con `busone-provisional`). Il 25/12/2026 le corse di Natale diventavano 14.318 invece di 3.285, e raddoppiavano quasi tutti i giorni fino all'1/1. MaTO coincide con il file GTT su tutte le corse (fermate 1949 e 40; 25, 26 e 28/12): il calendario giusto è quello GTT. `GttStaticRouteStore` scarta queste copie, anche se già salvate; le copie senza quella dicitura restano valide come ripiego.
 
+**Tracciati: MaTO e file GTT coincidono.** Confronto del 25/12/2026 su 12 linee (metro, tram, bus, barrate, extraurbane): 116 percorsi, stesse corse; in città lo scarto massimo è 2 m, sulle extraurbane 1510 e 3971 arriva a 22 m. L'app disegna quelli del file GTT; riportare MaTO fra le fonti dei percorsi non correggerebbe nulla, accelererebbe solo il primo avvio, prima che il file orari sia scaricato.
+
+**Metro il 26 e 27/12/2026: due orari insieme.** GTT dichiara attivi sia 717981U (175 corse per direzione) sia 718051U (208). Il secondo fa parte del calendario di gennaio, che GTT esclude il 28, 30 e 31 dicembre ma non in quei due giorni: probabile dimenticanza. MaTO ripete lo stesso errore. L'app toglie i passaggi allo stesso minuto e non sceglie fra i due.
+
 **Fonti valutate il 25/12/2026 e scartate.** Nessuna può fare da seconda riserva per gli orari GTT:
 - Mobility Database (`files.mobilitydatabase.org/mdb-2687/latest.zip`), copia del file GTT: ferma al 23/10/2026. A Natale darebbe 6.741 corse invece di 3.285, dal 1° gennaio quasi nessuna.
 - GTFS autobus della Regione Piemonte (CC BY 4.0): la sua descrizione esclude il servizio urbano di Torino.
