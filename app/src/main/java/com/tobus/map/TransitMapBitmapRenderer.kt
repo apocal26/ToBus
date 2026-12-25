@@ -94,11 +94,12 @@ object TransitMapBitmapRenderer {
             directionFilter = effectiveDirection,
         )
 
+        val placedFavorites = WidgetMapCameraAndScale.withDirectionOnLine(favoriteStops, settings.selectedLine, routePatterns)
         val anchorFavoriteStop = if (effectiveCameraMode == WidgetCameraMode.AROUND_FAVORITE_STOP) {
             WidgetMapCameraAndScale.resolveAnchorFavoriteStop(
                 lineCode = settings.selectedLine,
                 preferredStopId = effectiveAnchorStopId,
-                favoriteStops = favoriteStops,
+                favoriteStops = placedFavorites,
                 directionFilter = effectiveDirection,
             )?.takeIf { fav ->
                 WidgetMapCameraAndScale.isAnchorNearRouteOrTurin(fav.lat, fav.lon, routePatterns)
@@ -229,7 +230,7 @@ object TransitMapBitmapRenderer {
 
         // 4. Subtle favorite stop markers on the current line (plus emphasized anchor ring if framing on a stop)
         val lineFavs = if (settings.showFavoriteStopsInWidget) {
-            favoriteStops.filter { fav ->
+            placedFavorites.filter { fav ->
                 fav.lineCode.equals(settings.selectedLine, ignoreCase = true) &&
                     (effectiveDirection.directionId == null || fav.directionId == effectiveDirection.directionId ||
                         fav.stopId.equals(anchorFavoriteStop?.stopId, ignoreCase = true))
