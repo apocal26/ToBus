@@ -43,6 +43,8 @@ Questo documento elenca tutte le fonti dati, API, stream e servizi di mappe cont
 
 **Tracciati: MaTO e file GTT coincidono.** Confronto del 25/12/2026 su 12 linee (metro, tram, bus, barrate, extraurbane): 116 percorsi, stesse corse; in città lo scarto massimo è 2 m, sulle extraurbane 1510 e 3971 arriva a 22 m. L'app disegna quelli del file GTT; riportare MaTO fra le fonti dei percorsi non correggerebbe nulla, accelererebbe solo il primo avvio, prima che il file orari sia scaricato.
 
+**Partenze nello stesso minuto.** Il tabellone di giornata mostra una partenza per minuto e destinazione, con il nome breve che si legge a schermo. Prima ne teneva una per minuto: due corse insieme verso posti diversi ne perdevano una (13/1/2027: 824 passaggi su 377.075, nessuno in metro; metro Paradiso il 26/12: 77 treni su 614, perché i due versi hanno la stessa fermata). Verifica del 25/12/2026 contro un calcolo indipendente dal codice dell'app: 215 linee, 430 coppie fermata-linea, 26/12, 1/1 (anche alle 00:30), 6/1 e 13/1, circa 36.600 orari, nessuna differenza.
+
 **Metro il 26 e 27/12/2026: due orari insieme.** GTT dichiara attivi sia 717981U (175 corse per direzione) sia 718051U (208). Il secondo fa parte del calendario di gennaio, che GTT esclude il 28, 30 e 31 dicembre ma non in quei due giorni: probabile dimenticanza. MaTO ripete lo stesso errore. L'app toglie i passaggi allo stesso minuto e non sceglie fra i due.
 
 **Fonti valutate il 25/12/2026 e scartate.** Nessuna può fare da seconda riserva per gli orari GTT:
