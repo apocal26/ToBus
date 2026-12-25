@@ -32,7 +32,6 @@ import com.tobus.widget.FavoriteAlertsWidgetCache
 import com.tobus.widget.FavoriteAlertsWidgetProvider
 import com.tobus.widget.StopWidgetRowCache
 import com.tobus.widget.WidgetExpressiveTheme
-import com.tobus.widget.formatEtaChipLabel
 import com.tobus.widget.resolveAlertLineLimits
 import com.tobus.widget.widgetGlassAccentInkColorRes
 import com.tobus.widget.widgetPrimaryBadgeRes
@@ -122,6 +121,8 @@ class WidgetExpressiveStyleTest {
             assertContrastAtLeast("$mode onTertiary on tertiary", onTertiary, tertiary)
             assertContrastAtLeast("$mode onSurfaceVariant on etaSchedBg", onSurfaceVariant, etaSchedBg)
             assertContrastAtLeast("$mode liveInk on liveBg", liveInk, liveBg)
+            assertContrastAtLeast("$mode minutes on a row", liveInk, ContextCompat.getColor(ctx, R.color.widget_exp_card))
+            assertContrastAtLeast("$mode minutes on its own row", liveInk, ContextCompat.getColor(ctx, R.color.widget_exp_row_highlight_bg))
             assertContrastAtLeast("$mode liveInk on card", liveInk, card)
             assertContrastAtLeast("$mode liveInk on rowHighlight", liveInk, rowHighlight)
 
@@ -171,12 +172,22 @@ class WidgetExpressiveStyleTest {
             assertContrastAtLeast("$mode onSurfaceVariant on pill", onSurfaceVar, pill)
             assertContrastAtLeast("$mode refreshTint on refreshBg", refreshTint, refreshBg)
             assertContrastAtLeast("$mode liveInk on liveBg", liveInk, liveBg)
+            assertContrastAtLeast("$mode liveInk on card", liveInk, card)
+            assertContrastAtLeast("$mode next departures on card", onSurfaceVar, card)
             assertContrastAtLeast("$mode schedInkRt on schedBg", schedInkRt, schedBg)
             assertContrastAtLeast("$mode schedInk on schedBg", schedInk, schedBg)
 
             for (palette in RouteColorPalette.entries) {
                 val accentInk = ContextCompat.getColor(ctx, palette.widgetGlassAccentInkColorRes)
                 assertContrastAtLeast("$mode ${palette.id} accent on surface", accentInk, surface)
+                val highlight = when (palette) {
+                    RouteColorPalette.TURIN_GOLD -> R.color.widget_glass_highlight_gold_bg
+                    RouteColorPalette.EMERALD_VIOLET -> R.color.widget_glass_highlight_emerald_bg
+                    RouteColorPalette.CORAL_TEAL -> R.color.widget_glass_highlight_coral_bg
+                    RouteColorPalette.COBALT_MAGENTA -> R.color.widget_glass_highlight_cobalt_bg
+                }.let { compositeOnOpaque(ContextCompat.getColor(ctx, it), surface) }
+                assertContrastAtLeast("$mode ${palette.id} minutes on its own row", liveInk, highlight)
+                assertContrastAtLeast("$mode ${palette.id} next departures on its own row", onSurfaceVar, highlight)
             }
 
             val alertPairs = listOf(
@@ -221,21 +232,19 @@ class WidgetExpressiveStyleTest {
             val stopRv = RemoteViews(ctx.packageName, R.layout.widget_stop_arrivals)
             WidgetExpressiveTheme.applyStopWidgetChrome(ctx, stopRv)
             val stopView = stopRv.apply(ctx, parent)
-            assertNotNull(stopView.findViewById<ImageView>(R.id.stop_widget_star))
+            assertNotNull(stopView.findViewById<ImageView>(R.id.stop_widget_sign))
             assertNotNull(stopView.findViewById<TextView>(R.id.stop_widget_title))
 
             for (isPrimary in listOf(true, false)) {
-                val rowRv = RemoteViews(ctx.packageName, R.layout.widget_stop_line_item)
+                val layout = if (isPrimary) R.layout.widget_stop_line_item else R.layout.widget_stop_line_item_narrow
+                val rowRv = RemoteViews(ctx.packageName, layout)
                 WidgetExpressiveTheme.applyStopRowChrome(
                     context = ctx,
                     views = rowRv,
                     isPrimaryLine = isPrimary,
                     useSecondaryBadge = isPrimary,
-                    hasAnyLive = isPrimary,
+                    isLive = isPrimary,
                 )
-                WidgetExpressiveTheme.applyStopEtaChip(ctx, rowRv, R.id.widget_line_eta1, isRealtime = true, isFirst = true)
-                WidgetExpressiveTheme.applyStopEtaChip(ctx, rowRv, R.id.widget_line_eta2, isRealtime = true, isFirst = false)
-                WidgetExpressiveTheme.applyStopEtaChip(ctx, rowRv, R.id.widget_line_eta3, isRealtime = false, isFirst = false)
                 val rowView = rowRv.apply(ctx, parent)
                 assertNotNull(rowView.findViewById<TextView>(R.id.widget_line_badge))
             }
@@ -417,15 +426,10 @@ class WidgetExpressiveStyleTest {
             val stopView = stopExpRv.apply(ctx, parent)
 
             val stopGlassRv = RemoteViews(ctx.packageName, R.layout.widget_stop_arrivals)
-            WidgetExpressiveTheme.restoreLiquidGlassStopChrome(ctx, stopGlassRv, palette)
+            WidgetExpressiveTheme.restoreLiquidGlassStopChrome(ctx, stopGlassRv)
             stopGlassRv.reapply(ctx, stopView)
 
             assertEquals(R.drawable.widget_bg_rounded, Shadows.shadowOf(stopView.findViewById<View>(R.id.stop_widget_root).background).createdFromResId)
-            val starIcon = stopView.findViewById<ImageView>(R.id.stop_widget_star)
-            assertEquals(
-                ContextCompat.getColor(ctx, palette.widgetGlassAccentInkColorRes),
-                starIcon.imageTintList?.defaultColor,
-            )
             assertEquals(glassOnSurface, stopView.findViewById<TextView>(R.id.stop_widget_title).currentTextColor)
             assertEquals(glassOnSurfaceVar, stopView.findViewById<TextView>(R.id.stop_widget_subtitle).currentTextColor)
             val switchBtn = stopView.findViewById<TextView>(R.id.stop_widget_switch_btn)
@@ -435,22 +439,16 @@ class WidgetExpressiveStyleTest {
             assertEquals(R.drawable.widget_refresh_btn_dark, Shadows.shadowOf(stopRefresh.background).createdFromResId)
             assertEquals(refreshGlassTint, stopRefresh.imageTintList?.defaultColor)
             val stopEmpty = stopView.findViewById<TextView>(R.id.stop_widget_empty_text)
-            assertEquals(R.drawable.widget_stop_row_bg, Shadows.shadowOf(stopEmpty.background).createdFromResId)
+            assertEquals(R.drawable.widget_stop_row_bg, Shadows.shadowOf(stopView.findViewById<View>(R.id.stop_widget_empty).background).createdFromResId)
             assertEquals(glassOnSurfaceSec, stopEmpty.currentTextColor)
 
             // Stop row item (converted view recycling via reapply)
             val stopRowExpRv = RemoteViews(ctx.packageName, R.layout.widget_stop_line_item)
-            WidgetExpressiveTheme.applyStopRowChrome(ctx, stopRowExpRv, isPrimaryLine = true, useSecondaryBadge = false, hasAnyLive = true)
-            WidgetExpressiveTheme.applyStopEtaChip(ctx, stopRowExpRv, R.id.widget_line_eta1, isRealtime = true, isFirst = true)
-            WidgetExpressiveTheme.applyStopEtaChip(ctx, stopRowExpRv, R.id.widget_line_eta2, isRealtime = true, isFirst = false)
-            WidgetExpressiveTheme.applyStopEtaChip(ctx, stopRowExpRv, R.id.widget_line_eta3, isRealtime = false, isFirst = false)
+            WidgetExpressiveTheme.applyStopRowChrome(ctx, stopRowExpRv, isPrimaryLine = true, useSecondaryBadge = false, isLive = true)
             val stopRowView = stopRowExpRv.apply(ctx, parent)
 
             val stopRowGlassRv = RemoteViews(ctx.packageName, R.layout.widget_stop_line_item)
-            WidgetExpressiveTheme.restoreLiquidGlassStopRowChrome(ctx, stopRowGlassRv, palette, isPrimaryLine = true, useSecondaryBadge = false, hasAnyLive = true)
-            WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(ctx, stopRowGlassRv, R.id.widget_line_eta1, isRealtime = true, isFirst = true)
-            WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(ctx, stopRowGlassRv, R.id.widget_line_eta2, isRealtime = true, isFirst = false)
-            WidgetExpressiveTheme.restoreLiquidGlassStopEtaChip(ctx, stopRowGlassRv, R.id.widget_line_eta3, isRealtime = false, isFirst = false)
+            WidgetExpressiveTheme.restoreLiquidGlassStopRowChrome(ctx, stopRowGlassRv, palette, isPrimaryLine = true, useSecondaryBadge = false, isLive = true)
             stopRowGlassRv.reapply(ctx, stopRowView)
 
             assertEquals(palette.widgetStopHighlightBgRes, Shadows.shadowOf(stopRowView.findViewById<View>(R.id.widget_line_card).background).createdFromResId)
@@ -458,11 +456,8 @@ class WidgetExpressiveStyleTest {
             assertEquals(palette.onPrimaryArgb, stopRowView.findViewById<TextView>(R.id.widget_line_badge).currentTextColor)
             assertEquals(glassOnSurface, stopRowView.findViewById<TextView>(R.id.widget_line_headsign).currentTextColor)
             assertEquals(glassLiveInk, stopRowView.findViewById<TextView>(R.id.widget_line_status).currentTextColor)
-            assertEquals(R.drawable.widget_eta_chip_live, Shadows.shadowOf(stopRowView.findViewById<View>(R.id.widget_line_eta1).background).createdFromResId)
-            assertEquals(glassLiveInk, stopRowView.findViewById<TextView>(R.id.widget_line_eta1).currentTextColor)
-            assertEquals(R.drawable.widget_eta_chip_sched, Shadows.shadowOf(stopRowView.findViewById<View>(R.id.widget_line_eta2).background).createdFromResId)
-            assertEquals(ContextCompat.getColor(ctx, R.color.widget_glass_eta_sched_ink_rt), stopRowView.findViewById<TextView>(R.id.widget_line_eta2).currentTextColor)
-            assertEquals(ContextCompat.getColor(ctx, R.color.widget_glass_eta_sched_ink), stopRowView.findViewById<TextView>(R.id.widget_line_eta3).currentTextColor)
+            assertEquals(glassLiveInk, stopRowView.findViewById<TextView>(R.id.widget_line_eta).currentTextColor)
+            assertEquals(glassOnSurfaceVar, stopRowView.findViewById<TextView>(R.id.widget_line_next).currentTextColor)
 
             // 3. Favorite Alerts Widget (all 4 states) & Alert Row Item
             for (state in WidgetExpressiveTheme.AlertsHeaderState.entries) {
@@ -586,26 +581,6 @@ class WidgetExpressiveStyleTest {
 
     @Test
     fun responsiveStopAndAlertHelpers_scaleWithoutClippingOrDeadSpace() {
-        // Narrow Stop ETA chips omit clocks so 2 chips fit cleanly on 2x2 / 3x2
-        assertEquals(
-            "● 3 min",
-            formatEtaChipLabel(3, "09:00", isRealtime = true, index = 0, visibleArrivalCount = 2, density = StopWidgetRowCache.DensityMode.NARROW, nowWord = "Ora"),
-        )
-        assertEquals(
-            "○ 14'",
-            formatEtaChipLabel(14, "09:11", isRealtime = false, index = 1, visibleArrivalCount = 2, density = StopWidgetRowCache.DensityMode.NARROW, nowWord = "Ora"),
-        )
-        // Standard Stop ETA chips keep chip 2 compact when 3 arrivals exist so all 3 fit cleanly
-        assertEquals(
-            "● 14'",
-            formatEtaChipLabel(14, "09:11", isRealtime = true, index = 1, visibleArrivalCount = 3, density = StopWidgetRowCache.DensityMode.STANDARD, nowWord = "Ora"),
-        )
-        // Standard Stop ETA chip 2 includes clock when only 2 arrivals exist
-        assertEquals(
-            "● 14' · 09:11",
-            formatEtaChipLabel(14, "09:11", isRealtime = true, index = 1, visibleArrivalCount = 2, density = StopWidgetRowCache.DensityMode.STANDARD, nowWord = "Ora"),
-        )
-
         // Favorite Alerts concise validity removes duplicate "Attivo ·" prefix
         assertEquals("fino al 20/12", FavoriteAlertsWidgetProvider.formatConciseValidity("Attivo · fino al 20/12", isActiveNow = true))
         assertEquals("until 20/12", FavoriteAlertsWidgetProvider.formatConciseValidity("Active · until 20/12", isActiveNow = true))

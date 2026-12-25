@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.tobus.MainActivity
@@ -276,6 +277,13 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
             return widthDp
         }
 
+        /** The shelter needs room above the text: in a widget two cells high it would push it out. */
+        internal fun isTallEnoughForShelter(context: Context, options: Bundle): Boolean {
+            val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val key = if (isLandscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+            return options.getInt(key, 0) >= 180
+        }
+
         internal fun resolveDensity(widthDp: Int): StopWidgetRowCache.DensityMode = when {
             widthDp < 225 -> StopWidgetRowCache.DensityMode.NARROW
             widthDp >= 320 -> StopWidgetRowCache.DensityMode.WIDE
@@ -347,7 +355,6 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
 
             val isExpressive = WidgetExpressiveTheme.isExpressive(settings)
             if (showLoading) {
-                val palette = settings.routeColorPalette
                 for (id in targetIds) {
                     val target = targetByWidgetId[id] ?: continue
                     val fav = target.stop
@@ -355,7 +362,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     if (isExpressive) {
                         WidgetExpressiveTheme.applyStopWidgetChrome(context, loading)
                     } else {
-                        WidgetExpressiveTheme.restoreLiquidGlassStopChrome(context, loading, palette)
+                        WidgetExpressiveTheme.restoreLiquidGlassStopChrome(context, loading)
                     }
                     loading.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
                     loading.setTextViewText(
@@ -566,11 +573,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 if (isExpressive) {
                     WidgetExpressiveTheme.applyStopWidgetChrome(context, views)
                 } else {
-                    WidgetExpressiveTheme.restoreLiquidGlassStopChrome(
-                        context = context,
-                        views = views,
-                        palette = settings.routeColorPalette,
-                    )
+                    WidgetExpressiveTheme.restoreLiquidGlassStopChrome(context, views)
                 }
                 views.setTextViewText(R.id.stop_widget_title, shortTurinPlaceName(fav.name))
 
@@ -608,6 +611,9 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     )
                 }
                 views.setTextViewText(R.id.stop_widget_subtitle, subtitleText)
+                // At 12sp the time of the update was cut in the narrow widget: "#1949 · 21:…"
+                val subtitleSp = if (widgetDensity == StopWidgetRowCache.DensityMode.NARROW) 11f else 12f
+                views.setTextViewTextSize(R.id.stop_widget_subtitle, TypedValue.COMPLEX_UNIT_SP, subtitleSp)
 
                 // Switcher button between saved favorite stops (1/N ›) — hidden when pinned to a single stop
                 if (!target.isPinnedStop && favorites.size > 1) {
@@ -640,7 +646,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                 }
                 @Suppress("DEPRECATION")
                 views.setRemoteAdapter(R.id.stop_widget_list, serviceIntent)
-                views.setEmptyView(R.id.stop_widget_list, R.id.stop_widget_empty_text)
+                views.setEmptyView(R.id.stop_widget_list, R.id.stop_widget_empty)
                 val emptyMessage = stopWidgetEmptyMessage(
                     stopName = shortTurinPlaceName(fav.name),
                     filterLines = sortedFilterLines,
@@ -651,6 +657,21 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     notice = notice,
                 )
                 views.setTextViewText(R.id.stop_widget_empty_text, emptyMessage)
+                // The same sign and shelter as in the stop card
+                WidgetMiniatures.showStopSign(
+                    context,
+                    views,
+                    R.id.stop_widget_sign,
+                    settings,
+                    useSecondaryAccent = settings.colorByDirection && fav.directionId == 1,
+                    isMetro = groupedRows.isNotEmpty() && groupedRows.all { com.tobus.data.model.isTurinMetroLine(it.lineCode) },
+                )
+                if (groupedRows.isEmpty() && isTallEnoughForShelter(context, options)) {
+                    WidgetMiniatures.showShelter(context, views, R.id.stop_widget_shelter, settings)
+                    views.setViewVisibility(R.id.stop_widget_shelter, View.VISIBLE)
+                } else {
+                    views.setViewVisibility(R.id.stop_widget_shelter, View.GONE)
+                }
 
                 // PendingIntent template for tapping any line row inside the ListView -> opens stop in ToBus
                 val rowClickTemplateIntent = Intent(context, MainActivity::class.java).apply {
@@ -681,7 +702,7 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
                 views.setOnClickPendingIntent(R.id.stop_widget_header, openHeaderPending)
-                views.setOnClickPendingIntent(R.id.stop_widget_empty_text, openHeaderPending)
+                views.setOnClickPendingIntent(R.id.stop_widget_empty, openHeaderPending)
 
                 // Refresh button
                 val refreshIntent = Intent(context, WidgetInternalActionReceiver::class.java).apply {
@@ -789,18 +810,17 @@ class StopArrivalsWidgetProvider : AppWidgetProvider() {
 
         private fun buildEmptyFavoritesViews(context: Context, appWidgetId: Int): RemoteViews {
             val settings = ToBusPreferences.getInstance(context).currentSettings()
-            val palette = settings.routeColorPalette
             val views = RemoteViews(context.packageName, R.layout.widget_stop_arrivals)
             if (WidgetExpressiveTheme.isExpressive(settings)) {
                 WidgetExpressiveTheme.applyStopWidgetChrome(context, views)
             } else {
-                WidgetExpressiveTheme.restoreLiquidGlassStopChrome(context, views, palette)
+                WidgetExpressiveTheme.restoreLiquidGlassStopChrome(context, views)
             }
             views.setTextViewText(R.id.stop_widget_title, tr("Fermate Live", "Live Stops"))
             views.setTextViewText(R.id.stop_widget_subtitle, tr("Nessuna fermata preferita", "No favorite stops"))
             views.setViewVisibility(R.id.stop_widget_switch_btn, View.GONE)
             views.setViewVisibility(R.id.stop_widget_list, View.GONE)
-            views.setViewVisibility(R.id.stop_widget_empty_text, View.VISIBLE)
+            views.setViewVisibility(R.id.stop_widget_empty, View.VISIBLE)
             views.setTextViewText(
                 R.id.stop_widget_empty_text,
                 tr(
