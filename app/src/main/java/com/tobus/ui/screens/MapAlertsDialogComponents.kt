@@ -110,6 +110,7 @@ import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.theme.GlassSliderBottom
 import com.tobus.ui.theme.GlassSliderMid
 import com.tobus.ui.theme.TextBody
@@ -570,6 +571,7 @@ internal fun AlertCategoryDotFilter(
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .glassInteractive(interaction, enableHoverScale = false, onClick = onClick)
+            .selectedForAccessibility(selected)
             .testTag(testTag),
         contentAlignment = Alignment.Center,
     ) {

@@ -81,6 +81,7 @@ import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.rememberGlassShimmerBrush
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.ToBusThemeTokens
@@ -726,6 +727,7 @@ private fun TimetableTimeCell(
                 },
             )
             .alpha(if (isPast) 0.42f else 1f)
+            .selectedForAccessibility(isSelected, longList = true)
             .testTag("timetable_time_${departure.clockTime}"),
         contentAlignment = Alignment.Center,
     ) {

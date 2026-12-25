@@ -100,6 +100,7 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
 import com.tobus.ui.theme.TextSubtitle
@@ -1010,6 +1011,7 @@ internal fun HubInCardLineFilterRow(
                             onSelectLine(null)
                         },
                     )
+                    .selectedForAccessibility(selectedLine == null)
                     .testTag("hub_line_filter_${hubGroupKey}_all"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1075,6 +1077,7 @@ internal fun HubInCardLineFilterRow(
                             onSelectLine(chip.code)
                         },
                     )
+                    .selectedForAccessibility(isSelected)
                     .testTag("hub_line_filter_${hubGroupKey}_${chip.code}"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1176,6 +1179,7 @@ internal fun StopHubTabletMasterRow(
                 onSelectHub()
             }
             .padding(start = 13.dp, end = 10.dp, top = 11.dp, bottom = 10.dp)
+            .selectedForAccessibility(isSelected, longList = true)
             .testTag("stop_hub_${hub.groupKey}"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

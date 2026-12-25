@@ -72,6 +72,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -336,6 +338,14 @@ fun Modifier.glassInteractive(
                 }
             },
         )
+}
+
+/**
+ * Tells TalkBack which option is the chosen one, otherwise shown by colour alone. In a [longList] only the chosen one says
+ * so: hearing "not selected" after each of a hundred lines or times would be noise.
+ */
+fun Modifier.selectedForAccessibility(isSelected: Boolean, longList: Boolean = false): Modifier = semantics {
+    if (isSelected || !longList) selected = isSelected
 }
 
 /**
@@ -849,9 +859,11 @@ fun <T> SlidingGlassSegmentedControl(
                             hoverAlpha = 0.06f,
                         )
                         .testTag("${tagPrefix}_$idx")
-                        .clickable(
+                        .selectable(
+                            selected = isSelected,
                             interactionSource = interactionSource,
                             indication = null,
+                            role = Role.Tab,
                         ) {
                             if (idx != clampedIndex || alwaysHapticOnTap) {
                                 performLightHaptic(view, LightHapticKind.TAP_SOFT)

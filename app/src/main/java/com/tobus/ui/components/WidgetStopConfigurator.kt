@@ -91,6 +91,7 @@ import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
@@ -875,6 +876,7 @@ private fun StopOptionRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 58.dp)
+            .selectedForAccessibility(isSelected, longList = true)
             .glassInteractive(interaction, onClick = onClick),
         shape = RoundedCornerShape(if (isExpressive) 20.dp else 16.dp),
         color = rowBg,

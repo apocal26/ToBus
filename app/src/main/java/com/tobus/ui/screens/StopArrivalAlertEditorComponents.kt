@@ -77,6 +77,7 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassPillBorder
@@ -280,6 +281,7 @@ private fun LineSelectChip(
             .minimumInteractiveComponentSize()
             .heightIn(min = if (isExpressive) 44.dp else 40.dp)
             .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP, onClick = onClick)
+            .selectedForAccessibility(isChosen, longList = true)
             .testTag("editor_line_chip_$lineCode"),
         shape = RoundedCornerShape(chipCorner),
         color = chipBg,
@@ -392,6 +394,7 @@ internal fun WindowNotifyModeOptionCard(
             )
             .glassInteractive(cardInt, hapticKind = LightHapticKind.TOGGLE_ON, onClick = onClick)
             .padding(if (isExpressive) 14.dp else 12.dp)
+            .selectedForAccessibility(selected)
             .testTag(testTag),
         verticalAlignment = Alignment.Top,
     ) {
@@ -648,6 +651,7 @@ internal fun QuickPillChip(
             .minimumInteractiveComponentSize()
             .heightIn(min = if (isExpressive) 38.dp else 34.dp)
             .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP, onClick = onClick)
+            .selectedForAccessibility(selected)
             .testTag(testTag),
         shape = RoundedCornerShape(999.dp),
         color = chipBg,

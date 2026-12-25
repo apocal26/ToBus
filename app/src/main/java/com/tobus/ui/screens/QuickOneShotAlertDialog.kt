@@ -75,6 +75,7 @@ import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.GlassPillBorder
 import com.tobus.ui.theme.GlassPillFill
@@ -1016,6 +1017,7 @@ internal fun QuickOneShotAlertDialog(
                                     }
                                 }
                             }
+                            .selectedForAccessibility(isSelected)
                             .testTag("quick_alert_lead_$mins"),
                         shape = RoundedCornerShape(chipCorner),
                         color = chipBg,

@@ -83,6 +83,7 @@ import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.theme.TextBody
 import com.tobus.ui.theme.TextPrimary
@@ -665,6 +666,7 @@ private fun StopFilterGlassChip(
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .selectedForAccessibility(selected)
             .clickable(
                 interactionSource = null,
                 indication = null,

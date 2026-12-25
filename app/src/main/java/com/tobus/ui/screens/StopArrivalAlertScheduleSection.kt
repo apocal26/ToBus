@@ -63,6 +63,7 @@ import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.glassInteractive
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.theme.GlassRowBorder
 import com.tobus.ui.theme.GlassRowFill
 import com.tobus.ui.theme.TextPrimary
@@ -462,6 +463,7 @@ internal fun AlertScheduleAndLeadSections(
                         .weight(1f)
                         .height(48.dp)
                         .glassInteractive(chipInt, hapticKind = LightHapticKind.SWITCH_STOP) { onSelectLeadMinutes(mins) }
+                        .selectedForAccessibility(isSelected)
                         .testTag("editor_lead_$mins"),
                     shape = RoundedCornerShape(leadCorner),
                     color = leadBg,

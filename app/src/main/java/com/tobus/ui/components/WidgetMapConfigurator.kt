@@ -107,6 +107,7 @@ import com.tobus.ui.glass.LiquidGlassMotion
 import com.tobus.ui.glass.LocalToBusReducedMotion
 import com.tobus.ui.glass.SlidingGlassSegmentedControl
 import com.tobus.ui.glass.glassInteractive
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import com.tobus.ui.screens.MapLiveWidgetPreviewCard
 import com.tobus.ui.screens.rememberWidgetPreviewWallpaperBrush
@@ -301,6 +302,7 @@ fun WidgetAnchorStopSelector(
                     Row(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
+                            .selectedForAccessibility(isSelected)
                             .glassInteractive(chipInt) { onSelectStopId(fav.stopId) }
                             .background(chipFill, chipShape)
                             .then(
@@ -468,6 +470,7 @@ fun WidgetDirectionFilterSelector(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
+                        .selectedForAccessibility(isSelected)
                         .glassInteractive(rowInt) { onSelectFilter(filter) }
                         .background(rowFill, shape)
                         .then(
@@ -1104,6 +1107,7 @@ fun WidgetMapConfigStep(
                                 },
                             )
                             .padding(12.dp)
+                            .selectedForAccessibility(isSelected)
                             .testTag("widget_config_camera_${mode.id}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

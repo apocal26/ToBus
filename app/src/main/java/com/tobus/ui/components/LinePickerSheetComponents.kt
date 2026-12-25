@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Star
 import com.tobus.data.model.isTurinTramLine
 import com.tobus.data.model.lineDisplayName
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.icons.ToBusIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -502,6 +503,7 @@ internal fun PickerSegmentedToggle(
                                 interactionSource = interaction,
                                 hapticKind = if (!isSelected) LightHapticKind.TAP_SOFT else null,
                             ) { onSelect(tab) }
+                            .selectedForAccessibility(isSelected)
                             .testTag("picker_tab_${tab.name.lowercase()}"),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
@@ -1170,6 +1172,7 @@ private fun GlassLineTile(
                 }
             }
             .then(tileInteractionModifier)
+            .selectedForAccessibility(isSelected, longList = true)
             .testTag("line_tile_${summary.lineCode}"),
         contentAlignment = Alignment.Center,
     ) {

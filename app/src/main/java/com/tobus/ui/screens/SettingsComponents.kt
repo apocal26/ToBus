@@ -85,6 +85,7 @@ import com.tobus.ui.glass.liquidGlassEffectsSpec
 import com.tobus.ui.glass.liquidGlassSpecularPress
 import com.tobus.ui.glass.liquidGlassTintedRimBrush
 import com.tobus.ui.glass.performLightHaptic
+import com.tobus.ui.glass.selectedForAccessibility
 import com.tobus.ui.theme.AccentOrange
 import com.tobus.ui.theme.GlassBandBorder
 import com.tobus.ui.theme.GlassRowActiveFill
@@ -334,6 +335,7 @@ internal fun AppVisualStylePickerSection(
                             },
                         )
                         .padding(10.dp)
+                        .selectedForAccessibility(isSelected)
                         .testTag("app_visual_style_${styleOption.id}"),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -764,6 +766,7 @@ internal fun RoutePalettePickerRow(
                         .weight(1f)
                         .heightIn(min = if (isExpressive) 56.dp else 52.dp)
                         .clip(shape)
+                        .selectedForAccessibility(isSelected)
                         .glassInteractive(interaction, enableHoverScale = false) { onSelect(palette) }
                         .background(bgColor, shape)
                         .then(
