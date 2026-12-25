@@ -612,7 +612,7 @@ internal fun TimeWindowRangeRow(
                     color = if (isExpressive) {
                         if (isValid) cs.primary else cs.onErrorContainer
                     } else {
-                        if (isValid) accentColor else redInk
+                        if (isValid) accentColor else ToBusThemeTokens.redTextInk
                     },
                 )
             }

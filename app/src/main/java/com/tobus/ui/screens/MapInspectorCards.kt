@@ -135,7 +135,6 @@ internal fun SelectedBusInspectorCard(
     val isDarkSurface = ToBusThemeTokens.isDarkSurface
     val colorScheme = MaterialTheme.colorScheme
     val liveEmerald = ToBusThemeTokens.liveEmerald
-    val redInk = ToBusThemeTokens.redInk
     val amberInk = ToBusThemeTokens.amberInk
     val cyanInk = ToBusThemeTokens.cyanInk
     val isItalian = AppLocale.isItalian()
@@ -169,11 +168,7 @@ internal fun SelectedBusInspectorCard(
     }
     val isHistoricCard = historicTramInfo != null
     val isLightHistoric = isHistoricCard && isExpressive && !isDarkSurface
-    val effectiveWarningRedInk = if (!isExpressive || (isHistoricCard && !isLightHistoric)) {
-        Color(0xFFFF8A8A)
-    } else {
-        redInk
-    }
+    val effectiveWarningRedInk = ToBusThemeTokens.redTextInk
     val freshness = bus.freshness(nowMillis)
     val freshnessColor = when {
         health.showBlockedWarningOnMap -> effectiveWarningRedInk
@@ -1138,7 +1133,6 @@ internal fun SelectedBusInspectorCard(
                         isHistoricCard -> if (isLightHistoric) HistoricTramPalette.TicketInk else HistoricTramPalette.WarmIvory
                         isAccessible && isExpressive -> colorScheme.onSurfaceVariant
                         isAccessible -> TextBody
-                        isExpressive -> redInk
                         else -> effectiveWarningRedInk
                     }
                     val wheelchairInteraction = remember { MutableInteractionSource() }

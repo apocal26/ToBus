@@ -108,6 +108,12 @@ object ToBusThemeTokens {
         @Composable
         @ReadOnlyComposable
         get() = if (isExpressive && !isDarkSurface) AccentRedLightMode else AccentRed
+
+    /** Red for words and small icons. [redInk] is a fill: written on a dark surface it has a contrast of 3.8:1, hard to read. */
+    val redTextInk: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = if (isExpressive && !isDarkSurface) AccentRedLightMode else AccentRedOnDark
 }
 
 private fun buildDarkTranslucentGlassScheme(palette: RouteColorPalette): ColorScheme = darkColorScheme(

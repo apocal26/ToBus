@@ -1122,7 +1122,7 @@ private fun StopArrivalRuleCard(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = null,
-                                tint = if (isExpressive) colorScheme.onErrorContainer else redInk,
+                                tint = if (isExpressive) colorScheme.onErrorContainer else ToBusThemeTokens.redTextInk,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -1216,7 +1216,7 @@ private fun StopArrivalRuleCard(
                         Icon(
                             imageVector = Icons.Rounded.Delete,
                             contentDescription = if (showExpandedCancel) null else tr("Elimina", "Delete"),
-                            tint = if (isExpressive && showExpandedCancel) colorScheme.onErrorContainer else redInk,
+                            tint = if (isExpressive && showExpandedCancel) colorScheme.onErrorContainer else ToBusThemeTokens.redTextInk,
                             modifier = Modifier.size(16.dp),
                         )
                         if (showExpandedCancel) {

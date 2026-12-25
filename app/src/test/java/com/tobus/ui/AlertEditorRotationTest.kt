@@ -1,11 +1,16 @@
 package com.tobus.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.tobus.data.model.AppLocale
 import com.tobus.data.model.GeoPoint
 import com.tobus.data.model.LineSummary
 import com.tobus.data.model.RoutePattern
@@ -117,5 +122,28 @@ class AlertEditorRotationTest {
         tap("editor_save_rule_button")
 
         assertEquals("4" to "1001", result?.let { it.lineCode to it.stopCode })
+    }
+
+    /** "Save" stays in sight at the bottom: the message must name what is missing and bring it back on the screen. */
+    @Test
+    fun savingWithoutAStopGoesBackToIt() {
+        AppLocale.setTestLocaleOverride(true)
+        try {
+            show()
+            tap("arrival_alerts_add_button")
+            tap("editor_save_rule_button")
+            composeRule.onNodeWithTag("editor_validation_error").assertTextEquals("Seleziona prima una linea e una fermata.")
+
+            tap("editor_line_chip_4")
+            composeRule.onNodeWithText("Tutti i tram nella fascia oraria").performScrollTo()
+            composeRule.onNodeWithTag("editor_line_selector").assertIsNotDisplayed()
+            tap("editor_save_rule_button")
+
+            composeRule.onNodeWithTag("editor_validation_error").assertTextEquals("Scegli anche la fermata da seguire.")
+            composeRule.onNodeWithTag("editor_line_selector").assertIsDisplayed()
+            assertEquals(null, result)
+        } finally {
+            AppLocale.setTestLocaleOverride(null)
+        }
     }
 }
