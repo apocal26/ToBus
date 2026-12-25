@@ -2,14 +2,15 @@
 <resources>
     <!-- Liquid Glass Dark (Smoked Obsidian) widget tokens -->
     <color name="widget_glass_surface">#E60D1119</color>
-    <color name="widget_glass_surface_stroke">#4094A3B8</color>
     <color name="widget_glass_card">#1AFFFFFF</color>
     <color name="widget_glass_card_stroke">#2BFFFFFF</color>
+    <color name="widget_glass_card_light">#33FFFFFF</color>
+    <color name="widget_glass_rim_light">#B8FFFFFF</color>
+    <color name="widget_glass_rim">#30FFFFFF</color>
+    <color name="widget_glass_rim_reflection">#66FFFFFF</color>
 
     <color name="widget_glass_pill">#E6131824</color>
-    <color name="widget_glass_pill_stroke">#47FFFFFF</color>
     <color name="widget_glass_refresh_bg">#E6131824</color>
-    <color name="widget_glass_refresh_stroke">#47FFFFFF</color>
     <color name="widget_glass_refresh_tint">#FFF8FAFC</color>
 
     <color name="widget_glass_on_surface">#FFF8FAFC</color>
