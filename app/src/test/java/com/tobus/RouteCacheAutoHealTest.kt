@@ -196,12 +196,10 @@ class RouteCacheAutoHealTest {
 
             val service = GttRouteGeometryService(
                 cacheDirProvider = { tempDir },
-                matoFastHttpClientProvider = { OkHttpClient() },
                 routeHttpClientProvider = { OkHttpClient() },
                 staticRouteStoreProvider = { error("Not used in prune test") },
                 stopNameCache = ConcurrentHashMap(),
                 userAgent = "ToBus-Test",
-                matoEndpoints = emptyList(),
                 overpassEndpoints = emptyList(),
             )
 
