@@ -130,9 +130,14 @@ class StopNoticeTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("timetable_service_notice").assertDoesNotExist()
 
+        // A rule being edited has its stop already: the list opens on request and closes once a stop is picked
+        composeRule.onNodeWithTag("editor_stop_search").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_chosen_stop").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("editor_stop_search").performScrollTo().performTextInput("vercelli")
         composeRule.onNodeWithTag("editor_stop_row_1276").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_stop_search").assertDoesNotExist()
         composeRule.onNodeWithText("temporaneamente sospesa", substring = true).assertExists()
 
         composeRule.onNodeWithTag("editor_save_rule_button").performClick()

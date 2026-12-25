@@ -88,6 +88,7 @@ class AlertEditorRotationTest {
     fun anAlertBeingChangedSurvives() {
         val tester = show()
         tap("arrival_rule_edit_rule_1")
+        tap("editor_chosen_stop")
         composeRule.onNodeWithTag("editor_stop_search").performScrollTo().performTextInput("vitt")
         tap("editor_stop_row_1002")
 

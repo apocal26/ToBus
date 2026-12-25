@@ -107,6 +107,8 @@ class SelectedStateAccessibilityTest {
         tap("editor_line_chip_4")
         assertChosen("editor_direction_0", "editor_direction_1")
         tap("editor_stop_row_1002")
+        composeRule.onNodeWithTag("editor_chosen_stop").performScrollTo()
+        tap("editor_chosen_stop")
         assertOnlyChosenSpeaks("editor_stop_row_1002", "editor_stop_row_1001")
         composeRule.onNodeWithTag("editor_lead_15").performScrollTo()
         tap("editor_lead_15")
