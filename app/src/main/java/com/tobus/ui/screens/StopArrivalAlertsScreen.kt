@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -54,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -702,9 +700,7 @@ private fun ArrivalAlertsEmptyState(
     onCreateFirst: () -> Unit,
 ) {
     val isExpressive = ToBusThemeTokens.isExpressive
-    val colorScheme = MaterialTheme.colorScheme
     val primaryAccent = ToBusThemeTokens.primaryAccent
-    val secondaryAccent = ToBusThemeTokens.secondaryAccent
     val onPrimaryAccent = ToBusThemeTokens.onPrimaryAccent
 
     GlassBand(contentPadding = 20.dp) {
@@ -712,95 +708,7 @@ private fun ArrivalAlertsEmptyState(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Mini visual preview of the Live Update bus -> stop progress bar
-            val previewShape = RoundedCornerShape(if (isExpressive) 22.dp else 18.dp)
-            val previewPillRim = remember(primaryAccent) { liquidGlassTintedRimBrush(primaryAccent) }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(previewShape)
-                    .then(
-                        if (isExpressive) {
-                            Modifier.background(colorScheme.surfaceContainerLowest, previewShape)
-                        } else {
-                            Modifier
-                                .background(LiquidGlassBrushes.SubtleRowSurfaceBrush, previewShape)
-                                .background(LiquidGlassBrushes.CardTopSheenBrush, previewShape)
-                                .border(1.dp, LiquidGlassBrushes.SubtleRowRimBrush, previewShape)
-                        },
-                    )
-                    .padding(14.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = tr("Linea 12 · Live GPS", "Line 12 · Live GPS"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = secondaryAccent,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (isExpressive) colorScheme.primaryContainer else primaryAccent.copy(alpha = 0.22f),
-                            border = if (isExpressive) null else BorderStroke(1.dp, previewPillRim),
-                        ) {
-                            Box(
-                                modifier = if (isExpressive) Modifier else Modifier.background(LiquidGlassBrushes.PillSpecularSheenBrush),
-                            ) {
-                                Text(
-                                    text = "7 min",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isExpressive) colorScheme.onPrimaryContainer else primaryAccent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(0.62f)
-                                .height(6.dp)
-                                .background(
-                                    Brush.horizontalGradient(listOf(primaryAccent.copy(alpha = 0.5f), primaryAccent)),
-                                    RoundedCornerShape(99.dp),
-                                ),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .background(primaryAccent, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = ToBusIcons.DirectionsBus,
-                                contentDescription = null,
-                                tint = onPrimaryAccent,
-                                modifier = Modifier.size(15.dp),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(0.38f)
-                                .height(6.dp)
-                                .background(GlassBandBorder, RoundedCornerShape(99.dp)),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .background(secondaryAccent.copy(alpha = 0.25f), CircleShape)
-                                .border(1.5.dp, secondaryAccent, CircleShape),
-                        )
-                    }
-                }
-            }
-
+            AlertsEmptyShelter()
             Spacer(modifier = Modifier.height(18.dp))
             Text(
                 text = tr("Nessun avviso configurato", "No arrival alerts yet"),
