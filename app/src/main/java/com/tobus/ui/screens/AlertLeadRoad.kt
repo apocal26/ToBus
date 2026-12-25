@@ -1,5 +1,7 @@
 package com.tobus.ui.screens
 
+import com.tobus.data.model.isTurinTramLine
+import com.tobus.data.model.isTurinMetroLine
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -206,7 +209,7 @@ internal fun AlertLeadRoad(
                 val road = LeadRoadLayout(size.width, options.size, this)
                 val u = 1.dp.toPx()
                 val ground = 54f * u
-                val model = LeadVehicleModel(isTram, u, palette)
+                val model = LeadVehicleModel(if (isTram) LeadVehicle.TRAM else LeadVehicle.BUS, u, palette)
                 val number = lineCode.takeIf { it.isNotBlank() }?.let {
                     // In dp, not sp: it is painted on the miniature and must not outgrow it
                     fun measured(sizeDp: Float) = textMeasurer.measure(
@@ -303,7 +306,15 @@ internal class LeadRoadLayout(width: Float, private val count: Int, density: Den
     fun indexAt(x: Float): Int = ((x - button / 2f) / step).roundToInt().coerceIn(0, count - 1)
 }
 
-internal fun DrawScope.drawStopSign(u: Float, ground: Float, sway: Float, accent: Color, ink: Color, palette: IsoVehiclePalette) {
+internal fun DrawScope.drawStopSign(
+    u: Float,
+    ground: Float,
+    sway: Float,
+    accent: Color,
+    ink: Color,
+    palette: IsoVehiclePalette,
+    isMetro: Boolean = false,
+) {
     val x = 7f * u
     rotate(sway, Offset(x, ground)) {
         drawOval(palette.contactShadowColor, Offset(x - 5f * u, ground - 2.6f * u), Size(11f * u, 4f * u))
@@ -316,6 +327,18 @@ internal fun DrawScope.drawStopSign(u: Float, ground: Float, sway: Float, accent
         drawRoundRect(palette.flankBottom, topLeft + Offset(1.8f * u, 0.9f * u), plate, corner)
         drawRoundRect(accent, topLeft, plate, corner)
         drawRoundRect(palette.ridgeCatchlight, topLeft + Offset(0.4f * u, 0.4f * u), Size(12.2f * u, 14.2f * u), corner, Stroke(0.7f * u))
+        if (isMetro) {
+            // The M of the stations
+            val m = Path().apply {
+                moveTo(x - 3.2f * u, ground - 39.6f * u)
+                lineTo(x - 3.2f * u, ground - 47.4f * u)
+                lineTo(x, ground - 42.6f * u)
+                lineTo(x + 3.2f * u, ground - 47.4f * u)
+                lineTo(x + 3.2f * u, ground - 39.6f * u)
+            }
+            drawPath(m, ink, style = Stroke(1.9f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            return@rotate
+        }
         // Front of a bus
         val busAt = topLeft + Offset(3.2f * u, 3.2f * u)
         drawRoundRect(ink, busAt, Size(6.6f * u, 7.4f * u), CornerRadius(1.6f * u))
@@ -327,16 +350,24 @@ internal fun DrawScope.drawStopSign(u: Float, ground: Float, sway: Float, accent
     }
 }
 
+internal enum class LeadVehicle { BUS, TRAM, METRO }
+
 /**
- * Bus or two-module tram seen from its left side, a little from above. The origin is the lower front corner on the road;
+ * Bus, two-module tram or Turin's driverless metro (two cars, no cab, no pantograph) seen from its left side, a little from above. The origin is the lower front corner on the road;
  * the far side is moved up and to the left. Shapes are built once for each size, not for each frame.
  */
-internal class LeadVehicleModel(private val isTram: Boolean, private val u: Float, private val c: IsoVehiclePalette) {
-    val length: Float = (if (isTram) 57f else 47f) * u
+internal class LeadVehicleModel(kind: LeadVehicle, private val u: Float, private val c: IsoVehiclePalette) {
+    private val isTram = kind == LeadVehicle.TRAM
+    private val isMetro = kind == LeadVehicle.METRO
+    val length: Float = u * when (kind) {
+        LeadVehicle.BUS -> 47f
+        LeadVehicle.TRAM -> 57f
+        LeadVehicle.METRO -> 61f
+    }
     val pivot = Offset(length / 2f, -4f * u)
 
     /** Degrees. The tram is longer: with the lean of a bus its ends would leave the wheels. */
-    val maxLean: Float = if (isTram) 3.2f else 5.5f
+    val maxLean: Float = if (isMetro) 2.4f else if (isTram) 3.2f else 5.5f
 
     private fun p(x: Float, z: Float, far: Float = 0f) = Offset((x - 6f * far) * u, (-z - 4.4f * far) * u)
     private fun shape(corner: Float, a: Offset, b: Offset, c: Offset, d: Offset): Path = buildRoundedIsoPolyPath(listOf(a, b, c, d), corner * u)
@@ -352,20 +383,28 @@ internal class LeadVehicleModel(private val isTram: Boolean, private val u: Floa
         to = p(x1 - 1.6f, 8f),
     )
 
-    private val modules = if (isTram) {
+    private val modules = if (isMetro) {
+        listOf(module(32f, 61f, false, listOf(42.6f..50.4f)), module(0f, 29f, true, listOf(3.6f..7.2f)))
+    } else if (isTram) {
         listOf(module(30f, 57f, false, listOf(32.5f..42f, 44f..54.5f)), module(0f, 27f, true, listOf(3f..7.4f)))
     } else {
         listOf(module(0f, 47f, true, listOf(3f..7.4f, 26.5f..34.5f, 36f..44f)))
     }
-    private val windscreen = shape(1f, p(1.2f, 11.5f, 0.12f), p(1.8f, 20.2f, 0.12f), p(1.8f, 20.2f, 0.88f), p(1.2f, 11.5f, 0.88f))
-    private val numberPlate = shape(1.4f, p(9f, 11.6f), p(25f, 11.6f), p(25f, 20.4f), p(9f, 20.4f))
-    private val bellows = shape(0.8f, p(26f, 4f), p(31f, 4f), p(31f, 22f), p(26f, 22f))
-    private val pods = (if (isTram) listOf(8f..19f) else listOf(9f..20f, 28f..38f)).map {
+    // Without a driver the metro is all glass in front
+    private val glassFoot = if (isMetro) 8.4f else 11.5f
+    private val windscreen = shape(1f, p(1.2f, glassFoot, 0.12f), p(1.8f, 20.2f, 0.12f), p(1.8f, 20.2f, 0.88f), p(1.2f, glassFoot, 0.88f))
+    private val plateX = if (isMetro) 8.8f..18.8f else 9f..25f
+    private val numberPlate =
+        shape(1.4f, p(plateX.start, 11.6f), p(plateX.endInclusive, 11.6f), p(plateX.endInclusive, 20.4f), p(plateX.start, 20.4f))
+    private val joint = if (isMetro) 28f..33f else 26f..31f
+    private val bellows = shape(0.8f, p(joint.start, 4f), p(joint.endInclusive, 4f), p(joint.endInclusive, 22f), p(joint.start, 22f))
+    private val doorsX = if (isMetro) listOf(20.6f, 34.6f, 52.2f) else emptyList()
+    private val pods = (if (isMetro) emptyList() else if (isTram) listOf(8f..19f) else listOf(9f..20f, 28f..38f)).map {
         shape(0.8f, p(it.start, 24f, 0.2f), p(it.endInclusive, 24f, 0.2f), p(it.endInclusive, 26f, 0.2f), p(it.start, 26f, 0.2f)) to
             shape(0.8f, p(it.start, 26f, 0.2f), p(it.endInclusive, 26f, 0.2f), p(it.endInclusive, 26f, 0.8f), p(it.start, 26f, 0.8f))
     }
-    private val wheelsX = if (isTram) listOf(8f, 18f, 39f, 49f) else listOf(10f, 36f)
-    private val wheelRadius = (if (isTram) 2.9f else 4f) * u
+    private val wheelsX = if (isMetro) listOf(8f, 22f, 39f, 54f) else if (isTram) listOf(8f, 18f, 39f, 49f) else listOf(10f, 36f)
+    private val wheelRadius = (if (isMetro) 2.5f else if (isTram) 2.9f else 4f) * u
 
     private val flankBrush = Brush.verticalGradient(listOf(c.flankTop, c.flankBottom), startY = -23f * u, endY = -3f * u)
     private val frontBrush = Brush.verticalGradient(listOf(c.noseTop, c.noseBottom), startY = -27f * u, endY = -3f * u)
@@ -377,15 +416,15 @@ internal class LeadVehicleModel(private val isTram: Boolean, private val u: Floa
     private val outline = Stroke(0.6f * u)
     private val catchlight = 0.8f * u
 
-    fun numberTopLeft(width: Int, height: Int) = Offset(17f * u - width / 2f, -16f * u - height / 2f)
+    fun numberTopLeft(width: Int, height: Int) = Offset((plateX.start + plateX.endInclusive) / 2f * u - width / 2f, -16f * u - height / 2f)
 
     fun DrawScope.draw(wheelTurn: Float, lean: Float, lamps: Float) {
         // Wheels stay on the road, only the body leans
         rotate(lean, pivot) {
             drawPath(beam, beamBrush, alpha = c.headlightBaseAlpha * 0.24f + lamps * 0.6f)
-            if (isTram) {
+            if (isTram || isMetro) {
                 drawPath(bellows, c.bellowsDark)
-                for (x in listOf(27.6f, 28.6f, 29.6f)) drawLine(c.bellowsRib, p(x, 5f), p(x, 21f), 0.5f * u)
+                for (x in listOf(joint.start + 1.6f, joint.start + 2.6f, joint.start + 3.6f)) drawLine(c.bellowsRib, p(x, 5f), p(x, 21f), 0.5f * u)
             }
             for (m in modules) {
                 drawPath(m.roof, c.roofFront)
@@ -396,6 +435,8 @@ internal class LeadVehicleModel(private val isTram: Boolean, private val u: Floa
                 drawLine(c.ridgeCatchlight, m.from.copy(y = -22.6f * u), m.to.copy(y = -22.6f * u), catchlight, StrokeCap.Round)
                 drawPath(m.flank, c.silhouetteOutline, style = outline)
             }
+            // A tap opens the doors for a moment, as the lamps of the others flash
+            for (x in doorsX) drawDoor(x, open = lamps)
             drawPath(windscreen, glassBrush)
             drawPath(numberPlate, c.glassBottom)
             for ((side, top) in pods) {
@@ -416,9 +457,33 @@ internal class LeadVehicleModel(private val isTram: Boolean, private val u: Floa
         }
     }
 
+    /** Two sliding leaves; behind them the lit car. */
+    private fun DrawScope.drawDoor(x: Float, open: Float) {
+        val height = 16.4f * u
+        val top = -20.6f * u
+        drawRect(c.headlightCore, Offset(x * u, top), Size(DOOR_WIDTH * u, height), alpha = 0.9f)
+        val leaf = DOOR_WIDTH / 2f * (1f - 0.62f * open.coerceIn(0f, 1f))
+        for (left in listOf(x, x + DOOR_WIDTH - leaf)) {
+            drawRect(flankBrush, Offset(left * u, top), Size(leaf * u, height))
+            drawRect(glassBrush, Offset((left + 0.5f) * u, top + 1.2f * u), Size((leaf - 1f).coerceAtLeast(0.2f) * u, 8.4f * u))
+            drawRect(c.accentStripe, Offset(left * u, -8.85f * u), Size(leaf * u, 1.7f * u))
+        }
+        drawRect(c.silhouetteOutline, Offset(x * u, top), Size(DOOR_WIDTH * u, height), style = outline)
+        if (open < 0.02f) drawLine(c.silhouetteOutline, p(x + DOOR_WIDTH / 2f, 4.2f), p(x + DOOR_WIDTH / 2f, 20.6f), 0.6f * u)
+    }
+
     companion object {
-        /** Width for the line number inside its plate, in dp. */
+        private const val DOOR_WIDTH = 6.6f
+
+        /** Width for the line number inside its plate, in dp. The metro has a shorter plate, for its M alone. */
         const val NUMBER_ROOM = 14f
+
+        /** The model of a line, by its code. */
+        fun kindOf(lineCode: String): LeadVehicle = when {
+            isTurinMetroLine(lineCode) -> LeadVehicle.METRO
+            isTurinTramLine(lineCode) -> LeadVehicle.TRAM
+            else -> LeadVehicle.BUS
+        }
     }
 
     private fun DrawScope.drawPantograph(spark: Float) {
@@ -432,5 +497,16 @@ internal class LeadVehicleModel(private val isTram: Boolean, private val u: Floa
             drawCircle(c.sparkHaloColor, 3.4f * u * spark, head, alpha = 0.5f * spark)
             drawCircle(c.sparkCoreColor, 1.3f * u * spark, head)
         }
+    }
+}
+
+/** Side guides of the metro track, in front of the wheels: the metro of Turin runs on tyres between them. */
+internal fun DrawScope.drawMetroGuide(u: Float, ground: Float, color: Color) {
+    val top = ground - 2.2f * u
+    drawLine(color, Offset(4f * u, top), Offset(size.width - 4f * u, top), 1.3f * u, StrokeCap.Round)
+    var x = 9f * u
+    while (x < size.width - 6f * u) {
+        drawLine(color, Offset(x, top), Offset(x, ground), 1f * u)
+        x += 13f * u
     }
 }
