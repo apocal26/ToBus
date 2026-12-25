@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tobus.R
 import com.tobus.data.model.ArrivalScheduleCalculator
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TimeWindow
@@ -162,6 +163,8 @@ internal fun StopArrivalLineCard(
     onQuickAlertLineClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit,
     onOpenTimetableClick: (lineCode: String, headsign: String?, lineArrivals: List<StopArrival>) -> Unit = { _, _, _ -> },
     onArrivalTap: (StopArrival, Int) -> Unit,
+    /** Suspension or detour of this line in force today, if any. */
+    notice: ServiceAlertInfo? = null,
     indexInList: Int = 0,
     totalLineCount: Int = 1,
     highlightQuickAlertBell: Boolean = false,
@@ -368,6 +371,12 @@ internal fun StopArrivalLineCard(
                 )
             } else {
                 Spacer(modifier = Modifier.weight(1f))
+            }
+
+            if (notice != null) {
+                LineNoticeMark(notice, lineCode, playHaptics) {
+                    onOpenTimetableClick(lineCode, headsign.takeUnless { isDestinationUnsure }, lineArrivals)
+                }
             }
 
             if (supportsLiveQuickAlert) {

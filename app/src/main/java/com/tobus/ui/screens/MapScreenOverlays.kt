@@ -961,6 +961,7 @@ if (wideRenderedTarget !is MapInspectorTarget.None) {
                             routeColorPalette = palette,
                             maxScrollHeight = wideScrollMax,
                             oneShotRules = oneShotRules,
+                            serviceAlerts = uiState.allAlerts,
                             activeLiveRuleIds = uiState.activeLiveAlertRuleIds,
                             onQuickAlertLineClick = { lineCode, headsign, lineArrivals ->
                                 onOpenQuickAlert(

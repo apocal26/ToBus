@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tobus.R
 import com.tobus.data.model.RouteColorPalette
+import com.tobus.data.model.ServiceAlertInfo
 import com.tobus.data.model.StopArrival
 import com.tobus.data.model.StopArrivalAlertRule
 import com.tobus.data.model.TransitStop
@@ -176,6 +177,7 @@ internal fun SelectedStopArrivalsCard(
     stopLines: List<String> = emptyList(),
     /** Live feeds not answering: an empty list then means "could not read", not "no departures". */
     areFeedsUnreachable: Boolean = false,
+    serviceAlerts: List<ServiceAlertInfo> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val isAltDir = colorByDirection && stop.directionId == 1
@@ -741,7 +743,11 @@ internal fun SelectedStopArrivalsCard(
                                 groupedLines.forEachIndexed { lineIdx, (lineCode, lineArrivals) ->
                                     // A line has two rows where it calls both ways
                                     key(lineCode, groupedLines.take(lineIdx).count { it.first == lineCode }) {
+                                        val notice = remember(serviceAlerts, lineCode, nowMillis / 60_000L) {
+                                            timetableNotices(serviceAlerts, lineCode, dayOffset = 0, nowMillis).firstOrNull()
+                                        }
                                         StopArrivalLineCard(
+                                            notice = notice,
                                             stop = stop,
                                             lineCode = lineCode,
                                             lineArrivals = lineArrivals,
