@@ -417,6 +417,8 @@ internal fun GttRealtimeRepository.getLiveMatoOverlaySnapshotImpl(
                 targetLine = activeFocus,
                 tripDirections = cachedFocusTripDirs,
                 routePatterns = routeGeometryService.getMemoryCachedPatterns(activeFocus),
+                activeTripUpdates = freshCachedTripUpdates(nowMillis),
+                nowMillis = nowMillis,
             )
         } else {
             enrichedScopeMovement
